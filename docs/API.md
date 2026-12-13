@@ -4554,6 +4554,7 @@ What it does not have is listed in [Not in the element](#not-in-the-element). Se
 | `zoom` | `number` | Get or set the zoom, from `0.5` to `2`. |
 | `serverSide` | `ServerDataSource<T> \| null` | Get or set. The element asks the source for blocks of rows as the user scrolls and draws skeleton bars for rows that have not arrived. Set it before or after the element is in the page, and set it again to replace it. `null` goes back to `rows`. Sort, filter and search go to the source, as in the React grid. |
 | `renderDetailRow` | `(row: GridRow<T>, el: HTMLElement) => string \| Node \| null \| void \| (() => void)` | Get or set. Draws the panel of an expanded master-detail row into `el`. It may return text or a node to place there, or a function that cleans up when the panel is recycled. Setting it turns master-detail on, and a toggle appears in the first column. Without it, `masterDetail` alone shows the row as JSON. |
+| `cellRenderer` | `(params: CellRendererParams<T>) => string \| Node \| null \| undefined` | Get or set. Draws every cell that has no `renderCell` or `mountCell` of its own, as the React grid's `renderCell` does. It returns text, a node to place, or `null` for an empty cell. `undefined` shows the cell's text. It runs again each time the cell is drawn, and also for totals rows, so keep it quick. Group rows are not drawn by it. Setting it or taking it away draws the cells again. |
 | `masterDetail` | `Partial<MasterDetailConfig<T>>` | Get or set. `enabled`, `detailHeight` (default 220) and `isRowMaster`, as the React grid's `masterDetail`. |
 | `autoMergeColumns` | `string[]` | Get or set. Column keys whose equal, vertically neighbouring cells draw as one tall cell. Empty cells and group rows never merge. |
 | `gridEngine` | `GridEngine<T>` | Read-only access to the engine, for anything the element does not expose. |
@@ -4627,7 +4628,11 @@ These columns draw something other than text. Pinned rows use the same cells.
 | `dataType: 'badge'` | A pill with the label of the matching `options` entry, tinted by its `color`. |
 | `dataType: 'progress'` | A bar and a percentage, from 0 to 100. |
 | `dataType: 'rating'` | Up to five stars. |
-| `dataType: 'sparkline'` | A line, area, bar, win and loss, bullet, pie, timeline or arrows chart from an array of numbers, set by `sparkline`. |
+| `dataType: 'sparkline'` | A line, area, bar, win and loss, bullet, pie, timeline or arrows chart from an array of numbers, set by `sparkline`. It is an SVG with `role="img"` and the label `sparklineLabel`. |
+| `dataType: 'link'` | A link to the value, or to `content.url(value, row)`, with `content.text(value, row)` as its words. An address that is not `http:`, `https:`, `mailto:`, `tel:` or relative is drawn as text. |
+| `dataType: 'button'` | One button. The label is `content.text(value, row)`, else the column title. A press runs `content.onClick({ value, row, column })`, and `content.disabled` turns it off. |
+| `dataType: 'actions'` | The buttons and links of `actions(row)`, and a menu button for the ones marked `inMenu`. Enter on the cell moves focus to the first button, the arrow keys, Home and End move between them, and Escape gives focus back to the grid. A press on a button does not select the cell. |
+| `dataType: 'markdown'` | Inline Markdown as elements: strong, emphasis, strike, code, breaks and links. Text is never read as HTML. A link opens in a new tab, and one with an address that fails the link check shows only its words. |
 | `dataType: 'select'` | The label of the matching `options` entry. |
 | `cellStyle(value, row)` | Inline style properties on the cell. Layout properties such as `width` are left to the grid. |
 | `tooltip(value, row)` | The cell's `title`. A validation message wins. |
@@ -4637,11 +4642,11 @@ These columns draw something other than text. Pinned rows use the same cells.
 
 `params` is `{ value, formattedValue, row, column, rowIndex, colIndex }`, the same as the React grid's renderer params. Strings go in as text, never as HTML, so data cannot add markup. A cell with none of these settings is drawn as plain text, as before. Group rows ignore custom renderers.
 
-The code for the built-in cells, `cellStyle`, `tooltip`, the flash, spans and wrapped text loads the first time a grid has a column that uses one, and the code for `renderCell` and the sparkline loads the first time a column has one. A grid of plain text columns downloads none of it. A grid that needs a feature is drawn when its code has arrived. Custom cells show their formatted text until theirs arrives. If a part cannot load, the grid shows a notice and draws without it.
+The code for the built-in cells, `cellStyle`, `tooltip`, the flash, spans and wrapped text loads the first time a grid has a column that uses one, and the code for `renderCell` loads the first time a column has one. A grid of plain text columns downloads none of it. A grid that needs a feature is drawn when its code has arrived. Custom cells show their formatted text until theirs arrives. If a part cannot load, the grid shows a notice and draws without it.
 
 The Vue wrapper turns a `cell-<key>` slot into `mountCell` for you, and a `detail` slot into `renderDetailRow`. The [Angular guide](guides/angular.md#angular-templates-in-cells) does the same with `cellTemplates`.
 
-Types: `ElementColumn<T>` is `ColumnDef<T>` with `renderCell`, `mountCell` and `unmountCell`. `CellRendererParams<T>` is the `params` object. `DetailRenderer<T>` is the type of `renderDetailRow`.
+Types: `ElementColumn<T>` is `ColumnDef<T>` with `renderCell`, `mountCell` and `unmountCell`. `CellRendererParams<T>` is the `params` object, and the type of the one `cellRenderer` takes. `DetailRenderer<T>` is the type of `renderDetailRow`.
 
 ### Spans, pinned rows, detail rows and bands
 
@@ -4741,7 +4746,7 @@ The element does not have these React grid features:
 - `onFilterOpened` and `onFilterClosed`. The filter box is part of the column menu, so use `cobalt-menu-open` with `menu: 'column'` and `cobalt-menu-close`. The element has no side bar.
 - `getCellAtPoint` and `getCellRect`.
 - The aggregate row of the status bar beyond count, sum, average, minimum and maximum.
-- `cellRenderer` and `renderCell` as React nodes. The element takes DOM nodes, `mountCell` or the framework slots instead. There is no grid-level `renderCell` for every column, and no `headerRenderer`.
+- `cellRenderer` and `renderCell` as React nodes. The element takes DOM nodes, `mountCell` or the framework slots instead. Its `cellRenderer` property draws every cell, as the React grid's `renderCell` does. There is no `headerRenderer`: the header cells are patched as nodes on every update, and React draws its own into portals, which the element has no host for.
 - Pinned rows and detail rows cannot be selected or edited, and detail rows cannot be reached with the keyboard.
 - Automatic row height, for client and server-side rows alike. The element measures no rows.
 - Skeleton rows draw for server-side blocks that have not arrived, but there is no `renderLoadingCell`. The first load and a failed block show a loading message and an error with a Retry button.

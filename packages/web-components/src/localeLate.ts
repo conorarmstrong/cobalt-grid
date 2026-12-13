@@ -68,4 +68,5 @@ export const LATE_LOCALE = {
   announceColumnResized: '{col} width {n} pixels',
   announceGroupCollapsed: '{group} collapsed',
   announceGroupExpanded: '{group} expanded',
+  rowActionsMore: 'More actions',
 } as const;

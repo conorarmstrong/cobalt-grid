@@ -106,3 +106,29 @@ it('treats link and button columns like actions columns for the Enter key', asyn
   expect(hasCellControls({ dataType: 'text' })).toBe(false);
   expect(hasCellControls(undefined)).toBe(false);
 });
+
+it.each(['line', 'area', 'bar', 'winloss', 'bullet', 'pie', 'timeline', 'arrows'] as const)('draws a %s sparkline in a cell as an image with a label', async (type) => {
+  const el = mount([{ id: 1, t: [3, -1, 4, 0, 2] }], [{ key: 't', title: 'T', dataType: 'sparkline', sparkline: { type, tooltip: true } }]);
+  await act(async () => {
+    await new Promise((r) => setTimeout(r, 30));
+  });
+  const svg = el.querySelector('.cg-body svg[role="img"]');
+  expect(svg?.getAttribute('aria-label')).toBe('Sparkline');
+  expect(svg?.children.length).toBeGreaterThan(0);
+});
+
+it.each(['javascript:alert(1)', ' JavaScript:alert(1)', 'java\nscript:alert(1)', 'data:text/html,<script>alert(1)</script>', 'vbscript:x'])(
+  'draws no anchor for the address %j in a link cell or a Markdown link',
+  async (bad) => {
+    const el = mount([{ id: 1, u: bad, m: `[click me](${bad})` }], [
+      { key: 'u', title: 'U', dataType: 'link' },
+      { key: 'm', title: 'M', dataType: 'markdown' },
+    ]);
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 30));
+    });
+    expect(el.querySelector('.cg-body a')).toBeNull();
+    expect(el.querySelector('.cg-body')?.innerHTML).not.toMatch(/href="\s*java/i);
+    expect(el.querySelector('.cg-markdown')?.textContent).toContain('click me');
+  }
+);

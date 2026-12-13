@@ -46,7 +46,7 @@ import { drawStaticHeader } from '@cobalt-grid/dom/header-static';
 import { BODY_CSS } from '@cobalt-grid/dom/body-css';
 import { HEADER_CSS } from '@cobalt-grid/dom/header-css';
 import { computeCenterColumnRange, computeColumnLayout, type ColumnLayout } from '@cobalt-grid/dom/layout';
-import { Dirty, type GridView, type RenderFeature, type ViewOptions } from '@cobalt-grid/dom/internal';
+import { Dirty, type ActionMenuItem, type CellParams, type GridView, type RenderFeature, type ViewOptions } from '@cobalt-grid/dom/internal';
 import { createSharedView, ElementSlots } from './shared-body.js';
 import type { DragState } from './group-panel.js';
 import type { GroupPanel, HeaderNav, HeaderNavHooks } from './chrome.js';
@@ -82,7 +82,7 @@ export type { LocaleText } from './locale.js';
 export type { ContextMenuParams, MenuEntry } from './extras-types.js';
 export type { PasteResult } from './edit.js';
 export type { CellRendererParams, ElementColumn } from './renderers.js';
-import type { DetailRenderer, EditingState } from './renderers.js';
+import type { CellRendererParams, DetailRenderer, EditingState } from './renderers.js';
 export type { DetailRenderer } from './renderers.js';
 export type { CorePart };
 
@@ -236,6 +236,7 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
   #spanCache: import('./cell-features.js').SpanCache<T> | null = null;
   #autoMerge: string[] = [];
   #detailRenderer: DetailRenderer<T> | null = null;
+  #cellRenderer: ((params: CellRendererParams<T>) => string | Node | null | undefined) | null = null;
   #detailConfig: Partial<MasterDetailConfig<T>> | undefined;
   #serverSource: ServerDataSource<T> | null = null;
   #collapsedBands: Record<string, boolean> = {};
@@ -293,7 +294,7 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
   public connectedCallback(): void {
     // A property set before the element was defined sits on the instance and hides the accessor
     let preset = false;
-    for (const name of ['columns', 'rows', 'localeText', 'zoom', 'serverSide', 'renderDetailRow', 'masterDetail', 'autoMergeColumns', 'contextMenuItems', 'selectedRowIds']) {
+    for (const name of ['columns', 'rows', 'localeText', 'zoom', 'serverSide', 'renderDetailRow', 'cellRenderer', 'masterDetail', 'autoMergeColumns', 'contextMenuItems', 'selectedRowIds']) {
       if (Object.prototype.hasOwnProperty.call(this, name)) {
         const value = (this as Record<string, unknown>)[name];
         delete (this as Record<string, unknown>)[name];
@@ -625,6 +626,30 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
   public get renderDetailRow(): DetailRenderer<T> | null {
     return this.#detailRenderer;
   }
+
+  /**
+   * Draws every cell that has no `renderCell` or `mountCell` of its own, as the React grid's `renderCell` does. It returns text, a node to
+   * place, or null for an empty cell. Undefined shows the cell's text. It is called again each time the cell is drawn, and for totals rows.
+   */
+  public set cellRenderer(fn: ((params: CellRendererParams<T>) => string | Node | null | undefined) | null | undefined) {
+    this.#cellRenderer = fn ?? null;
+    this.#view?.update({ renderCell: this.#cellRenderer ? this.#drawCell : undefined });
+    // The function the view holds is the same one when the app swaps renderers, so the cells are asked again
+    if (this.#shellMounted) {
+      this.#view?.invalidate(Dirty.OPTIONS | Dirty.DATA);
+      this.#paint();
+    }
+  }
+
+  public get cellRenderer(): ((params: CellRendererParams<T>) => string | Node | null | undefined) | null {
+    return this.#cellRenderer;
+  }
+
+  /** What the view calls for a cell when the app set `cellRenderer`: the text of the cell when the renderer has no answer, and in a group row */
+  readonly #drawCell = (p: CellParams<T>): string | Node | null => {
+    const out = p.row.kind === 'group' ? undefined : this.#cellRenderer?.(p);
+    return out === undefined ? p.formattedValue : out;
+  };
 
   /** Master-detail settings: `enabled`, `detailHeight` and `isRowMaster`, as the React grid's `masterDetail`. */
   public set masterDetail(config: Partial<MasterDetailConfig<T>> | undefined) {
@@ -1196,6 +1221,8 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
     const toggleOf = (target: EventTarget | null): number | null => {
       if (!(target instanceof Element)) return null;
       const mark = target.closest<HTMLElement>('[data-cg-action^="toggle-"]');
+      // A row action may be keyed `toggle-...`, and it is the actions cell's
+      if (mark?.closest('.cg-actions')) return null;
       const row = mark?.closest<HTMLElement>('.cg-row[data-ri]');
       return row ? Number(row.dataset.ri) : null;
     };
@@ -1386,6 +1413,12 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
     else if (s.treeData.enabled) this.engine.toggleTreeNodeExpanded(String(row.groupKey ?? row.id));
     else if (row.groupKey) this.engine.toggleGroupExpanded(row.groupKey);
     else this.engine.toggleTreeNodeExpanded(String(row.id));
+  };
+
+  /** Opens the menu of a row's `inMenu` actions under the button that was pressed. The view calls it for the actions cell. */
+  readonly #actionMenu = (anchor: HTMLElement, items: ReadonlyArray<ActionMenuItem>): void => {
+    const r = anchor.getBoundingClientRect();
+    this.#withMenu((menu) => menu.openActionMenu(items, { x: this.#rtl ? r.right : r.left, y: r.bottom + 2 }));
   };
 
   // ==================== EDITING, MENUS AND THE FORMULA BAR ====================
@@ -1875,6 +1908,7 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
       cellEditable: this.hasAttribute('editable') ? this.#editable : undefined,
       toggleExpand: this.#toggle,
       toggleDetail: this.#toggle,
+      actionMenu: this.#actionMenu,
       spans: this.#autoMerge.length > 0 || state.visibleColumns.some((c) => c.colSpan || c.rowSpan) ? this.#spanOption(state) : undefined,
     };
   }
@@ -1942,7 +1976,7 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
     for (const name of ['role', 'tabindex', 'aria-multiselectable', 'aria-rowcount', 'aria-colcount', 'aria-activedescendant']) this.#gridEl.removeAttribute(name);
     this.#gridEl.setAttribute('role', 'presentation');
     vp.removeAttribute('role');
-    const view = createSharedView<T>({ host: vp, engine: this.engine, options: this.#viewOptions(state, layout, null), slots, features: this.#features });
+    const view = createSharedView<T>({ host: vp, engine: this.engine, options: this.#viewOptions(state, layout, null), slots, features: this.#features, renderCell: this.#cellRenderer ? this.#drawCell : undefined });
     this.#view = view;
     // The header draws into the view's header host now
     this.#header?.destroy();

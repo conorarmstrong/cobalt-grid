@@ -129,6 +129,8 @@ export interface FeatureViewOptions<T> {
   spans?: { get(ri: number, ci: number): { colSpan: number; rowSpan: number; covered: boolean } | undefined; maxColSpan: number };
   /** What the copy and read-more buttons of a cell do. Absent: the grid draws no such buttons. */
   cellButtons?: { copy(ri: number, ci: number): void; read(ri: number, ci: number, anchor: HTMLElement): void };
+  /** Opens the menu of the `inMenu` actions of a row, from the button that was pressed. Absent: the button opens nothing. */
+  actionMenu?: (anchor: HTMLElement, items: ReadonlyArray<ActionMenuItem>) => void;
   /** Anything a feature needs that has no typed key yet. Not for adapters to rely on. */
   extra?: Readonly<Record<string, unknown>>;
 }
@@ -169,6 +171,15 @@ export interface HostViewOptions<T> {
   rowEdit?: (row: GridRow<T>, col: ColumnDef<T>) => boolean;
   /** Inline custom properties for .cg-header: the header row heights */
   headerStyle?: Readonly<Record<string, string>>;
+}
+
+/** An entry of the menu of a row's `inMenu` actions */
+export interface ActionMenuItem {
+  label: string;
+  /** The name of an icon of the grid's set */
+  icon?: string;
+  disabled?: boolean;
+  onSelect(): void;
 }
 
 /** What the view draws of a change: the pending marks, a rejection and a change made elsewhere */

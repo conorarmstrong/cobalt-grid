@@ -1,6 +1,6 @@
 import type { ColumnDef, GridEngine, GridRow } from '@cobalt-grid/core';
 import { late } from '@cobalt-grid/dom/late';
-import type { BodySlotHost, CellSlot, FeatureRef, GridView, RenderFeature, SlotRow, ViewOptions } from '@cobalt-grid/dom/internal';
+import type { BodySlotHost, CellParams, CellSlot, FeatureRef, GridView, RenderFeature, SlotRow, ViewOptions } from '@cobalt-grid/dom/internal';
 import { createGridView } from '@cobalt-grid/dom/view';
 import type { ColumnLayout } from '@cobalt-grid/dom/layout';
 import type { Translate } from './locale.js';
@@ -8,7 +8,7 @@ import type { CellRendererParams, ElementColumn } from './renderers.js';
 
 // The body of the element, drawn by the shared view. Rows, pinned columns, the range, the active cell, boxes, the editor of a cell, group,
 // tree, detail and loading rows, spans and the rich cell types come from the view and its features. What the element adds is what code
-// draws: the editor of a cell, `renderCell` and `mountCell` cells, sparklines and the panel of a detail row.
+// draws: the editor of a cell, `renderCell` and `mountCell` cells and the panel of a detail row.
 
 type Renderers = typeof import('./renderers.js');
 type Rec = ReturnType<NonNullable<typeof late.slow>['createCellRec']>;
@@ -28,10 +28,10 @@ export interface SlotKit<T> {
   t: Translate;
 }
 
-/** True for a column whose cells code draws: `renderCell`, `mountCell` and the sparkline */
+/** True for a column whose cells the app's code draws: `renderCell` and `mountCell` */
 export function isCustom<T>(col: ColumnDef<T>): boolean {
   const c = col as ElementColumn<T>;
-  return typeof c.mountCell === 'function' || typeof c.renderCell === 'function' || col.dataType === 'sparkline';
+  return typeof c.mountCell === 'function' || typeof c.renderCell === 'function';
 }
 
 /** What one editor or custom cell holds: its shell, which the element makes from the cell's model, and what is drawn in it */
@@ -155,7 +155,7 @@ export class ElementSlots<T> implements BodySlotHost<T> {
     return host;
   }
 
-  /** Draws the content of a custom cell: the app's `mountCell`, its `renderCell`, or the sparkline */
+  /** Draws the content of a custom cell: the app's `mountCell` or its `renderCell` */
   #draw(m: Mounted, p: CellSlot<T>['params']): void {
     const col = p.column as ElementColumn<T>;
     const params: CellRendererParams<T> = { value: p.value, formattedValue: p.formattedValue, row: p.row, column: p.column, rowIndex: p.rowIndex, colIndex: p.colIndex };
@@ -174,7 +174,7 @@ export class ElementSlots<T> implements BodySlotHost<T> {
     if (!R) m.inner.textContent = params.formattedValue;
     else if (typeof col.renderCell === 'function') {
       if (!R.fillCustom(m.inner, col, params)) m.inner.textContent = params.formattedValue;
-    } else R.fillSparkline(m.inner, col, p.value, this.#kit.t);
+    }
   }
 
   /** Tells the framework that owns a cell's content that the cell is done with it */
@@ -263,6 +263,8 @@ export interface SharedInit<T> {
   options: ViewOptions<T>;
   slots: ElementSlots<T>;
   features: ReadonlyArray<RenderFeature<T> | FeatureRef<T>>;
+  /** The app's renderer for every cell that has none of its own */
+  renderCell?: (p: CellParams<T>) => string | Node | null;
   onFirstData?: () => void;
 }
 
@@ -272,6 +274,7 @@ export function createSharedView<T>(init: SharedInit<T>): GridView<T> {
     engine: init.engine,
     options: init.options,
     slots: init.slots,
+    renderCell: init.renderCell,
     listen: false,
     features: init.features,
     editors: [],
