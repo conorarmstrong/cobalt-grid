@@ -14,12 +14,28 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const startersDir = path.join(root, 'examples/starters');
 const only = process.argv.slice(2);
 const names = readdirSync(startersDir, { withFileTypes: true })
-  .filter((d) => d.isDirectory() && (only.length === 0 || only.includes(d.name)))
+  .filter((d) => d.isDirectory() && d.name !== 'shared' && (only.length === 0 || only.includes(d.name)))
   .map((d) => d.name)
   .sort();
 
 if (names.length === 0) {
   console.error('No starters found.');
+  process.exit(1);
+}
+
+// Each React starter must stay copyable on its own (StackBlitz opens one folder),
+// so the shared config is copied into it, not extended. Fail when a copy drifts.
+const sharedFiles = ['vite.config.ts', 'tsconfig.json'];
+const drifted = [];
+for (const name of names) {
+  if (!name.startsWith('react-')) continue;
+  for (const file of sharedFiles) {
+    const copy = readFileSync(path.join(startersDir, name, file), 'utf8');
+    if (copy !== readFileSync(path.join(startersDir, 'shared', file), 'utf8')) drifted.push(`${name}/${file}`);
+  }
+}
+if (drifted.length > 0) {
+  console.error(`Differs from examples/starters/shared: ${drifted.join(', ')}. Copy the shared file over it.`);
   process.exit(1);
 }
 

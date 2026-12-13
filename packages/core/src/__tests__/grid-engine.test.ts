@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, vi, afterEach } from 'vitest';
 import { GridEngine } from '../grid-engine.js';
 import type {
   ColumnDef,
@@ -10,6 +10,8 @@ import type {
   ServerDataSource,
   SortModelItem,
 } from '../types.js';
+import { ServerSideRowModel } from '../enterprise-engine.js';
+import { createEnterprisePipelineHook, exportToCSV, exportToJSON, exportToPdfBytes, exportToTSV, exportToXlsxBytes, exportToXlsxStream, filterRows, AxisVirtualizer, GridVirtualizer, createGridRowsFromRecords, formatCellValue } from '../index.js';
 
 type Rec = Record<string, unknown>;
 
@@ -1442,5 +1444,507 @@ describe('GridEngine server-side mode', () => {
     expect(spy).toHaveBeenCalled();
     expect(e.getState().visibleRows).toHaveLength(10);
     e.destroy();
+  });
+});
+
+describe('large transactions and distinct values', () => {
+  type Row = { id: number; a?: number };
+
+  describe('audit grid-engine', () => {
+    it('applyTransaction inserts a very large batch at addIndex', () => {
+      const engine = new GridEngine<Row>({
+        rows: [{ id: 1 }, { id: 2 }],
+        columns: [{ key: 'a', title: 'A' }],
+      });
+      const add: Row[] = [];
+      for (let i = 0; i < 200000; i++) add.push({ id: 100 + i });
+      const res = engine.applyTransaction({ add, addIndex: 1 });
+      expect(res.added).toHaveLength(200000);
+      const rows = engine.getState().rawRows;
+      expect(rows).toHaveLength(200002);
+      expect(rows[0].id).toBe(1);
+      expect(rows[1].id).toBe(100);
+      expect(rows[200001].id).toBe(2);
+    });
+
+    it('getDistinctValues reports NaN as blank and sorts numerically', () => {
+      const engine = new GridEngine<Row>({
+        rows: [3, NaN, 1, NaN, 2].map((a, i) => ({ id: i, a })),
+        columns: [{ key: 'a', title: 'A' }],
+      });
+      expect(engine.getDistinctValues('a')).toEqual([null, 1, 2, 3]);
+    });
+  });
+});
+
+describe('restoreState, options and server group ids', () => {
+  type Rec = Record<string, unknown>;
+  const cols = [
+    { key: 'region', title: 'Region' },
+    { key: 'team', title: 'Team' },
+    { key: 'revenue', title: 'Revenue', dataType: 'number' as const, aggFunc: 'sum' as const },
+    { key: 'd', title: 'D', dataType: 'date' as const },
+  ];
+  const rows = [
+    { id: '1', region: 'E', team: 'A', revenue: 1, d: '2024-03-04' },
+    { id: '2', region: 'W', team: 'B', revenue: 2, d: '2024-03-12' },
+  ];
+  const pivotBase = { enabled: true, rowGroupColumns: ['region'], pivotColumns: ['team'], valueColumns: [{ colKey: 'revenue', aggFunc: 'sum' }] };
+  const make = () => {
+    const e = new GridEngine<Rec>({ columns: cols, rows } as never);
+    e.registerPipelineHook(createEnterprisePipelineHook());
+    return e;
+  };
+
+  afterEach(() => vi.useRealTimers());
+
+  describe('restoreState pivot validation', () => {
+    for (const bad of [5, { a: 1 }, true]) {
+      it(`drops a pivot filter whose values is ${JSON.stringify(bad)}`, () => {
+        const e = make();
+        let report: ReturnType<typeof e.restoreState> | undefined;
+        expect(() => {
+          report = e.restoreState({ version: 2, pivot: { ...pivotBase, filters: [{ colKey: 'region', values: bad }] } } as never);
+        }).not.toThrow();
+        expect(report!.dropped.some((d) => d.path.startsWith('pivot.filters[0]'))).toBe(true);
+        expect(e.getState().pivot.filters ?? []).toHaveLength(0);
+      });
+    }
+    it('drops malformed label, top and total filters and keeps a good one', () => {
+      const e = make();
+      const { dropped } = e.restoreState({
+        version: 2,
+        pivot: {
+          ...pivotBase,
+          filters: [
+            { colKey: 'region', label: { operator: 'equals', value: 5 } },
+            { colKey: 'region', top: { n: 'x' } },
+            { colKey: 'region', total: 7 },
+            { colKey: 'region', values: ['E'] },
+          ],
+        },
+      } as never);
+      expect(dropped.map((d) => d.path)).toEqual(['pivot.filters[0].label', 'pivot.filters[1].top', 'pivot.filters[2].total']);
+      expect(e.getState().pivot.filters).toEqual([{ colKey: 'region', values: ['E'] }]);
+    });
+    it('drops a value column with an unknown aggFunc', () => {
+      const e = make();
+      const { dropped } = e.restoreState({ version: 2, pivot: { ...pivotBase, valueColumns: [{ colKey: 'revenue', aggFunc: 'nope' }] } } as never);
+      expect(dropped.map((d) => d.path)).toEqual(['pivot.valueColumns[0]']);
+    });
+    it('rolls back to the previous state when the recompute throws', () => {
+      const e = make();
+      e.restoreState({ version: 2, quickSearch: 'keep', pivot: { ...pivotBase, enabled: false } } as never);
+      const real = e.recompute.bind(e);
+      const spy = vi.spyOn(e, 'recompute').mockImplementationOnce(() => {
+        throw new Error('boom');
+      });
+      const report = e.restoreState({ version: 2, quickSearch: 'changed', pivot: pivotBase } as never);
+      spy.mockRestore();
+      expect(report.dropped.some((d) => d.path === 'state' && d.reason.includes('boom'))).toBe(true);
+      expect(e.getState().quickSearch).toBe('keep');
+      expect(e.getState().pivot.enabled).toBe(false);
+      expect(() => real(true)).not.toThrow();
+    });
+  });
+
+  describe('restoreState compound filter', () => {
+    const compound = { logic: 'AND', conditions: [{ colKey: 'region', operator: 'equals', value: 'E' }] };
+    it('is kept by a restore of only filters', () => {
+      const e = new GridEngine<Rec>({ columns: cols, rows } as never);
+      e.restoreState({ compoundFilter: compound } as never);
+      e.restoreState({ filters: [] } as never, { only: ['filters'] });
+      expect(e.getState().compoundFilter).not.toBeNull();
+    });
+    it('is cleared by a whole-state restore with no compound filter', () => {
+      const e = new GridEngine<Rec>({ columns: cols, rows } as never);
+      e.restoreState({ compoundFilter: compound } as never);
+      e.restoreState({ version: 2, filters: [] } as never);
+      expect(e.getState().compoundFilter).toBeNull();
+    });
+  });
+
+  describe('relative filters across midnight in memos', () => {
+    it('facet counts follow the new day', () => {
+      vi.useFakeTimers();
+      vi.setSystemTime(new Date(2024, 2, 4, 23, 59));
+      const e = new GridEngine<Rec>({ columns: cols, rows } as never);
+      e.setFilters([{ colKey: 'd', operator: 'relative', value: 'today' }]);
+      expect([...e.getFilterFacets('region').counts.keys()]).toEqual(['E']);
+      vi.setSystemTime(new Date(2024, 2, 12, 0, 1));
+      expect([...e.getFilterFacets('region').counts.keys()]).toEqual(['W']);
+    });
+    it('the pivot columns follow the new day', () => {
+      vi.useFakeTimers();
+      vi.setSystemTime(new Date(2024, 2, 4, 23, 59));
+      const e = make();
+      e.restoreState({ version: 2, pivot: pivotBase } as never);
+      e.setFilters([{ colKey: 'd', operator: 'relative', value: 'today' }]);
+      const teams = () => e.getState().visibleColumns.map((c) => c.key).filter((k) => k.startsWith('pivot::') && !k.includes('TOTAL'));
+      expect(teams().join()).toContain('A');
+      expect(teams().join()).not.toContain('B');
+      vi.setSystemTime(new Date(2024, 2, 12, 0, 1));
+      e.setPagination({ pageIndex: 0 });
+      expect(teams().join()).toContain('B');
+      expect(teams().join()).not.toContain('A');
+    });
+  });
+
+  describe('options arguments must be objects', () => {
+    const rows = [{ id: '1', kind: 'data', data: { region: 'E' } }] as never[];
+    const columns = [{ key: 'region', title: 'Region' }] as never[];
+    const calls: Array<[string, (bad: unknown) => unknown]> = [
+      ['exportToXlsxBytes', (b) => exportToXlsxBytes(rows, columns, b as never)],
+      ['exportToXlsxStream', (b) => exportToXlsxStream(rows, columns, b as never)],
+      ['exportToJSON', (b) => exportToJSON(rows, columns, b as never)],
+      ['exportToPdfBytes', (b) => exportToPdfBytes(rows, columns, b as never)],
+      ['exportToCSV', (b) => exportToCSV(rows, columns, b as never)],
+      ['exportToTSV', (b) => exportToTSV(rows, columns, b as never)],
+    ];
+    for (const [name, call] of calls) {
+      it(`${name} throws a TypeError for a string, and takes an object or nothing`, () => {
+        expect(() => call('Sheet')).toThrow(TypeError);
+        expect(() => call('Sheet')).toThrow(new RegExp(name));
+        expect(() => call(undefined)).not.toThrow();
+        expect(() => call({})).not.toThrow();
+      });
+    }
+    it('filterRows throws for an array query', () => {
+      expect(() => filterRows(rows, columns, [] as never)).toThrow(TypeError);
+      expect(() => filterRows(rows, columns, {})).not.toThrow();
+    });
+  });
+
+  describe('applyExternalUpdate', () => {
+    it('writes the raw value and does not run valueSetter', () => {
+      const setter = vi.fn((row: { data: Rec }, v: unknown) => ({ ...row.data, region: `set:${String(v)}` }));
+      const e = new GridEngine<Rec>({ columns: [{ key: 'region', title: 'R', valueSetter: setter }], rows } as never);
+      e.applyExternalUpdate('1', { region: 'pushed' });
+      expect(setter).not.toHaveBeenCalled();
+      expect(e.getRowById('1')!.data.region).toBe('pushed');
+      e.updateCell('1', 'region', 'typed');
+      expect(e.getRowById('1')!.data.region).toBe('set:typed');
+    });
+  });
+
+  describe('pivot columns keep their identity', () => {
+    it('when the data changes and the pivot has nested column groups', () => {
+      const e = new GridEngine<Rec>({ columns: [...cols, { key: 'q', title: 'Q' }], rows: rows.map((r) => ({ ...r, q: 'Q1' })) } as never);
+      e.registerPipelineHook(createEnterprisePipelineHook());
+      e.restoreState({ version: 2, pivot: { ...pivotBase, pivotColumns: ['team', 'q', 'd'], columnSubtotals: 'end' } } as never);
+      const first = [...e.getState().visibleColumns];
+      expect(first.some((c) => Array.isArray(c.groupHeader))).toBe(true);
+      e.setRows(rows.map((r) => ({ ...r, q: 'Q1', revenue: 9 })) as never);
+      const after = e.getState().visibleColumns;
+      expect(after).toHaveLength(first.length);
+      first.forEach((c, i) => expect(after[i]).toBe(c));
+    });
+  });
+
+  describe('server groups keep a duplicate id findable after a key change', () => {
+    it('finds the second row of a key once the first row changes key', async () => {
+      const getRows = async (req: { groupKeys?: unknown[]; groupColumns: string[] }) =>
+        (req.groupKeys?.length ?? 0) < req.groupColumns.length
+          ? { rows: [], groups: [{ key: 'a', count: 1 }, { key: 'b', count: 1 }], totalRows: 2 }
+          : { rows: [{ id: 'dup', g: String(req.groupKeys?.[0]), v: 1 }], totalRows: 1 };
+      const tree = new ServerSideRowModel<Rec>({ getRows: getRows as never, blockSize: 10 }).groups;
+      const query = { sortModel: [], filters: [], quickSearch: '', groupColumns: ['g'] };
+      await tree.ensureRangeLoaded(0, 10, query, () => true);
+      await tree.ensureRangeLoaded(0, 10, query, () => true);
+      expect(tree.mapRow('dup', (r) => ({ ...r, id: 'renamed' }))).toBe(true);
+      expect(tree.mapRow('dup', (r) => r)).toBe(true);
+    });
+  });
+});
+
+describe('group selection, row ids and deferred order', () => {
+  type Rec = Record<string, unknown>;
+  const cols: ColumnDef<Rec>[] = [{ key: 'name', title: 'Name' }];
+
+  describe('bug 1: capped group selection deselects', () => {
+    const rows = [1, 2, 3, 4].map((i) => ({ id: String(i), region: 'EMEA' }));
+    function make() {
+      const e = new GridEngine<Rec>({
+        rows,
+        columns: [{ key: 'region', title: 'Region' }],
+        groupSelectsChildren: true,
+        maxSelectedRows: 2,
+        grouping: { columns: ['region'], expandedGroups: {}, defaultExpanded: true },
+      });
+      e.registerPipelineHook(createEnterprisePipelineHook<Rec>());
+      return e;
+    }
+    it('second toggle clears, and a blocked toggle does not emit', () => {
+      const e = make();
+      const g = () => e.getState().processedRows.find((r) => r.groupKey === 'region=EMEA')!;
+      e.toggleGroupSelection(g());
+      expect(e.getState().selectedRowIds.size).toBe(2);
+      e.toggleGroupSelection(g());
+      expect(e.getState().selectedRowIds.size).toBe(0);
+      // forced select at the limit changes nothing and does not emit
+      e.toggleGroupSelection(g());
+      let n = 0;
+      e.subscribe(() => n++);
+      e.toggleGroupSelection(g(), true);
+      expect(n).toBe(0);
+    });
+  });
+
+  describe('bugs 2 and 11: auto row ids never collide', () => {
+    it('setRows with nested tree', () => {
+      const e = new GridEngine<Rec>({ rows: [], columns: cols, treeData: { enabled: true, childrenField: 'children' } });
+      e.setRows([{ name: 'Root', children: [{ name: 'C1' }, { name: 'C2' }] }]);
+      e.addRow({ name: 'New' });
+      const ids = e.getState().rawRows.map((r) => r.id);
+      expect(new Set(ids).size).toBe(ids.length);
+    });
+    it('setTreeData after removals', () => {
+      const rows: Rec[] = Array.from({ length: 10 }, (_, i) => ({ name: `n${i}`, ...(i === 9 ? { children: [{ name: 'C1' }] } : {}) }));
+      const e = new GridEngine<Rec>({ rows, columns: cols });
+      e.removeRows(['row-0', 'row-1', 'row-2', 'row-3', 'row-4', 'row-5', 'row-6', 'row-7']);
+      e.setTreeData({ enabled: true, childrenField: 'children' });
+      e.addRow({ name: 'New' });
+      const ids = e.getState().rawRows.map((r) => r.id);
+      expect(ids).toHaveLength(4);
+      expect(new Set(ids).size).toBe(4);
+    });
+  });
+
+  describe('bug 13: replaceRowId migrates children and hidden rows', () => {
+    it('nested tree children follow the new id', () => {
+      const e = new GridEngine<Rec>({
+        rows: [{ id: 'tmp-1', name: 'P', children: [{ id: 'k', name: 'K' }] }],
+        columns: cols,
+        treeData: { enabled: true, childrenField: 'children' },
+      });
+      e.replaceRowId('tmp-1', 'srv-1');
+      expect(e.getState().rawRows.find((r) => r.id === 'k')!.parentId).toBe('srv-1');
+    });
+    it('hidden rows stay hidden', () => {
+      const e = new GridEngine<Rec>({ rows: [{ id: 'tmp-1', name: 'a' }, { id: 'b', name: 'b' }], columns: cols });
+      e.hideRows(['tmp-1']);
+      e.replaceRowId('tmp-1', 'srv-1');
+      expect(e.getState().visibleRows.map((r) => r.id)).toEqual(['b']);
+      expect(e.getState().hiddenRowIds.has('srv-1')).toBe(true);
+      expect(e.getState().hiddenRowIds.has('tmp-1')).toBe(false);
+    });
+  });
+
+  describe('bug 17: restoreState keeps auto columns', () => {
+    it('infers columns after applyState', () => {
+      const e = new GridEngine<Rec>({ rows: [] });
+      e.restoreState(e.serializeState());
+      e.setRows([{ id: 1, name: 'Alice' }]);
+      expect(e.getState().columns.length).toBeGreaterThan(0);
+    });
+  });
+
+  describe('bugs 22 and 23: deferred order follows tree filterMode', () => {
+    const rows = [
+      { id: 'p', parent: null, name: 'match' },
+      { id: 'c', parent: 'p', name: 'other' },
+      { id: 'x', parent: null, name: 'zzz' },
+    ];
+    function make(filterMode: 'strict' | 'includeParents' | 'includeChildren') {
+      const e = new GridEngine<Rec>({
+        rows,
+        columns: cols,
+        deferReordering: true,
+        treeData: { enabled: true, idField: 'id', parentIdField: 'parent', filterMode },
+      });
+      e.registerPipelineHook(createEnterprisePipelineHook<Rec>());
+      e.setColumnFilter({ colKey: 'name', operator: 'equals', value: 'other' });
+      return e;
+    }
+    const ids = (e: GridEngine<Rec>) => e.getState().processedRows.map((r) => String(r.id));
+    it('22: changing filterMode releases the hold', () => {
+      const e = make('strict');
+      expect(ids(e)).toEqual(['c']);
+      e.updateCell('x', 'name', 'zzz2');
+      e.setTreeData({ filterMode: 'includeParents' });
+      expect(ids(e)).toEqual(['p', 'c']);
+    });
+    it('23: rows added during a hold honour filterMode', () => {
+      const e = make('includeChildren');
+      e.setColumnFilter({ colKey: 'name', operator: 'equals', value: 'match' });
+      e.updateCell('x', 'name', 'zzz2');
+      e.addRow({ id: 'c2', parent: 'p', name: 'other2' });
+      expect(ids(e)).toContain('c2');
+    });
+  });
+
+  describe('review fix: setColumns([]) returns to inferred columns', () => {
+    it('infers columns from the rows after explicit columns are cleared', () => {
+      const e = new GridEngine<Rec>({ rows: [{ id: '1', name: 'A', age: 3 }], columns: cols });
+      e.setColumns([]);
+      expect(e.getState().columns.map((c) => c.key)).toEqual(expect.arrayContaining(['name', 'age']));
+      e.setRows([{ id: '2', name: 'B', age: 4, city: 'X' }]);
+      expect(e.getState().columns.map((c) => c.key)).toContain('name');
+    });
+  });
+});
+
+describe('virtualizer and data pipeline state', () => {
+  interface Employee {
+    id: string;
+    name: string;
+    dept: string;
+    salary: number;
+    active: boolean;
+    meta?: { city: string };
+  }
+
+  const sampleColumns: ColumnDef<Employee>[] = [
+    { key: 'id', title: 'ID', width: 80, pinned: 'left' },
+    { key: 'name', title: 'Name', width: 180, sortable: true, filterable: true },
+    { key: 'dept', title: 'Department', width: 150, sortable: true, filterable: true },
+    { key: 'salary', title: 'Salary', dataType: 'currency', width: 140, sortable: true },
+    { key: 'active', title: 'Active', dataType: 'boolean', width: 90 },
+    { key: 'city', title: 'City', field: 'meta.city' as keyof Employee & string, width: 120, pinned: 'right' },
+  ];
+
+  const sampleEmployees: Employee[] = [
+    { id: '1', name: 'Alice Vance', dept: 'Engineering', salary: 165000, active: true, meta: { city: 'Dublin' } },
+    { id: '2', name: 'Bob Chen', dept: 'Design', salary: 132000, active: true, meta: { city: 'London' } },
+    { id: '3', name: 'Clara Novak', dept: 'Engineering', salary: 185000, active: false, meta: { city: 'Berlin' } },
+    { id: '4', name: 'David Park', dept: 'Sales', salary: 115000, active: true, meta: { city: 'New York' } },
+    { id: '5', name: 'Eva Morales', dept: 'Engineering', salary: 150000, active: true, meta: { city: 'Madrid' } },
+  ];
+
+  describe('Stage 2 — Virtualizer', () => {
+    it('handles 1,000,000 uniform rows in O(1) time', () => {
+      const virt = new AxisVirtualizer({ count: 1_000_000, defaultSize: 36, overscan: 5 });
+      expect(virt.getTotalSize()).toBe(36_000_000);
+      const range = virt.getRange(18_000_000, 720);
+      expect(range.startIndex).toBe(499_995);
+      expect(range.endIndex).toBe(500_025);
+      expect(range.items.length).toBe(31);
+    });
+
+    it('handles variable row heights accurately via binary search', () => {
+      const heights = [20, 40, 60, 80, 100];
+      const virt = new AxisVirtualizer({
+        count: heights.length,
+        defaultSize: 36,
+        getItemSize: (i) => heights[i],
+        overscan: 0,
+      });
+      expect(virt.getTotalSize()).toBe(300);
+      expect(virt.findIndexAtOffset(0)).toBe(0);
+      expect(virt.findIndexAtOffset(25)).toBe(1);
+      expect(virt.findIndexAtOffset(65)).toBe(2);
+      expect(virt.findIndexAtOffset(125)).toBe(3);
+      expect(virt.findIndexAtOffset(250)).toBe(4);
+    });
+
+    it('partitions pinned left, center scrollable, and pinned right columns', () => {
+      const gVirt = new GridVirtualizer({
+        rowCount: 100,
+        defaultRowHeight: 36,
+        columns: sampleColumns,
+        columnWidths: {},
+        pinnedColumns: { id: 'left', city: 'right' },
+        defaultColumnWidth: 150,
+      });
+
+      const metrics = gVirt.computeViewport(0, 0, 360, 500);
+      expect(metrics.leftPinnedCols).toHaveLength(1);
+      expect(metrics.leftPinnedWidth).toBe(80);
+      expect(metrics.rightPinnedCols).toHaveLength(1);
+      expect(metrics.rightPinnedWidth).toBe(120);
+      expect(metrics.centerTotalWidth).toBe(180 + 150 + 140 + 90);
+    });
+  });
+
+  describe('Stage 2 — GridEngine Data Pipeline & State', () => {
+    it('normalizes records and supports dot-path field access & currency formatting', () => {
+      const rows = createGridRowsFromRecords(sampleEmployees);
+      const engine = new GridEngine({ rows, columns: sampleColumns });
+      const first = engine.getState().visibleRows[0];
+      expect(engine.getCellValue(first, 'city')).toBe('Dublin');
+      expect(formatCellValue(165000, first, sampleColumns[3])).toBe('$165,000.00');
+    });
+
+    it('supports multi-column sorting', () => {
+      const engine = new GridEngine({ rows: sampleEmployees, columns: sampleColumns });
+      engine.setSortModel([
+        { colKey: 'dept', direction: 'asc' },
+        { colKey: 'salary', direction: 'desc' },
+      ]);
+      const names = engine.getState().visibleRows.map((r) => r.data.name);
+      expect(names).toEqual(['Bob Chen', 'Clara Novak', 'Alice Vance', 'Eva Morales', 'David Park']);
+    });
+
+    it('supports column filters, compound AND/OR filters, and global quickSearch', () => {
+      const engine = new GridEngine({ rows: sampleEmployees, columns: sampleColumns });
+
+      engine.setColumnFilter({ colKey: 'salary', operator: 'gte', value: 150000 });
+      expect(engine.getState().filteredRowCount).toBe(3);
+
+      engine.setQuickSearch('dublin');
+      expect(engine.getState().filteredRowCount).toBe(1);
+      expect(engine.getState().visibleRows[0].data.name).toBe('Alice Vance');
+
+      engine.clearFilters();
+      engine.setCompoundFilter({
+        logic: 'OR',
+        conditions: [
+          { colKey: 'dept', operator: 'equals', value: 'Design' },
+          { colKey: 'salary', operator: 'gt', value: 180000 },
+        ],
+      });
+      expect(engine.getState().visibleRows.map((r) => r.data.name)).toEqual([
+        'Bob Chen',
+        'Clara Novak',
+      ]);
+    });
+
+    it('supports pagination, column resizing/reordering/hiding, and state persistence', () => {
+      const engine = new GridEngine({
+        rows: sampleEmployees,
+        columns: sampleColumns,
+        pagination: { enabled: true, pageSize: 2 },
+      });
+
+      expect(engine.getState().pageCount).toBe(3);
+      expect(engine.getState().visibleRows).toHaveLength(2);
+      engine.setPageIndex(2);
+      expect(engine.getState().visibleRows).toHaveLength(1);
+
+      engine.setColumnWidth('name', 260);
+      engine.setColumnHidden('active', true);
+      engine.moveColumn('salary', 'name');
+
+      const snapshot = engine.serializeState();
+      const restored = new GridEngine({ rows: sampleEmployees, columns: sampleColumns });
+      restored.restoreState(snapshot);
+
+      expect(restored.getState().columnWidths.name).toBe(260);
+      expect(restored.getState().hiddenColumns.has('active')).toBe(true);
+      expect(restored.getState().columnOrder.indexOf('salary')).toBeLessThan(
+        restored.getState().columnOrder.indexOf('name')
+      );
+      expect(restored.getState().pagination.pageIndex).toBe(2);
+    });
+
+    it('notifies subscribers on cell updates and row mutations', () => {
+      const engine = new GridEngine({ rows: sampleEmployees, columns: sampleColumns });
+      const listener = vi.fn();
+      const unsub = engine.subscribe(listener);
+
+      engine.updateCell('1', 'salary', 199000);
+      expect(listener).toHaveBeenCalledTimes(1);
+      expect(engine.getState().rawRows[0].data.salary).toBe(199000);
+
+      engine.removeRows(['2', '3']);
+      expect(engine.getState().totalRowCount).toBe(3);
+
+      engine.moveRow('5', '1');
+      expect(engine.getState().rawRows[0].id).toBe('5');
+
+      unsub();
+      engine.addRow({ id: '6', name: 'Frank', dept: 'Ops', salary: 120000, active: true });
+      expect(listener).toHaveBeenCalledTimes(3);
+    });
   });
 });

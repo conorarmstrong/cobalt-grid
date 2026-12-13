@@ -2,6 +2,7 @@ import React, { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, expect, it, vi } from 'vitest';
 import { CobaltGrid, type CobaltGridApi } from '../index.js';
+import { checkCalculatedColumn } from '../components/grid/calculatedColumns.js';
 
 (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -119,4 +120,12 @@ it('starts with defaultCalculatedColumns, and the form adds a column', async () 
   act(() => set(panel.querySelectorAll<HTMLInputElement>('input.cg-input')[1], '{nope}'));
   act(() => panel.querySelector<HTMLButtonElement>('button[type="submit"]')!.click());
   expect(document.querySelector('.cg-calc-error')?.textContent).toBe('There is no column called nope.');
+});
+
+describe('calculated column checks', () => {
+  it('a column read by two routes is not a loop', () => {
+    const columns = [{ key: 'price', title: 'Price' }, { key: 'qty', title: 'Qty' }];
+    const total = { key: 'total', title: 'Total', expression: '{price} * {qty}' };
+    expect(checkCalculatedColumn({ key: 'margin', title: 'Margin', expression: '{total} - {price}' }, columns, [total])).toBeNull();
+  });
 });

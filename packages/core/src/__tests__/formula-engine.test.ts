@@ -11,6 +11,7 @@ import {
   cellKey,
   shiftFormulaReferences,
 } from '../formula-engine';
+import { StableFormulaSheet, type ColumnDef, type FormulaCellProvider, type GridRow } from '../index.js';
 
 const engine = new FormulaEngine();
 const empty = { getRawCellValue: () => undefined };
@@ -1066,5 +1067,191 @@ describe('library shape', () => {
     for (let i = 0; i < 10_000; i++) e.evaluate('=SUM(A1:C3) * 1.15 + IF(A1 > 0, 10, 0)', p);
     expect(performance.now() - t0).toBeLessThan(5000);
     expect(e.evaluate('=SUM(A1:C3) * 1.15 + IF(A1 > 0, 10, 0)', p)).toBeCloseTo(54 * 1.15 + 10, 8);
+  });
+});
+
+describe('TEXT formats', () => {
+  const engine = new FormulaEngine();
+  const empty = { getRawCellValue: () => undefined };
+  function ev(formula: string): unknown {
+    const res = engine.evaluate(formula, empty);
+    return isFormulaError(res) ? res.code : res;
+  }
+
+  describe('audit formula A: TEXT formats', () => {
+    it('keeps the currency symbol in [$symbol-locale] groups', () => {
+      expect(ev('=TEXT(1234.5,"[$€-407] #,##0.00")')).toBe('€ 1,234.50');
+      expect(ev('=TEXT(1234.5,"[$£-809]#,##0.00")')).toBe('£1,234.50');
+      expect(ev('=TEXT(1234.5,"[$-409]#,##0.00")')).toBe('1,234.50');
+    });
+
+    it('formats numbers through a bare @ section', () => {
+      expect(ev('=TEXT(42,"@")')).toBe('42');
+      expect(ev('=TEXT(1/3,"@")')).toBe('0.333333333333333');
+    });
+
+    it('prints fractional seconds', () => {
+      expect(ev('=TEXT(45000.123456,"hh:mm:ss.000")')).toBe('02:57:46.598');
+      expect(ev('=TEXT(45000.123456,"ss.0")')).toBe('46.6');
+    });
+
+    it('carries the day when the time rounds up to 24:00:00', () => {
+      expect(ev('=TEXT(43831.999999,"yyyy-mm-dd hh:mm:ss")')).toBe('2020-01-02 00:00:00');
+    });
+
+    it('honours [>n] conditions when choosing a section', () => {
+      expect(ev('=TEXT(2,"[>3]""big"";""small""")')).toBe('small');
+      expect(ev('=TEXT(5,"[>3]""big"";""small""")')).toBe('big');
+      expect(ev('=TEXT(5,"[<3]""low"";""high""")')).toBe('high');
+    });
+
+  });
+});
+
+describe('RATE, WORKDAY and TEXT rounding', () => {
+  const engine = new FormulaEngine();
+  const empty = { getRawCellValue: () => undefined };
+  function ev(formula: string): unknown {
+    const res = engine.evaluate(formula, empty);
+    return isFormulaError(res) ? res.code : res;
+  }
+
+  describe('audit formula b', () => {
+    it('RATE honours a non-zero fv', () => {
+      expect(ev('=RATE(10,0,-1000,2000)') as number).toBeCloseTo(Math.pow(2, 0.1) - 1, 8);
+      const r = ev('=RATE(10,-100,-1000,5000)') as number;
+      expect(typeof r).toBe('number');
+      const p = Math.pow(1 + r, 10);
+      expect(-1000 * p + (-100 * (p - 1)) / r + 5000).toBeCloseTo(0, 4);
+    });
+
+    it('WORKDAY and NETWORKDAYS reject huge inputs quickly', () => {
+      const t = Date.now();
+      expect(ev('=WORKDAY(45000,300000000)')).toBe('#NUM!');
+      expect(ev('=WORKDAY(45000,1E10)')).toBe('#NUM!');
+      expect(ev('=NETWORKDAYS(1,300000000)')).toBe('#NUM!');
+      expect(ev('=NETWORKDAYS(0,1E12)')).toBe('#NUM!');
+      expect(Date.now() - t).toBeLessThan(500);
+    });
+
+    it('TEXT carries a rounded 24:00:00 into the date', () => {
+      expect(ev('=TEXT(45000.999999999,"yyyy-mm-dd hh:mm:ss")')).toBe('2023-03-16 00:00:00');
+    });
+  });
+});
+
+describe('formula review fixes', () => {
+  type Rec = Record<string, unknown>;
+
+  function sheetOf(rows: unknown[][]): FormulaCellProvider {
+    return {
+      getRawCellValue: (r, c) => rows[r]?.[c],
+      getUsedRange: () => ({ rows: rows.length, cols: Math.max(0, ...rows.map((r) => r.length)) }),
+    };
+  }
+
+  const fe = new FormulaEngine();
+  const ev = (f: string, p: FormulaCellProvider = sheetOf([])): unknown => {
+    const r = fe.evaluate(f, p);
+    return isFormulaError(r) ? r.code : r;
+  };
+
+  describe('a reference qualified with the sheet own name', () => {
+    const columns: ColumnDef<Rec>[] = [
+      { key: 'a', title: 'A', dataType: 'number' },
+      { key: 'b', title: 'B' },
+    ];
+
+    it('is a precedent, so incremental recalc invalidates it', () => {
+      const sheet = new StableFormulaSheet<Rec>();
+      const base: GridRow<Rec>[] = [{ id: 'r1', data: { a: 1 } }];
+      sheet.setData(base, columns);
+      sheet.setView(base, columns);
+      sheet.wrapProvider((p) => {
+        const self: FormulaCellProvider = { ...p, resolveSheet: (n) => (n === 'P' ? self : undefined) };
+        return self;
+      });
+      let rows: GridRow<Rec>[] = [{ id: 'r1', data: { a: 1 }, formulas: { b: sheet.bind('=P!A1') } }];
+      sheet.setData(rows, columns);
+      sheet.setView(rows, columns);
+      expect(sheet.evaluate(rows[0], columns[1])).toBe(1);
+      rows = [{ ...rows[0], data: { a: 9 } }];
+      sheet.setData(rows, columns);
+      sheet.setView(rows, columns);
+      expect(sheet.evaluate(rows[0], columns[1])).toBe(9);
+    });
+  });
+
+  describe('dates before 1900', () => {
+    it('parsed text before 1900-01-01 is not a date', () => {
+      expect(ev('=DATEVALUE("1899-12-31")')).toBe('#VALUE!');
+      expect(ev('=YEAR("1899-12-31")')).toBe('#VALUE!');
+    });
+
+    it('EDATE and EOMONTH going before serial 1 are #NUM!', () => {
+      expect(ev('=EDATE(DATE(1900,1,1),-1)')).toBe('#NUM!');
+      expect(ev('=EOMONTH(DATE(1900,1,1),-2)')).toBe('#NUM!');
+      // Checked in Excel: the end of the month before serial 1 is serial 0, which Excel refuses
+      expect(ev('=EOMONTH(1,-1)')).toBe('#NUM!');
+    });
+
+    it('DATE still adds 1900 to a year below 1900', () => {
+      expect(ev('=YEAR(DATE(99,1,1))')).toBe(1999);
+    });
+  });
+
+  describe('LARGE and SMALL truncate k', () => {
+    it('truncates', () => {
+      expect(ev('=LARGE({10,20,30},1.9)')).toBe(30);
+      expect(ev('=SMALL({10,20,30},1.9)')).toBe(10);
+      expect(ev('=SMALL({10,20,30},2.2)')).toBe(20);
+    });
+    it('is #NUM! for k below 1 after truncating', () => {
+      expect(ev('=LARGE({10,20,30},0.9)')).toBe('#NUM!');
+      expect(ev('=SMALL({10,20,30},0.2)')).toBe('#NUM!');
+    });
+  });
+
+  describe('SUMIF and AVERAGEIF with a short sum range', () => {
+    const p = sheetOf([
+      [1, 10],
+      [2, 20],
+      [3, 30],
+    ]);
+    it('resizes the sum range to the criteria range', () => {
+      expect(ev('=SUMIF(A1:A3,">0",B1)', p)).toBe(60);
+      expect(ev('=AVERAGEIF(A1:A3,">1",B1)', p)).toBe(25);
+      expect(ev('=SUMIF(A1:A3,">1",B2:B2)', p)).toBe(30);
+    });
+    it('lists the resized range as a precedent', () => {
+      expect(fe.extractReferences('=SUMIF(A1:A3,">0",B1)').ranges).toContainEqual({ r1: 0, r2: 2, c1: 1, c2: 1 });
+      expect(fe.extractDependencies('=SUMIF(A1:A3,">0",B1)')).toContain('2:1');
+    });
+    it('leaves a full sized sum range alone', () => {
+      expect(ev('=SUMIF(A1:A3,">1",B1:B3)', p)).toBe(50);
+    });
+  });
+
+  describe('EOMONTH and Excel February 1900', () => {
+    it('sees the phantom 29 Feb 1900', () => {
+      expect(ev('=EOMONTH(DATE(1900,1,1),1)')).toBe(60);
+      expect(ev('=EDATE(DATE(1900,1,31),1)')).toBe(60);
+      expect(ev('=EOMONTH(DATE(1900,2,29),0)')).toBe(60);
+      expect(ev('=EOMONTH(DATE(1900,2,29),1)')).toBe(91);
+    });
+  });
+
+  describe('CHAR and CODE use Windows-1252 for 128 to 159', () => {
+    it('maps the euro and friends', () => {
+      expect(ev('=CHAR(128)')).toBe('€');
+      expect(ev('=CHAR(150)')).toBe('–');
+      expect(ev('=CODE("€")')).toBe(128);
+      expect(ev('=CODE("–")')).toBe(150);
+    });
+    it('keeps Latin-1 above 159', () => {
+      expect(ev('=CHAR(233)')).toBe('é');
+      expect(ev('=CODE("é")')).toBe(233);
+      expect(ev('=CHAR(160)')).toBe(' ');
+    });
   });
 });

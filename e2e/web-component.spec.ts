@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { expect, test, type Locator, type Page } from '@playwright/test';
+import { serveElementPage } from './element-fixture';
 
 /**
  * Runs the <cobalt-grid> bundle in a plain HTML page. The page and the bundle are served
@@ -8,18 +9,10 @@ import { expect, test, type Locator, type Page } from '@playwright/test';
  *   npm run build:packages
  */
 const root = process.cwd();
-const BUNDLE = path.join(root, 'packages/web-components/dist/cobalt-grid.bundle.js');
 const PAGE = path.join(root, 'e2e/fixtures/web-component.html');
 
 async function openPlain(page: Page, query = ''): Promise<void> {
-  await page.route('**/wc/**', async (route) => {
-    const url = new URL(route.request().url());
-    if (url.pathname.endsWith('/cobalt-grid.bundle.js')) {
-      await route.fulfill({ body: readFileSync(BUNDLE), contentType: 'text/javascript' });
-    } else {
-      await route.fulfill({ body: readFileSync(PAGE), contentType: 'text/html' });
-    }
-  });
+  await serveElementPage(page, '**/wc/**', readFileSync(PAGE));
   await page.goto(`/wc/index.html${query}`);
   await page.waitForFunction(() => (window as unknown as { __ready?: boolean }).__ready === true);
   await page.locator('cobalt-grid .body .row[data-ri]').first().waitFor();
@@ -265,17 +258,11 @@ test.describe('custom element in a plain HTML page', () => {
   });
 
   test('existing table hydration still works in the bundle', async ({ page }) => {
-    await page.route('**/wc/**', async (route) => {
-      const url = new URL(route.request().url());
-      if (url.pathname.endsWith('/cobalt-grid.bundle.js')) {
-        await route.fulfill({ body: readFileSync(BUNDLE), contentType: 'text/javascript' });
-      } else {
-        await route.fulfill({
-          contentType: 'text/html',
-          body: `<!doctype html><body><cobalt-grid theme="alpine" height="200px"><table><thead><tr><th data-key="p">Product</th><th data-key="n" data-type="number">N</th></tr></thead><tbody><tr data-id="a"><td>Alpha</td><td>3</td></tr><tr data-id="b"><td>Beta</td><td>9</td></tr></tbody></table></cobalt-grid><script type="module" src="./cobalt-grid.bundle.js"></script></body>`,
-        });
-      }
-    });
+    await serveElementPage(
+      page,
+      '**/wc/**',
+      `<!doctype html><body><cobalt-grid theme="alpine" height="200px"><table><thead><tr><th data-key="p">Product</th><th data-key="n" data-type="number">N</th></tr></thead><tbody><tr data-id="a"><td>Alpha</td><td>3</td></tr><tr data-id="b"><td>Beta</td><td>9</td></tr></tbody></table></cobalt-grid><script type="module" src="./cobalt-grid.bundle.js"></script></body>`
+    );
     await page.goto('/wc/table.html');
     await expect(page.locator('cobalt-grid .cell', { hasText: 'Alpha' })).toBeVisible();
     await page.locator('cobalt-grid [role="columnheader"]', { hasText: 'N' }).click();
