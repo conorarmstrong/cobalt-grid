@@ -49,6 +49,14 @@ The view keeps the active row and the editing row drawn when they leave the wind
 | `buildRowModel`, `buildRowModels`, `RowZone` | The model of one row, or of a run of rows, of the body or of a pinned zone. |
 | `buildCellModel`, `buildUtilityCells` | The model of one data cell, and the models of the drag, checkbox and row number cells of a row. |
 
+`@cobalt-grid/dom/row-features` holds the row features of the shared body. An adapter hands the view the ones its own body draws first, and loads the others by part.
+
+| Export | What it is |
+| --- | --- |
+| `rowFeatures` | The structural row features in hook order: group and totals rows, full-width rows, tree cells, detail rows, loading rows and row captions. |
+| `groupFeature`, `treeFeature`, `detailFeature`, `fullWidthFeature`, `loadingFeature`, `captionFeature` | One feature each. A feature does nothing for a grid that does not use it. |
+| `staticHooks` | The hooks of the features a grid needs, with no view, so a server render draws the same rows the view does. |
+
 `@cobalt-grid/dom/internal` holds the contracts of the shared body renderer: the view, the row and cell models, the slots, the feature, editor and gesture interfaces, and the `VNode` type. Nothing in it is public API yet.
 
 The stylesheet source of the grid lives in `src/css`. `@cobalt-grid/react/styles.css` is built from it.

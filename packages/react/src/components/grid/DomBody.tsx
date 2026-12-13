@@ -722,6 +722,7 @@ function StaticRow<T>({ m, row, bridge, paramsOf }: { m: RowModel; row: GridRow<
     delete attrs['data-ri'];
   }
   const style = styleProps(m.kind === 'pinnedTop' || m.kind === 'pinnedBottom' ? { ...m.style, top: undefined } : m.style);
+  void row;
   // The whole-row content the app draws goes where the model says, as the view's host does
   const slot = m.body?.slot;
   const inner = slot ? <RowContent row={{ kind: slot.kind as 'groupRow', params: slot.params, rev: 0 }} rowCtx={bridge.rowCtx} /> : null;
