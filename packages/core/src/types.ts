@@ -216,6 +216,11 @@ export interface ColumnDef<T = Record<string, unknown>> {
   title: string;
   field?: (keyof T & string) | (string & {});
   dataType?: CellDataType;
+  /**
+   * Whether the column can be a field of a pivot. `false` keeps it out of the pivot panel and out of
+   * a pivot set with `setPivot` or `restoreState`. Default `true`.
+   */
+  pivotable?: boolean;
   width?: number;
   minWidth?: number;
   maxWidth?: number;
@@ -854,6 +859,45 @@ export interface PivotConfig {
   defaultExpanded?: boolean;
   /** Narrow the rows the pivot is made from, by label, by total or to the top or bottom N. */
   filters?: PivotFilter[];
+  /**
+   * How the row labels are laid out. `'tabular'` (default) gives each row group column its own column
+   * and repeats the labels. `'outline'` also gives each its own column, but a group has a row of its own
+   * and its records leave the labels of their parents blank. `'compact'` puts every level in one column,
+   * `pivot::rows`, indented by level. `'outline'` and `'compact'` add group rows with the `rowSubtotals`
+   * of `'top'` unless `rowSubtotals` is set.
+   */
+  layout?: PivotLayoutMode;
+  /** Where the grand total row goes. Default `'bottom'`. */
+  grandTotalRow?: 'top' | 'bottom';
+  /** Where the row-total columns go, when `showRowTotals` is on. Default `'right'`. */
+  grandTotalColumn?: 'left' | 'right';
+  /**
+   * Fields kept out of the rows and columns that only narrow the records, like Excel's report filters.
+   * A `PivotFilter` with a `values` list on one of these keeps the records whose label is in the list.
+   */
+  filterColumns?: ColumnKey[];
+  /** Shade the cells of the value columns between colours, by size. `true` uses the default colours. */
+  heatMap?: boolean | PivotHeatMap;
+}
+
+export type PivotLayoutMode = 'compact' | 'outline' | 'tabular';
+
+/** How a pivot is shaded as a heat map. Row totals, subtotals and the grand total are left unshaded. */
+export interface PivotHeatMap {
+  /** Low to high, two or three hex colours. Default `['#ffffcc', '#fd8d3c', '#bd0026']`. */
+  colours?: [string, string] | [string, string, string];
+  /** `'table'` (default) runs one scale over every value cell. `'column'` runs one for each column. */
+  scope?: 'table' | 'column';
+}
+
+/** What the listener of `onPivotChanged` is told. */
+export interface PivotChangedEvent {
+  /** `'config'` is the pivot settings. `'layouts'` is the list of named layouts, which changed alone. */
+  type: 'config' | 'layouts';
+  /** The pivot settings now, without `processColumn` */
+  pivot: SerializedPivotConfig;
+  /** The names of the saved layouts now */
+  layouts: string[];
 }
 
 /** What `processColumn` is told about a column the pivot is making */

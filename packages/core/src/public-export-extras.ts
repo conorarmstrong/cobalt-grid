@@ -8,3 +8,4 @@ export {
   type BackgroundExportResult,
   type ExportProgress,
 } from './export-background.js';
+export { exportPivotToXlsx, type XlsxPivotExport, type XlsxPivotOptions } from './xlsx-pivot.js';

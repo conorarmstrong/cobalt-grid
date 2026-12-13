@@ -10,6 +10,8 @@ import {
   rememberPivotRow,
   type OutlineLeaf,
 } from './pivot-view.js';
+import { withPivotDateColumns } from './pivot-dates.js';
+import { applyHeatMap, effectiveRowSubtotals, layoutColumns, layoutRows } from './pivot-extras.js';
 import type { RowPipelineHook } from './grid-engine.js';
 import { RowKeyError } from './types.js';
 import { groupByValue } from './group-by.js';
@@ -57,6 +59,8 @@ export interface EnterpriseLabels {
   total?: (name: string) => string;
   /** The pivot grand total row. Default `Grand Total`. */
   grandTotal?: string;
+  /** The title of the one row label column of a compact pivot. Default `Row Labels`. */
+  rowLabels?: string;
 }
 
 // ==================== MULTI-LEVEL ROW GROUPING ====================
@@ -1028,7 +1032,7 @@ function planPivot<T>(
             ...shape(srcCol, vc),
             width: 140,
             align: 'right',
-            pinned: 'right',
+            pinned: pivot.grandTotalColumn === 'left' ? 'left' : 'right',
             sortable: true,
           },
           'rowTotal',
@@ -1038,6 +1042,13 @@ function planPivot<T>(
         )
       );
     }
+  }
+
+  if (pivot.grandTotalColumn === 'left' && totalKeys.length > 0) {
+    // The totals sit after the row group columns, before the columns they total
+    const n = pivot.rowGroupColumns.length;
+    const totals = columns.splice(columns.length - totalKeys.length, totalKeys.length);
+    columns.splice(n, 0, ...totals);
   }
 
   return { rgCols, pvCols, pivotKeys, colKeys, totalKeys, columns, subtotals };
@@ -1054,6 +1065,8 @@ interface PivotCache<T> {
   plans: PivotPlanEntry<T>[];
   /** The columns of the last plan, handed on to a new plan that made the same ones */
   columns: ColumnDef<T>[] | null;
+  /** The last columns shaped by the layout */
+  layout?: { src: ColumnDef<T>[]; layout: PivotConfig['layout']; keys: ColumnKey[]; label: string | undefined; out: ColumnDef<T>[] };
 }
 
 interface PivotPlanEntry<T> {
@@ -1104,7 +1117,8 @@ function cachedPlan<T>(
       e.pivot.sortColumns === pivot.sortColumns &&
       e.pivot.columnSubtotals === pivot.columnSubtotals &&
       e.pivot.processColumn === pivot.processColumn &&
-      e.pivot.showRowTotals === pivot.showRowTotals
+      e.pivot.showRowTotals === pivot.showRowTotals &&
+      e.pivot.grandTotalColumn === pivot.grandTotalColumn
   );
   if (hit) return hit.plan;
   const plan = planPivot(source, sourceColumns, pivot, labels);
@@ -1141,9 +1155,12 @@ function buildPivot<T>(
     return { columns: sourceColumns, rows };
   }
 
+  sourceColumns = withPivotDateColumns(sourceColumns, pivot);
   rows = filterPivotRows(rows, sourceColumns, pivot, computeAggregation as PivotAggregate, cache?.filter);
   const plan = cache ? cachedPlan(cache, rows, sourceColumns, pivot, labels) : planPivot(rows, sourceColumns, pivot, labels);
-  const { rgCols, pvCols, pivotKeys, colKeys, totalKeys, columns } = plan;
+  const { rgCols, pvCols, pivotKeys, colKeys, totalKeys } = plan;
+  const columns = plan.columns;
+  const rowSubtotals = effectiveRowSubtotals(pivot);
   const colMap = new Map<ColumnKey, ColumnDef<T>>();
   for (const col of sourceColumns) colMap.set(col.key, col);
   const valueSrc = pivot.valueColumns.map((vc) => colMap.get(vc.colKey));
@@ -1259,10 +1276,10 @@ function buildPivot<T>(
   const order = (list: GridRow<T>[]): GridRow<T>[] => (sorts ? sortRows(list, columns, sorts) : list);
 
   const outRows: GridRow<T>[] =
-    pivot.rowSubtotals && rgCols.length >= 2
+    rowSubtotals && rgCols.length >= 2
       ? buildOutline(leaves, {
           rowGroupColumns: pivot.rowGroupColumns,
-          position: pivot.rowSubtotals,
+          position: rowSubtotals,
           fill: fillCells,
           escape: escapePivotSegment,
           isOpen: (key) => pivot.expandedGroups?.[key] ?? pivot.defaultExpanded ?? true,
@@ -1286,10 +1303,13 @@ function buildPivot<T>(
       groupValue: labels?.grandTotal ?? 'Grand Total',
     };
     rememberPivotRow(grand, { items: rows, byPivot: globalByPivot, index: pivotIndex });
-    outRows.push(grand);
+    if (pivot.grandTotalRow === 'top') outRows.unshift(grand);
+    else outRows.push(grand);
   }
 
-  return { columns, rows: outRows };
+  layoutRows(outRows, pivot);
+  const shown = applyHeatMap(pivot, layoutColumns(columns, pivot, labels?.rowLabels ?? 'Row Labels'), outRows);
+  return { columns: shown, rows: outRows };
 }
 
 // ==================== MASTER-DETAIL INTERLEAVING ====================
@@ -1464,8 +1484,19 @@ export function createEnterprisePipelineHook<T = Record<string, unknown>>(option
     },
     transformColumns(columns, state) {
       if (!pivotIsActive(state.pivot)) return columns;
-      const source = filterPivotRows(filteredFor(state), state.columns, state.pivot, computeAggregation as PivotAggregate, pivotCache.filter);
-      return cachedPlan(pivotCache, source, state.columns, state.pivot, labels).columns;
+      const sourceColumns = withPivotDateColumns(state.columns, state.pivot);
+      const source = filterPivotRows(filteredFor(state), sourceColumns, state.pivot, computeAggregation as PivotAggregate, pivotCache.filter);
+      const made = cachedPlan(pivotCache, source, sourceColumns, state.pivot, labels).columns;
+      // The same columns come back while the layout is the same, so they keep their identity
+      const m = pivotCache.layout;
+      let shaped: ColumnDef<T>[];
+      if (m && m.src === made && m.layout === state.pivot.layout && m.keys === state.pivot.rowGroupColumns && m.label === labels?.rowLabels) shaped = m.out;
+      else {
+        shaped = layoutColumns(made, state.pivot, labels?.rowLabels ?? 'Row Labels');
+        pivotCache.layout = { src: made, layout: state.pivot.layout, keys: state.pivot.rowGroupColumns, label: labels?.rowLabels, out: shaped };
+      }
+      // The rows are built before the columns, so the heat map reads the rows just made
+      return state.pivot.heatMap && tableMemo ? applyHeatMap(state.pivot, shaped, tableMemo.result) : shaped;
     },
   };
 }

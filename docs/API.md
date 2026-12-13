@@ -605,6 +605,7 @@ The hook behind this is `useControlledGridState(engine, props)`. The component c
 | `formulas` | `boolean` | `true` | Set `false` to treat `=...` values in this column as literal text even when `enableFormulas` is on. Use `defaultColumn: { formulas: false }` with `formulas: true` on chosen columns to opt in per column. |
 | `aggFunc` | `AggregationFnName \| CustomAggregationFn<T>` | none | Aggregate shown on group rows. Pivot value columns carry their own `aggFunc`. |
 | `groupBy` | `'year' \| 'quarter' \| 'month' \| ((value: unknown, row: GridRow<T>) => unknown)` | none | What rows are grouped by when this column is a grouping column, in place of the cell value. The three names read a date cell and group by `2024`, `2024 Q1` or `2024-03`. A function gets the cell value and the row and returns the value to group by. `null` and `undefined`, and a cell that is not a date for the three names, fall in the blank group. The group key is built from the value returned, as `when=2024-03`. Groups appear in the order the rows hold, so sort the column for time order. Not used by pivot or server-side groups. |
+| `pivotable` | `boolean` | `true` | `false` keeps the column out of the pivot panel, and out of the lists of a layout given to `setPivotLayout` or `loadPivotLayout`. `engine.setPivot` does not check it. See [Pivot tables](#pivot-tables). |
 | `totalAs` | `'percentOfTotal' \| 'percentOfParent'` | none | With `aggFunc`, shows the total of a group, and of a group totals row, as text in percent of a whole, such as `25%`: `'percentOfTotal'` of the same aggregate over every filtered row, `'percentOfParent'` of the group it sits in, which is the whole for the top level. The text is formatted with the column's `locale` and `decimals` (one decimal by default). A group whose whole is zero or not a number shows `null`. Row groups only, not tree, pivot or server-side groups. The grand total row keeps its own value. |
 | `options` | `SelectOption[]` | none | Choices for `select` and `badge`. |
 | `currency` | `string` | grid's `currency`, then `'USD'` | ISO currency code for `currency`. |
@@ -1955,7 +1956,10 @@ How the operators behave is described under [Filtering](GETTING_STARTED.md#filte
 
 | Type | Fields |
 | --- | --- |
-| `PivotConfig` | `enabled`, `rowGroupColumns: ColumnKey[]`, `pivotColumns: ColumnKey[]`, `valueColumns: Array<{ colKey, aggFunc, label? }>`, `showRowTotals?`, `showGrandTotal?`, `sortColumns?`, `processColumn?`, `rowSubtotals?`, `columnSubtotals?`, `expandedGroups?`, `defaultExpanded?`, `filters?`. The pivot is active only when `enabled` is true and `valueColumns` is not empty. See [Pivot tables](#pivot-tables). |
+| `PivotConfig` | `enabled`, `rowGroupColumns: ColumnKey[]`, `pivotColumns: ColumnKey[]`, `valueColumns: Array<{ colKey, aggFunc, label? }>`, `showRowTotals?`, `showGrandTotal?`, `sortColumns?`, `processColumn?`, `rowSubtotals?`, `columnSubtotals?`, `expandedGroups?`, `defaultExpanded?`, `filters?`, `layout?: PivotLayoutMode`, `grandTotalRow?: 'top' \| 'bottom'`, `grandTotalColumn?: 'left' \| 'right'`, `filterColumns?: ColumnKey[]`, `heatMap?: boolean \| PivotHeatMap`. The pivot is active only when `enabled` is true and `valueColumns` is not empty. See [Pivot tables](#pivot-tables). |
+| `PivotLayoutMode` | `'compact' \| 'outline' \| 'tabular'`. How the row labels are laid out. |
+| `PivotHeatMap` | `{ colours?: [string, string] \| [string, string, string], scope?: 'table' \| 'column' }`. Colours are hex, low to high. Default `['#ffffcc', '#fd8d3c', '#bd0026']` and `'table'`. |
+| `PivotChangedEvent` | `{ type: 'config' \| 'layouts', pivot: SerializedPivotConfig, layouts: string[] }`. What `onPivotChanged` is given. |
 | `PivotColumnParams` | `{ column, kind: 'value' \| 'rowTotal' \| 'subtotal', pivotValues: string[], valueColumn, aggFunc }`. What `processColumn` is given. |
 | `PivotFilter` | `{ colKey, label?, values?, total?, top? }`. See [Pivot filters](#pivot-filters). |
 | `PivotLabelOperator` | `'equals' \| 'notEquals' \| 'contains' \| 'notContains' \| 'startsWith' \| 'endsWith'`. |
@@ -1985,7 +1989,11 @@ Everything below is off or unchanged until you set it. A pivot with none of thes
 - **Records behind a cell.** `getPivotRecords(row, column?)` returns the records a pivot row or cell was made from, as the rows after the pivot's filters. Give a column the pivot made for one cell, or no column for the whole row. It works for subtotal rows, subtotal columns and the grand total, and returns an empty list for a row that is not from a pivot. With `onPivotDrillDown`, the menu of a pivot cell gets Show records. Use `contextMenuItems` to add your own entry.
 - **Subtotals.** With two or more `rowGroupColumns`, `rowSubtotals: 'top' | 'bottom'` adds a row for each group above the last column, placed above or below its rows. These are group rows (`kind: 'group'`) with a `groupKey` that starts `pivot-group::`, and show the totals of the group in each value column. With two or more `pivotColumns`, `columnSubtotals: 'start' | 'end'` adds a column for each group of pivot columns, at the start or end of the group, titled Total and the label of the group. With columns subtotalled, a made column puts its parent labels in `groupHeader` as a path, so the header has a row for each level.
 - **Open and close groups.** A subtotal row has a chevron. Click it, or press Enter or Space on it, as with grouped rows. `expandedGroups` holds the state by `groupKey`, and `defaultExpanded` (default `true`) is the state of a group not listed. `engine.toggleGroupExpanded(groupKey)` flips one group and `engine.setPivotRowsExpanded(open)` sets them all. A closed group shows only its own row. Column groups open and close from the header row above them, as other column groups do. A closed group keeps its subtotal column, and the other columns are hidden through `hiddenColumns`. `engine.getPivotColumns()` lists every column the pivot makes, hidden or not.
-- **Grand total.** Always the last row, and not a subtotal. Its position cannot be changed.
+- **Grand total.** A row that is not a subtotal, last by default. `grandTotalRow: 'top'` puts it first. `showGrandTotal: false` leaves it out. `grandTotalColumn: 'left'` moves the row-total columns, which are the grand total of each row, to just after the row labels and pins them left. `showRowTotals: false` leaves them out.
+- **Layout.** `layout` sets how the row labels look with two or more `rowGroupColumns`. `'tabular'` (default) gives each its own column and repeats the labels, as before. `'outline'` also gives each its own column, adds a group row for each parent above its records (as `rowSubtotals: 'top'`, unless you set `rowSubtotals`) and leaves the parent labels of a record blank. `'compact'` makes the same group rows but puts every level in one column, `pivot::rows`, titled Row Labels (the `pivotRowLabels` text), with the records indented by their depth. Compact cannot be sorted by its column. Sort on a value column instead.
+- **Parts of a date.** A field key `orderDate::year` is a part of the date column `orderDate`, for `rowGroupColumns`, `pivotColumns`, `filterColumns`, `filters` and `valueColumns`. The parts are `year` (`2024`), `quarter` (`2024 Q1`), `month` (`2024-03`), `week` (`2024-W09`, ISO week and ISO year) and `day` (`2024-03-07`), as text that sorts in time order. Any column works, and a value that is not a date is blank. `PIVOT_DATE_PARTS` (and its type `PivotDatePart`), `pivotDateKey(colKey, part)`, `parsePivotDateKey(key)` and `pivotDatePart(part, value)` build and read them. The part names and the titles `Order Date (Year)` are English.
+- **Report filters.** `filterColumns` lists fields that only narrow the records, and take no row or column. A `PivotFilter` on one of them, usually `{ colKey, values }`, keeps the records whose label is listed. `pivotFieldLabels(rows, columns, key)` gives the labels of a field for a list of choices.
+- **Heat map.** `heatMap: true`, or a `PivotHeatMap`, shades the cells of the value columns by size. `'table'` runs one scale over every value cell, `'column'` one for each column. Row totals, subtotals and the grand total are not shaded. `pivotHeatMap(pivot, columns, rows)` gives the scale and the smallest and largest numbers (`PivotHeatMapInfo`), which `ColourScaleLegend` can draw as a key. The panel does this.
 
 #### Pivot filters
 
@@ -1998,11 +2006,11 @@ Everything below is off or unchanged until you set it. A pivot with none of thes
 | `total` | `{ by?, operator: PivotTotalOperator, value, value2? }`. Keeps labels whose total passes. The total is the aggregate of `valueColumns[by]` (default 0) over the label's records. `value2` ends a `between`. |
 | `top` | `{ n, by?, bottom? }`. Keeps the `n` labels with the largest total, or the smallest with `bottom`. Labels are ranked among those under the same parents, so a filter on the second row group keeps the top `n` of each parent. |
 
-A filter on a column that is not in either list is ignored. These filters are separate from the grid's own filters, which still apply first.
+A filter on a column that is not in `rowGroupColumns`, `pivotColumns` or `filterColumns` is ignored. These filters are separate from the grid's own filters, which still apply first.
 
 #### Pivot panel
 
-`PivotPanel` is a React component that sets the pivot of an engine. It is not part of the grid and has no side bar of its own, so put it in any side bar or page. It has a switch for the pivot view, a list of every column with the area it is in (Not used, Rows, Columns or Values), the three areas with each field's order and the function of each value, and a live region that says where a field went. Fields can be dragged to an area, or moved with the lists and the up and down buttons. Everything the mouse does the keyboard does. Its code is a lazy part, `'pivotPanel'`, and loads when the component first shows.
+`PivotPanel` is a React component that sets the pivot of an engine. It is not part of the grid and has no side bar of its own, so put it in any side bar or page. It has a switch for the pivot view, the row layout, where the grand total row and the grand total column go, a heat map switch with its key, a list of every column with the area it is in (Not used, Rows, Columns, Values or Filters), the areas with each field's order and the function of each value, a list of values to tick for each field in Filters, saved layouts (a name to save under, and a list to load or delete from), an Export to Excel button and a live region that says where a field went. A column with `pivotable: false` is not listed. A date column also lists its year, quarter, month, week and day. Fields can be dragged to an area, or moved with the lists and the up and down buttons. Everything the mouse does the keyboard does. Its code is a lazy part, `'pivotPanel'`, and loads when the component first shows.
 
 | Prop | Type | Default | Description |
 | --- | --- | --- | --- |
@@ -2013,6 +2021,53 @@ A filter on a column that is not in either list is ignored. These filters are se
 | `className`, `style` | `string`, `React.CSSProperties` | none | Added to the panel. |
 
 `PivotPanelProps<T>` is the type of the props.
+
+#### Pivot layouts and events
+
+These are functions of an engine, exported from `@cobalt-grid/core`. They are not methods, so a grid that does not use them does not carry them.
+
+| Function | Description |
+| --- | --- |
+| `getPivotLayout(engine)` | The pivot settings as a `SerializedPivotConfig`: without `processColumn`, safe to store as JSON. |
+| `setPivotLayout(engine, layout)` | Applies a layout in the way `restoreState` does, and returns a `RestoreReport` of what did not fit the columns, such as a missing field. A column with `pivotable: false` does not fit. The layout replaces the settings: what it does not name goes back to its default. Whether the pivot is on is kept unless the layout names `enabled`. |
+| `savePivotLayout(engine, name)` | Saves the settings now under a name, replacing a layout of that name. |
+| `loadPivotLayout(engine, name)` | Applies a saved layout, as `setPivotLayout` does. Returns null when there is none of that name. |
+| `deletePivotLayout(engine, name)` | Forgets a layout. Returns whether there was one. |
+| `getPivotLayoutNames(engine)` | The names, in the order they were first saved. |
+| `getPivotLayouts(engine)` | Copies of the saved layouts, by name. Store them, for example as JSON. |
+| `setPivotLayouts(engine, layouts)` | Replaces the saved layouts with these, for example ones you stored. Returns a `RestoreReport` for entries that are not objects. |
+| `onPivotChanged(engine, listener)` | Calls `listener` with a `PivotChangedEvent` after the pivot settings change by any means, such as `setPivot`, `setPivotLayout` or `restoreState` (`type: 'config'`), and after a layout is saved, deleted or replaced (`type: 'layouts'`). `pivot` holds the settings now and `layouts` the names. Returns a function that stops listening. A listener that throws does not stop the others or undo the change. |
+
+`restoreState` reads a date part such as `when::year` as a field of its column, and keeps `layout`, `grandTotalRow`, `grandTotalColumn`, `filterColumns` and `heatMap` as given, without checking their values. The saved layouts belong to the engine and are not part of `serializeState`, so `persistState` does not keep them. Keep them with `getPivotLayouts` and `setPivotLayouts`. The pivot panel has a saved layouts list that uses them.
+
+#### Records behind a cell, tree map and Excel export
+
+`PivotRecordsDialog` shows the records behind a pivot cell in a table, and lets people edit them. Show it from `onPivotDrillDown`, with `records` from its parameters. A cell of a column whose `editable` is true can be changed, with Enter or by leaving the cell, and Escape puts back what was there. The change goes to the data with `engine.updateCell`, so the pivot builds again. A number column reads a number and marks text it cannot read as invalid. The records stay listed by key after an edit, even if the new value moves one out of the cell. The dialog is a plain section, so put it in a modal, a popover or a side bar of your own. Its code is the `'pivotPanel'` lazy part.
+
+| Prop | Type | Default | Description |
+| --- | --- | --- | --- |
+| `engine` | `GridEngine<T>` | required | The engine of the grid. |
+| `records` | `GridRow<T>[]` | required | The records to list, from `PivotDrillParams` or `getPivotRecords(row, column?)`. |
+| `title` | `string` | the `pivotDrillTitle` text | Name of the dialog. |
+| `onClose` | `() => void` | none | Called by the Close button and by Escape. Without it there is no Close button. |
+| `localeText`, `theme`, `dir`, `className`, `style` | as `PivotPanel` | | |
+
+`PivotRecordsDialogProps<T>` is the type of the props.
+
+`PivotTreeMap` draws a tree map from the pivot of an engine: one rectangle for each row of the pivot, nested by the row group columns and sized by one value. It is SVG, follows the pivot, and draws nothing but a message while the pivot is off or has no row group column. Group rows, the grand total and values of zero or less are not drawn. The size is the row total of the value when `showRowTotals` is on, and otherwise the sum of its columns. Its code is the `'pivotPanel'` lazy part.
+
+| Prop | Type | Default | Description |
+| --- | --- | --- | --- |
+| `engine` | `GridEngine<T>` | required | The engine of the grid. |
+| `valueIndex` | `number` | `0` | Which of the pivot's `valueColumns` sizes the cells. |
+| `width`, `height` | `number` | `600`, `320` | Size of the drawing in pixels. |
+| `locale` | `string` | the browser's | BCP 47 locale for the numbers. |
+| `onCellClick` | `(path: string[]) => void` | none | Called with the labels of a cell, outermost group first, when it is clicked or chosen with Enter or Space. |
+| `localeText`, `theme`, `dir`, `className`, `style` | as `PivotPanel` | | |
+
+`PivotTreeMapProps<T>` is the type of the props. `pivotTreeMapLeaves(pivot, sourceColumns, pivotColumns, rows, valueIndex?)` gives the rows as `PivotTreeMapLeaf` values, `{ path: string[], value: number }`, for a chart of your own. Another chart type for the grid's charts is not added here.
+
+`exportPivotToXlsx(rows, columns, pivot, options?)` writes an `.xlsx` with a native Excel pivot table: a Pivot sheet, a Data sheet with the records, and the pivot cache and table parts, so Excel opens a pivot it can refresh and change. `rows` are the records before the pivot and `columns` their columns. It returns `{ bytes, warnings }`. The pivot's `filters` are applied to the records written, because Excel cannot hold a top N or a total test. Row groups, pivot columns and `filterColumns` (as page fields) become the table's fields, in order. A parts-of-a-date field becomes a column of the Data sheet. Values become data fields: `sum`, `avg`, `min`, `max`, `count`, `stdDev` and `variance` map to Excel's, and a value with another function is left out and listed in `warnings`. `layout`, `rowSubtotals` and `showRowTotals` are kept. A grand total at the top or the left, `heatMap`, `columnSubtotals` and `processColumn` are not, and `warnings` says so. Excel is told to refresh the pivot when the file opens, and the Pivot sheet holds the values from `table`, for viewers that do not build pivots. The XML was checked against the spreadsheet schema by unzipping it and testing its parts and relationships. It was not opened in Excel by this library, so open the file once in Excel before relying on it. `XlsxPivotOptions` is `{ dataSheetName?: string, pivotSheetName?: string, pivotName?: string, table?: { columns, rows }, created?: Date }`. `table` is the pivot as the grid shows it, `engine.getPivotColumns()` and the rows of `engine.getState().processedRows`, and gives the values on the Pivot sheet. Without it that sheet holds only the report filters until Excel refreshes, and `XlsxPivotExport` is `{ bytes: Uint8Array, warnings: string[] }`. The pivot panel has an Export to Excel button that writes the records the grid has after its filters.
 
 #### Tree aggregation
 
@@ -2896,7 +2951,7 @@ These pure functions power the engine and can be used on their own.
 | `getPivotRecords(row, column?)` | The records a pivot row or cell was made from. See [Pivot tables](#pivot-tables). |
 | `resolveCellSpans(rows, columns)` | Resolves `colSpan` and `rowSpan` into a `Map<'row:col', CellSpanInfo>`. |
 | `createEnterprisePipelineHook(options?)` | The hook that applies pivot, tree, grouping and master-detail. `options.labels` is an `EnterpriseLabels`. The hook has `setLabels(labels)`, and the engine needs `invalidateCaches()` after it to show them. |
-| `EnterpriseLabels` | `{ blank?, all?, total?(name), grandTotal? }`. The words for a blank group, the pivot column shown when nothing is pivoted, a pivot row-total column and the pivot grand total. They default to `(Blank)`, All, Total X and Grand Total. Group keys and pivot column keys stay English whatever you set, because saved state refers to them. |
+| `EnterpriseLabels` | `{ blank?, all?, total?(name), grandTotal?, rowLabels? }`. The words for a blank group, the pivot column shown when nothing is pivoted, a pivot row-total column, the pivot grand total and the row label column of a compact pivot. They default to `(Blank)`, All, Total X, Grand Total and Row Labels. Group keys and pivot column keys stay English whatever you set, because saved state refers to them. |
 
 
 ## Input and output
@@ -3885,7 +3940,7 @@ The element does not have these React grid features:
 - From the editing tools, the audit log. Text that a number or date column cannot read is kept as text and counted in `cobalt-paste`, but the cell gets no warning mark.
 - Row selection, the context menu, the formula bar, the export menu and the Undo and Redo buttons are off until their attribute is set, so an existing page looks as it did. The editing code loads just after the grid is drawn, so an edit made in the first moments has no step to undo.
 - Charts (`enableCharts`) and the multi views.
-- `PivotPanel`, `enablePivotSwitch` and `onPivotDrillDown`. Pivot settings, subtotals, filters and `getPivotRecords` work, and subtotal rows open and close in the element as grouped rows do.
+- `PivotPanel`, `PivotRecordsDialog`, `PivotTreeMap`, `enablePivotSwitch` and `onPivotDrillDown`. Pivot settings, layouts, date parts, the heat map, saved layouts (`savePivotLayout` and the rest), `onPivotChanged`, `exportPivotToXlsx`, subtotals, filters and `getPivotRecords` work, and subtotal rows open and close in the element as grouped rows do.
 - Formula help, formula previews and checks (`validateFormula`), cell notes, merging cells by hand, `namedRanges`, conditional formatting rules, colour scales, `overlays`, and the `cellClassRules` and `editableWhen` column settings. See [Sheet tools](#sheet-tools).
 - The column option `floatingFilterComponent`, the filter settings `valuesFollowFilters` and `valueTree`, and `AND` and `OR` typed in a floating filter box. The element's filter menu has no such value lists, and its floating filter box reads one condition. The element has no `searchOptions`, so no fuzzy search; call `engine.setFilterOptions` on its engine.
 - `onFilterOpened` and `onFilterClosed`. The filter box is part of the column menu, so use `cobalt-menu-open` with `menu: 'column'` and `cobalt-menu-close`. The element has no side bar.
@@ -4242,6 +4297,7 @@ The chart, Kanban, Gantt and calendar keys also apply when those components are 
 | `pivotAll` | All |
 | `pivotTotal` | Total {name} |
 | `pivotGrandTotal` | Grand Total |
+| `pivotRowLabels` | Row Labels |
 | `pivot` | Pivot |
 | `pivotShowRecords` | Show records |
 | `pivotPanelLabel` | Pivot fields |
@@ -4260,6 +4316,37 @@ The chart, Kanban, Gantt and calendar keys also apply when those components are 
 | `pivotAggDistinct` | Distinct count |
 | `pivotNeedsValue` | Add a field to Values to see the pivot. |
 | `announcePivotMoved` | {field} moved to {area} |
+| `pivotFilters` | Filters |
+| `pivotFilterValuesFor` | Values for {field} |
+| `pivotFilterAll` | (All) |
+| `pivotLayoutLabel` | Row layout |
+| `pivotLayoutCompact` | Compact |
+| `pivotLayoutOutline` | Outline |
+| `pivotLayoutTabular` | Tabular |
+| `pivotGrandRowLabel` | Grand total row |
+| `pivotGrandColumnLabel` | Grand total column |
+| `pivotPosOff` | Off |
+| `pivotPosTop` | Top |
+| `pivotPosBottom` | Bottom |
+| `pivotPosLeft` | Left |
+| `pivotPosRight` | Right |
+| `pivotHeatMap` | Heat map |
+| `pivotHeatLegend` | Heat map key |
+| `pivotSavedLayouts` | Saved layouts |
+| `pivotLayoutName` | Layout name |
+| `pivotLayoutSave` | Save |
+| `pivotLayoutLoad` | Load |
+| `pivotLayoutDelete` | Delete |
+| `pivotLayoutChoose` | Choose a layout |
+| `pivotExportXlsx` | Export to Excel |
+| `pivotDrillTitle` | Records behind the cell |
+| `pivotDrillCount` | {count} records |
+| `pivotDrillClose` | Close |
+| `pivotDrillEmpty` | No records. |
+| `pivotDrillEditCell` | Edit {column} of record {id} |
+| `pivotTreeMapLabel` | Tree map of {value} |
+| `pivotTreeMapEmpty` | Nothing to draw. Add a row field and a value. |
+| `pivotTreeMapCell` | {label}: {value} |
 | `clear` | Clear |
 | `and` | and |
 | `tooManyValues` | Showing the first {n} values. Search to narrow. |

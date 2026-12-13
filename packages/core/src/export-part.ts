@@ -8,3 +8,4 @@ export { exportToArrowBytes } from './arrow-export.js';
 export { exportToParquetBytes } from './parquet-export.js';
 export { exportInBackground } from './export-background.js';
 export { exportToExcelXml } from './excel-xml.js';
+export { exportPivotToXlsx } from './xlsx-pivot.js';

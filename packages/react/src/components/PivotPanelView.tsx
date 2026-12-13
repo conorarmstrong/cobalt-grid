@@ -1,10 +1,14 @@
 'use client';
 
 import React, { useEffect, useId, useMemo, useRef, useState } from 'react';
-import type { AggregationFnName, ColumnDef, GridEngine, PivotConfig } from '@cobalt-grid/core';
+import { PIVOT_DATE_PARTS, pivotDateKey, type AggregationFnName, type ColumnDef, type GridEngine, type PivotConfig, type PivotDatePart } from '@cobalt-grid/core';
 import { themeClassFor, type CobaltGridThemeSetting } from './autoTheme.js';
 import { Icon } from './grid/icons.js';
 import { createTranslator, type LocaleKey, type LocaleText } from './grid/locale.js';
+import { PivotExportButton, PivotFilterValues, PivotLayouts, PivotOptions } from './PivotPanelParts.js';
+
+export { PivotRecordsDialogView, type PivotRecordsDialogProps } from './PivotRecordsDialogView.js';
+export { PivotTreeMapView, type PivotTreeMapProps } from './PivotTreeMapView.js';
 
 export interface PivotPanelProps<T = Record<string, unknown>> {
   /** The engine of the grid, from `onGridReady` or `apiRef.current.engine` */
@@ -19,9 +23,11 @@ export interface PivotPanelProps<T = Record<string, unknown>> {
   style?: React.CSSProperties;
 }
 
-type Area = 'rows' | 'columns' | 'values';
-const AREAS: Area[] = ['rows', 'columns', 'values'];
-const AREA_TITLE: Record<Area, LocaleKey> = { rows: 'pivotRowGroups', columns: 'pivotColumnLabels', values: 'pivotValues' };
+type Area = 'rows' | 'columns' | 'values' | 'filters';
+const AREAS: Area[] = ['rows', 'columns', 'values', 'filters'];
+const AREA_TITLE: Record<Area, LocaleKey> = { rows: 'pivotRowGroups', columns: 'pivotColumnLabels', values: 'pivotValues', filters: 'pivotFilters' };
+const DATE_TYPES = new Set(['date', 'datetime']);
+const partTitle = (part: PivotDatePart): string => part[0].toUpperCase() + part.slice(1);
 const AGGS: Array<[AggregationFnName, LocaleKey]> = [
   ['sum', 'sum'],
   ['avg', 'avg'],
@@ -39,6 +45,7 @@ function areaOf(pivot: PivotConfig, key: string): Area | null {
   if (pivot.rowGroupColumns.includes(key)) return 'rows';
   if (pivot.pivotColumns.includes(key)) return 'columns';
   if (pivot.valueColumns.some((v) => v.colKey === key)) return 'values';
+  if (pivot.filterColumns?.includes(key)) return 'filters';
   return null;
 }
 
@@ -67,13 +74,30 @@ export function PivotPanelView<T = Record<string, unknown>>({
   const dragKey = useRef<string | null>(null);
 
   const pivot = state.pivot;
-  const columns = state.columns;
+  // The fields: every column that may be pivoted, and the parts of each date column
+  const columns = useMemo(() => {
+    const out: ColumnDef<T>[] = [];
+    for (const c of state.columns) {
+      if (c.pivotable === false) continue;
+      out.push(c);
+      if (DATE_TYPES.has(c.dataType ?? '')) {
+        for (const part of PIVOT_DATE_PARTS) out.push({ key: pivotDateKey(c.key, part), title: `${c.title} (${partTitle(part)})` });
+      }
+    }
+    return out;
+  }, [state.columns]);
   const byKey = useMemo(() => new Map(columns.map((c) => [c.key, c] as const)), [columns]);
   const titleOf = (key: string): string => byKey.get(key)?.title ?? key;
   const areaName = (area: Area): string => t(AREA_TITLE[area]);
 
   const keysOf = (area: Area): string[] =>
-    area === 'rows' ? pivot.rowGroupColumns : area === 'columns' ? pivot.pivotColumns : pivot.valueColumns.map((v) => v.colKey);
+    area === 'rows'
+      ? pivot.rowGroupColumns
+      : area === 'columns'
+        ? pivot.pivotColumns
+        : area === 'filters'
+          ? (pivot.filterColumns ?? [])
+          : pivot.valueColumns.map((v) => v.colKey);
 
   const defaultAgg = (col: ColumnDef<T> | undefined): AggregationFnName =>
     col?.dataType && NUMERIC.has(col.dataType) ? 'sum' : 'count';
@@ -88,10 +112,14 @@ export function PivotPanelView<T = Record<string, unknown>>({
     const insert = <V,>(list: V[], item: V): void => {
       list.splice(index === undefined ? list.length : Math.max(0, Math.min(index, list.length)), 0, item);
     };
+    const filterColumns = (current.filterColumns ?? []).filter((k) => k !== key);
     if (to === 'rows') insert(rowGroupColumns, key);
     else if (to === 'columns') insert(pivotColumns, key);
     else if (to === 'values') insert(valueColumns, kept ?? { colKey: key, aggFunc: defaultAgg(byKey.get(key)) });
-    engine.setPivot({ rowGroupColumns, pivotColumns, valueColumns });
+    else if (to === 'filters') insert(filterColumns, key);
+    // A filter on a field that is not used any more would only confuse a later pivot
+    const filters = to === null && current.filters ? current.filters.filter((f) => f.colKey !== key) : current.filters;
+    engine.setPivot({ rowGroupColumns, pivotColumns, valueColumns, filterColumns: filterColumns.length > 0 ? filterColumns : undefined, filters });
     setAnnouncement(to ? t('announcePivotMoved', { field: titleOf(key), area: areaName(to) }) : '');
   };
 
@@ -151,6 +179,7 @@ export function PivotPanelView<T = Record<string, unknown>>({
         <span>{t('pivot')}</span>
       </label>
       {pivot.valueColumns.length === 0 && <p className="cg-pivot-hint">{t('pivotNeedsValue')}</p>}
+      <PivotOptions engine={engine} state={state} t={t} />
 
       <h3 className="cg-pivot-title" id={`${uid}-fields`}>
         {t('pivotFields')}
@@ -206,11 +235,12 @@ export function PivotPanelView<T = Record<string, unknown>>({
             ) : (
               <ul className="cg-pivot-list">
                 {keys.map((key, i) => (
-                  <li key={key} className="cg-pivot-field" {...dragProps(key)} onDrop={onDrop(area, i)}>
+                  <li key={key} className="cg-pivot-field" style={area === 'filters' ? { flexWrap: 'wrap' } : undefined} {...dragProps(key)} onDrop={onDrop(area, i)}>
                     <span className="cg-pivot-grip" aria-hidden="true">
                       <Icon name="grip" size={12} />
                     </span>
                     <span className="cg-pivot-name">{titleOf(key)}</span>
+                    {area === 'filters' && <PivotFilterValues engine={engine} state={state} fieldKey={key} title={titleOf(key)} t={t} />}
                     {area === 'values' && (
                       <select
                         className="cg-pivot-select"
@@ -254,6 +284,8 @@ export function PivotPanelView<T = Record<string, unknown>>({
           </div>
         );
       })}
+      <PivotLayouts engine={engine} t={t} onMessage={setAnnouncement} />
+      <PivotExportButton engine={engine} t={t} onMessage={setAnnouncement} />
       <div className="cg-sr-only" role="status" aria-live="polite">
         {announcement}
       </div>
