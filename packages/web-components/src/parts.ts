@@ -12,8 +12,11 @@ export const headerPart = createLazyPart('header', () => import('./header-part.j
 /** The column menu, the columns panel and the filter panel. Loads when the grid is first used, or at the first menu. */
 export const menuPart = lazyPart(() => import('./menu-part.js'));
 
-/** The element's own body, for the grids the shared view cannot draw yet. Loads the first time a grid needs it. */
-export const oldBodyPart = lazyPart(() => import('./old-body.js'));
+/** The row features of the shared view: group, totals, tree, detail and loading rows. Loads the first time a grid has one. */
+export const rowFeaturesPart = lazyPart(() => import('./row-features.js'));
+
+/** The cell features of the shared view: the rich cell types, cell decoration, spans, wrapped text and flash. Loads the first time a grid uses one. */
+export const cellFeaturesPart = lazyPart(() => import('./cell-features.js'));
 
 /** The pagination bar. Loads the first time a grid turns pagination on. */
 export const pagerPart = lazyPart(() => import('./pager-part.js'));

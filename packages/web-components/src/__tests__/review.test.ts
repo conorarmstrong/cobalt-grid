@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import type { ColumnDef } from '@cobalt-grid/core';
 import { CobaltGridElement, defineCobaltGridElement } from '../index';
-import { S, O } from '../../../../e2e/element-selectors';
+import { S } from '../../../../e2e/element-selectors';
 defineCobaltGridElement();
 type Row = Record<string, unknown>;
 function sizeViewport(el: CobaltGridElement, width: number, height: number, headerH: () => number = () => 38) {
@@ -77,10 +77,10 @@ describe('group toggle focus', () => {
     el.rows = [{ id: 1, team: 'A', n: 1 }, { id: 2, team: 'A', n: 2 }, { id: 3, team: 'B', n: 3 }];
     sizeViewport(el, 800, 300);
     el.gridEngine.setGrouping({ columns: ['team'], defaultExpanded: true });
-    const tog = q(el, `${O.row}${S.groupRow} ${S.toggle}`);
+    const tog = q(el, `${S.row}${S.groupRow} ${S.toggle}`);
     tog.focus();
     expect(el.shadowRoot!.activeElement).toBe(tog);
     tog.click();
-    expect(el.shadowRoot!.activeElement).toBe(q(el, '.grid'));
+    expect(el.shadowRoot!.activeElement).toBe(q(el, S.viewport));
   });
 });

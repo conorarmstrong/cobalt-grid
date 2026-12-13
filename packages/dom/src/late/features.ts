@@ -97,8 +97,26 @@ function settle<T>(e: FeatureEnv<T>, st: FeatureState): void {
   }
 }
 
+/** The rows above `top` whose cells span rows into it, so a merged cell is drawn while any of its rows is in view */
+function spanOrigins<T>(hooks: ReadonlyArray<FeatureHooks<T>>, top: number, columns: number): number[] {
+  const at = (ri: number, ci: number) => {
+    for (const h of hooks) {
+      const span = h.span?.(ri, ci);
+      if (span) return span;
+    }
+    return undefined;
+  };
+  const out = new Set<number>();
+  for (let ci = 0; ci < columns; ci++) {
+    let r = top;
+    while (r > 0 && at(r, ci)?.covered) r--;
+    if (r < top && (at(r, ci)?.rowSpan ?? 1) > top - r) out.add(r);
+  }
+  return [...out];
+}
+
 /** Installing features and gestures */
-export const features = { settle };
+export const features = { settle, spanOrigins };
 export type FeaturesPath = typeof features;
 
 late.features = features;

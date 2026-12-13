@@ -7,8 +7,6 @@ export interface GridContext<T extends Record<string, unknown> = Record<string, 
   t: Translate;
   /** Formats a count with the element's `locale` attribute when set */
   num(n: number, options?: Intl.NumberFormatOptions): string;
-  /** Unique prefix for element ids, so several grids can share a page */
-  uid: string;
   emit(name: string, detail: Record<string, unknown>): void;
   /** Value of a cell by visible row and column index, with formulas evaluated */
   evaluateCell(rowIndex: number, colIndex: number): unknown;
@@ -17,6 +15,4 @@ export interface GridContext<T extends Record<string, unknown> = Record<string, 
   focusGrid(): void;
   /** True while the grid draws right to left */
   isRtl(): boolean;
-  /** Stores a value the user chose, as an edit does */
-  setCellValue(row: GridRow<T>, col: ColumnDef<T>, value: unknown): void;
 }

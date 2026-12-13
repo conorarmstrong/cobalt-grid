@@ -176,3 +176,20 @@ describe('feature hooks', () => {
     expect(r.cells[1].style.width).toBe(210);
   });
 });
+
+describe('the box of a boolean cell', () => {
+  const COLS2: ColumnDef<Rec>[] = [{ key: 'done', title: 'Done', dataType: 'boolean', width: 80 }];
+  const box = (opts: Parameters<typeof buildModels>[2]) => buildModels(fakeEngine(ROWS, COLS2), [], opts)[0].cells[0];
+
+  it('is disabled when the column cannot be edited, and enabled when the adapter says the cell can be', () => {
+    const plain = box({});
+    const node = (c: typeof plain) => (c.content as { nodes: Array<{ attrs: Record<string, unknown> }> }).nodes[0];
+    expect(node(plain).attrs.disabled).toBe(true);
+    const open = box({ cellEditable: () => true });
+    expect(node(open).attrs.disabled).toBe(false);
+    expect(node(open).attrs['data-cg-part']).toBe('cellCheckbox');
+    // A cell whose box changed from disabled to enabled is written again
+    expect(open.key).not.toBe(plain.key);
+  });
+});
+

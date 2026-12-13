@@ -155,20 +155,20 @@ describe('@cobalt-grid/svelte', () => {
   it('draws cell and detail snippets into the element', async () => {
     const { el } = put(Cells, { columns, rows, height: '300px', masterDetail: { enabled: true } });
     await ready();
-    await vi.waitFor(() => expect(el().shadowRoot?.querySelector('.cell[data-ci="0"] b.pill')?.textContent).toBe('Widgets'));
-    (el().shadowRoot?.querySelector('.body .row .tog') as HTMLElement).click();
-    await vi.waitFor(() => expect(el().shadowRoot?.querySelector('.row.detail i.more')?.textContent).toBe('Widgets'));
-    expect(el().shadowRoot?.querySelector('.cell[data-ci="1"]')?.textContent).toBe('4');
+    await vi.waitFor(() => expect(el().shadowRoot?.querySelector('.cg-cell[data-ci="0"] b.pill')?.textContent).toBe('Widgets'));
+    (el().shadowRoot?.querySelector('.cg-body .cg-row .cg-expand-btn') as HTMLElement).click();
+    await vi.waitFor(() => expect(el().shadowRoot?.querySelector('.cg-row-detail i.more')?.textContent).toBe('Widgets'));
+    expect(el().shadowRoot?.querySelector('.cg-cell[data-ci="1"]')?.textContent).toBe('4');
   });
 
   it('draws a changed cell snippet in mounted cells and clears the detail panel when detail is removed', async () => {
     const swap = reactive<{ cell: 'a' | 'b'; detail: boolean }>({ cell: 'a', detail: true });
     const { el } = put(Swap, { columns, rows, height: '300px', masterDetail: { enabled: true }, swap });
     await ready();
-    await vi.waitFor(() => expect(el().shadowRoot?.querySelector('.cell[data-ci="0"] b.pill')?.textContent).toBe('A Widgets'));
+    await vi.waitFor(() => expect(el().shadowRoot?.querySelector('.cg-cell[data-ci="0"] b.pill')?.textContent).toBe('A Widgets'));
     swap.cell = 'b';
     flushSync();
-    await vi.waitFor(() => expect(el().shadowRoot?.querySelector('.cell[data-ci="0"] b.pill')?.textContent).toBe('B Widgets'));
+    await vi.waitFor(() => expect(el().shadowRoot?.querySelector('.cg-cell[data-ci="0"] b.pill')?.textContent).toBe('B Widgets'));
     expect((el() as GridEl & { renderDetailRow: unknown }).renderDetailRow).not.toBeNull();
     swap.detail = false;
     flushSync();

@@ -437,7 +437,10 @@ export function createGridView<T>(host: HTMLElement, input: GridViewInput<T>): G
       // Rows held by the active cell, an editor or `keepAlive` stay drawn outside the window. A part does it, which a grid that needs no holds never loads.
       const keepers = late.keepAlive && opts.keepRows !== false ? late.keepAlive.keepers(state, rowCount, held) : null;
       let extra = false;
-      if (keepers) for (const ri of keepers) {
+      // A cell that spans rows is drawn by its first row, so that row stays while any of the cell is in view
+      const origins = !drawShell && items.length > 0 && late.features && hooks.some((h) => h.span) ? late.features.spanOrigins(hooks, items[0].index, layout.columns.length) : null;
+      const kept = origins ? (keepers ? [...keepers, ...origins] : origins) : keepers;
+      if (kept) for (const ri of kept) {
         if (ri < frozenCount || order.some((r) => r.ri === ri)) continue;
         const row = state.visibleRows[ri];
         if (!row) continue;
@@ -569,15 +572,17 @@ export function createGridView<T>(host: HTMLElement, input: GridViewInput<T>): G
    * directly. Framework content, boxes, and cells with a pinned framework cell in the row go through the model.
    */
   function fastFrame(menv: ModelEnv<T>, layout: ColumnLayout<T>, state: ReturnType<typeof engine.getState>, colStart: number, colEnd: number): FastFrame<T> | null {
-    if (hooks.length > 0 || renderCell || opts.change || opts.rowResize || opts.dragWholeRow || opts.dropMark || opts.dragOverRowId != null) return null;
+    if (renderCell || opts.change || opts.rowResize || opts.dragWholeRow || opts.dropMark || opts.dragOverRowId != null) return null;
     for (const _ in state.validationErrors) return null;
+    // A hook with a row-level part, or a cell part with no column rule, may touch any cell of any row
+    for (const h of hooks) if (h.rowKind || h.rowModel || h.span || h.maxColSpan || h.patchRow || h.measure || h.layout || ((h.cellModel || h.cellContent) && !h.columns)) return null;
     const fastCols: boolean[] = new Array(layout.columns.length);
     for (let ci = 0; ci < layout.columns.length; ci++) {
       const col = layout.columns[ci];
       const pinned = ci < layout.leftCount || ci >= layout.centerEnd;
       const wantsSlot = slots !== undefined && (slots.wantsCell('cell', col) || slots.wantsEditor(col));
       if (wantsSlot && pinned) return null;
-      fastCols[ci] = !wantsSlot && col.dataType !== 'boolean' && !(col as { rowHeader?: boolean }).rowHeader;
+      fastCols[ci] = !wantsSlot && col.dataType !== 'boolean' && !(col as { rowHeader?: boolean }).rowHeader && !hooks.some((h) => h.columns?.(col));
     }
     const last = menv.rects[menv.rects.length - 1];
     const shared = new Map<number, CellModel>();
@@ -599,8 +604,8 @@ export function createGridView<T>(host: HTMLElement, input: GridViewInput<T>): G
       fillCol: last ? last.c1 : -1,
       modelCell: (row, ri, ci) => {
         // The model of a framework cell does not depend on its row, unless the cell is active, edited, in a range or holds the fill handle.
-        // The frame has no hooks and no change marks, so one model is shared by every row of the frame.
-        const shareable = menv.rects.length === 0 && ri !== activeRow && ri !== editRow && ri !== fillRow;
+        // With no hooks and no change marks, one model is shared by every row of the frame.
+        const shareable = hooks.length === 0 && menv.rects.length === 0 && ri !== activeRow && ri !== editRow && ri !== fillRow;
         if (shareable) {
           const hit = shared.get(ci);
           if (hit) return hit;
@@ -891,6 +896,12 @@ export function createGridView<T>(host: HTMLElement, input: GridViewInput<T>): G
         renderCell = next.renderCell;
         slotEpoch++;
         mask |= Dirty.OPTIONS | Dirty.DATA;
+      }
+      // A grid that came to need a feature has it added. The ones it needs are installed on the next frame.
+      if (next.features && next.features !== input.features) {
+        input.features = next.features;
+        rebuildHooks();
+        mask |= Dirty.FEATURES | Dirty.DATA | Dirty.COLUMNS | Dirty.ROWS;
       }
       if (next.callbacks) callbacks = next.callbacks;
       if (next.keyHandlers) keyHandlers = next.keyHandlers;

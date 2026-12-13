@@ -1,94 +1,129 @@
-import type { ColumnDef, GridEngine, GridRow, GridState } from '@cobalt-grid/core';
+import type { ColumnDef, GridEngine, GridRow } from '@cobalt-grid/core';
 import { late } from '@cobalt-grid/dom/late';
-import type { BodySlotHost, CellSlot, GridView, SlotRow, ViewOptions } from '@cobalt-grid/dom/internal';
+import type { BodySlotHost, CellSlot, FeatureRef, GridView, RenderFeature, SlotRow, ViewOptions } from '@cobalt-grid/dom/internal';
 import { createGridView } from '@cobalt-grid/dom/view';
 import type { ColumnLayout } from '@cobalt-grid/dom/layout';
-import type { ElementColumn } from './renderers.js';
+import type { Translate } from './locale.js';
+import type { CellRendererParams, ElementColumn } from './renderers.js';
 
-// The body of the element drawn by the shared view, for the grids it can draw. Rows, pinned columns, the range, the active cell, boxes and
-// the editor of a cell come from the view. What the view does not draw yet (group, tree and detail rows, spans, the rich cell types and
-// the like) keeps the element's own body, which `needsOwnBody` tells apart.
+// The body of the element, drawn by the shared view. Rows, pinned columns, the range, the active cell, boxes, the editor of a cell, group,
+// tree, detail and loading rows, spans and the rich cell types come from the view and its features. What the element adds is what code
+// draws: the editor of a cell, `renderCell` and `mountCell` cells, sparklines and the panel of a detail row.
 
-const RICH = new Set(['badge', 'progress', 'rating', 'sparkline', 'select']);
+type Renderers = typeof import('./renderers.js');
+type Rec = ReturnType<NonNullable<typeof late.slow>['createCellRec']>;
 
-export interface PlainInput<T> {
-  state: GridState<T>;
-  /** The grid merges cells of equal values */
-  merged: boolean;
+/** What the element draws into cells and rows that the view leaves to it */
+export interface SlotKit<T> {
+  /** The editor of a cell, made from the cell's row and column */
+  makeEditor(row: GridRow<T>, col: ColumnDef<T>, ri: number, ci: number): HTMLElement;
+  /** The key of the column being edited, so only its cells leave the quick path */
+  editing(): string | null;
+  /** The renderers module, or null while it has not loaded. Asking starts the load. */
+  renderers(): Renderers | null;
+  /** Whether the master row a detail panel belongs to is still open */
+  expanded(master: unknown): boolean;
+  /** Draws the panel of a detail row, or null when the app gave no renderer */
+  detail(): ((row: GridRow<T>, el: HTMLElement) => string | Node | null | void | (() => void)) | null;
+  t: Translate;
 }
 
-/**
- * True when the shared view cannot draw this grid yet: group, tree and detail rows, totals, spans, rows of a server, and the cell types
- * and decorations it does not draw. Such a grid keeps the element's own body, so the view is safe to use for any grid.
- */
-export function needsOwnBody<T>({ state, merged }: PlainInput<T>): boolean {
-  if (state.serverSide.enabled || state.grouping.columns.length > 0 || state.pivot.enabled || state.treeData.enabled || state.masterDetail.enabled) return true;
-  if (state.totals.groupTotals || state.totals.grandTotal || merged) return true;
-  for (const col of state.visibleColumns) {
-    const c = col as ElementColumn<T>;
-    if (c.colSpan || c.rowSpan || c.cellClass || c.cellStyle || c.tooltip || c.flashOnChange) return true;
-    if (typeof c.renderCell === 'function' || typeof c.mountCell === 'function' || (c.dataType && RICH.has(c.dataType))) return true;
-  }
-  return false;
+/** True for a column whose cells code draws: `renderCell`, `mountCell` and the sparkline */
+export function isCustom<T>(col: ColumnDef<T>): boolean {
+  const c = col as ElementColumn<T>;
+  return typeof c.mountCell === 'function' || typeof c.renderCell === 'function' || col.dataType === 'sparkline';
 }
 
-/** What one editor cell holds: its shell, which the element makes from the cell's model, and the editor in it */
+/** What one editor or custom cell holds: its shell, which the element makes from the cell's model, and what is drawn in it */
 interface Mounted {
-  rec: ReturnType<NonNullable<typeof late.slow>['createCellRec']>;
-  editor: HTMLElement;
+  rec: Rec;
+  /** An editor, or custom content */
+  kind: 'editor' | 'custom';
+  /** The editor, or the host custom content is drawn in */
+  inner: HTMLElement;
   row: GridRow<never>;
   ri: number;
   ci: number;
+  /** The column whose `mountCell` owns `inner` */
+  col: ElementColumn<never> | null;
+  /** The `paramsRev` last drawn */
+  rev: number;
+  /** The params last drawn, for drawing again when the renderers have loaded */
+  params: CellSlot<never>['params'] | null;
+}
+
+/** The panel of a detail row, and what cleans it up */
+interface Panel {
+  row: GridRow<never>;
+  /** The id of the master row, which the detail row names */
+  master: unknown;
+  /** The renderer's cleanup has run and the box is empty, because the master row closed */
+  cleared: boolean;
+  box: HTMLElement;
+  done: (() => void) | null;
 }
 
 /**
- * The cells of the grid that the element draws: the editor of the edited cell. The view makes the shell of a cell from its model for the
- * framework, and this puts the element's editor in it. Plain cells and the rest are the view's.
+ * The cells and rows of the grid that the element draws itself. The view makes the shell of a cell from its model for the framework, and
+ * this puts the element's content in it. Plain cells and the rest are the view's.
  */
 export class ElementSlots<T> implements BodySlotHost<T> {
   readonly #mounted = new Map<string, Map<string, Mounted>>();
-  readonly #make: (row: GridRow<T>, col: ColumnDef<T>, ri: number, ci: number) => HTMLElement;
-  readonly #editing: () => string | null;
+  readonly #panels = new Map<string, Panel>();
+  readonly #kit: SlotKit<T>;
 
-  /** `editing` says the key of the column being edited, so only its cells leave the quick path */
-  constructor(make: (row: GridRow<T>, col: ColumnDef<T>, ri: number, ci: number) => HTMLElement, editing: () => string | null) {
-    this.#make = make;
-    this.#editing = editing;
+  constructor(kit: SlotKit<T>) {
+    this.#kit = kit;
   }
 
-  wantsCell = (): boolean => false;
-  wantsRow = (): boolean => false;
-  wantsEditor = (col: ColumnDef<T>): boolean => col.key === this.#editing();
+  wantsCell = (kind: 'cell' | 'groupCell' | 'loadingCell', col: ColumnDef<T>): boolean => kind === 'cell' && isCustom(col);
+  wantsRow = (kind: string): boolean => kind === 'detail' && this.#kit.detail() !== null;
+  wantsEditor = (col: ColumnDef<T>): boolean => col.key === this.#kit.editing();
 
   attachRow(row: SlotRow<T>): void {
-    this.updateRow(row, new Set(row.cells.keys()));
+    this.updateRow(row, new Set([...row.cells.keys(), '*row']));
   }
 
   updateRow(row: SlotRow<T>, changed: ReadonlySet<string>): void {
     const S = late.slow;
     if (!S) return;
+    if (changed.has('*row') || row.row) this.#panel(row);
     let mine = this.#mounted.get(row.id);
     if (!mine) this.#mounted.set(row.id, (mine = new Map()));
     for (const key of changed) {
+      if (key === '*row') continue;
       const slot = row.cells.get(key) as CellSlot<T> | undefined;
       const have = mine.get(key);
-      if (!slot || slot.kind !== 'editor') {
+      if (!slot) {
         if (have) this.#drop(mine, key);
         continue;
       }
       const p = slot.params;
-      // The editor is made once for a cell, and again when the cell is another one
-      if (have && (have.row !== (p.row as unknown) || have.ri !== p.rowIndex || have.ci !== p.colIndex)) this.#drop(mine, key);
+      // An editor is made again when the cell is another one. Custom content stays while the column does, and is drawn again for new data.
+      const kind = slot.kind === 'editor' ? 'editor' : 'custom';
+      if (have && (have.kind !== kind || (kind === 'editor' && (have.row !== (p.row as unknown) || have.ri !== p.rowIndex || have.ci !== p.colIndex)))) this.#drop(mine, key);
       let m = mine.get(key);
       if (!m) {
-        const doc = row.host.ownerDocument;
-        const rec = S.createCellRec(doc);
-        const editor = this.#make(p.row, p.column, p.rowIndex, p.colIndex);
-        S.patchCell(rec, slot.model);
-        rec.el.appendChild(editor);
-        m = { rec, editor, row: p.row as unknown as GridRow<never>, ri: p.rowIndex, ci: p.colIndex };
+        const rec = S.createCellRec(row.host.ownerDocument);
+        const inner = kind === 'editor' ? this.#kit.makeEditor(p.row, p.column, p.rowIndex, p.colIndex) : this.#host(rec);
+        m = { rec, kind, inner, row: p.row as unknown as GridRow<never>, ri: p.rowIndex, ci: p.colIndex, col: null, rev: -1, params: null };
         mine.set(key, m);
-      } else S.patchCell(m.rec, slot.model);
+      }
+      const inner = m.inner;
+      if (kind === 'editor') {
+        // The cell shows the editor alone, as the editor of a cell always has, so the marks around its content are left out
+        const first = m.rec.model === null;
+        S.patchCell(m.rec, { ...slot.model, wrap: undefined, before: [], after: [] });
+        if (first) m.rec.el.appendChild(inner);
+      } else {
+        // The content is placed as the renderer of a `dom` cell is, so the wrap, the marks before and the marks after it stay where the model puts them
+        S.patchCell(m.rec, { ...slot.model, content: { kind: 'dom', render: () => inner } });
+      }
+      if (slot.kind !== 'editor' && m.rev !== slot.paramsRev) {
+        m.rev = slot.paramsRev;
+        m.params = p as unknown as CellSlot<never>['params'];
+        this.#draw(m, p);
+      }
       // Pinned cells sit in the row's second host, the others in the centre one
       const host = slot.model.zone === 'center' ? row.host : (row.pinnedHost ?? row.host);
       if (m.rec.el.parentNode !== host) host.appendChild(m.rec.el);
@@ -96,6 +131,7 @@ export class ElementSlots<T> implements BodySlotHost<T> {
   }
 
   detachRow(row: SlotRow<T>): void {
+    this.#dropPanel(row.id);
     const mine = this.#mounted.get(row.id);
     if (!mine) return;
     for (const key of [...mine.keys()]) this.#drop(mine, key);
@@ -104,10 +140,117 @@ export class ElementSlots<T> implements BodySlotHost<T> {
 
   flush(): void {}
 
+  /** Draws the custom cells again, for when the renderers have loaded and the cells showed their text */
+  redraw(): void {
+    for (const mine of this.#mounted.values()) for (const m of mine.values()) if (m.kind === 'custom' && m.params) this.#draw(m, m.params as unknown as CellSlot<T>['params']);
+  }
+
+  /** The box custom content is drawn in: it takes no box of its own, so the cell lays its content out as it does plain text */
+  #host(rec: Rec): HTMLElement {
+    const host = rec.el.ownerDocument.createElement('span');
+    host.style.display = 'contents';
+    return host;
+  }
+
+  /** Draws the content of a custom cell: the app's `mountCell`, its `renderCell`, or the sparkline */
+  #draw(m: Mounted, p: CellSlot<T>['params']): void {
+    const col = p.column as ElementColumn<T>;
+    const params: CellRendererParams<T> = { value: p.value, formattedValue: p.formattedValue, row: p.row, column: p.column, rowIndex: p.rowIndex, colIndex: p.colIndex };
+    if (typeof col.mountCell === 'function') {
+      if (m.col !== (col as ElementColumn<never>)) {
+        this.#unmount(m);
+        m.inner.replaceChildren();
+        m.col = col as ElementColumn<never>;
+      }
+      col.mountCell(m.inner, params);
+      return;
+    }
+    this.#unmount(m);
+    const R = this.#kit.renderers();
+    // Until the renderers module is in, the cell shows its text
+    if (!R) m.inner.textContent = params.formattedValue;
+    else if (typeof col.renderCell === 'function') {
+      if (!R.fillCustom(m.inner, col, params)) m.inner.textContent = params.formattedValue;
+    } else R.fillSparkline(m.inner, col, p.value, this.#kit.t);
+  }
+
+  /** Tells the framework that owns a cell's content that the cell is done with it */
+  #unmount(m: Mounted): void {
+    const col = m.col;
+    m.col = null;
+    col?.unmountCell?.(m.inner);
+  }
+
+  #panel(row: SlotRow<T>): void {
+    const host = row.rowHost;
+    const info = row.row;
+    const render = this.#kit.detail();
+    if (!host || !info || info.kind !== 'detail' || !render) {
+      this.#dropPanel(row.id);
+      return;
+    }
+    const params = info.params as { row: GridRow<never> };
+    let panel = this.#panels.get(row.id);
+    if (panel && panel.row === params.row && !panel.cleared) return;
+    this.#dropPanel(row.id);
+    const box = host.ownerDocument.createElement('div');
+    host.appendChild(box);
+    panel = { row: params.row, master: (params.row as { masterRowId?: unknown }).masterRowId, cleared: false, box, done: null };
+    this.#panels.set(row.id, panel);
+    this.#fill(panel, render);
+  }
+
+  /** Runs the app's renderer into the box of a panel */
+  #fill(panel: Panel, render: NonNullable<ReturnType<SlotKit<T>['detail']>>): void {
+    const out = (render as unknown as (r: GridRow<never>, el: HTMLElement) => string | Node | null | void | (() => void))(panel.row, panel.box);
+    if (typeof out === 'function') panel.done = out;
+    else if (typeof out === 'string') panel.box.textContent = out;
+    else if (out) panel.box.appendChild(out);
+  }
+
+  /** Hands back the panels of master rows that have closed, which the view keeps in the rows it recycles. They are drawn again if the row opens. */
+  sweep(): void {
+    for (const panel of this.#panels.values()) {
+      if (panel.cleared || this.#kit.expanded(panel.master)) continue;
+      panel.cleared = true;
+      panel.done?.();
+      panel.done = null;
+      panel.box.replaceChildren();
+    }
+  }
+
+  /** The app gave another renderer, so the panels on show are drawn again */
+  redrawPanels(): void {
+    const render = this.#kit.detail();
+    for (const panel of this.#panels.values()) {
+      panel.done?.();
+      panel.done = null;
+      panel.box.replaceChildren();
+      if (render && !panel.cleared) this.#fill(panel, render);
+    }
+  }
+
+  #dropPanel(id: string): void {
+    const panel = this.#panels.get(id);
+    if (!panel) return;
+    this.#panels.delete(id);
+    panel.done?.();
+    panel.box.remove();
+  }
+
   #drop(mine: Map<string, Mounted>, key: string): void {
     const m = mine.get(key);
     mine.delete(key);
-    m?.rec.el.remove();
+    if (!m) return;
+    this.#unmount(m);
+    m.rec.el.remove();
+  }
+
+  /** Lets go of every panel and every mounted cell, for when the grid is torn down */
+  releaseAll(): void {
+    for (const id of [...this.#panels.keys()]) this.#dropPanel(id);
+    for (const mine of this.#mounted.values()) for (const key of [...mine.keys()]) this.#drop(mine, key);
+    this.#mounted.clear();
   }
 }
 
@@ -116,6 +259,7 @@ export interface SharedInit<T> {
   engine: GridEngine<T>;
   options: ViewOptions<T>;
   slots: ElementSlots<T>;
+  features: ReadonlyArray<RenderFeature<T> | FeatureRef<T>>;
   onFirstData?: () => void;
 }
 
@@ -126,7 +270,7 @@ export function createSharedView<T>(init: SharedInit<T>): GridView<T> {
     options: init.options,
     slots: init.slots,
     listen: false,
-    features: [],
+    features: init.features,
     editors: [],
     gestures: [],
     keyHandlers: [],

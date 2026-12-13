@@ -1,16 +1,5 @@
-export { computeRowScale, type ColInfo, type GridLayout, type RowScale } from '@cobalt-grid/dom/layout';
-
-export {
-  detectRtlScrollType,
-  isNumericColumn,
-  MAX_CANVAS_HEIGHT,
-  maxCanvasHeight,
-  SCALE_REBASE_STEP,
-  toLogicalScrollLeft,
-  toNativeScrollLeft,
-  type RtlScrollType,
-  type ScrollMetrics,
-} from '@cobalt-grid/core/internal';
+export type { RowScale } from '@cobalt-grid/dom/layout';
+export { toLogicalScrollLeft, toNativeScrollLeft } from '@cobalt-grid/core/internal';
 
 /** A viewport is never measured larger than this, so a missing height cannot render every row. */
 export const MAX_VIEWPORT_PX = 8192;

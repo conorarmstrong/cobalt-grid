@@ -1,6 +1,5 @@
 import './locale-late.js';
 import type { ColumnDef, GridRow } from '@cobalt-grid/core';
-import { el } from './dom.js';
 import type { Translate } from './locale.js';
 
 /** What a cell renderer is given. The same fields as the React grid's renderer params. */
@@ -25,23 +24,14 @@ export type ElementColumn<T = Record<string, unknown>> = ColumnDef<T> & {
   unmountCell?: (el: HTMLElement) => void;
 };
 
-export type Drawer = 'mount' | 'render' | 'built-in' | null;
+/** What `renderDetailRow` may return: text or a node to place, or a function that cleans up. */
+export type DetailRenderer<T> = (row: GridRow<T>, el: HTMLElement) => string | Node | null | void | (() => void);
 
-const BUILT_IN = new Set(['badge', 'progress', 'rating', 'sparkline', 'select']);
-
-/** True for the data types the element draws itself. */
-export function isBuiltIn<T>(col: ColumnDef<T>): boolean {
-  return col.dataType !== undefined && BUILT_IN.has(col.dataType);
-}
-
-function empty(value: unknown): boolean {
-  return value === null || value === undefined || value === '';
-}
-
-/** A short key for what a built-in renderer draws, so an unchanged cell is left alone. */
-export function builtInKey<T>(col: ColumnDef<T>, value: unknown, formatted: string): string {
-  if (col.dataType === 'sparkline') return Array.isArray(value) ? `s|${value.join(',')}` : 's|';
-  return `${col.dataType}|${empty(value) ? '' : String(value)}|${formatted}`;
+/** The cell being edited, and the key that opened it, when one did */
+export interface EditingState {
+  rowIndex: number;
+  colIndex: number;
+  initial?: string;
 }
 
 const SVG = 'http://www.w3.org/2000/svg';
@@ -102,56 +92,9 @@ function sparkline<T>(col: ColumnDef<T>, values: number[], label: string): SVGEl
   return root;
 }
 
-/** Draws a built-in cell into `host`. Every string goes in as text, so data cannot add markup. */
-export function fillBuiltIn<T>(host: HTMLElement, col: ColumnDef<T>, value: unknown, formatted: string, t: Translate): void {
-  let node: Node | null = null;
-  switch (col.dataType) {
-    case 'sparkline':
-      node = Array.isArray(value) && value.length > 0 ? sparkline(col, value as number[], t('sparklineLabel')) : null;
-      break;
-    case 'badge': {
-      if (empty(value)) break;
-      const opt = col.options?.find((o) => o.value === value);
-      const badge = el('span', 'badge');
-      if (opt?.color) badge.style.setProperty('--cg-badge-color', opt.color);
-      badge.textContent = opt?.label ?? String(value);
-      node = badge;
-      break;
-    }
-    case 'select': {
-      const opt = col.options?.find((o) => o.value === value);
-      const text = el('span');
-      text.textContent = opt?.label ?? formatted;
-      node = text;
-      break;
-    }
-    case 'progress': {
-      if (empty(value)) break;
-      const pct = Math.max(0, Math.min(100, Number(value) || 0));
-      const bar = el('span', 'progress', { role: 'img', 'aria-label': `${pct}%` });
-      const track = el('span', 'ptrack');
-      const fill = el('span', 'pfill');
-      fill.style.width = `${pct}%`;
-      track.appendChild(fill);
-      const label = el('span', 'plabel');
-      label.textContent = `${pct}%`;
-      bar.append(track, label);
-      node = bar;
-      break;
-    }
-    case 'rating': {
-      if (empty(value)) break;
-      const stars = Math.max(0, Math.min(5, Math.round(Number(value) || 0)));
-      const rating = el('span', 'rating', { role: 'img', 'aria-label': t('ratingLabel', { n: stars }) });
-      const on = el('span', 'ron');
-      on.textContent = '★'.repeat(stars);
-      const off = el('span', 'roff');
-      off.textContent = '★'.repeat(5 - stars);
-      rating.append(on, off);
-      node = rating;
-      break;
-    }
-  }
+/** Draws a sparkline cell into `host`. */
+export function fillSparkline<T>(host: HTMLElement, col: ColumnDef<T>, value: unknown, t: Translate): void {
+  const node = Array.isArray(value) && value.length > 0 ? sparkline(col, value as number[], t('sparklineLabel')) : null;
   if (node) host.replaceChildren(node);
   else host.replaceChildren();
 }
@@ -166,44 +109,5 @@ export function fillCustom<T>(host: HTMLElement, col: ColumnDef<T>, params: Cell
   return true;
 }
 
-const KEPT = new Set(['width', 'height', 'top', 'left', 'right', 'position', 'inset-inline-start', 'inset-inline-end']);
-
-function kebab(name: string): string {
-  return name.includes('-') ? name : name.replace(/[A-Z]/g, (m) => `-${m.toLowerCase()}`);
-}
-
-/** Applies a `cellStyle` result and removes what the last one set. Layout properties are left to the grid. */
-export function applyCellStyle(node: HTMLElement, before: string[], style: Record<string, string | number> | undefined): string[] {
-  const next: string[] = [];
-  if (style) {
-    for (const k of Object.keys(style)) {
-      const prop = kebab(k);
-      if (KEPT.has(prop)) continue;
-      node.style.setProperty(prop, String(style[k]));
-      next.push(prop);
-    }
-  }
-  for (const prop of before) if (!next.includes(prop)) node.style.removeProperty(prop);
-  return next;
-}
-
-/** Adds the short colour wash of `flashOnChange`. It removes itself. */
-export function addFlash(node: HTMLElement, up: boolean): void {
-  const mark = el('span', up ? 'flash fu' : 'flash fd', { 'aria-hidden': 'true' });
-  node.appendChild(mark);
-  setTimeout(() => mark.remove(), 900);
-}
-
 /** Styles for what this module draws. The element adds them when the module loads. */
-export const RENDERER_CSS = `
-.badge{--cg-badge-color:var(--cg-accent);display:inline-flex;align-items:center;height:20px;padding:0 8px;border-radius:999px;font-size:.85em;font-weight:600;color:color-mix(in srgb,var(--cg-badge-color) 70%,var(--cg-text));background:color-mix(in srgb,var(--cg-badge-color) 15%,transparent);overflow:hidden;text-overflow:ellipsis}
-.progress{display:flex;align-items:center;gap:8px;width:100%}
-.ptrack{flex:1;height:6px;background:var(--cg-border);border-radius:999px;overflow:hidden}
-.pfill{display:block;height:100%;background:var(--cg-accent);border-radius:999px}
-.plabel{min-width:32px;font-size:.85em;text-align:end;font-variant-numeric:tabular-nums;color:var(--cg-text-muted)}
-.rating{letter-spacing:1px;font-size:.95em}.ron{color:var(--cg-warning)}.roff{color:var(--cg-border-strong)}
-.cell>svg{flex:none}
-.flash{position:absolute;inset:0;pointer-events:none;opacity:0;animation:cg-flash .9s ease-out}
-.flash.fu{background:var(--cg-flash-up)}.flash.fd{background:var(--cg-flash-down)}
-@keyframes cg-flash{0%{opacity:1}100%{opacity:0}}
-`;
+export const RENDERER_CSS = '.cg-cell svg{flex:none}';
