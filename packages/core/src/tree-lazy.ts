@@ -11,6 +11,8 @@ interface Book {
   errors: Map<string, unknown>;
 }
 
+type RowIdFn<T> = (data: T, index: number) => RowId;
+
 const books = new WeakMap<object, Book>();
 const bookOf = (engine: object): Book => {
   let b = books.get(engine);
@@ -31,7 +33,7 @@ function setLoadState<T>(engine: GridEngine<T>, nodeId: string, status: 'loading
   engine.setTreeData({ loadState });
 }
 
-function load<T>(engine: GridEngine<T>, nodeId: string): Promise<void> {
+function load<T>(engine: GridEngine<T>, nodeId: string, getRowId?: RowIdFn<T>): Promise<void> {
   const t = engine.getState().treeData;
   const getChildren = t.getChildren;
   if (!getChildren || !t.enabled || t.getDataPath) return Promise.resolve();
@@ -60,7 +62,7 @@ function load<T>(engine: GridEngine<T>, nodeId: string): Promise<void> {
     // Rows were replaced or refreshed while this was on its way
     if (book.runs.get(nodeId)?.token !== token) return;
     engine.batch(() => {
-      add(engine, nodeId, parent, Array.isArray(items) ? (items as readonly T[]) : []);
+      add(engine, nodeId, parent, Array.isArray(items) ? (items as readonly T[]) : [], getRowId);
       setLoadState(engine, nodeId, 'loaded');
     });
   })().finally(() => {
@@ -71,7 +73,7 @@ function load<T>(engine: GridEngine<T>, nodeId: string): Promise<void> {
 }
 
 /** Puts loaded children in the grid under `parent`, with their own nested rows if the tree reads them */
-function add<T>(engine: GridEngine<T>, nodeId: string, parent: GridRow<T>, items: readonly T[]): void {
+function add<T>(engine: GridEngine<T>, nodeId: string, parent: GridRow<T>, items: readonly T[], getRowId?: RowIdFn<T>): void {
   const t = engine.getState().treeData;
   const field = t.parentIdField && !t.getDataPath ? t.parentIdField : undefined;
   const link = field ? (t.idField ? (parent.data as Record<string, unknown>)[t.idField] : parent.id) : undefined;
@@ -82,7 +84,8 @@ function add<T>(engine: GridEngine<T>, nodeId: string, parent: GridRow<T>, items
     list.forEach((item, i) => {
       const record = item as Record<string, unknown>;
       const data = field && top ? ({ ...record, [field]: link } as T) : item;
-      const given = (t.idField ? record[t.idField] : undefined) ?? record.id;
+      // The grid's `getRowId`, else `idField`, else `id`, else the place under the parent
+      const given = (getRowId ? getRowId(data, i) : undefined) ?? (t.idField ? record[t.idField] : undefined) ?? record.id;
       const id = (given ?? `${nodeId}/${top ? '' : `${String(parentId)}/`}${i}`) as RowId;
       if (seen.has(id) || engine.getRowById(id)) return;
       seen.add(id);
@@ -141,17 +144,17 @@ export function createTreeOps<T>(): TreeOps<T> {
     },
     load,
     refresh,
-    kick(engine) {
+    kick(engine, getRowId) {
       const { processedRows, treeData } = engine.getState();
       for (const r of processedRows) {
         if (!r.loadingChildren) continue;
         const id = keyOf(engine, r);
-        if (treeData.loadState?.[id] === undefined) void load(engine, id);
+        if (treeData.loadState?.[id] === undefined) void load(engine, id, getRowId);
       }
     },
-    opened(engine, nodeId) {
+    opened(engine, nodeId, getRowId) {
       const row = engine.getState().processedRows.find((r) => String(r.id) === nodeId);
-      if (row?.childrenError) void load(engine, keyOf(engine, row));
+      if (row?.childrenError) void load(engine, keyOf(engine, row), getRowId);
     },
     stateOf(engine, nodeId) {
       const status = engine.getState().treeData.loadState?.[nodeId] ?? 'idle';

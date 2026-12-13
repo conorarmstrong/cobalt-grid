@@ -125,12 +125,13 @@ export type RowsChangedListener<T = Record<string, unknown>> = (event: RowsChang
 export interface TreeOps<T = Record<string, unknown>> {
   /** The ids of the open nodes that share a parent with `nodeId` */
   siblings(rows: GridRow<T>[], nodeId: string): string[];
-  load(engine: GridEngine<T>, nodeId: string): Promise<void>;
+  /** `getRowId` is the grid's own, which names the rows that load */
+  load(engine: GridEngine<T>, nodeId: string, getRowId?: (data: T, index: number) => RowId): Promise<void>;
   refresh(engine: GridEngine<T>, nodeId?: string): void;
   /** Starts the loads that open nodes are waiting for */
-  kick(engine: GridEngine<T>): void;
+  kick(engine: GridEngine<T>, getRowId?: (data: T, index: number) => RowId): void;
   /** A node was opened: loads it, or tries again after a failure */
-  opened(engine: GridEngine<T>, nodeId: string): void;
+  opened(engine: GridEngine<T>, nodeId: string, getRowId?: (data: T, index: number) => RowId): void;
   stateOf(engine: GridEngine<T>, nodeId: string): { status: 'idle' | 'loading' | 'loaded' | 'error'; error?: unknown };
 }
 /** The part of the grid options that sort rows. */
@@ -1310,7 +1311,7 @@ export class GridEngine<T = Record<string, unknown>> {
     if (notify) {
       this.#emit();
     }
-    if (this.#state.treeData.getChildren && this.#state.treeData.enabled) this.#treeOps()?.kick(this);
+    if (this.#state.treeData.getChildren && this.#state.treeData.enabled) this.#treeOps()?.kick(this, this.#getRowId);
   }
 
   #processedIds: Set<RowId> | null = null;
@@ -4171,7 +4172,7 @@ export class GridEngine<T = Record<string, unknown>> {
     if (!current && this.#state.treeData.accordion) for (const id of ops?.siblings(this.#state.processedRows, nodeId) ?? []) next[id] = false;
     this.#state.treeData = { ...this.#state.treeData, expandedIds: next };
     this.recompute(true);
-    if (!current) ops?.opened(this, nodeId);
+    if (!current) ops?.opened(this, nodeId, this.#getRowId);
     if (serverTree && !current) this.ensureRowsLoaded(...this.#ssrmLastRange);
   }
 
@@ -4181,7 +4182,7 @@ export class GridEngine<T = Record<string, unknown>> {
    * rejects: a failure shows on the row, as `childrenError`, and in `getTreeChildrenState`.
    */
   public loadTreeChildren(nodeId: string): Promise<void> {
-    return this.#treeOps()?.load(this, nodeId) ?? Promise.resolve();
+    return this.#treeOps()?.load(this, nodeId, this.#getRowId) ?? Promise.resolve();
   }
 
   /**

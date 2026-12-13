@@ -2488,6 +2488,7 @@ Off by default. Set them on `treeData`:
 - When `getChildren` rejects, the row shows an error mark and has `row.childrenError`. Opening it again, or `engine.loadTreeChildren(id)`, tries again. An answer that arrives after the rows were replaced or refreshed is dropped.
 - `engine.getTreeChildrenState(id)` gives `{ status: 'idle' | 'loading' | 'loaded' | 'error', error? }`. `treeData.loadState` holds the same by id and is kept by the engine. Do not set it.
 - The node id is the row id, or the `idField` value with `parentIdField`, as in `expandedIds`.
+- A loaded row gets its id from the grid's `getRowId`, then `idField`, then `id`, then its place under the parent.
 
 A later version could page the children of a large node, and give a progress count of its own.
 

@@ -128,6 +128,27 @@ describe('lazy tree children', () => {
     expect(getChildren).toHaveBeenCalledTimes(1);
   });
 
+  it('names loaded rows with a custom getRowId, then idField, then id', async () => {
+    const rows: Node[] = [
+      { id: 'a', parent: null, name: 'a' },
+      { id: 'b', parent: null, name: 'b' },
+    ];
+    const getChildren = async (p: { id: string | number }) => [{ id: 'same', name: `${p.id}-kid` }];
+    const e = new GridEngine<Node>({
+      rows,
+      columns,
+      getRowId: (d) => (d.id === 'same' ? `loaded:${d.name}` : d.id),
+      treeData: { enabled: true, parentIdField: 'parent', getChildren } as TreeDataConfig<Node>,
+    });
+    e.registerPipelineHook(createEnterprisePipelineHook<Node>());
+    e.toggleTreeNodeExpanded('a');
+    await flush();
+    e.toggleTreeNodeExpanded('b');
+    await flush();
+    // Both children share an id of their own, so only getRowId tells them apart
+    expect(ids(e)).toEqual(['a', 'loaded:a-kid', 'b', 'loaded:b-kid']);
+  });
+
   it('loads a second level, and an empty result makes a leaf', async () => {
     const getChildren = vi.fn(async (p: { id: string | number }) => (p.id === 'a' ? [{ id: 'a1', name: 'a1' }] : []));
     const e = make(roots, { parentIdField: 'parent', getChildren });
