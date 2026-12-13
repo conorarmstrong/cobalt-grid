@@ -28,7 +28,7 @@ const BLURBS = {
   'ACCESSIBILITY.md': 'What the checks show against WCAG 2.2 level AA, and what they do not.',
   'BENCHMARKS.md': 'The two benchmarks, how to run them and how to read the results.',
   'DECISIONS.md': 'Open and accepted design decisions for the current phase of the roadmap.',
-  'FEATURE_MATRIX.md': 'AG Grid features by area, with whether Cobalt Grid supports each one.',
+  'FEATURE_MATRIX.md': 'Cobalt Grid against AG Grid, MUI X, Handsontable, Syncfusion, DevExtreme, Kendo, TanStack Table and Tabulator: licences, features by area, and where Cobalt Grid is weaker.',
   'SUPPORT.md': 'Supported versions of React, Node, browsers, TypeScript and Vue, and how long a major version gets fixes.',
   'guides/angular.md': 'Using the typed Angular standalone component over the custom element.',
   'SKILL.md': 'Rules for coding assistants: look up names in the API reference before writing them.',

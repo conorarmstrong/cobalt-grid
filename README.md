@@ -238,7 +238,7 @@ The AG Grid column below comes from AG Grid's own [pricing page](https://www.ag-
 | Formulas | MIT | Enterprise |
 | Integrated charts | MIT | Enterprise bundle |
 
-For what Cobalt Grid lacks next to AG Grid, feature by feature, see the [feature matrix](docs/FEATURE_MATRIX.md).
+For how Cobalt Grid compares with other grids, and what it lacks, feature by feature, see the [feature matrix](docs/FEATURE_MATRIX.md).
 
 RevoGrid has an MIT core, and its [pricing page](https://rv-grid.com/pricing) lists paid Pro tiers that add features including pivot tables, Kanban and Gantt. Cobalt Grid includes its own versions of those under MIT.
 
@@ -274,7 +274,7 @@ The [live demos](https://conorarmstrong.github.io/cobalt-grid/) are also what `n
 - [Theming](docs/THEMING.md)
 - [Keyboard and mouse](docs/KEYBOARD.md)
 - [Live data protocol](docs/PROTOCOL.md)
-- [Feature matrix against AG Grid](docs/FEATURE_MATRIX.md)
+- [Feature matrix against other grids](docs/FEATURE_MATRIX.md)
 - [Migrating from AG Grid or MUI DataGrid](docs/MIGRATION_GUIDE.md)
 - [Roadmap](ROADMAP.md)
 - [Changelog](CHANGELOG.md)
