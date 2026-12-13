@@ -38,6 +38,9 @@ export interface SlotRow<T> {
   /** Whole-row content (group row, detail, full-width). Its host is `host`, placed by the row-kind writer. */
   /** Draws the whole-row content (`row`) into it. A different element from `host`, which holds the cells. Added in step 5. */
   readonly rowHost?: HTMLElement;
+  /** The expand mark the app draws in a group, tree or detail button, and the element it goes in. Added in step 5. */
+  readonly iconHost?: HTMLElement;
+  readonly icon?: { params: unknown; rev: number };
   readonly row?: { kind: 'groupRow' | 'detail' | 'fullWidth' | 'caption'; params: unknown; rev: number };
   /** Counts up on any change. React's `useSyncExternalStore` snapshot. */
   version: number;
@@ -46,7 +49,7 @@ export interface SlotRow<T> {
 export interface BodySlotHost<T> {
   /** Asked while models are built. Must be pure and cheap: called per column per frame with COLUMNS dirty. */
   wantsCell(kind: 'cell' | 'groupCell' | 'loadingCell', col: ColumnDef<T>): boolean;
-  wantsRow(kind: 'groupRow' | 'detail' | 'fullWidth' | 'caption'): boolean;
+  wantsRow(kind: 'groupRow' | 'detail' | 'fullWidth' | 'caption' | 'expandIcon' | 'loadingCell'): boolean;
   wantsEditor(col: ColumnDef<T>): boolean;
   /** A SlotRow got its first slot, so its host exists */
   attachRow(row: SlotRow<T>): void;

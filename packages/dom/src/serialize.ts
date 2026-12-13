@@ -106,5 +106,5 @@ export function serializeRow(m: RowModel): string {
   const centerTag = open('div', 'cg-center', undefined, { width: m.centerWidth });
   const head = (m.lead ?? []).map(serializeVNode).join('');
   if (m.bare) return `${open('div', m.cls.join(' '), attrs, m.style)}${head}</div>`;
-  return `${open('div', m.cls.join(' '), attrs, m.style)}${head}${lead}${left}${centerTag}${center}</div>${right}${trail}</div>`;
+  return `${open('div', m.cls.join(' '), attrs, m.style)}${head}${lead}${m.anchor ? serializeVNode(m.anchor) : ''}${left}${centerTag}${center}</div>${right}${trail}</div>`;
 }

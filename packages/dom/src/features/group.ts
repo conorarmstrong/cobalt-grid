@@ -30,7 +30,7 @@ function labelNodes<T>(o: ViewOptions<T>, row: GridRow<T>, title: string): VNode
 }
 
 /** The label of a group row, drawn once over the row as a sticky overlay */
-export function groupOverlay<T>(o: ViewOptions<T>, row: GridRow<T>, inset: number, title: string, framework: boolean): VNode {
+export function groupOverlay<T>(o: ViewOptions<T>, row: GridRow<T>, inset: number, title: string, framework: boolean, icon = false): VNode {
   const expanded = row.isExpanded ?? true;
   return {
     tag: 'div',
@@ -43,7 +43,7 @@ export function groupOverlay<T>(o: ViewOptions<T>, row: GridRow<T>, inset: numbe
         cls: 'cg-group-overlay-inner',
         style: { 'padding-inline-start': px((row.depth ?? 0) * 18) },
         attrs: { 'data-cg-action': 'toggle-group' },
-        children: framework ? [expandButton(o, row, expanded, 'toggleGroup', null, false)] : [expandButton(o, row, expanded, 'toggleGroup', null, false), labelNodes(o, row, title)],
+        children: framework ? [expandButton(o, row, expanded, 'toggleGroup', null, false, icon)] : [expandButton(o, row, expanded, 'toggleGroup', null, false, icon), labelNodes(o, row, title)],
       },
     ],
   };
@@ -65,9 +65,11 @@ export const groupFeature = <T>(): RenderFeature<T> => ({
         const o = ctx.options();
         const title = row.groupField ? (ctx.engine.getState().columns.find((c) => c.key === row.groupField)?.title ?? row.groupField) : '';
         const framework = ctx.wantsRow('groupRow');
-        m.lead = [groupOverlay(o, row, ctx.layout().leading, title, framework)];
+        const icon = ctx.wantsRow('expandIcon');
+        m.lead = [groupOverlay(o, row, ctx.layout().leading, title, framework, icon)];
+        if (icon) m.icon = { params: { row, rowIndex: ri, kind: 'group', expanded: row.isExpanded ?? true }, into: [0, 0, 0] };
         if (framework) m.body = { feature: 'groupRows', data: null, slot: { kind: 'groupRow', params: { row, rowIndex: ri }, into: [0, 0] } };
-        return `${level}|${framework}|g|${row.groupValue}|${row.groupField}|${row.groupChildCount}|${ctx.layout().leading}|${title}|${o.locale ?? ''}`;
+        return `${level}|${framework}|${icon}|g|${row.groupValue}|${row.groupField}|${row.groupChildCount}|${ctx.layout().leading}|${title}|${o.locale ?? ''}`;
       },
       cellModel(m: CellModel, p: CellParams<T>) {
         const row = p.row;

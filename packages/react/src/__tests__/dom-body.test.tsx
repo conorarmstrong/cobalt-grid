@@ -85,8 +85,8 @@ describe('the body drawn by the shared renderer', () => {
   it('keeps the React body for a grid with a feature it does not draw, and says why', () => {
     const reasons: Array<string | null> = [];
     probe.report = (r) => reasons.push(r);
-    const m = mount({ stripedRows: true, enableRowResize: true });
-    expect(reasons.at(-1)).toContain('rowResize');
+    const m = mount({ stripedRows: true, enableRowSelection: true, rowSelectColumn: { render: () => null } as never });
+    expect(reasons.at(-1)).toContain('rowSelect');
     expect(m.container.querySelector('[data-cg-header-slot]')).toBeNull();
     expect(rowEls(m.container).length).toBeGreaterThan(0);
   });

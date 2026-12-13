@@ -5,7 +5,7 @@ import { cssValue } from '../model/css-value.js';
 import { createCellRec, patchCell, type CellRec } from './cell-patch.js';
 import type { FastCell } from './fast-row.js';
 import { make, syncAttrs, syncOrdered, syncStyle } from './dom-util.js';
-import { patchNodes } from './vnode-patch.js';
+import { createVNode, patchNodes } from './vnode-patch.js';
 import type { VNode } from '../contracts/vnode.js';
 
 /** Most idle cell elements a row keeps for reuse */
@@ -16,6 +16,8 @@ class SlotRowImpl<T> implements SlotRow<T> {
   readonly cells = new Map<string, CellSlot<T>>();
   pinnedHost: HTMLElement | null = null;
   rowHost: HTMLElement | undefined;
+  iconHost: HTMLElement | undefined;
+  icon: { params: unknown; rev: number } | undefined;
   row: { kind: 'groupRow' | 'detail' | 'fullWidth' | 'caption'; params: unknown; rev: number } | undefined;
   version = 0;
   epoch = -1;
@@ -34,6 +36,9 @@ export class RowRec<T> implements PoolRow {
   readonly el: HTMLElement;
   readonly center: HTMLElement;
   model: RowModel;
+  /** The row's resize handle, and the key of what it was made from */
+  anchorEl: HTMLElement | null = null;
+  anchorKey = '';
   cls = '';
   attrs: Record<string, string | null> = {};
   style: Record<string, string> = {};
@@ -117,7 +122,7 @@ export function patchRowRec<T>(rec: RowRec<T>, m: RowModel, row: GridRow<T>, cx:
   const place = (c: CellModel, utility: boolean) => {
     const key = utility ? `u${c.utility}` : `c${c.ci}`;
     if (c.content.kind === 'slot') {
-      wanted.set(key, { model: c, kind: c.content.slotKind === 'groupCell' ? 'groupCell' : 'cell' });
+      wanted.set(key, { model: c, kind: c.content.slotKind === 'groupCell' ? 'groupCell' : c.content.slotKind === 'loadingCell' ? 'loadingCell' : 'cell' });
       return;
     }
     if (c.content.kind === 'editor' && cx.editorSlot(c.ci)) {
@@ -141,6 +146,7 @@ export function patchRowRec<T>(rec: RowRec<T>, m: RowModel, row: GridRow<T>, cx:
     // Nothing about the plain cells changed, only the framework cells may have
     syncSlotRow(rec, wanted, row, cx);
     syncRowSlot(rec, m, cx);
+    syncIconSlot(rec, m, cx);
     return;
   }
   for (const [key, cr] of rec.cells) {
@@ -150,17 +156,28 @@ export function patchRowRec<T>(rec: RowRec<T>, m: RowModel, row: GridRow<T>, cx:
   }
   syncSlotRow(rec, wanted, row, cx);
   syncRowSlot(rec, m, cx);
+  syncIconSlot(rec, m, cx);
   if (rec.slotRow && rec.slotRow.cells.size > 0) centre.push(rec.slotRow.host);
-  const rowKids: Node[] = m.bare ? [...rec.leadNodes] : [...rec.leadNodes, ...lead, ...left, rec.center, ...right, ...trail];
+  const anchor = syncAnchor(rec, m, cx.doc);
+  const rowKids: Node[] = m.bare ? [...rec.leadNodes] : [...rec.leadNodes, ...lead, ...(anchor ? [anchor] : []), ...left, rec.center, ...right, ...trail];
   if (rec.slotRow?.pinnedHost) rowKids.push(rec.slotRow.pinnedHost);
   if (m.body?.slot && !m.body.slot.into && rec.slotRow?.rowHost) rowKids.push(rec.slotRow.rowHost);
   syncOrdered(rec.center, centre);
   syncOrdered(rec.el, rowKids);
 }
 
+/** The node that holds the row's resize handle. It is made again when its model changes, which is rare. */
+function syncAnchor<T>(rec: RowRec<T>, m: RowModel, doc: Document): HTMLElement | null {
+  const key = m.anchor ? JSON.stringify(m.anchor) : '';
+  if (key === rec.anchorKey) return rec.anchorEl;
+  rec.anchorKey = key;
+  rec.anchorEl = m.anchor ? (createVNode(doc, m.anchor) as HTMLElement) : null;
+  return rec.anchorEl;
+}
+
 function hasSlot<T>(m: RowModel, slots: BodySlotHost<T> | undefined): boolean {
   if (!slots) return false;
-  if (m.body?.slot) return true;
+  if (m.body?.slot || m.icon) return true;
   for (const c of m.cells) if (c.content.kind === 'slot' || c.content.kind === 'editor') return true;
   return false;
 }
@@ -315,6 +332,51 @@ function syncRowSlot<T>(rec: RowRec<T>, m: RowModel, cx: PatchContext<T>): void 
   }
 }
 
+/**
+ * The expand mark the app draws, in the button the model names. It goes in a host of its own, and is asked for again when its params
+ * changed. The button is found again on every patch, because the cell may have made it again.
+ */
+function syncIconSlot<T>(rec: RowRec<T>, m: RowModel, cx: PatchContext<T>): void {
+  const slots = cx.slots;
+  const want = m.icon;
+  let sr = rec.slotRow;
+  if (!slots || (!want && !sr?.icon)) return;
+  let fresh = false;
+  if (!sr) {
+    sr = new SlotRowImpl<T>(rec.slotId, rec.kind, make(cx.doc, 'div', 'cg-row-slots'));
+    sr.host.style.display = 'contents';
+    rec.slotRow = sr;
+    fresh = true;
+  }
+  let changed = false;
+  if (want) {
+    if (!sr.iconHost) {
+      sr.iconHost = make(cx.doc, 'div', 'cg-row-slots');
+      sr.iconHost.style.display = 'contents';
+    }
+    let target: Node | undefined | null = want.cell !== undefined ? rec.cells.get(`c${want.cell}`)?.el ?? rec.el.querySelector(`[data-ci="${want.cell}"]`) : rec.leadNodes[want.into[0]];
+    for (const i of want.cell !== undefined ? want.into : want.into.slice(1)) target = target?.childNodes[i];
+    if (target && sr.iconHost.parentNode !== target) target.appendChild(sr.iconHost);
+    const have = sr.icon;
+    if (!have || !sameParams(have.params, want.params) || cx.slotEpoch !== sr.epoch) {
+      sr.icon = { params: want.params, rev: (have?.rev ?? 0) + 1 };
+      changed = true;
+    }
+  } else if (sr.icon) {
+    sr.icon = undefined;
+    sr.iconHost?.remove();
+    changed = true;
+  }
+  if (cx.slotEpoch !== sr.epoch) sr.epoch = cx.slotEpoch;
+  if (fresh) {
+    sr.version++;
+    slots.attachRow(sr);
+  } else if (changed) {
+    sr.version++;
+    slots.updateRow(sr, new Set(['*row']));
+  }
+}
+
 /** Hands the row's framework content back and removes its hosts */
 export function releaseSlots<T>(rec: RowRec<T>, slots: BodySlotHost<T> | undefined): void {
   const sr = rec.slotRow;
@@ -324,4 +386,5 @@ export function releaseSlots<T>(rec: RowRec<T>, slots: BodySlotHost<T> | undefin
   sr.host.remove();
   sr.pinnedHost?.remove();
   sr.rowHost?.remove();
+  sr.iconHost?.remove();
 }

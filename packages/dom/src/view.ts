@@ -1,6 +1,8 @@
 import { formatCellValue, getCellValue, type GridRow, type RowId } from '@cobalt-grid/core';
 import { drawnScale, toLogicalScrollLeft, toNativeScrollLeft } from '@cobalt-grid/core/internal';
 import type { FeatureContext, FeatureHooks, FeatureRef, RenderFeature } from './contracts/feature.js';
+import type { GestureSpec } from './contracts/gesture.js';
+import { createGestureHost } from './gestures/host.js';
 import type { CellModel, CellParams } from './contracts/model.js';
 import {
   Dirty,
@@ -242,6 +244,31 @@ export function createGridView<T>(host: HTMLElement, input: GridViewInput<T>): G
     for (const part of f.cssParts) adoptCss(part);
     return f.install(featureContext());
   };
+  // ---------- gestures ----------
+  const gestureSpecs: GestureSpec<T>[] = [];
+  const gestureLoading = new Set<string>();
+  const addGesture = (g: GestureSpec<T>) => {
+    if (gestureSpecs.some((x) => x.id === g.id)) return;
+    for (const part of g.cssParts) adoptCss(part);
+    gestureSpecs.push(g);
+    gestureSpecs.sort((a, b) => b.priority - a.priority);
+  };
+  const settleGestures = () => {
+    for (const g of input.gestures) {
+      if ('start' in g) {
+        addGesture(g);
+        continue;
+      }
+      if (gestureLoading.has(g.id) || gestureSpecs.some((x) => x.id === g.id) || !g.needed(opts, engine.getState())) continue;
+      gestureLoading.add(g.id);
+      void g.load().then(
+        (spec) => {
+          if (!destroyed) addGesture(spec);
+        },
+        () => undefined
+      );
+    }
+  };
   const rebuildHooks = () => {
     hooks = input.features.map((f) => installed.get(f.id)).filter((h): h is FeatureHooks<T> => h !== undefined);
   };
@@ -370,6 +397,7 @@ export function createGridView<T>(host: HTMLElement, input: GridViewInput<T>): G
       }
       const state = engine.getState();
       settleFeatures();
+      settleGestures();
       // ----- read
       if (dirty & (Dirty.SIZE | Dirty.OPTIONS)) {
         readSize();
@@ -568,7 +596,7 @@ export function createGridView<T>(host: HTMLElement, input: GridViewInput<T>): G
    * directly. Framework content, boxes, and cells with a pinned framework cell in the row go through the model.
    */
   function fastFrame(menv: ModelEnv<T>, layout: ColumnLayout<T>, state: ReturnType<typeof engine.getState>, colStart: number, colEnd: number): FastFrame<T> | null {
-    if (hooks.length > 0 || renderCell || opts.change) return null;
+    if (hooks.length > 0 || renderCell || opts.change || opts.rowResize || opts.dragWholeRow || opts.dropMark || opts.dragOverRowId != null) return null;
     for (const _ in state.validationErrors) return null;
     const fastCols: boolean[] = new Array(layout.columns.length);
     for (let ci = 0; ci < layout.columns.length; ci++) {
@@ -786,6 +814,17 @@ export function createGridView<T>(host: HTMLElement, input: GridViewInput<T>): G
   }
 
   // ---------- events ----------
+  const gestureHost = createGestureHost<T>({
+    root: host,
+    engine,
+    view: () => view,
+    options: () => opts,
+    callbacks: () => callbacks,
+    specs: () => gestureSpecs,
+    raf: env.raf,
+    caf: env.caf,
+    now: env.now,
+  });
   const dispatcher = createDispatcher<T>({
     root: host,
     engine,
@@ -799,6 +838,8 @@ export function createGridView<T>(host: HTMLElement, input: GridViewInput<T>): G
     keyStages: () => ({ adapter: keyHandlers }),
     actions: {},
     callbacks: () => callbacks,
+    gesture: (e, hit) => gestureHost.press(e, hit),
+    drag: (type, e, hit) => (type === 'dragstart' ? gestureHost.dragStart(e, hit) : type === 'dragover' ? gestureHost.dragOver(e, hit) : gestureHost.drop(e, hit)),
     flush: () => {
       if (dirty) paint();
     },
@@ -1079,6 +1120,7 @@ export function createGridView<T>(host: HTMLElement, input: GridViewInput<T>): G
       if (rafId) env.caf(rafId);
       if (sortTimer) clearTimeout(sortTimer);
       for (const off of unsubscribers.splice(0)) off();
+      gestureHost.destroy();
       for (const [type, fn] of nativeListeners) host.removeEventListener(type, fn);
       for (const rec of pool.values()) releaseSlots(rec, slots);
       for (const rec of pinnedPool.values()) releaseSlots(rec, slots);

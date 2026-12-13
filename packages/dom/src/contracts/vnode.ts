@@ -9,7 +9,7 @@
  * - A `VNode` tree is immutable once returned, so writers may compare by identity first.
  */
 export interface VNode {
-  /** Lowercase tag. Children of an svg set `ns`. */
+  /** Lowercase tag. Children of an svg set `ns`. `#text` is a text node, which holds `text` and nothing else. It is how text sits between elements. */
   tag: string;
   ns?: 'svg';
   /** Stable among siblings. Required when siblings can be added or removed, such as flash marks or tags. */

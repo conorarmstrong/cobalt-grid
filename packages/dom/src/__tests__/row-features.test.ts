@@ -1,7 +1,7 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { createEnterprisePipelineHook, preload, type ColumnDef, type GridEngine } from '@cobalt-grid/core';
 import { buildModels, fakeEngine, writeDom, writeHtml } from '../testing/index.js';
-import { captionFeature, detailFeature, fullWidthFeature, groupFeature, loadingFeature, treeFeature } from '../features/index.js';
+import { captionFeature, detailFeature, fullWidthFeature, groupFeature, loadingFeature, treeFeature } from '../features/rows.js';
 import { createVNode, patchNodes } from '../patch/vnode-patch.js';
 import { serializeVNode } from '../serialize.js';
 

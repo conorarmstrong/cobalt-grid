@@ -27,12 +27,16 @@ export interface RowModel {
   lead?: ReadonlyArray<VNode>;
   /** The row has no cells and no centre: `lead` is everything it draws (detail and full-width rows). Added in step 5. */
   bare?: boolean;
+  /** The app draws the expand mark of the row's button, so the button is left empty. `into` is the path to the button: from `lead`, or with `cell` from the element of that column's cell. Added in step 5. */
+  icon?: { params: unknown; into: ReadonlyArray<number>; cell?: number };
   /** Null: the row draws cells from `cells`. Non-null: a row-kind writer draws its body (group label, detail host). */
   body: RowBodyModel | null;
   /** Cells to draw: pinned left, centre in the drawn range plus span origins, pinned right */
   cells: CellModel[];
   /** Utility cells: drag handle, checkbox, row number. Each is a CellModel with `ci` -1 and `utility` set. */
   utility: CellModel[];
+  /** A node drawn in the row before its pinned cells: the handle that sets the row's height. Added in step 7. */
+  anchor?: VNode;
   /**
    * The row's dirty key. Two models with equal keys produce identical DOM, so the patch is skipped.
    * Built from the dirty bits that touched the row plus each feature's `rowModel` key part.

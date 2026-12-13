@@ -55,7 +55,42 @@ The view keeps the active row and the editing row drawn when they leave the wind
 | --- | --- |
 | `rowFeatures` | The structural row features in hook order: group and totals rows, full-width rows, tree cells, detail rows, loading rows and row captions. |
 | `groupFeature`, `treeFeature`, `detailFeature`, `fullWidthFeature`, `loadingFeature`, `captionFeature` | One feature each. A feature does nothing for a grid that does not use it. |
+| `expandMark` | The default mark of the button that opens a group, a tree node or a detail row, as nodes: a spinner while children load, the redo mark when they failed, a chevron otherwise. An adapter that lets the app draw the mark gives it as the default. |
 | `staticHooks` | The hooks of the features a grid needs, with no view, so a server render draws the same rows the view does. |
+`@cobalt-grid/dom/gestures` holds the pointer gestures of the body. An adapter passes them to `createGridView` in `gestures`. On a press the view asks them in priority order, the first to take it owns the pointer, and the view captures the pointer, scrolls the body while the pointer is near or past an edge, and removes its listeners when the gesture ends, is cancelled with `pointercancel` or Escape, or the view is destroyed.
+
+| Export | What it is |
+| --- | --- |
+| `rangeDragGesture`, `RangeDragOptions` | A drag over cells grows the last range from the active cell, with auto-scroll. With `press: true` it also selects the pressed cell, with shift to extend and ctrl or meta to add. With `press: false` the adapter selects on the press and the gesture only follows the pointer. |
+| `fillHandleGesture` | A drag on the handle at the corner of the selection. The selection grows along the axis the pointer is further from, and on release `callbacks.onFill` gets the source and target ranges. The `range` handle grows the selection and fills nothing. |
+| `rowResizeGesture` | A drag on the edge of a row sets its height with `engine.setRowHeight`, and reports it through `callbacks.onRowResized`. |
+| `rowDragGesture` | The browser's drag and drop of rows, so rows can go to another grid. The adapter's rules arrive as `callbacks.rowDrag`. |
+| `createGestureHost`, `GestureHost`, `GestureHostDeps` | What the view uses to run the gestures. |
+| `edgeDepth`, `edgeSpeed`, `signedSpeed`, `scrollStep`, `EDGE_ZONE`, `MAX_SPEED`, `ScrollArea` | The auto-scroll maths: how far into an edge zone the pointer is, how fast to scroll for it, and how far one frame goes. |
+
+`@cobalt-grid/dom/selection-marks` holds `selectionMarks`, the feature that draws the boxes of the `marks` option over cells (range highlights, the copy outline and paste previews), and `marksOfCell`, the pure part that works out the boxes of one cell. The feature loads only for a grid that has marks.
+
+`@cobalt-grid/dom/models` also exports the feature modules of the shared body. An adapter passes the ones it wants in `features`, and each installs only when a grid needs it.
+
+| Export | What it is |
+| --- | --- |
+| `richContent`, `RICH_TYPES`, `safeSrc` | Badge, select, progress, rating, tags, image and avatar cells as nodes. `RICH_TYPES` names the data types it draws, and `safeSrc` is the check on an image address. |
+| `cellButtons` | The copy button and the read-more button of a cell. |
+| `cellDecor` | The `cellClass`, `cellStyle` and `tooltip` of a column, and the notes and conditional formats of the sheet tools. |
+| `spans` | Cells that span columns or rows. |
+| `wrapText` | Cells of columns that wrap. |
+| `rowStyling`, `rowSpacing` | The class and style of `getRowClass` and `getRowStyle`, and the gap between rows. |
+| `flash` | Flashes asked for by code, and flashes of columns with `flashOnChange`. |
+| `findHighlight` | The tint and marks of a find. |
+| `remoteCursors` | The outline and name labels of other users. |
+
+`@cobalt-grid/dom/editors` holds the editors of the body and the code that opens them.
+
+| Export | What it is |
+| --- | --- |
+| `createEditorHost`, `EditorHost`, `EditorHostOptions`, `EditorHostSession` | The editor feature. It opens an editor in the cell the engine is editing, in the cell, in a pop-up under it or in a dialog, as the column's `editorPlacement` says. Every exit goes through `commitCellEdit`. `begin` opens an editor, and `keys` is the key handler that starts an edit on typing, F2 and Enter. |
+| `inlineEditors` | The editors in match order: select, boolean, date, number and text. A text box that was not touched gives back what the cell held. Enter and Tab commit with a move, Escape cancels, and an input method keeps its Enter. |
+| `editText`, `coerceEditValue`, `toBoolean` | What an editor opens with for a stored value, how typed text is read back for a column, and what counts as true. The element and the shared body use the same ones. |
 
 `@cobalt-grid/dom/internal` holds the contracts of the shared body renderer: the view, the row and cell models, the slots, the feature, editor and gesture interfaces, and the `VNode` type. Nothing in it is public API yet.
 

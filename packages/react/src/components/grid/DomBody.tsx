@@ -1,7 +1,7 @@
-import React, { createContext, memo, useContext, useRef, useState, useSyncExternalStore } from 'react';
+import React, { createContext, memo, useContext, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { createPortal } from 'react-dom';
 import { drawnScale } from '@cobalt-grid/core/internal';
-import { formatCellValue, getCellValue, type ColumnDef, type GridEngine, type GridRow, type GridState, type GridVirtualizer, type RowId } from '@cobalt-grid/core';
+import { formatCellValue, getCellValue, type CellRange, type ColumnDef, type GridEngine, type GridRow, type GridState, type GridVirtualizer, type RowId } from '@cobalt-grid/core';
 import type {
   BodySlotHost,
   CellModel,
@@ -10,12 +10,15 @@ import type {
   DomEventType,
   GridView,
   RowModel,
+  SelectionMark,
   SlotRow,
   ViewOptions,
   ViewportSnapshot,
 } from '@cobalt-grid/dom/internal';
 import { createGridView } from '@cobalt-grid/dom/view';
-import { rowFeatures, staticHooks } from '@cobalt-grid/dom/row-features';
+import { expandMark, rowFeatures, staticHooks as rowStaticHooks } from '@cobalt-grid/dom/row-features';
+import { fillHandleGesture, rangeDragGesture, rowDragGesture, rowResizeGesture } from '@cobalt-grid/dom/gestures';
+import { selectionMarks } from '@cobalt-grid/dom/selection-marks';
 import { buildRowModel, createModelEnv } from '@cobalt-grid/dom/models';
 import { computeCenterColumnRange, computeRowScale, type ColumnLayout } from '@cobalt-grid/dom/layout';
 import { useIsomorphicLayoutEffect } from '../../hooks/useIsomorphicLayoutEffect.js';
@@ -25,6 +28,11 @@ import type { CobaltGridProps } from '../CobaltGrid.js';
 import type { UseCobaltGridResult } from '../../hooks/useCobaltGrid.js';
 import { visibleColumnRange, type ScrollEventHandlers, type ScrollPosition } from './scrollEvents.js';
 import { headerSizeStyle } from './headerSizing.js';
+import { ContentCell } from './ContentCell.js';
+import type { FindHighlight } from './findHighlight.js';
+import type { RemoteCursor } from './remoteCursors.js';
+import { rowColumn } from './editOptions.js';
+import { bodyFeatures, frameworkContent, staticHooks } from './dom-features/index.js';
 
 // The body of the grid drawn by the shared renderer, while it is opt-in through the internal `__renderer` option. It loads as its own
 // part when a grid asks for it. Rows are drawn by the view in the viewport. React draws only what the app brings: custom cells, editors.
@@ -49,9 +57,6 @@ export interface SupportInput<T> {
   facts: Partial<Record<string, unknown>>;
 }
 
-/** Columns whose cells need more than the formatted text the shared body draws */
-const RICH = new Set(['select', 'badge', 'progress', 'rating', 'sparkline', 'tags', 'link', 'image', 'avatar', 'button', 'markdown', 'actions']);
-
 /**
  * Why the shared body cannot draw this grid yet, or null when it can. Each answer names the step of the renderer plan that ports the
  * feature. The grid falls back to the React body for those, so the option is safe to switch on for any grid.
@@ -68,35 +73,12 @@ export const probe: { report?: (reason: string | null) => void } = {};
 function unsupported<T>(i: SupportInput<T>): string | null {
   const { engine, state, layout, rowCtx } = i;
   const f = i.facts;
-  if (rowCtx.renderExpandIcon) return 'grouping: renderExpandIcon (step 5)';
-  if (f.spans) return 'spans: cell spans and merges (step 5)';
-  if (f.autoHeight) return 'autoHeight: auto row height and the scroll anchor (step 5)';
-  if (f.flash) return 'flash: cell flash (step 5)';
-  if (f.rowStyling) return 'rowStyling: getRowClass and getRowStyle (step 5)';
-  if (f.notes || f.cellFormat) return 'notes: notes and conditional formats (step 5)';
-  if (f.find) return 'findHighlight: find marks (step 5)';
-  if (f.remote) return 'remoteCursors: remote cursor marks (step 5)';
-  if (f.cellMarks) return 'selectionTools: range tools marks (step 7)';
-  if (f.overlays) return 'overlays: anchored overlays (step 5)';
-  if (f.rowDrag || layout.hasRowDrag) return 'rowDrag: row drag handles (step 7)';
-  if (f.rowResize) return 'rowResize: row resize handles (step 7)';
-  if (f.fill) return 'fillHandle: the fill and range handle (step 7)';
-  if (f.touch) return 'touch: touch handles (step 7)';
-  if (f.rowSpacing) return 'rowSpacing: gaps between rows (step 5)';
-  if (f.columnFeatures) return 'columnFeatures: responsive columns and pinned area widths (step 5)';
+  // The app's mark goes in the button of the first column's cell, which the app's own cell renderer would draw over
+  if (rowCtx.renderExpandIcon && (rowCtx.renderCell || (layout.columns[0] as CobaltGridColumn<T> | undefined)?.cellRenderer)) return 'grouping: renderExpandIcon in a cell the app draws (step 5)';
   if (f.customSelect) return 'rowSelect: custom checkbox cells (step 5)';
   if (f.selectable) return 'rowSelect: isRowSelectable (step 5)';
-  if (rowCtx.renderLoadingCell) return 'loadingRows: loading cells (step 5)';
-  if (state.editingCell && f.rowEditing) return 'rowEditing: row edit mode (step 6)';
   for (const col of layout.columns) {
     const c = col as CobaltGridColumn<T>;
-    if (c.cellClass || c.cellStyle) return 'cellDecor: cellClass and cellStyle (step 5)';
-    if (c.tooltip) return 'tooltips: cell tooltips (step 5)';
-    if (c.copyButton || c.longText) return 'cellButtons: copy and read-more buttons (step 5)';
-    if (c.flashOnChange) return 'flash: flashOnChange (step 5)';
-    if (c.wrapText ?? c.autoHeight) return 'wrapText: wrapped cells (step 5)';
-    if (c.dataType && RICH.has(c.dataType)) return `richContent: ${c.dataType} cells (step 5)`;
-    if (c.editorPlacement === 'popup' || c.editorPlacement === 'dialog') return 'editorPlacement: pop-up and dialog editors (step 6)';
     if (c.editInPlace) return 'inPlaceEdit: rating and progress edits (step 7)';
   }
   void engine;
@@ -110,6 +92,12 @@ function unsupported<T>(i: SupportInput<T>): string | null {
 export interface DomMemo {
   change?: unknown;
   rowVersion?: unknown;
+  rowDraggable?: unknown;
+  cellButtons?: unknown;
+  spans?: { map: unknown; value: NonNullable<ViewOptions<never>['spans']> };
+  sheetCells?: { note: unknown; format: unknown; value: unknown };
+  find?: { from: unknown; value: unknown };
+  remote?: { from: unknown; value: unknown };
   toggleExpand?: unknown;
   toggleDetail?: unknown;
   caption?: unknown;
@@ -142,12 +130,15 @@ export interface DomPlanInput<T> {
   sheet: { notes: unknown[]; formats: unknown[] };
   find: { highlight?: unknown };
   remote: ReadonlyMap<unknown, unknown>;
-  marks?: readonly unknown[];
+  marks?: readonly SelectionMark[];
   touch: boolean;
   /** The number of each row, with the row numbers column on */
   rowNums?: (ri: number) => number | undefined;
   /** The extras part, once it has loaded: it works out the sticky group rows */
   extras?: { stickyOf: (...args: never[]) => unknown } | null;
+  /** The row a row drag is over, and where a drop would land */
+  dragOver?: RowId | null;
+  dropMark?: { id: RowId; position: 'before' | 'after' | 'inside' } | null;
 }
 
 /**
@@ -166,6 +157,22 @@ function pieceFlags<T>(props: CobaltGridProps<T>, state: GridState<T>, engine: G
   };
 }
 
+/** The cursors of other users as the view reads them. The same list while the prop is the same. */
+function remoteOption<T>(memo: DomMemo, cursors: readonly RemoteCursor[] | undefined): ViewOptions<T>['remoteCursors'] {
+  if (!cursors || cursors.length === 0) return undefined;
+  if (memo.remote?.from !== cursors) {
+    memo.remote = { from: cursors, value: cursors.map((c) => ({ id: c.userName, name: c.userName, color: c.color, cell: { rowId: c.rowKey, colKey: c.columnKey } })) };
+  }
+  return memo.remote.value as ViewOptions<T>['remoteCursors'];
+}
+
+/** The find as the view reads it. The same object while the find has not changed, so the view does not draw again for it. */
+function findOption<T>(memo: DomMemo, highlight: FindHighlight | undefined): ViewOptions<T>['find'] {
+  if (!highlight) return undefined;
+  if (memo.find?.from !== highlight) memo.find = { from: highlight, value: { re: highlight.re, current: highlight.current } };
+  return memo.find.value as ViewOptions<T>['find'];
+}
+
 /**
  * Decides whether the shared body draws this grid, and makes the options it draws with. `reason` is null when it can. The options
  * are only worth reading then.
@@ -178,40 +185,18 @@ export function plan<T>(memo: DomMemo, i: DomPlanInput<T>): { reason: string | n
     layout,
     rowCtx,
     facts: {
-      spans: Boolean(i.spans),
-      autoHeight: Boolean((props as { autoHeight?: boolean }).autoHeight),
-      footers: state.visibleColumns.some((c) => c.footer !== undefined && c.footer !== null),
-      flash: i.flash.size > 0,
-      notes: i.sheet.notes.length > 0 || i.sheet.formats.length > 0 || Boolean(props.colourScales?.length),
-      find: Boolean(i.find.highlight),
-      remote: i.remote.size > 0,
-      cellMarks: (i.marks?.length ?? 0) > 0,
-      columnFeatures: state.columns.some((c) => c.responsive) || props.pinnedMaxWidth !== undefined || Boolean(props.resizablePinnedAreas),
-      viewModes: Boolean(props.pageScroll || props.cardView || props.alignedGrids?.length),
-      touch: i.touch,
-      rowSpacing: engine.getRowSpacing() > 0,
-      frozen: Boolean(props.frozenRows),
-      sticky: Boolean(props.stickyGroupRows || props.stickyGroupTotals),
-      rowStyling: Boolean(props.getRowClass || props.getRowStyle),
-      caption: Boolean(props.rowCaption),
-      overlays: Boolean(props.overlays?.length),
-      rowDrag: layout.hasRowDrag,
-      rowResize: Boolean(props.enableRowResize),
-      pinChoosable: Boolean(props.enableRowPinning),
-      draft: Boolean(props.draftRow),
       customSelect: Boolean(props.rowSelectColumn?.render || props.rowDragColumn?.render),
-      rowEditing: props.editMode === 'row',
-      pinnedSelect: layout.hasRowSelect && (state.pinnedTopRows.length > 0 || state.pinnedBottomRows.length > 0),
     },
   });
   // The marks of changes a server has not accepted. Without any, the view has none to ask about, and a grid with none draws the quick way.
   const pc = state.pendingChanges;
   const hasChanges = Object.keys(pc.cells).length > 0 || Object.keys(pc.rows).length > 0 || Object.keys(pc.rejections).length > 0 || Object.keys(pc.elsewhere).length > 0;
-  const m = memo as { hook: UseCobaltGridResult<T>; rowCtx: RowContext<T>; change?: NonNullable<ViewOptions<T>['change']>; rowVersion?: NonNullable<ViewOptions<T>['rowVersion']>; toggleExpand?: NonNullable<ViewOptions<T>['toggleExpand']>; toggleDetail?: NonNullable<ViewOptions<T>['toggleDetail']>; stickyOf?: ViewOptions<T>['stickyOf']; sticky?: { props: unknown; engine: unknown; extras: unknown };  caption?: ViewOptions<T>['caption']; isFullWidthRow?: NonNullable<ViewOptions<T>['isFullWidthRow']> };
+  const m = memo as { hook: UseCobaltGridResult<T>; rowCtx: RowContext<T>; change?: NonNullable<ViewOptions<T>['change']>; rowVersion?: NonNullable<ViewOptions<T>['rowVersion']>; rowDraggable?: NonNullable<ViewOptions<T>['rowDraggable']>; cellButtons?: NonNullable<ViewOptions<T>['cellButtons']>; spans?: DomMemo['spans']; sheetCells?: DomMemo['sheetCells']; rowEdit?: NonNullable<ViewOptions<T>['rowEdit']>; toggleExpand?: NonNullable<ViewOptions<T>['toggleExpand']>; toggleDetail?: NonNullable<ViewOptions<T>['toggleDetail']>; stickyOf?: ViewOptions<T>['stickyOf']; sticky?: { props: unknown; engine: unknown; extras: unknown }; caption?: ViewOptions<T>['caption']; isFullWidthRow?: NonNullable<ViewOptions<T>['isFullWidthRow']> };
   m.hook = hook;
   m.rowCtx = rowCtx;
   // These keep their identity for the life of the grid and read the latest hook and context when asked
   m.change ??= (row, col) => m.rowCtx.getChange(row, col);
+  m.rowDraggable ??= (row) => m.rowCtx.rowDraggable?.(row) ?? true;
   m.toggleExpand ??= (row) => m.rowCtx.toggleExpand(row);
   m.toggleDetail ??= (row) => m.rowCtx.toggleMaster(row);
   // The sticky rows read the latest props and state when the view asks, so the function keeps its identity
@@ -226,8 +211,26 @@ export function plan<T>(memo: DomMemo, i: DomPlanInput<T>): { reason: string | n
   };
   m.isFullWidthRow ??= (row) => m.rowCtx.isFullWidthRow?.(row) ?? false;
   // A formula result can change with no change of the engine, such as a new name for a range. The rows the view keeps are asked.
+  m.rowEdit ??= (row, col) => m.rowCtx.rowEditCell?.(row, col) === true;
   m.rowVersion ??= (row) => (m.hook.formulaSeen.current ? m.hook.rowDataTick(row) : 0);
-  // The numbers of the rows, kept while the rows stay the same
+  m.cellButtons ??= { copy: (ri, ci) => m.rowCtx.copyCell?.(ri, ci), read: (ri, ci, anchor) => m.rowCtx.openReader?.(ri, ci, anchor) };
+  // The spans change with the rows, and the wrapper changes with them so the view draws again
+  const spanMap = i.spans as Map<string, { colSpan: number; rowSpan: number; covered: boolean }> | null;
+  if (spanMap && m.spans?.map !== spanMap) {
+    let widest = 1;
+    for (const v of spanMap.values()) if (v.colSpan > widest) widest = v.colSpan;
+    m.spans = { map: spanMap, value: { get: (ri, ci) => spanMap.get(`${ri}:${ci}`), maxColSpan: widest } };
+  }
+  // The notes and conditional formats come from the sheet tools, whose functions change when the notes or the rules do
+  const hasSheetCells = i.sheet.notes.length > 0 || i.sheet.formats.length > 0 || Boolean(props.colourScales?.length);
+  if (hasSheetCells && (m.sheetCells?.note !== rowCtx.getNote || m.sheetCells?.format !== rowCtx.getCellFormat)) {
+    const { getNote, getCellFormat } = rowCtx;
+    m.sheetCells = {
+      note: getNote,
+      format: getCellFormat,
+      value: { note: (row: GridRow<T>, col: ColumnDef<T>) => getNote?.(row, col), format: (row: GridRow<T>, col: ColumnDef<T>) => getCellFormat?.(row, col) as Record<string, string | number> | undefined },
+    };
+  }
   const attrs: Record<string, string | undefined> = {};
   for (const k of Object.keys(i.gridAttrs)) {
     const v = i.gridAttrs[k];
@@ -276,6 +279,22 @@ export function plan<T>(memo: DomMemo, i: DomPlanInput<T>): { reason: string | n
       caption: rowCtx.caption ? m.caption : undefined,
       isFullWidthRow: rowCtx.renderFullWidthRow ? m.isFullWidthRow : undefined,
       groupRowFull: Boolean(rowCtx.renderGroupRowFull),
+      marks: i.marks,
+      rowDraggable: layout.hasRowDrag ? m.rowDraggable : undefined,
+      dragWholeRow: Boolean(props.rowDragEntireRow),
+      dragOverRowId: i.dragOver ?? null,
+      dropMark: i.dropMark ?? null,
+      rowResize: Boolean(props.enableRowResize),
+      cellButtons: rowCtx.copyCell || rowCtx.openReader ? m.cellButtons : undefined,
+      getRowClass: props.getRowClass as ViewOptions<T>['getRowClass'],
+      getRowStyle: props.getRowStyle as ViewOptions<T>['getRowStyle'],
+      rowGap: engine.getRowSpacing(),
+      remoteCursors: remoteOption(memo, props.remoteCursors),
+      find: findOption(memo, i.find.highlight as FindHighlight | undefined),
+      flash: i.flash as ViewOptions<T>['flash'],
+      sheetCells: hasSheetCells ? (m.sheetCells!.value as ViewOptions<T>['sheetCells']) : undefined,
+      spans: spanMap ? (m.spans!.value as ViewOptions<T>['spans']) : undefined,
+      rowEdit: props.editMode === 'row' ? m.rowEdit : undefined,
     },
   };
 }
@@ -349,6 +368,24 @@ export interface BodyBridge<T> {
 const BridgeContext = createContext<BodyBridge<never> | null>(null);
 const StoreContext = createContext<BodySlotStore<never> | null>(null);
 
+/** Which whole-row content, and which marks and cells in rows, the app draws */
+function wantsRowOf<T>(c: RowContext<T>, kind: 'groupRow' | 'detail' | 'fullWidth' | 'caption' | 'expandIcon' | 'loadingCell'): boolean {
+  switch (kind) {
+    case 'caption':
+      return Boolean(c.caption);
+    case 'groupRow':
+      return Boolean(c.renderGroupRow);
+    case 'detail':
+      return Boolean(c.renderDetailRow);
+    case 'expandIcon':
+      return Boolean(c.renderExpandIcon);
+    case 'loadingCell':
+      return Boolean(c.renderLoadingCell);
+    default:
+      return Boolean(c.renderFullWidthRow || c.renderGroupRowFull);
+  }
+}
+
 /** Keeps the framework content of each recycled row the view made, and tells the layer when one changes. */
 export class BodySlotStore<T> implements BodySlotHost<T> {
   readonly #rows = new Map<string, SlotRow<T>>();
@@ -361,10 +398,10 @@ export class BodySlotStore<T> implements BodySlotHost<T> {
   /** What the cells draw, set by the adapter */
   public wantCell: (col: ColumnDef<T>) => boolean = () => false;
 
-  wantsCell = (kind: 'cell' | 'groupCell' | 'loadingCell', col: ColumnDef<T>): boolean => (kind === 'cell' ? this.wantCell(col) : kind === 'groupCell' ? Boolean((col as CobaltGridColumn<T>).groupCellRenderer) : false);
+  wantsCell = (kind: 'cell' | 'groupCell' | 'loadingCell', col: ColumnDef<T>): boolean => (kind === 'cell' ? this.wantCell(col) : kind === 'groupCell' ? Boolean((col as CobaltGridColumn<T>).groupCellRenderer) : this.wantRow('loadingCell'));
   /** Which whole-row content the grid draws itself, set by the adapter */
-  wantRow: (kind: 'groupRow' | 'detail' | 'fullWidth' | 'caption') => boolean = () => false;
-  wantsRow = (kind: 'groupRow' | 'detail' | 'fullWidth' | 'caption'): boolean => this.wantRow(kind);
+  wantRow: (kind: 'groupRow' | 'detail' | 'fullWidth' | 'caption' | 'expandIcon' | 'loadingCell') => boolean = () => false;
+  wantsRow = (kind: 'groupRow' | 'detail' | 'fullWidth' | 'caption' | 'expandIcon' | 'loadingCell'): boolean => this.wantRow(kind);
   wantsEditor = (): boolean => true;
 
   attachRow(row: SlotRow<T>): void {
@@ -415,12 +452,20 @@ export class BodySlotStore<T> implements BodySlotHost<T> {
 }
 
 /** What a column's cell draws when the framework owns it: the column's own renderer, or the grid's `renderCell` */
-function userContent<T>(params: CellParams<T>, renderCell: BodyBridge<T>['renderCell'], group = false): React.ReactNode {
+function userContent<T>(params: CellParams<T>, renderCell: BodyBridge<T>['renderCell'], rowCtx?: RowContext<T>, group = false): React.ReactNode {
   const col = params.column as CobaltGridColumn<T>;
   const p = params as CellRendererParams<T>;
   if (group) return col.groupCellRenderer?.(p);
   if (col.cellRenderer) return col.cellRenderer(p);
-  return renderCell ? renderCell(p) : null;
+  if (renderCell) return renderCell(p);
+  return rowCtx ? builtinContent(params, rowCtx) : null;
+}
+
+/** The built-in content the framework draws: link, button, actions, sparkline and markdown cells, from the code the React body has */
+function builtinContent<T>(params: CellParams<T>, rowCtx: RowContext<T>): React.ReactNode {
+  const col = rowColumn(params.column, params.row);
+  const type = col.dataType;
+  return <ContentCell col={col} value={params.value} formatted={type === 'sparkline' || type === 'actions' ? '' : params.formattedValue} row={params.row} t={rowCtx.t} openMenu={rowCtx.openActionMenu} />;
 }
 
 interface UserCellProps<T> {
@@ -435,7 +480,7 @@ interface UserCellProps<T> {
 
 /** The user's renderer, run in this component's own render so hooks in it work. It draws again only when its params or renderer change. */
 const UserCell = memo(function UserCell<T>({ params, renderCell, group }: UserCellProps<T>) {
-  return <>{userContent(params, renderCell, group)}</>;
+  return <>{userContent(params, renderCell, undefined, group)}</>;
 }) as <T>(p: UserCellProps<T>) => React.ReactElement;
 
 function EditorBody<T>({ params, rowCtx }: { params: CellParams<T>; rowCtx: RowContext<T>; tick: number }) {
@@ -452,9 +497,25 @@ interface CellViewProps<T> {
   tick: number;
 }
 
+/** What a cell of a row still loading draws: what `renderLoadingCell` gives, or the grey bar */
+function loadingContent<T>(params: CellParams<T>, rowCtx: RowContext<T>): React.ReactNode {
+  const { rowIndex, colIndex, column, context } = params;
+  return rowCtx.renderLoadingCell?.({ rowIndex, colIndex, column, context }) ?? <span className="cg-skeleton" style={{ width: `${35 + ((rowIndex * 7 + colIndex * 13) % 50)}%` }} />;
+}
+
 /** One cell the framework draws: its element from the model, and its content from the user's renderer or editor. */
 const CellSlotView = memo(function CellSlotView<T>({ slot, rowCtx, renderCell, bridgeRev, tick }: CellViewProps<T>) {
-  const content = slot.kind === 'editor' ? <EditorBody params={slot.params} rowCtx={rowCtx} tick={tick} /> : <UserCell params={slot.params} renderCell={renderCell} rev={slot.paramsRev} bridgeRev={bridgeRev} group={slot.kind === 'groupCell'} />;
+  const builtin = slot.kind === 'cell' && !(slot.params.column as CobaltGridColumn<T>).cellRenderer && !renderCell;
+  const content =
+    slot.kind === 'editor' ? (
+      <EditorBody params={slot.params} rowCtx={rowCtx} tick={tick} />
+    ) : slot.kind === 'loadingCell' ? (
+      loadingContent(slot.params, rowCtx)
+    ) : builtin ? (
+      builtinContent(slot.params, rowCtx)
+    ) : (
+      <UserCell params={slot.params} renderCell={renderCell} rev={slot.paramsRev} bridgeRev={bridgeRev} group={slot.kind === 'groupCell'} />
+    );
   return <CellShell model={slot.model}>{content}</CellShell>;
 }) as <T>(p: CellViewProps<T>) => React.ReactElement;
 
@@ -480,6 +541,7 @@ const RowSlot = memo(function RowSlot({ id }: { id: string }) {
     <>
       {createPortal(centre, sr.host)}
       {sr.pinnedHost ? createPortal(pinned, sr.pinnedHost) : null}
+      {sr.icon && sr.iconHost ? createPortal(<ExpandIcon icon={sr.icon} rowCtx={bridge.rowCtx} />, sr.iconHost) : null}
       {sr.row && sr.rowHost ? createPortal(<RowContent row={sr.row} rowCtx={bridge.rowCtx} />, sr.rowHost) : null}
     </>
   );
@@ -516,6 +578,13 @@ function RowMeasure({ onHeight, children }: { onHeight: (height: number) => void
       {children}
     </div>
   );
+}
+
+/** The mark the app draws in the button that opens a group, a tree node or a detail row. It runs in this component's render, so hooks in it work. */
+function ExpandIcon<T>({ icon, rowCtx }: { icon: NonNullable<SlotRow<T>['icon']>; rowCtx: RowContext<T> }) {
+  const { row, rowIndex, kind, expanded } = icon.params as { row: GridRow<T>; rowIndex: number; kind: 'group' | 'tree' | 'detail'; expanded: boolean };
+  const defaultNode = <VNodeView node={expandMark(row, expanded)} />;
+  return <>{rowCtx.renderExpandIcon?.({ row, rowIndex, kind, expanded, loading: row.loadingChildren === true, failed: row.childrenError === true, defaultNode })}</>;
 }
 
 /** The whole-row content the app draws: a group label, a full-width row or a detail panel. It runs in this component's render, so hooks in it work. */
@@ -569,6 +638,8 @@ export interface DomViewportProps<T> {
   footer?: React.ReactNode;
   /** What the extras part draws around the rows: in the header after the pinned rows, in the body after the rows, after the body, and above the footers */
   pieces?: { header?: React.ReactNode; body?: React.ReactNode; after?: React.ReactNode; bottom?: React.ReactNode };
+  /** Drawn in the viewport after the rows, such as the overlays anchored to cells. They measure the cells, so they follow the frames. */
+  viewportExtras?: React.ReactNode;
   rowCtx: RowContext<T>;
   editTick: number;
   viewportRef: React.MutableRefObject<HTMLDivElement | null>;
@@ -578,6 +649,18 @@ export interface DomViewportProps<T> {
   onView: (view: GridView<T> | null) => void;
   /** Called with the snapshot after every frame that moved or resized anything */
   onFrame: (v: ViewportSnapshot) => void;
+  /** What the gestures hand back to the grid: row drag with its rules, a fill, a set row height */
+  gestures?: {
+    rowDrag?: {
+      canDrag(row: GridRow<T>): boolean;
+      start(row: GridRow<T>, e: React.DragEvent): void;
+      over(e: React.DragEvent): void;
+      drop(e: React.DragEvent): void;
+      end(e?: React.DragEvent): void;
+    };
+    onFill?: (source: CellRange, target: CellRange, revert: () => void) => void;
+    onRowResized?: (p: { rowId: RowId; height: number | null }) => void;
+  };
   handlers: {
     onKeyDown: (e: React.KeyboardEvent<HTMLDivElement>) => void;
     onCopy: (e: React.ClipboardEvent<HTMLDivElement>) => void;
@@ -618,12 +701,8 @@ function LiveViewport<T>(p: DomViewportProps<T>) {
   const renderCell = p.rowCtx.renderCell;
   const rev = useRef({ fn: renderCell, n: 0 });
   if (rev.current.fn !== renderCell) rev.current = { fn: renderCell, n: rev.current.n + 1 };
-  store.wantCell = (col) => Boolean((col as CobaltGridColumn<T>).cellRenderer) || Boolean(latest.current.rowCtx.renderCell);
-  store.wantRow = (kind) => {
-    if (kind === 'caption') return Boolean(latest.current.rowCtx.caption);
-    const c = latest.current.rowCtx;
-    return kind === 'groupRow' ? Boolean(c.renderGroupRow) : kind === 'detail' ? Boolean(c.renderDetailRow) : Boolean(c.renderFullWidthRow || c.renderGroupRowFull);
-  };
+  store.wantCell = (col) => Boolean((col as CobaltGridColumn<T>).cellRenderer) || Boolean(latest.current.rowCtx.renderCell) || frameworkContent(col);
+  store.wantRow = (kind) => wantsRowOf(latest.current.rowCtx, kind);
 
   useIsomorphicLayoutEffect(() => {
     const host = hostRef.current;
@@ -635,10 +714,23 @@ function LiveViewport<T>(p: DomViewportProps<T>) {
       slots: store,
       listen: false,
       deferFirstPaint: hasLayout,
-      callbacks: { editDeps: () => ({}) as never, clipboard: () => ({}) as never },
-      features: rowFeatures<T>(),
+      callbacks: {
+        editDeps: () => ({}) as never,
+        clipboard: () => ({}) as never,
+        onFill: (source, target, revert) => latest.current.gestures?.onFill?.(source, target, revert),
+        onRowResized: (r) => latest.current.gestures?.onRowResized?.(r),
+        rowDrag: {
+          canDrag: (row) => latest.current.gestures?.rowDrag?.canDrag(row) ?? false,
+          start: (row, e) => latest.current.gestures?.rowDrag?.start(row, e as unknown as React.DragEvent),
+          over: (e) => latest.current.gestures?.rowDrag?.over(e as unknown as React.DragEvent),
+          drop: (e) => latest.current.gestures?.rowDrag?.drop(e as unknown as React.DragEvent),
+          end: (e) => latest.current.gestures?.rowDrag?.end(e as unknown as React.DragEvent),
+        },
+      },
+      features: [selectionMarks<T>(), ...(bodyFeatures as never[]), ...rowFeatures<T>()] as never,
       editors: [],
-      gestures: [],
+      // React selects the pressed cell in its own mouse handlers, so the range drag only follows the pointer
+      gestures: [rangeDragGesture<T>({ press: false }), fillHandleGesture<T>(), rowResizeGesture<T>(), rowDragGesture<T>()],
       keyHandlers: [],
       adoptCss: () => undefined,
     });
@@ -667,6 +759,20 @@ function LiveViewport<T>(p: DomViewportProps<T>) {
     viewRef.current?.update({ options: p.options });
   });
 
+  // A press a gesture took is the gesture's, so the grid's own mouse handlers stand down for it until the pointer is released
+  const taken = useRef(false);
+  useEffect(() => {
+    const release = () => {
+      taken.current = false;
+    };
+    window.addEventListener('pointerup', release, true);
+    window.addEventListener('pointercancel', release, true);
+    return () => {
+      window.removeEventListener('pointerup', release, true);
+      window.removeEventListener('pointercancel', release, true);
+    };
+  }, []);
+
   const bridge: BodyBridge<T> = { rowCtx: p.rowCtx, renderCell, rev: rev.current.n, editTick: p.editTick };
   const fwd = (type: DomEventType, legacy?: (e: never) => void) => (e: React.SyntheticEvent) => {
     viewRef.current?.dispatch(type, e.nativeEvent);
@@ -678,8 +784,11 @@ function LiveViewport<T>(p: DomViewportProps<T>) {
   };
   const onMouseDown = (e: React.MouseEvent) => {
     // A box the grid drew in a cell works on its own, and starts no selection
-    if (markOf(e)?.getAttribute('data-cg-part') === 'rowSelect' && inBody(e)) return;
+    const part = markOf(e)?.getAttribute('data-cg-part');
+    if ((part === 'rowSelect' || part === 'copyButton' || part === 'readMoreButton') && inBody(e)) return;
     if (onAction(e)) return;
+    // The row's resize edge is a gesture's. A press a gesture took, such as a fill, is too.
+    if (part === 'rowResizeEdge' || taken.current) return;
     body(h.onMouseDown)(e);
   };
   const onClick = (e: React.MouseEvent) => {
@@ -691,6 +800,9 @@ function LiveViewport<T>(p: DomViewportProps<T>) {
       if (row) p.rowCtx.toggleRowSelected(row, -1, false);
       return;
     }
+    // The view runs the buttons of a cell, and a click on one is not a click on the cell
+    const markPart = mark?.getAttribute('data-cg-part');
+    if ((markPart === 'copyButton' || markPart === 'readMoreButton') && inBody(e)) return;
     if (mark?.getAttribute('data-cg-part') === 'rowSelect' && inBody(e)) {
       const rowEl = mark.closest<HTMLElement>('[data-ri]');
       const ri = rowEl ? Number(rowEl.dataset.ri) : -1;
@@ -711,6 +823,13 @@ function LiveViewport<T>(p: DomViewportProps<T>) {
     if (h.onClick) body(h.onClick)(e);
   };
   const onDoubleClick = (e: React.MouseEvent) => {
+    // Twice on a row's resize edge sets the height back
+    if (markOf(e)?.getAttribute('data-cg-part') === 'rowResizeEdge' && inBody(e)) {
+      const ri = Number(markOf(e)?.closest<HTMLElement>('[data-ri]')?.dataset.ri ?? -1);
+      const row = latest.current.engine.getState().visibleRows[ri];
+      if (row) p.rowCtx.rowResizeClear?.(row);
+      return;
+    }
     if (!onAction(e)) body(h.onDoubleClick)(e);
   };
   return (
@@ -722,7 +841,13 @@ function LiveViewport<T>(p: DomViewportProps<T>) {
       onCopy={fwd('copy', h.onCopy)}
       onCut={fwd('cut', h.onCut)}
       onPaste={fwd('paste', h.onPaste)}
+      onPointerDown={(e) => {
+        if (inBody(e) && viewRef.current?.dispatch('pointerdown', e.nativeEvent)) taken.current = true;
+      }}
       onMouseDown={fwd('mousedown', onMouseDown)}
+      onDragStart={fwd('dragstart')}
+      onDragOver={fwd('dragover')}
+      onDrop={fwd('drop')}
       onMouseOver={fwd('mouseover', body(h.onMouseOver))}
       onClick={fwd('click', onClick)}
       onDoubleClick={fwd('dblclick', onDoubleClick)}
@@ -736,6 +861,7 @@ function LiveViewport<T>(p: DomViewportProps<T>) {
       {view && p.pieces?.header ? createPortal(p.pieces.header, view.dom.headerExtraHost) : null}
       {view && p.pieces?.body ? createPortal(p.pieces.body, view.dom.body) : null}
       {view && p.pieces?.after ? createPortal(p.pieces.after, view.dom.afterHost) : null}
+      {view && p.viewportExtras ? createPortal(p.viewportExtras, view.dom.viewport) : null}
     </div>
   );
 }
@@ -748,7 +874,7 @@ function StaticRow<T>({ m, row, bridge, paramsOf }: { m: RowModel; row: GridRow<
     const framework = c.content.kind === 'slot';
     return (
       <CellShell key={key} model={c}>
-        {framework ? userContent(paramsOf(c.ci), bridge.renderCell, c.content.kind === 'slot' && c.content.slotKind === 'groupCell') : null}
+        {framework ? userContent(paramsOf(c.ci), bridge.renderCell, bridge.rowCtx, c.content.kind === 'slot' && c.content.slotKind === 'groupCell') : null}
       </CellShell>
     );
   };
@@ -776,6 +902,7 @@ function StaticRow<T>({ m, row, bridge, paramsOf }: { m: RowModel; row: GridRow<
     <div className={m.cls.join(' ')} {...attrProps(attrs)} style={style}>
       {lead}
       {of('left', m.utility)}
+      {m.anchor && <VNodeView node={m.anchor} />}
       {of('left', m.cells)}
       <div className="cg-center" style={{ width: m.centerWidth }}>
         {of('center', m.cells)}
@@ -801,12 +928,10 @@ function StaticViewport<T>(p: DomViewportProps<T>) {
   const scale = computeRowScale(total, body, 0, options.zoom);
   const items = virt.computeViewport(scale.virtualTop, 0, body || 1, width).rowRange.items;
   const [colStart, colEnd] = computeCenterColumnRange(layout, 0, width, options.columnOverscan);
-  const wantsRow = (kind: 'groupRow' | 'detail' | 'fullWidth' | 'caption') => {
-    const c = p.rowCtx;
-    return kind === 'caption' ? Boolean(c.caption) : kind === 'groupRow' ? Boolean(c.renderGroupRow) : kind === 'detail' ? Boolean(c.renderDetailRow) : Boolean(c.renderFullWidthRow || c.renderGroupRowFull);
-  };
+  // The static body draws the default mark and the default grey bar. The live body draws the app's, when it takes over.
+  const wantsRow = (kind: 'groupRow' | 'detail' | 'fullWidth' | 'caption' | 'expandIcon' | 'loadingCell') => kind !== 'expandIcon' && kind !== 'loadingCell' && wantsRowOf(p.rowCtx, kind);
   const slotsWant = {
-    wantsCell: (kind: 'cell' | 'groupCell' | 'loadingCell', col: ColumnDef<T>) => (kind === 'cell' && (Boolean((col as CobaltGridColumn<T>).cellRenderer) || Boolean(renderCell))) || (kind === 'groupCell' && Boolean((col as CobaltGridColumn<T>).groupCellRenderer)),
+    wantsCell: (kind: 'cell' | 'groupCell' | 'loadingCell', col: ColumnDef<T>) => (kind === 'cell' && (Boolean((col as CobaltGridColumn<T>).cellRenderer) || Boolean(renderCell) || frameworkContent(col))) || (kind === 'groupCell' && Boolean((col as CobaltGridColumn<T>).groupCellRenderer)),
     wantsEditor: () => true,
     wantsRow,
   };
@@ -818,7 +943,7 @@ function StaticViewport<T>(p: DomViewportProps<T>) {
     colStart,
     colEnd,
     slots: slotsWant,
-    hooks: staticHooks(engine, options, layout, wantsRow),
+    hooks: [...staticHooks(engine, options, layout), ...rowStaticHooks(engine, options, layout, wantsRow)],
     ariaBase: options.hideHeader ? 1 : layout.bandRows + 2,
   });
   const paramsOf = (row: GridRow<T>, ri: number) => (ci: number): CellParams<T> => {

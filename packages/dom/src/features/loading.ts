@@ -13,10 +13,12 @@ export const loadingFeature = <T>(): RenderFeature<T> => ({
   cssParts: [],
   deps: 2 | 1,
   needed: (_o, s) => s.serverSide.enabled,
-  install(): FeatureHooks<T> {
+  install(ctx): FeatureHooks<T> {
     const writer = (ri: number): RowKindWriter<T> => ({
       kind: 'loading',
       model(_row, _ri, env) {
+        // The app draws the cells: the row keeps its cells, and each takes a framework cell
+        if (ctx.wantsRow('loadingCell')) return { body: null, keepCells: true, key: `loading|cells|${ri}` };
         const { layout, colStart, colEnd } = env;
         const lead: VNode[] = [];
         if (layout.leading > 0) lead.push({ tag: 'div', cls: 'cg-cell cg-pinned-left', style: { width: layout.leading, 'inset-inline-start': '0' } });
@@ -45,7 +47,7 @@ export const loadingFeature = <T>(): RenderFeature<T> => ({
         if (row.kind !== 'loading') return '';
         m.cls = ['cg-row', 'cg-row-loading'];
         m.attrs = { 'aria-busy': 'true' };
-        return 'loading';
+        return ctx.wantsRow('loadingCell') ? 'loading|cells' : 'loading';
       },
     };
   },

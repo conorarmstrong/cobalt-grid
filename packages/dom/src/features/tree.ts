@@ -24,14 +24,19 @@ export const treeFeature = <T>(): RenderFeature<T> => ({
               tag: 'span',
               cls: 'cg-tree-cell',
               style: { '--cg-d': depth, 'padding-inline-start': px(depth * 18) },
-              children: [expandButton(ctx.options(), row, expanded, 'toggleGroup', 'toggle-tree', true)],
+              children: [expandButton(ctx.options(), row, expanded, 'toggleGroup', 'toggle-tree', true, ctx.wantsRow('expandIcon'))],
             },
             contentAt: [],
           };
-          return `tree|${depth}|${expanded}|${row.loadingChildren ?? ''}|${row.childrenError ?? ''}`;
+          return `tree|${ctx.wantsRow('expandIcon')}|${depth}|${expanded}|${row.loadingChildren ?? ''}|${row.childrenError ?? ''}`;
         }
         m.wrap = { node: { tag: 'span', cls: 'cg-tree-cell', style: { '--cg-d': depth, 'padding-inline-start': px(depth * 18 + 22) } }, contentAt: [] };
         return `tree|${depth}|leaf`;
+      },
+      rowModel(m, row, ri) {
+        if (m.kind === 'pinnedTop' || m.kind === 'pinnedBottom' || row.total !== undefined || row.kind === 'group' || !row.hasChildren || !ctx.wantsRow('expandIcon')) return '';
+        m.icon = { params: { row, rowIndex: ri, kind: 'tree', expanded: row.isExpanded ?? true }, into: [0, 0], cell: 0 };
+        return 'treeIcon';
       },
       actions: {
         'toggle-tree': (hit) => {

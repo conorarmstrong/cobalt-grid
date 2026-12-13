@@ -33,7 +33,11 @@ export const detailFeature = <T>(): RenderFeature<T> => ({
     });
     return {
       rowKind: (row, ri) => (row.kind === 'detail' ? writer(row, ri) : null),
-      rowModel(m, row) {
+      rowModel(m, row, ri) {
+        if (row.kind === 'data' && m.kind !== 'pinnedTop' && m.kind !== 'pinnedBottom' && !m.icon && !ctx.engine.getState().treeData.enabled && ctx.wantsRow('expandIcon')) {
+          m.icon = { params: { row, rowIndex: ri, kind: 'detail', expanded: ctx.engine.getState().expandedMasterRows.has(row.id) }, into: [0, 0], cell: 0 };
+          return 'masterIcon';
+        }
         if (row.kind !== 'detail') return '';
         // A detail row is not numbered and cannot be selected: it has a place in the row count but no attributes of a row of data
         m.cls = ['cg-row', 'cg-row-detail'];
@@ -45,10 +49,10 @@ export const detailFeature = <T>(): RenderFeature<T> => ({
         if (p.colIndex !== 0 || m.attrs['data-ci'] === undefined || row.kind !== 'data' || m.wrap) return '';
         const open = ctx.engine.getState().expandedMasterRows.has(row.id);
         m.wrap = {
-          node: { tag: 'span', cls: 'cg-tree-cell', children: [expandButton(ctx.options(), row, open, 'toggleDetail', 'toggle-detail', false)] },
+          node: { tag: 'span', cls: 'cg-tree-cell', children: [expandButton(ctx.options(), row, open, 'toggleDetail', 'toggle-detail', false, ctx.wantsRow('expandIcon'))] },
           contentAt: [],
         };
-        return `master|${open}`;
+        return `master|${ctx.wantsRow('expandIcon')}|${open}`;
       },
       actions: {
         'toggle-detail': (hit) => {

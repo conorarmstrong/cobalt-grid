@@ -169,6 +169,22 @@ describe('row numbers, frozen rows and footers', () => {
   });
 });
 
+describe('the marks and cells the app draws in rows', () => {
+  it('draws the expand mark of groups, tree nodes and detail rows with renderExpandIcon', () => {
+    const group = mount({ grouping: { columns: ['team'] }, renderExpandIcon: ({ kind, expanded, defaultNode }) => <b className="mark" data-kind={kind} data-open={String(expanded)}>{defaultNode}</b> });
+    expect(group.drawn()).toBe(true);
+    const marks = qa(group.container, '.cg-group-overlay .cg-expand-btn .mark');
+    expect(marks.map((n) => n.getAttribute('data-kind'))).toEqual(['group', 'group']);
+    expect(marks[0].querySelector('svg')).not.toBeNull();
+    const tree = mount({ treeData: { enabled: true, parentIdField: 'parent' }, renderExpandIcon: ({ kind }) => <i className="mark">{kind}</i> });
+    expect(tree.drawn()).toBe(true);
+    expect(qa(tree.container, '[data-ci="0"] .cg-expand-btn .mark').map((n) => n.textContent)).toEqual(['tree', 'tree']);
+    const detail = mount({ masterDetail: { enabled: true }, renderExpandIcon: ({ kind }) => <i className="mark">{kind}</i> });
+    expect(detail.drawn()).toBe(true);
+    expect(q(detail.container, '[data-ri="0"] .cg-expand-btn .mark')!.textContent).toBe('detail');
+  });
+});
+
 describe('loading rows', () => {
   it('draws a grey bar in each column of the rows a server has not sent', async () => {
     const m = mount({
@@ -183,5 +199,19 @@ describe('loading rows', () => {
     const bar = q(m.container, '.cg-row-loading .cg-skeleton')!;
     expect(bar.style.width).toMatch(/%$/);
     expect(q(m.container, '.cg-row-loading')!.getAttribute('aria-busy')).toBe('true');
+  });
+
+  it('draws the cells of those rows with renderLoadingCell', async () => {
+    const m = mount({
+      rows: undefined,
+      serverSide: { blockSize: 4, getRows: ((req: { startRow: number }) => (req.startRow === 0 ? Promise.resolve({ rows: ROWS, totalRows: 40 }) : new Promise<never>(() => undefined))) as never },
+      renderLoadingCell: ({ rowIndex, column }) => <i className="mine">{`${rowIndex}:${column.key}`}</i>,
+    });
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 150));
+    });
+    expect(m.drawn()).toBe(true);
+    expect(q(m.container, '.cg-row-loading .mine')!.textContent).toMatch(/^\d+:name$/);
+    expect(q(m.container, '.cg-row-loading .cg-skeleton')).toBeNull();
   });
 });

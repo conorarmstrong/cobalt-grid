@@ -26,7 +26,7 @@ export function expandMark<T>(row: GridRow<T>, expanded: boolean): VNode {
 }
 
 /** The expand button of a group, tree node or detail row */
-export function expandButton<T>(o: ViewOptions<T>, row: GridRow<T>, expanded: boolean, label: 'toggleGroup' | 'toggleDetail', action: string | null, withBusy: boolean): VNode {
+export function expandButton<T>(o: ViewOptions<T>, row: GridRow<T>, expanded: boolean, label: 'toggleGroup' | 'toggleDetail', action: string | null, withBusy: boolean, framework = false): VNode {
   return {
     tag: 'button',
     cls: 'cg-expand-btn',
@@ -40,7 +40,8 @@ export function expandButton<T>(o: ViewOptions<T>, row: GridRow<T>, expanded: bo
       'data-cg-part': 'expand',
       'data-cg-action': action ?? undefined,
     },
-    children: [expandMark(row, expanded)],
+    // The app draws the mark in a host that goes in the empty button
+    children: framework ? undefined : [expandMark(row, expanded)],
   };
 }
 

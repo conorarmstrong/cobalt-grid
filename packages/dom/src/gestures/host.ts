@@ -1,0 +1,188 @@
+import type { GridEngine } from '@cobalt-grid/core';
+import type { EditSessionDeps } from '@cobalt-grid/core/internal';
+import type { GestureContext, GestureSession, GestureSpec } from '../contracts/gesture.js';
+import type { CellHit, GridView, GridViewCallbacks, ViewOptions } from '../contracts/view.js';
+import { scrollStep, type ScrollArea } from './auto-scroll.js';
+
+export interface GestureHostDeps<T> {
+  root: HTMLElement;
+  engine: GridEngine<T>;
+  view: () => GridView<T>;
+  options: () => ViewOptions<T>;
+  callbacks: () => GridViewCallbacks<T>;
+  /** The gestures that are loaded, highest priority first */
+  specs: () => ReadonlyArray<GestureSpec<T>>;
+  raf: (cb: () => void) => number;
+  caf: (id: number) => void;
+  now: () => number;
+}
+
+/** A press on a control a framework drew inside a cell belongs to that control */
+const INTERACTIVE = 'button, input, select, textarea, a, [contenteditable], [data-cg-no-gesture]';
+
+export interface GestureHost {
+  /** A primary press. Returns true when a gesture took it and the adapter's own press handling should stand down. */
+  press(e: PointerEvent, hit: CellHit | null): boolean;
+  dragStart(e: DragEvent, hit: CellHit | null): boolean;
+  dragOver(e: DragEvent, hit: CellHit | null): boolean;
+  drop(e: DragEvent, hit: CellHit | null): boolean;
+  /** True while a gesture holds the pointer */
+  active(): boolean;
+  /** Ends the gesture that holds the pointer as cancelled */
+  cancel(): void;
+  destroy(): void;
+}
+
+/**
+ * Runs the gestures. On a press the specs are asked in priority order, and the first to return a session owns the pointer: the
+ * host captures it, listens to the viewport for the moves and the release, scrolls the body while the pointer is near or past its
+ * edge, and removes every listener when the gesture ends or is cancelled.
+ */
+export function createGestureHost<T>(deps: GestureHostDeps<T>): GestureHost {
+  const { root, engine } = deps;
+  let session: GestureSession | null = null;
+  let stop: (() => void) | null = null;
+
+  const context = (): GestureContext<T> => ({
+    engine,
+    view: deps.view(),
+    options: deps.options,
+    get layer() {
+      return deps.view().dom.bodyLayer;
+    },
+    edit: { engine, ...deps.callbacks().editDeps() } as EditSessionDeps<T>,
+    callbacks: deps.callbacks(),
+    now: deps.now,
+  });
+
+  const end = (): void => {
+    const off = stop;
+    stop = null;
+    session = null;
+    off?.();
+  };
+
+  const press = (e: PointerEvent, hit: CellHit | null): boolean => {
+    if (session) return false;
+    if (hit && hit.part === 'slotContent' && e.target instanceof Element && e.target.closest(INTERACTIVE)) return false;
+    const type = (e.pointerType || 'mouse') as 'mouse' | 'pen' | 'touch';
+    const ctx = context();
+    let taken: GestureSession | null = null;
+    for (const spec of deps.specs()) {
+      if (!spec.pointerTypes.includes(type)) continue;
+      taken = spec.start(e, hit, ctx);
+      if (taken) break;
+    }
+    if (!taken) return false;
+    const s = taken;
+    session = s;
+    const id = e.pointerId;
+    let last = { x: e.clientX, y: e.clientY };
+    let raf = 0;
+    let at = deps.now();
+    const hitAt = () => deps.view().pointToCell(last.x, last.y, { clamp: true });
+    try {
+      root.setPointerCapture?.(id);
+    } catch {
+      // A pointer that is gone cannot be captured. The gesture still follows the viewport's events.
+    }
+    const area = (): ScrollArea => {
+      const r = root.getBoundingClientRect();
+      const v = deps.view().viewport();
+      const z = v.zoom || 1;
+      return { left: r.left, right: r.right, top: r.top + v.headerHeight * z, bottom: r.bottom - v.bottomHeight * z };
+    };
+    const frame = () => {
+      raf = 0;
+      if (session !== s || !s.autoScroll) return;
+      const now = deps.now();
+      const step = scrollStep(last.x, last.y, area(), Math.min(100, now - at), deps.view().viewport().zoom);
+      at = now;
+      if (step.dx !== 0 || step.dy !== 0) {
+        deps.view().scrollBy(step.dx, step.dy);
+        deps.view().flush();
+        s.scrolled?.(hitAt());
+      }
+      raf = deps.raf(frame);
+    };
+    const move = (ev: Event) => {
+      const pe = ev as PointerEvent;
+      if (pe.pointerId !== id) return;
+      last = { x: pe.clientX, y: pe.clientY };
+      s.move(pe, hitAt());
+      if (s.autoScroll && !raf) {
+        at = deps.now();
+        raf = deps.raf(frame);
+      }
+      deps.view().flush();
+    };
+    const up = (ev: Event) => {
+      const pe = ev as PointerEvent;
+      if (pe.pointerId !== id) return;
+      const h = hitAt();
+      end();
+      s.end(pe, h);
+      deps.view().flush();
+    };
+    const cancel = (ev: Event) => {
+      if ((ev as PointerEvent).pointerId !== id) return;
+      end();
+      s.cancel();
+      deps.view().flush();
+    };
+    const key = (ev: Event) => {
+      if ((ev as KeyboardEvent).key !== 'Escape') return;
+      end();
+      s.cancel();
+      deps.view().flush();
+    };
+    root.addEventListener('pointermove', move);
+    root.addEventListener('pointerup', up);
+    root.addEventListener('pointercancel', cancel);
+    root.ownerDocument.addEventListener('keydown', key, true);
+    stop = () => {
+      if (raf) deps.caf(raf);
+      root.removeEventListener('pointermove', move);
+      root.removeEventListener('pointerup', up);
+      root.removeEventListener('pointercancel', cancel);
+      root.ownerDocument.removeEventListener('keydown', key, true);
+      try {
+        if (root.hasPointerCapture?.(id)) root.releasePointerCapture(id);
+      } catch {
+        // Already released
+      }
+    };
+    if (s.cursor) root.style.cursor = s.cursor;
+    const reset = stop;
+    stop = () => {
+      reset();
+      if (s.cursor) root.style.cursor = '';
+    };
+    return s.passThrough !== true;
+  };
+
+  const drag = (type: 'dragStart' | 'dragOver' | 'drop') => (e: DragEvent, hit: CellHit | null): boolean => {
+    const ctx = context();
+    for (const spec of deps.specs()) {
+      const fn = spec[type];
+      if (fn && fn.call(spec, e, hit, ctx)) return true;
+    }
+    return false;
+  };
+
+  return {
+    press,
+    dragStart: drag('dragStart'),
+    dragOver: drag('dragOver'),
+    drop: drag('drop'),
+    active: () => session !== null,
+    cancel() {
+      const s = session;
+      end();
+      s?.cancel();
+    },
+    destroy() {
+      this.cancel();
+    },
+  };
+}

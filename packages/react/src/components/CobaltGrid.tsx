@@ -125,9 +125,10 @@ import {
 } from './grid/layout.js';
 import { useScrollAnchor } from './grid/useScrollAnchor.js';
 import { useCellEditing, type CellEditing, type CobaltGridEditingProps } from './grid/editing.js';
-import { canSpreadGroup, isImeKey, remapMove } from './grid/editOptions.js';
+import { canSpreadGroup } from './grid/editOptions.js';
 import { createTranslator, type LocaleCode, type LocalePack, useLocaleText } from './grid/locale.js';
 import { themeClassFor, toAutoPair, useResolvedTheme, type CobaltGridThemeSetting } from './autoTheme.js';
+import { editStartFor, isImeKey, remapEditMove } from '@cobalt-grid/core/internal';
 import { canGroupColumn, widestCell, ZOOM_MAX, ZOOM_MIN, clampZoom, drawnScale, wheelZoom } from '@cobalt-grid/core/internal';
 import { useRemoteCursors, type RemoteCursor } from './grid/remoteCursors.js';
 import type { GridOverlay } from './grid/overlayTypes.js';
@@ -1277,6 +1278,8 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
   // The centre columns the shared body draws, which the header follows. Null while the React body draws.
   // The last row it draws too, for the load more row, which asks when the end is in view
   const [domCols, setDomCols] = useState<[number, number, number] | null>(null);
+  // The rows the shared body drew, for what measures them (anchored overlays)
+  const [domRows, setDomRows] = useState<[number, number] | null>(null);
   const viewportRef = useRef<HTMLDivElement | null>(null);
   const headerRef = useRef<HTMLDivElement | null>(null);
   const bottomRef = useRef<HTMLDivElement | null>(null);
@@ -1591,7 +1594,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [virtualizer, virtualTop, bodyViewHeight, viewport.width, state.visibleRows, effectiveRowHeight, autoRowHeight.version, rowResize.version, rowGap, rowHeightFn, overscan]
   );
-  autoRowHeight.windowKeyRef.current = `${rowRange.startIndex}-${rowRange.endIndex}-${rebase}`;
+  autoRowHeight.windowKeyRef.current = domView ? `dom-${domRows?.[0]}-${domRows?.[1]}-${rebase}` : `${rowRange.startIndex}-${rowRange.endIndex}-${rebase}`;
   // The first rows stay under the header, in their own sticky block inside the body
   const frozen = extras?.frozenRows(props.frozenRows, rowCount, virtualizer as never, rowRange, rebase);
   const frozenCount = frozen?.count ?? 0;
@@ -1822,7 +1825,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
 
   const moveAfterEdit = useCallback(
     (rowIndex: number, colIndex: number, move: EditMove) => {
-      move = remapMove(move, props.editEnterMoves, props.editTabMoves);
+      move = remapEditMove(move, { editEnterMoves: props.editEnterMoves, editTabMoves: props.editTabMoves });
       if (!move) return;
       const dr = move === 'down' ? 1 : move === 'up' ? -1 : 0;
       const dc = move === 'right' ? 1 : move === 'left' ? -1 : 0;
@@ -3225,12 +3228,9 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
       return;
     }
     // Typing replaces the cell content, like a spreadsheet
-    if (key.length === 1 && !mod && !e.altKey) {
-      if (startEditing(active.rowIndex, active.colIndex, key)) e.preventDefault();
-    } else if (!mod && !e.altKey && isImeKey({ key, keyCode: e.keyCode, isComposing: e.nativeEvent.isComposing })) {
-      // An input method has the key: open the editor empty, so the composition goes on in it
-      startEditing(active.rowIndex, active.colIndex, '');
-    }
+    // An input method that has the key opens the editor empty, so the composition goes on in it
+    const start = editStartFor({ key, ctrl: e.ctrlKey, meta: e.metaKey, alt: e.altKey, ime: isImeKey({ key, keyCode: e.keyCode, isComposing: e.nativeEvent.isComposing }) }, true);
+    if (start?.kind === 'key' && startEditing(active.rowIndex, active.colIndex, start.text) && start.text !== '') e.preventDefault();
   };
 
   const onCopy = (e: React.ClipboardEvent, cut = false) => {
@@ -3308,6 +3308,8 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
     touch: Boolean(touch),
     rowNums: rowNums?.at,
     extras: extras as never,
+    dragOver: dragOverRowId,
+    dropMark: rowDrag.dropMark,
   });
   const domBody = domPlan !== undefined && domPlan.reason === null;
   const domOptions = domPlan?.options as ViewOptions<T>;
@@ -3338,6 +3340,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
     setViewport((prev) => (prev.width === v.width && prev.height === v.height ? prev : { width: v.width, height: v.height }));
     setChrome((prev) => (prev.header === v.headerHeight && prev.bottom === v.bottomHeight ? prev : { header: v.headerHeight, bottom: v.bottomHeight }));
     setDomCols((prev) => DomBodyImpl!.cols(prev, v, props.onLoadMore));
+    if (propsRef.current.overlays?.length || autoRowHeight.enabled) setDomRows((prev) => (prev && prev[0] === v.rowStart && prev[1] === v.rowEnd ? prev : [v.rowStart, v.rowEnd]));
     DomBodyImpl?.scrollEvents(domMemo, v, { virtualizer, layout: layoutRef.current, rowCount: stateRef.current.visibleRows.length, handlers: { onBodyScroll, onViewportChanged } });
   };
 
@@ -3756,6 +3759,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
             bodyExtras={state.editingCell ? <FormulaRefsHost draft={assistCtx.draft} /> : null}
             footer={footerNode}
             pieces={ex}
+            viewportExtras={sheet.lib && props.overlays?.length ? <sheet.lib.AnchoredOverlays<T> overlays={props.overlays} rows={state.visibleRows} columns={state.visibleColumns} layout={layout} rowRange={domRows} /> : null}
             rowCtx={rowCtx}
             editTick={cellEditing.tick}
             viewportRef={viewportRef}
@@ -3763,6 +3767,11 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
             bottomRef={bottomRef}
             onView={onDomView}
             onFrame={onDomFrame}
+            gestures={{
+              rowDrag: enableRowDrag ? rowDrag : undefined,
+              onFill: enableFillHandle && !rangeHandle ? (source, target, revert) => whenFillLoaded(() => runFill(source, target, revert)) : undefined,
+              onRowResized: props.onRowResized,
+            }}
             handlers={{
               onKeyDown,
               onCopy: (e) => onCopy(e),
