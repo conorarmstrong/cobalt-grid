@@ -113,17 +113,15 @@ export function createGridView<T>(host: HTMLElement, input: GridViewInput<T>): G
   const bottomEl = make(doc, 'div', 'cg-pinned-rows cg-pinned-rows-bottom');
   // The frozen rows and the sticky blocks are made by the part that draws them
   let blocks: Blocks | null = null;
-  // A host after the pinned bottom rows that takes no box, for what the adapter draws there: the column footers
-  const bottomHost = make(doc, 'div');
-  bottomHost.style.display = 'contents';
-  bottomHost.setAttribute('data-cg-bottom-slot', '');
-  // The same for what goes after the pinned top rows in the header, and after the body
-  const headerExtraHost = make(doc, 'div');
-  headerExtraHost.style.display = 'contents';
-  headerExtraHost.setAttribute('data-cg-bottom-slot', '');
-  const afterHost = make(doc, 'div');
-  afterHost.style.display = 'contents';
-  afterHost.setAttribute('data-cg-bottom-slot', '');
+  // Hosts that take no box, for what the adapter draws after the pinned bottom rows, after the pinned top rows in the header, and after the body
+  const slotHost = () => {
+    const el = make(doc, 'div', undefined, { 'data-cg-bottom-slot': '' });
+    el.style.display = 'contents';
+    return el;
+  };
+  const bottomHost = slotHost();
+  const headerExtraHost = slotHost();
+  const afterHost = slotHost();
   let bodyLayer: HTMLElement | null = null;
   let viewportLayer: HTMLElement | null = null;
   let popupLayer: HTMLElement | null = null;
