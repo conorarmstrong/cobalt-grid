@@ -129,7 +129,7 @@ test.describe('custom element in a plain HTML page', () => {
   test('column menu sorts, pins and hides', async ({ page }) => {
     await openPlain(page, '?rows=2000&cols=12');
     await header(page, 'qty').hover();
-    await header(page, 'qty').locator('[aria-haspopup="dialog"]').click();
+    await header(page, 'qty').locator(S.menuBtn).click();
     const menu = page.locator('cobalt-grid .popover');
     await expect(menu).toBeVisible();
     await menu.getByRole('menuitem', { name: 'Sort descending' }).click();
@@ -137,18 +137,21 @@ test.describe('custom element in a plain HTML page', () => {
     await expect(header(page, 'qty')).toHaveAttribute('aria-sort', 'descending');
     await expect(cell(page, 0, 3)).toHaveText('49');
 
-    await header(page, 'name').locator('[aria-haspopup="dialog"]').click();
+    await header(page, 'name').hover();
+    await header(page, 'name').locator(S.menuBtn).click();
     await page.locator('cobalt-grid .popover').getByRole('menuitem', { name: 'Pin right' }).click();
-    await expect(page.locator(`cobalt-grid ${S.headerRow}:first-child ${S.pinRight} [data-col-key="name"]`)).toHaveCount(1);
+    await expect(page.locator(`cobalt-grid ${S.headerRow}:first-child ${S.headerPinRight}[data-col-key="name"]`)).toHaveCount(1);
 
-    await header(page, 'status').locator('[aria-haspopup="dialog"]').click();
+    await header(page, 'status').hover();
+    await header(page, 'status').locator(S.menuBtn).click();
     await page.locator('cobalt-grid .popover').getByRole('menuitem', { name: 'Hide column' }).click();
     await expect(header(page, 'status')).toHaveCount(0);
   });
 
   test('set filter and condition filter narrow the rows', async ({ page }) => {
     await openPlain(page, '?rows=3000&cols=8');
-    await header(page, 'status').locator('[aria-haspopup="dialog"]').click();
+    await header(page, 'status').hover();
+    await header(page, 'status').locator(S.menuBtn).click();
     const popover = page.locator('cobalt-grid .popover');
     await expect(popover.getByRole('tab', { name: 'Values' })).toHaveAttribute('aria-selected', 'true');
     await popover.locator('.list label', { hasText: 'Done' }).locator('input').uncheck();
@@ -157,7 +160,8 @@ test.describe('custom element in a plain HTML page', () => {
     await expect(cell(page, 0, 2)).toHaveText('Open');
     await page.keyboard.press('Escape');
 
-    await header(page, 'qty').locator('[aria-haspopup="dialog"]').click();
+    await header(page, 'qty').hover();
+    await header(page, 'qty').locator(S.menuBtn).click();
     const pop2 = page.locator('cobalt-grid .popover');
     await pop2.getByRole('combobox').selectOption('gt');
     await pop2.getByPlaceholder('Filter').fill('40');

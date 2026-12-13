@@ -12,7 +12,6 @@ const NOTICE_MS = 8000;
 /** Styles for the parts in this file. The menus and the formula bar bring their own with them. */
 export const EDIT_CSS = `
 .rs{position:sticky;inset-inline-start:0;flex:none;width:${ROW_SELECT_WIDTH}px;display:flex;align-items:center;justify-content:center;z-index:4;background:var(--cg-pinned-bg);border-inline-end:1px solid var(--cg-border)}
-.hrow .rs{background:var(--cg-header-bg)}
 .wrap.rsel .pl{inset-inline-start:${ROW_SELECT_WIDTH}px}
 .rs input{margin:0}
 .row[aria-selected=true]{background:var(--cg-row-selected)}
@@ -173,17 +172,17 @@ export class EditUi<T extends Record<string, unknown>> {
 
   /** Called after the rows are drawn. */
   public paint(state: GridState<T>): void {
-    const { host, wrap, header, body } = this.#h;
+    const { host, wrap, body } = this.#h;
     const on = host.hasAttribute('row-selection');
     if (on !== this.#checks) {
       this.#checks = on;
       wrap.classList.toggle('rsel', on);
     }
-    this.#syncChecks(state, on, header, body);
+    this.#syncChecks(state, on, body);
     this.#syncFill(state);
   }
 
-  #syncChecks(state: GridState<T>, on: boolean, header: HTMLElement, body: HTMLElement): void {
+  #syncChecks(state: GridState<T>, on: boolean, body: HTMLElement): void {
     const t = this.#h.ctx.t;
     const lead = (row: Element, make: () => HTMLElement): HTMLElement | null => {
       const have = (Array.from(row.children).find((n) => n.classList.contains('rs')) as HTMLElement | undefined) ?? null;
@@ -200,27 +199,6 @@ export class EditUi<T extends Record<string, unknown>> {
       row.insertBefore(node, row.firstChild);
       return node;
     };
-    const headerRow = Array.from(header.children).find((n) => !n.classList.contains('brow'));
-    for (const row of Array.from(header.children)) {
-      const first = row === headerRow;
-      const cell = lead(row, () => {
-        const node = el('div', 'rs', { role: first ? 'columnheader' : 'presentation' });
-        if (first) {
-          const box = el('input', undefined, { type: 'checkbox', 'aria-label': t('selectAllRows') });
-          box.addEventListener('change', () => this.#h.ctx.engine.selectAllRows(box.checked));
-          node.appendChild(box);
-        }
-        return node;
-      });
-      const box = cell?.querySelector('input');
-      if (box) {
-        const picked = state.selectedRowIds.size;
-        const all = picked > 0 && this.#allSelected(state);
-        box.checked = all;
-        box.indeterminate = picked > 0 && !all;
-        box.setAttribute('aria-label', t('selectAllRows'));
-      }
-    }
     for (const rowEl of Array.from(body.querySelectorAll<HTMLElement>('.row[data-ri]'))) {
       const ri = Number(rowEl.dataset.ri);
       const row = state.visibleRows[ri];
@@ -257,23 +235,6 @@ export class EditUi<T extends Record<string, unknown>> {
       for (const rowEl of Array.from(part.querySelectorAll('.row'))) lead(rowEl, () => el('div', 'rs', { role: 'presentation' }));
     }
     this.#selectedSpan.textContent = on && state.selectedRowIds.size > 0 ? `${t('selected')}: ${this.#h.ctx.num(state.selectedRowIds.size)}` : '';
-  }
-
-  #allKey: unknown[] = [];
-  #allValue = false;
-
-  /** Whether every selectable row is selected. Walks the rows only when the rows or the selection changed. */
-  #allSelected(state: GridState<T>): boolean {
-    if (this.#allKey[0] !== state.processedRows || this.#allKey[1] !== state.selectedRowIds) {
-      this.#allKey = [state.processedRows, state.selectedRowIds];
-      let selectable = 0;
-      for (const r of state.processedRows) if (isSelectable(r)) selectable++;
-      this.#allValue =
-        selectable > 0 &&
-        state.selectedRowIds.size >= selectable &&
-        state.processedRows.every((r) => !r || !isSelectable(r) || state.selectedRowIds.has(r.id));
-    }
-    return this.#allValue;
   }
 
   #fillOn(): boolean {

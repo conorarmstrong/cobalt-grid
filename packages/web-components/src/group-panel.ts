@@ -2,7 +2,12 @@ import type { GridState } from '@cobalt-grid/core';
 import { canGroupColumn } from '@cobalt-grid/core/internal';
 import type { GridContext } from './context.js';
 import { el } from './dom.js';
-import type { DragState } from './header.js';
+
+/** The column being dragged, shared by the header and the places a column can be dropped. */
+export interface DragState {
+  /** Key of the column being dragged */
+  key: string | null;
+}
 
 /** The strip above the grid where a column header is dropped to group by it. */
 export class GroupPanel<T extends Record<string, unknown>> {

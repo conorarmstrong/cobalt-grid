@@ -128,7 +128,7 @@ test('the custom element zooms, and reaches the last of a million rows', async (
 
   const head = page.locator(`cobalt-grid ${S.headerRow}:first-child [data-col-key="id"]`);
   const before = (await head.boundingBox())!.width;
-  const grip = await centre(head.locator('.rz'));
+  const grip = await centre(head.locator(S.resizer));
   await mouseDrag(page, grip, { x: grip.x + 50, y: grip.y });
   await expect.poll(async () => Math.abs((await head.boundingBox())!.width - before - 50)).toBeLessThan(3);
 });

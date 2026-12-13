@@ -17,7 +17,7 @@ function sizeViewport(el: CobaltGridElement, width: number, height: number) {
   Object.defineProperty(vp, 'clientHeight', { configurable: true, get: () => height });
   Object.defineProperty(vp, 'scrollTop', { configurable: true, get: () => top, set: (v: number) => (top = v) });
   Object.defineProperty(vp, 'scrollLeft', { configurable: true, get: () => left, set: (v: number) => (left = v) });
-  const header = el.shadowRoot!.querySelector('.header') as HTMLElement;
+  const header = el.shadowRoot!.querySelector(S.header) as HTMLElement;
   Object.defineProperty(header, 'offsetHeight', { configurable: true, get: () => 38 });
   vp.dispatchEvent(new Event('scroll'));
   return {
@@ -173,10 +173,10 @@ describe('column virtualisation and pinning', () => {
     el.rows = makeRows(3, 4);
     sizeViewport(el, 800, 300);
     el.gridEngine.setColumnPinned('c2', 'right');
-    expect(q(el, `${S.headerRow} ${S.pinRight} [data-col-key="c2"]`)).toBeTruthy();
+    expect(q(el, `${S.headerRow} ${S.headerPinRight}[data-col-key="c2"]`)).toBeTruthy();
     el.gridEngine.setColumnPinned('c2', null);
-    expect(q(el, `${S.headerRow} ${S.pinRight} [data-col-key="c2"]`)).toBeNull();
-    expect(q(el, `${S.headerRow} ${S.pinCentre} [data-col-key="c2"]`)).toBeTruthy();
+    expect(q(el, `${S.headerRow} ${S.headerPinRight}[data-col-key="c2"]`)).toBeNull();
+    expect(q(el, `${S.headerRow} ${S.headerPinCentre} [data-col-key="c2"]`)).toBeTruthy();
   });
 });
 
@@ -369,7 +369,7 @@ describe('filters', () => {
     expect(changes).toHaveBeenCalled();
     expect(changes.mock.calls.at(-1)![0].filters).toHaveLength(1);
     // The header shows the active filter
-    expect(qa(el, '[role="columnheader"]')[2].querySelector('.hbtn.on')).toBeTruthy();
+    expect(qa(el, '[role="columnheader"]')[2].querySelector(S.filterBtn)).toBeTruthy();
     expect((q(el, '.toolbar .actions button') as HTMLButtonElement).hidden).toBe(false);
   });
 
@@ -705,7 +705,7 @@ describe('events', () => {
     el.columns = makeColumns(2);
     el.rows = makeRows(2, 2);
     sizeViewport(el, 800, 300);
-    const handle = q(el, '[data-col-key="c0"] .rz');
+    const handle = q(el, `[data-col-key="c0"] ${S.resizer}`);
     handle.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, clientX: 100 }));
     document.dispatchEvent(new MouseEvent('mousemove', { clientX: 160 }));
     document.dispatchEvent(new MouseEvent('mouseup'));

@@ -27,32 +27,15 @@ button.btn:focus-visible,input:focus-visible,select:focus-visible,.grid:focus-vi
 .gridbox{position:relative;flex:1;min-height:0;display:flex;flex-direction:column}
 .grid{position:relative;flex:1;min-height:0;display:flex;flex-direction:column;outline:none}
 .viewport{position:relative;flex:1;min-height:0;overflow:auto}
-.header{position:sticky;top:0;z-index:5;background:var(--cg-header-bg)}
-.hrow,.row{display:flex;position:relative}
-.hrow{height:var(--cg-header-height);border-bottom:1px solid var(--cg-border-strong)}
-.hrow.frow{border-bottom:1px solid var(--cg-border)}
+.row{display:flex;position:relative}
 .pl,.pr{position:sticky;flex:none;z-index:3;display:flex;background:var(--cg-pinned-bg)}
-.hrow .pl,.hrow .pr{background:var(--cg-header-bg)}
 .pl{inset-inline-start:0}.pr{inset-inline-end:0}
 .pl.edge{box-shadow:2px 0 4px -2px var(--cg-pin-shadow)}
 .pr.edge{box-shadow:-2px 0 4px -2px var(--cg-pin-shadow)}
 .wrap[dir=rtl] .pl.edge{box-shadow:-2px 0 4px -2px var(--cg-pin-shadow)}
 .wrap[dir=rtl] .pr.edge{box-shadow:2px 0 4px -2px var(--cg-pin-shadow)}
 .pc{position:relative;flex:1 0 auto;height:100%}
-.hc{display:flex;align-items:center;gap:4px;position:relative;height:100%;padding:0 var(--cg-cell-padding);border-inline-end:1px solid var(--cg-border);font-weight:600;font-size:12px;color:var(--cg-text-muted);cursor:pointer;user-select:none;white-space:nowrap;overflow:hidden;flex:none}
-.pc>.hc,.pc>.cell{position:absolute;top:0}
-.hc:hover{background:var(--cg-row-hover)}
-.hc.sorted{color:var(--cg-text)}
-.hc.right,.cell.right{justify-content:flex-end;text-align:end}
-.hc .lbl{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis}
-.hc .sort{color:var(--cg-accent);font-size:10px}
-.hc .hbtn{background:none;border:0;padding:2px 4px;border-radius:var(--cg-radius-sm);color:var(--cg-text-muted);cursor:pointer;line-height:1;opacity:.7}
-.hc .hbtn:hover{background:var(--cg-accent-soft);opacity:1}
-.hc .hbtn.on{color:var(--cg-accent);opacity:1}
-.hc .rz{position:absolute;inset-inline-end:0;top:0;bottom:0;width:6px;cursor:col-resize}
-.hc .rz:hover{background:var(--cg-accent-soft)}
-.hc.fc{padding:3px 4px;cursor:default;font-weight:400}
-.fc input,.fc select{width:100%;background:var(--cg-bg);border:1px solid var(--cg-border);border-radius:var(--cg-radius-sm);padding:3px 6px;font-size:12px;outline:none}
+.pc>.cell{position:absolute;top:0}
 .body{position:relative}
 .rows{position:absolute;inset-inline:0;top:0}
 .row{position:absolute;inset-inline-start:0;border-bottom:1px solid var(--cg-border)}
@@ -62,8 +45,6 @@ button.btn:focus-visible,input:focus-visible,select:focus-visible,.grid:focus-vi
 .row.total{background:var(--cg-group-bg);font-weight:600;border-block-start:1px solid var(--cg-border)}
 .sk{display:block;height:8px;border-radius:999px;background:var(--cg-skeleton);animation:cg-pulse 1.4s ease-in-out infinite}
 @keyframes cg-pulse{0%,100%{opacity:.55}50%{opacity:1}}
-.hc[data-drop]::after{content:'';position:absolute;top:0;bottom:0;width:2px;background:var(--cg-accent)}
-.hc[data-drop=before]::after{inset-inline-start:0}.hc[data-drop=after]::after{inset-inline-end:0}
 .top{position:sticky;top:0;z-index:5;background:var(--cg-header-bg)}
 .pbody{position:relative;background:var(--cg-surface)}
 .pbody .row,.pbody .row:hover{background:var(--cg-surface);font-weight:600}

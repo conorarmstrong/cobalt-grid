@@ -40,7 +40,7 @@ test.describe('element drawing features', () => {
     const vp = (await viewport(page).boundingBox())!;
     const top = (await page.locator(`cobalt-grid ${S.pinnedBody}${S.top} ${S.row}`).boundingBox())!;
     const bottom = (await page.locator(`cobalt-grid ${S.pinnedBody}${S.bottom} ${S.row}`).boundingBox())!;
-    const head = (await page.locator('cobalt-grid .header').boundingBox())!;
+    const head = (await page.locator(`cobalt-grid ${S.header}`).boundingBox())!;
     expect(top.y).toBeGreaterThanOrEqual(head.y + head.height - 1);
     expect(top.y + top.height).toBeLessThan(vp.y + vp.height);
     expect(bottom.y + bottom.height).toBeLessThanOrEqual(vp.y + vp.height + 1);
@@ -99,7 +99,7 @@ test.describe('element drawing features', () => {
     await page.keyboard.press('ArrowRight');
     await expect(page.locator(`cobalt-grid ${S.headerCell}${S.focused}`)).toHaveAttribute('data-col-key', 'score');
     await page.keyboard.press('Enter');
-    await expect(grid).toHaveAttribute('aria-activedescendant', /-h-3$/);
+    await expect(grid).toHaveAttribute('aria-activedescendant', /-hdr-header-3$/);
     await page.keyboard.press('ArrowUp');
     await expect(page.locator(`cobalt-grid ${S.headerCell}${S.band}${S.focused}`)).toHaveCount(1);
   });

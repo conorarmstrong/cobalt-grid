@@ -96,6 +96,8 @@ export interface BodyInput<T> {
   viewWidth?: number;
   /** True when the header row is hidden, so `aria-rowindex` starts at 1. */
   hideHeader?: boolean;
+  /** Rows of group headers above the column names, which come before the first row in `aria-rowindex` */
+  bandRows?: number;
 }
 
 const MAX_POOL = 24;
@@ -261,7 +263,7 @@ export class BodyRenderer<T extends Record<string, unknown>> {
     setStyle(rec.el, 'height', `${item.size}px`);
     setStyle(rec.el, 'width', `${input.rowWidth}px`);
     if (!pinned) {
-      setAttr(rec.el, 'aria-rowindex', item.index + (input.hideHeader ? 1 : 2));
+      setAttr(rec.el, 'aria-rowindex', item.index + (input.hideHeader ? 1 : 2 + (input.bandRows ?? 0)));
       rec.el.dataset.ri = String(item.index);
     }
     setAttr(rec.el, 'aria-busy', loading ? 'true' : null);

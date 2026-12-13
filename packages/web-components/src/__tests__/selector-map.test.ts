@@ -1,7 +1,7 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { ELEMENT_MARKUP, REACT_MARKUP, S } from '../../../../e2e/element-selectors';
+import { ELEMENT_MARKUP, HEADER_KEYS, REACT_MARKUP, S } from '../../../../e2e/element-selectors';
 
 const root = path.resolve(__dirname, '../../../..');
 
@@ -18,6 +18,7 @@ function sourceOf(dir: string): string {
 }
 const elementSrc = sourceOf(path.join(root, 'packages/web-components/src'));
 const reactSrc = sourceOf(path.join(root, 'packages/react/src'));
+const domSrc = sourceOf(path.join(root, 'packages/dom/src'));
 // A class counts as drawn when it appears as a whole word, or as the prefix of a built-up name.
 const drawn = (src: string, sel: string) => new RegExp(`(?<![\\w-])${sel.slice(1)}(?![\\w])`).test(src);
 
@@ -32,12 +33,22 @@ describe('selector map', () => {
     }
   });
 
-  it('targets the element markup today', () => {
-    expect(S).toBe(ELEMENT_MARKUP);
+  it('targets the shared renderer for the header and the element markup for the body', () => {
+    for (const k of Object.keys(ELEMENT_MARKUP) as Array<keyof typeof S>) {
+      expect(S[k], k).toBe((HEADER_KEYS as readonly string[]).includes(k) ? REACT_MARKUP[k] : ELEMENT_MARKUP[k]);
+    }
   });
 
   it('names classes that the element source draws', () => {
-    for (const v of Object.values(ELEMENT_MARKUP)) if (v) expect(drawn(elementSrc, v), v).toBe(true);
+    const headerKeys = new Set<string>(HEADER_KEYS);
+    for (const [k, v] of Object.entries(ELEMENT_MARKUP)) if (v && !headerKeys.has(k)) expect(drawn(elementSrc, v), v).toBe(true);
+  });
+
+  it('names header classes that the shared renderer draws', () => {
+    for (const k of HEADER_KEYS) {
+      const v = S[k];
+      if (v) expect(drawn(domSrc, v), v).toBe(true);
+    }
   });
 
   it('names classes that the React source draws', () => {
