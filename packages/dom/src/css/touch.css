@@ -1,0 +1,377 @@
+/* ==================== TOUCH AND PEN ==================== */
+
+/*
+ * Every control can be hit within at least 24px, and within 44px for a finger: by a coarse pointer, or once
+ * the last press on the grid was a finger or a pen. The look does not change; the room is an invisible layer.
+ */
+.cg-root {
+  --cg-hit-min: 24px;
+}
+
+@media (pointer: coarse) {
+  .cg-root {
+    --cg-hit-min: 44px;
+  }
+}
+
+.cg-root.cg-touch {
+  --cg-hit-min: 44px;
+}
+
+.cg-chip-remove,
+.cg-expand-btn {
+  position: relative;
+}
+
+.cg-header-btn::after {
+  content: '';
+  position: absolute;
+  inset: calc((var(--cg-hit-min) - 20px) / -2);
+}
+
+/* The menu button is shown on hover, so it has no room until it is shown */
+.cg-header-menu-btn::after {
+  display: none;
+}
+
+.cg-header-cell:hover .cg-header-menu-btn::after,
+.cg-header-menu-btn:focus-visible::after,
+.cg-root.cg-touch .cg-header-menu-btn::after {
+  display: block;
+}
+
+.cg-chip-remove::after {
+  content: '';
+  position: absolute;
+  inset: calc((var(--cg-hit-min) - 16px) / -2);
+}
+
+.cg-expand-btn::after {
+  content: '';
+  position: absolute;
+  inset: calc((var(--cg-hit-min) - 18px) / -2);
+}
+
+/* The cell clips what is outside it, so the fill handle's room is inside, towards the cell. After touch only:
+   with a mouse it would take clicks meant for the cell. */
+.cg-root.cg-touch .cg-fill-handle {
+  width: 12px;
+  height: 12px;
+}
+
+.cg-root.cg-touch .cg-fill-handle::after {
+  content: '';
+  position: absolute;
+  inset-block: calc(12px - var(--cg-hit-min)) 0;
+  inset-inline: calc(12px - var(--cg-hit-min)) 0;
+}
+
+.cg-root.cg-touch .cg-btn {
+  position: relative;
+}
+
+.cg-root.cg-touch .cg-btn::after {
+  content: '';
+  position: absolute;
+  inset: -8px -2px;
+}
+
+/* No hover on a touch screen, so the column menu button is always there */
+@media (hover: none) {
+  .cg-header-menu-btn {
+    opacity: 1;
+    width: 20px;
+  }
+
+  .cg-header-menu-btn::after {
+    display: block;
+  }
+}
+
+.cg-root.cg-touch .cg-header-menu-btn {
+  opacity: 1;
+  width: 20px;
+}
+
+/* A finger on a header or a grip moves it, so the browser must not scroll or select there */
+.cg-header-cell[data-col-key],
+.cg-drag-handle,
+.cg-fill-handle,
+.cg-touch-handle {
+  touch-action: none;
+}
+
+.cg-root {
+  -webkit-tap-highlight-color: transparent;
+}
+
+.cg-cell,
+.cg-header-cell {
+  -webkit-touch-callout: none;
+}
+
+.cg-touch-lift {
+  background: var(--cg-accent-soft);
+  box-shadow: inset 0 0 0 1px var(--cg-accent);
+}
+
+.cg-touch-drop-before {
+  box-shadow: inset calc(2px * var(--cg-dir-sign, 1)) 0 0 var(--cg-accent);
+}
+
+.cg-touch-drop-after {
+  box-shadow: inset calc(-2px * var(--cg-dir-sign, 1)) 0 0 var(--cg-accent);
+}
+
+.cg-touch-ghost {
+  position: absolute;
+  z-index: 40;
+  max-width: 240px;
+  padding: 6px 12px;
+  overflow: hidden;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--cg-text);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  background: var(--cg-surface-elevated);
+  border: 1px solid var(--cg-accent);
+  border-radius: var(--cg-radius-sm);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.35);
+  opacity: 0.92;
+  pointer-events: none;
+  transform: translate(-50%, -130%);
+}
+
+.cg-touch-handles {
+  position: absolute;
+  inset: 0;
+  z-index: 12;
+  pointer-events: none;
+}
+
+.cg-touch-handle {
+  position: absolute;
+  width: 44px;
+  height: 44px;
+  pointer-events: auto;
+}
+
+.cg-touch-handle::before {
+  content: '';
+  position: absolute;
+  inset-block-start: 50%;
+  inset-inline-start: 50%;
+  width: 20px;
+  height: 20px;
+  margin: -10px;
+  background: var(--cg-accent);
+  border: 2px solid var(--cg-bg);
+  border-radius: 50%;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.45);
+}
+
+@media (forced-colors: active) {
+  .cg-touch-handle::before {
+    background: Highlight;
+    border-color: Canvas;
+  }
+}
+
+
+/* Drop-down editor you can type in */
+.cg-cell-editor-invalid {
+  border-color: var(--cg-danger);
+}
+
+.cg-cell-editor-check {
+  margin-inline: auto;
+}
+
+.cg-search-pop {
+  position: fixed;
+  z-index: 10000;
+  display: flex;
+  flex-direction: column;
+  max-width: min(420px, calc(100vw - 16px));
+  overflow: auto;
+  color: var(--cg-text);
+  background: var(--cg-surface-elevated);
+  border: 1px solid var(--cg-border-strong);
+  border-radius: 8px;
+  box-shadow: var(--cg-shadow);
+}
+
+.cg-search-list {
+  margin: 0;
+  padding: 4px;
+  list-style: none;
+}
+
+.cg-search-option {
+  padding: 6px 10px;
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+.cg-search-option[aria-selected='true'] {
+  font-weight: 600;
+}
+
+.cg-search-option-active {
+  background: var(--cg-accent-soft);
+}
+
+.cg-search-status {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+}
+
+/* Ready-made editors: large text, slider, stepper, colour, mask and several values */
+.cg-editor-ghost {
+  display: flex;
+  align-items: center;
+  overflow: hidden;
+  box-sizing: border-box;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.cg-editor-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 4px;
+  box-sizing: border-box;
+}
+
+.cg-editor-range {
+  flex: 1;
+  min-width: 0;
+  accent-color: var(--cg-accent);
+}
+
+.cg-editor-value {
+  min-width: 2.5ch;
+  text-align: end;
+  font-variant-numeric: tabular-nums;
+}
+
+.cg-editor-bare {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  padding: 0 2px;
+  font: inherit;
+  color: var(--cg-text);
+  background: transparent;
+  border: 0;
+  outline: none;
+}
+
+.cg-editor-step {
+  flex: none;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  font: inherit;
+  line-height: 1;
+  color: var(--cg-text);
+  background: var(--cg-accent-soft);
+  border: 1px solid var(--cg-border-strong);
+  border-radius: 4px;
+  cursor: pointer;
+}
+
+.cg-editor-swatch {
+  flex: none;
+  width: 24px;
+  height: 20px;
+  padding: 0;
+  border: 1px solid var(--cg-border-strong);
+  background: none;
+  cursor: pointer;
+}
+
+.cg-editor-pop {
+  padding: 4px;
+}
+
+.cg-editor-textarea {
+  box-sizing: border-box;
+  width: min(360px, 90vw);
+  min-width: 100%;
+  padding: 6px 8px;
+  font: inherit;
+  color: var(--cg-text);
+  background: var(--cg-surface-elevated);
+  border: 2px solid var(--cg-accent);
+  border-radius: 6px;
+  outline: none;
+  resize: both;
+}
+
+.cg-editor-hint {
+  padding: 4px 4px 0;
+  font-size: 0.85em;
+  color: var(--cg-text-muted);
+}
+
+.cg-editor-option {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.cg-editor-tick {
+  display: inline-flex;
+  flex: none;
+  width: 16px;
+  height: 16px;
+}
+
+.cg-editor-tick svg {
+  width: 16px;
+  height: 16px;
+}
+
+
+/* Totals rows: group totals and the pinned grand total */
+.cg-row-total,
+.cg-row-total:hover {
+  --cg-row-tint: var(--cg-group-bg);
+  background: var(--cg-group-bg);
+  font-weight: 600;
+}
+
+.cg-row-total-group {
+  border-block-start: 1px solid var(--cg-border);
+}
+
+.cg-row-total-grand {
+  border-block: 1px solid var(--cg-border);
+}
+
+/* An edit held until it is saved: upright text, where a change waiting for a server is italic */
+.cg-cell-held {
+  box-shadow: inset 0 0 0 1px var(--cg-pending);
+  font-style: normal;
+}
+
+.cg-held-bar {
+  position: absolute;
+  inset-inline-start: 12px;
+  bottom: 12px;
+  z-index: 30;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  max-width: min(520px, calc(100% - 24px));
+  padding: 8px 12px;
+  font-family: var(--cg-font-family);
+  font-size: var(--cg-font-size);
+}
+

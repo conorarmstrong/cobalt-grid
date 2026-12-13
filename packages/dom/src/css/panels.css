@@ -1,0 +1,182 @@
+/* ==================== PANELS: icons, tooltips, full screen, side bar ==================== */
+
+/* An icon given through the `icons` prop. It is drawn in a box the size of the built-in one. */
+.cg-icon-custom {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  line-height: 1;
+}
+
+.cg-icon-custom > svg,
+.cg-icon-custom > img {
+  width: 100%;
+  height: 100%;
+}
+
+.cg-tooltip {
+  position: fixed;
+  z-index: 10001;
+  max-width: min(320px, calc(100vw - 16px));
+  padding: 6px 10px;
+  font-size: 12px;
+  line-height: 1.4;
+  color: var(--cg-text);
+  background: var(--cg-surface-elevated);
+  border: 1px solid var(--cg-border-strong);
+  border-radius: var(--cg-radius-sm);
+}
+
+.cg-held-failed {
+  flex-basis: 100%;
+}
+
+/* Rows of the last query stay on show while a new one loads (keepPreviousRows) */
+.cg-viewport[data-cg-previous] {
+  cursor: progress;
+}
+
+/* ==================== PIVOT PANEL ==================== */
+
+.cg-pivot-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 10px;
+  box-sizing: border-box;
+  font-family: var(--cg-font-family);
+  font-size: var(--cg-font-size);
+  color: var(--cg-text);
+  background: var(--cg-surface);
+  overflow: auto;
+}
+
+.cg-pivot-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.cg-pivot-switch input:focus-visible,
+.cg-pivot-select:focus-visible {
+  outline: 2px solid var(--cg-accent);
+  outline-offset: 1px;
+}
+
+.cg-pivot-title {
+  margin: 0;
+  font-size: 12px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--cg-text);
+}
+
+.cg-pivot-hint,
+.cg-pivot-empty {
+  margin: 0;
+  font-size: 12px;
+  color: var(--cg-text-muted);
+}
+
+.cg-pivot-list {
+}
+
+/* ==================== FORMULA EDITING ==================== */
+
+.cg-root {
+  --cg-ref-1: #2563eb;
+  --cg-ref-2: #16a34a;
+  --cg-ref-3: #ea580c;
+  --cg-ref-4: #9333ea;
+  --cg-ref-5: #db2777;
+  --cg-ref-6: #0d9488;
+}
+
+.cg-ref-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 11;
+  pointer-events: none;
+}
+
+.cg-ref-box {
+  position: absolute;
+  box-sizing: border-box;
+  border: 2px solid var(--cg-ref);
+  border-radius: 2px;
+  background: color-mix(in srgb, var(--cg-ref) 10%, transparent);
+}
+
+.cg-formula-help {
+  position: fixed;
+  z-index: 10000;
+  max-width: min(420px, calc(100vw - 16px));
+  color: var(--cg-text);
+  background: var(--cg-surface-elevated);
+  border: 1px solid var(--cg-border-strong);
+  border-radius: 8px;
+  box-shadow: var(--cg-shadow);
+  font-size: 12px;
+}
+
+.cg-formula-list {
+  margin: 0;
+  padding: 4px;
+  list-style: none;
+  max-height: 200px;
+  overflow: auto;
+}
+
+.cg-formula-option {
+  padding: 4px 8px;
+  border-radius: 4px;
+  cursor: pointer;
+}
+
+.cg-formula-option-active {
+  background: var(--cg-row-selected-bg, var(--cg-surface-hover, rgba(127, 127, 127, 0.2)));
+  outline: 1px solid var(--cg-accent);
+}
+
+.cg-formula-hint {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 4px 8px;
+}
+
+.cg-formula-hint:empty {
+  display: none;
+}
+
+.cg-formula-preview {
+  font-weight: 600;
+  margin-inline-start: 8px;
+  overflow-wrap: anywhere;
+}
+
+.cg-formula-preview-error {
+  color: var(--cg-danger);
+  font-weight: 400;
+}
+
+.cg-formula-mirror {
+  font-family: ui-monospace, monospace;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.cg-formula-ref {
+  border-block-end: 3px solid var(--cg-ref);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cg-ref-box {
+    transition: none;
+  }
+}
+

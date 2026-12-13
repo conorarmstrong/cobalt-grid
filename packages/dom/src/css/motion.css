@@ -1,0 +1,58 @@
+/* ==================== MOTION AND FORCED COLOURS ==================== */
+
+@media (prefers-reduced-motion: reduce) {
+  .cg-root *,
+  .cg-portal * {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+@media (forced-colors: active) {
+  .cg-cell-active,
+  .cg-header-focused {
+    outline-color: Highlight;
+  }
+  .cg-cell-in-range {
+    outline: 1px dashed Highlight;
+    outline-offset: -1px;
+  }
+}
+
+/* Wrapped text and automatic row height */
+.cg-cell-wrap {
+  padding-top: 6px;
+  padding-bottom: 6px;
+  white-space: normal;
+}
+
+.cg-cell-wrap .cg-cell-text {
+  overflow: visible;
+  text-overflow: clip;
+  overflow-wrap: anywhere;
+}
+
+/* Right-to-left. Layout uses logical properties, so only the cases below need rules. */
+.cg-root[dir='rtl'],
+.cg-portal[dir='rtl'] {
+  --cg-dir-sign: -1;
+}
+
+/* Direction arrows point along the inline axis */
+[dir='rtl'] .cg-icon-dir {
+  transform: scaleX(-1);
+}
+
+/* Numbers stay left to right and sit at the end of the cell. On what the cell holds and not the cell, whose own
+   direction decides which side it is placed from. */
+.cg-root[dir='rtl'] .cg-cell-right > *,
+.cg-root[dir='rtl'] .cg-cell-editor-num,
+.cg-root[dir='rtl'] .cg-progress-label {
+  direction: ltr;
+}
+
+.cg-root[dir='rtl'] .cg-cell-editor-num,
+.cg-root[dir='rtl'] .cg-progress-label {
+  text-align: right;
+}
+

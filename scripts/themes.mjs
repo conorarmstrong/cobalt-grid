@@ -4,11 +4,14 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { concatCss, partPath } from '../packages/dom/scripts/css.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const TABLE = resolve(root, 'scripts/theme-tokens.json');
 export const FILES = {
-  css: resolve(root, 'packages/react/src/styles/cobalt-grid.css'),
+  // The theme blocks live in the base part of the stylesheet. `sheet` is the whole sheet, the parts joined, which tests and the dev aliases read.
+  css: partPath('base'),
+  sheet: resolve(root, 'packages/react/src/styles/cobalt-grid.css'),
   first: resolve(root, 'packages/web-components/src/theme-vars.ts'),
   late: resolve(root, 'packages/web-components/src/theme-vars-late.ts'),
   tokens: resolve(root, 'packages/react/src/theming/tokens.generated.ts'),
@@ -44,7 +47,7 @@ function autoBlocks(table) {
 function css(table, current) {
   const named = /\.cg-vars \{\n[\s\S]*?\n\n(?=\/\* -{10} Automatic light and dark)/;
   const auto = /(\/\* auto-themes:start \*\/\n)[\s\S]*?(\/\* auto-themes:end \*\/)/;
-  if (!named.test(current) || !auto.test(current)) throw new Error('cobalt-grid.css lost its theme anchors');
+  if (!named.test(current) || !auto.test(current)) throw new Error('base.css lost its theme anchors');
   return current.replace(named, () => `${namedBlocks(table)}\n`).replace(auto, (_, a, b) => `${a}${autoBlocks(table)}${b}`);
 }
 
@@ -104,8 +107,10 @@ function tokens(table) {
 export function generate() {
   const table = JSON.parse(read(TABLE));
   const el = elementFiles(table);
+  const base = css(table, read(FILES.css));
   return new Map([
-    [FILES.css, css(table, read(FILES.css))],
+    [FILES.css, base],
+    [FILES.sheet, concatCss({ base })],
     [FILES.first, el.first],
     [FILES.late, el.late],
     [FILES.tokens, tokens(table)],
