@@ -244,8 +244,8 @@ export function plan<T>(memo: DomMemo, i: DomPlanInput<T>): { options: ViewOptio
 
 /**
  * The same three events, for the shared body, which keeps the scroll position in the view and not in state. The returned function
- * takes the view's snapshot after each frame. The first frame only sets the baseline, as `useScrollEvents` reports the first
- * viewport and the first draw itself.
+ * takes the view's snapshot after each frame. The first frame sets the baseline for scrolling, and reports the first viewport that
+ * has rows.
  */
 function createDomScrollEvents<T>() {
   let last: ScrollPosition | null = null;
@@ -270,10 +270,9 @@ function createDomScrollEvents<T>() {
     const lastRow = Math.max(firstRow, o.virtualizer.getRowIndexAtOffset(top + Math.max(1, v.bodyHeight) - 1));
     const [firstColumn, lastColumn] = visibleColumnRange(o.layout, left, v.width);
     const key = `${firstRow}:${lastRow}:${firstColumn}:${lastColumn}`;
-    const first = lastView === '';
     if (key === lastView) return;
     lastView = key;
-    if (!first) o.handlers.onViewportChanged?.({ firstRow, lastRow, firstColumn, lastColumn });
+    o.handlers.onViewportChanged?.({ firstRow, lastRow, firstColumn, lastColumn });
   };
 }
 

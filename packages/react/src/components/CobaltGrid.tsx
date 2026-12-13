@@ -1593,8 +1593,9 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
     viewportWidth: viewport.width,
     rowCount,
     loading: loading || (state.serverSide.enabled && state.serverSide.initialLoad) || partsLoading,
-    onBodyScroll,
-    onViewportChanged,
+    // The shared body keeps the scroll position in the view, so its frames report scrolling and the rows in view (`onDomFrame`)
+    onBodyScroll: undefined,
+    onViewportChanged: undefined,
     onFirstDataRendered,
   });
 
