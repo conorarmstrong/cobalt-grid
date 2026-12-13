@@ -112,6 +112,10 @@
     "./selection-marks": {
       "types": "./dist/features/selection-marks.d.ts",
       "import": "./dist/features/selection-marks.js"
+    },
+    "./row-extras": {
+      "types": "./dist/row-extras/index.d.ts",
+      "import": "./dist/row-extras/index.js"
     }
   },
   "files": [
