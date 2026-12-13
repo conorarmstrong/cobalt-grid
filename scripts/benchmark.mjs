@@ -20,14 +20,14 @@ const JSON_OUT = process.argv.includes('--json');
 const QUIET = MARKDOWN || JSON_OUT;
 const results = [];
 
-function bench(label, fn, { runs = 7, setup } = {}) {
+function bench(label, fn, { runs = 7, warmup = 1, setup } = {}) {
   const times = [];
-  for (let i = 0; i < runs + 1; i++) {
+  for (let i = 0; i < runs + warmup; i++) {
     const ctx = setup ? setup() : undefined;
     const t0 = performance.now();
     fn(ctx);
     const ms = performance.now() - t0;
-    if (i > 0) times.push(ms); // first run is warm-up
+    if (i >= warmup) times.push(ms); // the first `warmup` runs are not timed
   }
   times.sort((a, b) => a - b);
   const median = times[Math.floor(times.length / 2)];
@@ -85,7 +85,10 @@ bench(CALIBRATION_LABEL, () => {
   return items[0].v;
 });
 
-bench('Create engine (100k rows)', () => newEngine());
+// This case takes about 2 ms and allocates about 5 MB a run, so a young-generation GC pause lands on a few
+// runs in every three or four. Few runs can all be hit on a small CI runner, so it gets many runs and a longer
+// warm-up. The best time is what bench-compare.mjs uses.
+bench('Create engine (100k rows)', () => newEngine(), { runs: 40, warmup: 5 });
 
 bench('Sort by a number column', (e) => e.setSortModel([{ colKey: 'revenue', direction: 'desc' }]), {
   setup: newEngine,
