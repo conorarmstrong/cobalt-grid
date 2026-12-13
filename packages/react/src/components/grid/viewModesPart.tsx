@@ -222,7 +222,8 @@ export function CardList<T>({ engine, state, options, selectable, t }: CardListP
       const next = Math.round(heights.reduce((a, b) => a + b, 0) / heights.length) + CARD_GAP;
       if (Math.abs(next - unit) > 1) setUnit(next);
     }
-  });
+    // After each draw that changes which cards are shown or how many there are
+  }, [view.height, unit, first, last, rows.length]);
 
   const move = (to: number) => {
     const next = Math.max(0, Math.min(rows.length - 1, to));

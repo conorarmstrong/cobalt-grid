@@ -32,7 +32,7 @@ describe('sync with a server-side pivot', () => {
   it('sends the pivot and shows the columns and rows the server made', async () => {
     const { transport, engine } = await setup();
     const req = transport.blockRequests.at(-1)!;
-    expect(req.pivot).toEqual({ rowColumns: ['note'], pivotColumns: [], valueColumns: [{ colKey: 'qty', fn: 'count' }], rowTotals: true, sortColumns: 'asc' });
+    expect(req.pivot).toEqual({ rowColumns: ['note'], pivotColumns: [], valueColumns: [{ colKey: 'qty', fn: 'count' }], rowTotals: true, sortColumns: 'asc', grandTotal: true });
     expect(req.groupColumns).toEqual([]);
     expect(engine.getState().visibleColumns.map((c) => c.key)).toEqual(['note', 'pv:all']);
     expect(engine.getState().visibleRows.map((r) => [r.data.note, r.data['pv:all']])).toEqual([['a', 4], ['b', 2]]);
