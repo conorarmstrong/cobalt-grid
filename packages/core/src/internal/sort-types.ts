@@ -1,4 +1,5 @@
 import type { GridRow } from '../types.js';
+import { createLazyPart, type LazyPart } from './lazy-parts.js';
 
 /** A named way to compare two cell values. Blank values are placed before it is called. */
 export type SortTypeComparator<T = Record<string, unknown>> = (
@@ -42,6 +43,13 @@ const alphanumeric: SortTypeComparator = (a, b) => {
   }
   return x.length === y.length ? 0 : x.length < y.length ? -1 : 1;
 };
+
+/** The faster way to sort `alphanumeric`: ranks over the distinct values. It loads on first use, and until then the comparator above sorts. */
+export interface AlphanumericRankPart {
+  alphanumericRanks(values: unknown[]): Float64Array;
+}
+const rankPart: LazyPart<AlphanumericRankPart> = createLazyPart('alphanumericRanks', () => import('../alphanumeric-ranks.js'));
+(alphanumeric as { rankPart?: LazyPart<AlphanumericRankPart> }).rankPart = rankPart;
 
 const BUILT_IN: Readonly<Record<string, SortTypeComparator | null>> = { natural: null, caseInsensitive, alphanumeric };
 
