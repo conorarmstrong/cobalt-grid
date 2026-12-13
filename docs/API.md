@@ -117,8 +117,8 @@ Formulas, Excel and PDF export, menus, charts and the searchable drop-down edito
 | `groupHeaderHeight` | `number` | `28` | The height in pixels of each row of group headers. It sets `--cg-group-header-height`. |
 | `floatingFilterHeight` | `number` | `32` | The height in pixels of the floating filter row. It sets `--cg-filter-row-height`. |
 | `autoSizeOptions` | `AutoSizeOptions` | none | How the column menu, a double click on a resize handle, `fitColumns: 'content'` and `api.autoSizeColumns` fit columns to content. `skipHeader` leaves the header text out. `ignoreOutliers` ignores cells wider than the third quartile plus 1.5 times the spread between the quartiles. `measureCell` gives the width of one cell in pixels, or `undefined` to keep the grid's. See [AutoSizeOptions](#autosizeoptions). |
-| `dragToPin` | `boolean` | `false` | Drag a column header to within 40 px of the start or end edge of the grid and drop it to pin it there. The edge is shaded while the header is over it. A pinned column dropped on an unpinned one is unpinned, as before. Columns with `lockPinned` or `pinnable: false` are left alone. Mouse and pen only. The column menu does the same from the keyboard. |
-| `dragToHide` | `boolean` | `false` | Drag a column header out of the grid and drop it to hide it. The last visible column, and columns with `lockVisible` or `hideable: false`, stay. Mouse and pen only. The column menu does the same from the keyboard. |
+| `dragToPin` | `boolean` | `false` | Drag a column header to within 40 px of the start or end edge of the grid and drop it to pin it there. The edge is shaded while the header is over it. A pinned column dropped on an unpinned one is unpinned, as before. Columns with `lockPinned` or `pinnable: false` are left alone. Mouse, pen and touch: by touch, hold the header and drag. The column menu (Alt + Down on a header, then Pin left or Pin right) does the same from the keyboard. |
+| `dragToHide` | `boolean` | `false` | Drag a column header out of the grid and drop it to hide it. The last visible column, and columns with `lockVisible` or `hideable: false`, stay. Mouse, pen and touch: by touch, hold the header and drag it out. The column menu (Alt + Down on a header, then Hide column) does the same from the keyboard. |
 | `features` | `GridFeatures` | none | Switches that turn a feature off for the whole grid. See [Grid-wide feature switches](#grid-wide-feature-switches). |
 | `rowSelectColumn` | `RowSelectColumnOptions<T>` | none | The width and drawing of the checkbox column that `enableRowSelection` adds. See [Checkbox and drag columns](#checkbox-and-drag-columns). |
 | `rowDragColumn` | `RowDragColumnOptions<T>` | none | The width and drawing of the handle column that `enableRowDrag` adds. See [Checkbox and drag columns](#checkbox-and-drag-columns). |
@@ -276,6 +276,8 @@ Formulas, Excel and PDF export, menus, charts and the searchable drop-down edito
 | `hideFocusOutline` | `boolean` | `false` | Hides the built-in outline of the active cell, the focused header cell and the focused body. Draw your own with `renderFocusOutline`, or restyle the built-in one with the `--cg-focus-width`, `--cg-focus-style`, `--cg-focus-color` and `--cg-focus-offset` variables. See [Drawing the focus outline](#drawing-the-focus-outline). |
 | `renderFocusOutline` | `(params: FocusOutlineParams<T>) => ReactNode` | none | Draws the outline of the active cell yourself. The result sits inside the cell, over its content, in a box that ignores the pointer and is hidden from assistive tech. `FocusOutlineParams` has `rowIndex`, `colIndex`, `column`, `row` and `editing`. It is not called for header cells. React only. |
 | `stateMarks` | `boolean` | `false` | Shows selection, errors, warnings, pending changes, live-data flashes, sort and filter state with patterns, lines, arrows and shapes as well as colour, so none depends on colour alone (WCAG 1.4.1). It works with every theme. See [State without colour alone](#state-without-colour-alone). React only. |
+| `swipeActions` | `SwipeActions<T>` | none | Buttons a row shows when a finger or pen swipes it sideways. `left` shows at the right edge after a swipe to the left, and `right` at the left edge after a swipe to the right. Touch and pen only. See [Swipe actions and pull to refresh](#swipe-actions-and-pull-to-refresh). React only. |
+| `onRefresh` | `() => void \| Promise<unknown>` | none | Called when a finger pulls the grid down at the top and lets go past a short distance. A busy mark shows until the promise settles. Touch only. See [Swipe actions and pull to refresh](#swipe-actions-and-pull-to-refresh). React only. |
 | `focusCellControls` | `boolean` | `false` | Enter on a cell that holds a link, button or input drawn by `renderCell` or `cellRenderer` moves focus to the first one, and Escape returns focus to the grid with the cell still active. Tab and Shift + Tab then move between the cell's controls and on. A cell you can edit still opens its editor, and group rows still toggle. Controls with `tabindex="-1"` are skipped. |
 | `onCellMouseEnter` | `(params: CellEventParams<T>) => void` | none | The pointer moves onto a cell. |
 | `onCellMouseLeave` | `(params: CellEventParams<T>) => void` | none | The pointer leaves a cell, for another cell, other parts of the grid, or outside it. |
@@ -345,7 +347,12 @@ Fingers and pens work as well as the mouse. Nothing needs turning on. The mouse 
 | Press and hold a header, then drag | Move the column. Drop it on another header, or on the group panel to group by it. The column being moved is marked, a label follows the finger, and the target shows where it will land. `reorderable: false` stops this. |
 | Press and hold a header, then lift | Open the column menu (`enableColumnMenu`). |
 | Drag a header quickly | Scroll the sheet. Headers take the touch, so the grid scrolls it by hand and without momentum. |
-| Drag a row handle | Move the row (`enableRowDrag`). |
+| Drag a row handle | Move the row (`enableRowDrag`). With `rowDragMultiple`, every selected row moves with it. |
+| Press and hold a row, then drag | Move the row, with `enableRowDrag` and `rowDragEntireRow`. A label follows the finger and the row under it takes the drop, as for the handle. Let go without moving and the cell menu opens, as for a plain press and hold. |
+| Press and hold a header, then drag to the start or end edge | Pin the column there, with `dragToPin`. The edge is shaded while the finger is within 48 px of it. |
+| Press and hold a header, then drag out of the grid | Hide the column, with `dragToHide`. The label fades while the finger is outside. The last visible column stays. |
+| Swipe a row sideways | Show its buttons, with `swipeActions`. |
+| Pull down at the top | Refresh, with `onRefresh`. |
 
 Buttons, chips, expand arrows and the fill handle can be hit within at least 24px. With a coarse pointer, or once a finger or a pen has been used on the grid, the room is 44px. The look does not change, except that the column menu button shows all the time where there is no hover.
 
@@ -433,6 +440,28 @@ Store that text, and send it to a server. `@cobalt-grid/sync` sends it as it is.
 - With `formulaReferences="positional"`, the value is the `A1` text the user typed, and it reads the visible grid each time.
 
 See [FormulaEngine](#formulaengine) for `bindFormulaReferences`, which turns `A1` text into this form.
+
+### Swipe actions and pull to refresh
+
+```tsx
+<CobaltGrid
+  swipeActions={{
+    left: [{ key: 'delete', label: 'Delete', tone: 'danger', onAction: ({ row }) => remove(row.id) }],
+    right: [{ key: 'star', label: 'Star', onAction: ({ row }) => star(row.id) }],
+  }}
+  onRefresh={() => reload()}
+/>
+```
+
+`SwipeActions<T>` has `left` and `right`, each a list of `SwipeAction<T>`. The names are the direction of the swipe: `left` shows at the right edge after a swipe to the left. A `SwipeAction` has `key` (the button's `data-swipe-action`), `label`, `tone` (`'default'`, `'primary'` or `'danger'`), `visible(params)` (return `false` to leave it out for a row) and `onAction(params)`. `params` is `SwipeActionParams<T>`: `row` and `rowIndex`. The buttons are real buttons in a group named by the `swipeActionsLabel` text.
+
+A swipe past 40 percent of the buttons' width opens them. A press elsewhere, a scroll, or a button closes them. Group, detail, total and pinned rows do not swipe. The row's own press and hold still opens the cell menu.
+
+While `swipeActions` is set the rows take horizontal drags and let the browser scroll up and down (`touch-action: pan-y`). Scroll a wide grid sideways by dragging its header, which scrolls by hand. A mouse user has no swipe, so offer the same actions another way, such as `enableRowActions`.
+
+`onRefresh` needs the sheet scrolled to the top. Pulling down shows a bar with "Pull to refresh", then "Release to refresh" past 64 px, and "Refreshing" with a spinner from release until the promise settles. A refresh that throws or rejects ends the same way. It does not run again while one is busy. The bar's text is the `pullToRefresh`, `releaseToRefresh` and `refreshing` locale strings.
+
+Both live in the touch part, which loads when a grid sets either prop, with the first finger, or when the page is idle. They are React only.
 
 ### Right-to-left layout
 
@@ -716,7 +745,8 @@ A row is drawn again only when its class, or the content of its style, changes. 
 - `rowDragEntireRow`: any part of the row is the handle. Mouse drags then start a row drag, so selecting a range with the mouse is off. Keyboard and touch selection still work.
 - `rowDragInto`: drops on groups and tree parents change the rows' data. In a grouped grid every row and group header is a target, and the edits are the grouped cells. In a tree, the parent field must be a column (it may be hidden) and `getDataPath` trees cannot be dropped into. The edits are cell edits: they go through `onBeforeCellChange` with source `'rowEdit'`, are one undo step, and are refused whole if any is refused. The position is `'inside'`.
 - `canRowDrop` and `isRowLocked`: rules. A locked row cannot be dragged, moved by key or dropped on. Other rows can still pass it.
-- Alt + Shift + Up and Down move the active row, or every selected row with `rowDragMultiple`, one place in the shown order. A locked row is stepped over. The move is announced.
+- Alt + Shift + Up and Down move the active row, or every selected row with `rowDragMultiple`, one place in the shown order. A locked row is stepped over. The move is announced. This is the keyboard way to move rows.
+- By touch, drag the row handle, or hold a row and drag with `rowDragEntireRow`. With `rowDragMultiple` a held or dragged selected row carries every selected row. See [Touch and pen](#touch-and-pen).
 - `rowDragGroup`: grids with the same name swap rows. Drag from one grid and drop on the other. The rows move, or copy with `rowDragMode="copy"` or Ctrl (Option on a Mac) held. The target adds copies of the rows with the same data, and the source removes its rows when the drag ends. They are two edits in two grids, so each grid has its own undo step. Use `onRowsReceived` to change or refuse the rows. The receiving grid asks its own `canRowDrop`, and refuses a drop on a locked, detail, total or group row, or inside a tree parent. A drop below the last row adds the rows at the end. A grid fed by a server refuses drops, and its rows can only be copied out.
 - `onRowsDragEnd`: for dropping rows outside any grid. The drag also carries `text/plain`, the ids one per line, which another page element can read in its own `drop` handler. Row data is not put in the drag data.
 

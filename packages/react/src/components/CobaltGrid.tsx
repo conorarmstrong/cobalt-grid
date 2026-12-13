@@ -157,6 +157,7 @@ import type { EmptyAreaMenu, GridPopupOptions, GridTitleBar, PopupRequest, Popup
 import { Pager, type PageSizeOption, type PagerParams } from './grid/Pager.js';
 import { splitPassThrough, type PassThroughProps } from './grid/passThrough.js';
 import { useTouchInput } from './grid/useTouchInput.js';
+import type { SwipeActions } from './grid/touchInput.js';
 import { focusCellControl, inBodyCell } from './grid/cellControls.js';
 import { guardEngine, type BeforeActionHandler, type BeforeActionParams } from './grid/beforeAction.js';
 import { askNavigate, type NavigateParams, type NavigateResult } from './grid/navigateCallback.js';
@@ -616,6 +617,19 @@ export interface CobaltGridProps<T = Record<string, unknown>>
   renderFocusOutline?: (params: FocusOutlineParams<T>) => React.ReactNode;
   /** Hides the built-in outline of the active cell, the focused header cell and the grid itself. Style your own with `renderFocusOutline` or the `--cg-focus-*` variables. */
   hideFocusOutline?: boolean;
+  /**
+   * Buttons a row shows when a finger or pen swipes it sideways. `left` shows at the right edge after a swipe to
+   * the left, and `right` at the left edge after a swipe to the right. Swiping past 40 percent of the buttons'
+   * width opens them, and a press elsewhere, a scroll or a button closes them. Touch and pen only, so a mouse user
+   * needs another way to the same actions, such as `enableRowActions`. While set, rows take horizontal
+   * drags: scroll a wide grid sideways by dragging its header. Group, detail, total and pinned rows do not swipe.
+   */
+  swipeActions?: SwipeActions<T>;
+  /**
+   * Called when a finger pulls the grid down while it is scrolled to the top and lets go past a short distance.
+   * The grid shows a busy mark until the returned promise settles. Touch only.
+   */
+  onRefresh?: () => void | Promise<unknown>;
   /**
    * Shows selection, errors, warnings, pending changes, live-data flashes, sort and filter state with
    * patterns, lines, arrows and shapes as well as colour, so none depends on colour alone (WCAG 1.4.1). It works
@@ -2574,6 +2588,13 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
     dragRowId,
     setDragOverRowId,
     dropRow: rowDrag.dropRow,
+    t,
+    swipeActions: props.swipeActions,
+    onRefresh: props.onRefresh,
+    dragToPin,
+    dragToHide,
+    rowDragEntire: Boolean(props.enableRowDrag && props.rowDragEntireRow),
+    canDragRow: rowDrag.canDrag,
   });
 
   // ---------- Pointer interaction (delegated from the body) ----------
@@ -3407,7 +3428,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
       {...rootProps}
       {...rootAttrs}
       ref={rootRef}
-      className={`cg-vars cg-root ${themeClass}${className ? ` ${className}` : ''}${touch ? ' cg-touch' : ''}${props.hideFocusOutline ? ' cg-no-focus-outline' : ''}${props.stateMarks ? ' cg-state-marks' : ''}${enableCellTextSelection ? ' cg-cell-text-selection' : ''}${fullScreen.className}${lineClasses(props)}${state.treeData.guideLines ? ' cg-tree-guided' : ''}${rootProps?.className ? ` ${rootProps.className}` : ''}`}
+      className={`cg-vars cg-root ${themeClass}${className ? ` ${className}` : ''}${touch ? ' cg-touch' : ''}${props.hideFocusOutline ? ' cg-no-focus-outline' : ''}${props.stateMarks ? ' cg-state-marks' : ''}${props.swipeActions ? ' cg-swipe-on' : ''}${enableCellTextSelection ? ' cg-cell-text-selection' : ''}${fullScreen.className}${lineClasses(props)}${state.treeData.guideLines ? ' cg-tree-guided' : ''}${rootProps?.className ? ` ${rootProps.className}` : ''}`}
       style={rootStyle}
       dir={direction}
       data-theme={toAutoPair(theme) ? 'auto' : (theme as string)}

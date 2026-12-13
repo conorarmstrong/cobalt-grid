@@ -5299,3 +5299,92 @@
 .cg-state-marks .cg-header-focused {
   outline-width: var(--cg-focus-width, 3px);
 }
+
+/* ==================== SWIPE ACTIONS AND PULL TO REFRESH ==================== */
+
+/* With swipe actions on, a row keeps horizontal drags for itself and the browser scrolls up and down */
+.cg-swipe-on .cg-body .cg-row {
+  touch-action: pan-y;
+}
+
+.cg-swipe-actions {
+  position: absolute;
+  z-index: 35;
+  display: flex;
+  overflow: hidden;
+  box-sizing: border-box;
+}
+
+.cg-swipe-btn {
+  flex: 1 1 0;
+  min-width: 0;
+  padding: 0 8px;
+  overflow: hidden;
+  font: inherit;
+  font-weight: 600;
+  color: var(--cg-text);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+  background: var(--cg-surface-elevated);
+  border: 0;
+  border-inline-start: 1px solid var(--cg-border-strong);
+}
+
+.cg-swipe-btn-primary {
+  color: var(--cg-accent-contrast);
+  background: var(--cg-accent);
+}
+
+.cg-swipe-btn-danger {
+  color: #fff;
+  background: var(--cg-danger);
+  text-decoration: underline;
+}
+
+.cg-swipe-btn:focus-visible {
+  outline: 2px solid var(--cg-accent);
+  outline-offset: -3px;
+}
+
+.cg-pull-refresh {
+  position: absolute;
+  z-index: 35;
+  box-sizing: border-box;
+  padding: 10px 12px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--cg-text);
+  text-align: center;
+  pointer-events: none;
+  background: var(--cg-surface-elevated);
+  border-bottom: 1px solid var(--cg-border-strong);
+}
+
+.cg-pull-ready {
+  color: var(--cg-accent);
+}
+
+.cg-pull-busy::after {
+  content: '';
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  margin-inline-start: 8px;
+  vertical-align: -1px;
+  border: 2px solid currentColor;
+  border-top-color: transparent;
+  border-radius: 50%;
+  animation: cg-pull-spin 0.8s linear infinite;
+}
+
+@keyframes cg-pull-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.cg-touch-ghost-out {
+  opacity: 0.45;
+  border-style: dashed;
+}

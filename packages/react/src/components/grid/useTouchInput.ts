@@ -26,6 +26,8 @@ export function useTouchInput<T>(opts: TouchInputOptions<T>): { touch: boolean }
     };
     // A device with a touch screen gets it at once, or its first gesture would be missed
     if (!detach && typeof matchMedia === 'function' && matchMedia('(any-pointer: coarse)').matches) load();
+    // Swipe actions and pull to refresh are touch only, so a grid that asks for one loads the part now
+    if (!detach && (optsRef.current.swipeActions || optsRef.current.onRefresh)) load();
     const idle = typeof requestIdleCallback === 'function';
     const handle = detach ? 0 : idle ? requestIdleCallback(load, { timeout: 2000 }) : window.setTimeout(load, 300);
     viewport.addEventListener('pointerdown', load, { once: true, passive: true });

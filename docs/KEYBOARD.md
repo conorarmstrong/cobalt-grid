@@ -102,6 +102,8 @@ Arrow Up from the first body row, with no modifier, moves to the last of these r
 | Escape | Any header row | Return to the active cell. |
 | Tab, Shift + Tab | Any header row | Leave the grid. Focus returns to the body cells. |
 
+Pinning and hiding a column from the keyboard goes through the column menu. Focus the header cell, press Alt + Down (or Shift + F10 or the Menu key), and pick Pin left, Pin right, Unpin or Hide column with the arrow keys and Enter. This is the keyboard path for what `dragToPin` and `dragToHide` do with a pointer or a finger. Ctrl or Cmd + Shift + Left or Right moves the column.
+
 Focus follows a column that you move, so a repeated Ctrl + Shift + Right keeps moving the same column. Resizing and moving scroll the cell into view.
 
 Other keys do nothing while a header cell is focused. In particular, typing, Enter, F2 and Delete do not reach the body cell that was active before. Ctrl + Z and Ctrl + Y still undo and redo.
