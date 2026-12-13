@@ -2,6 +2,7 @@ import { describe, it, expect, vi } from 'vitest';
 import { GridEngine, formatCellValue, headerClassOf, headerStyleOf, headerTooltipOf, trackColumnHistory, type ColumnDef, type GridRow } from '../index';
 import { startExport } from '../export-start';
 import { exportToCSV } from '../text-writers';
+import { exportToXlsxBytes } from '../io-engine';
 
 interface R {
   code: string;
@@ -120,6 +121,23 @@ describe('valueLabels', () => {
     };
     expect(go(labelled)).toBe('Code\r\nOpen\r\nClosed');
     expect(go({ ...labelled, exportLabels: false })).toBe('Code\r\nO\r\nC');
+  });
+});
+
+describe('valueLabels on a number column in exports', () => {
+  type N = { n: number };
+  const col: ColumnDef<N> = { key: 'n', title: 'N', dataType: 'number', valueLabels: { 1: 'One', 2: '12' }, valueFormatter: (v) => `#${String(v)}` };
+  const data = [1, 2, 3].map((n, i) => ({ id: i, data: { n } })) as GridRow<N>[];
+  it('does not run the formatter on a label in a csv', () => {
+    const s = startExport('csv' as never, {}, data, [col], 'f', {})!;
+    expect(exportToCSV(s.rows, s.columns, { formatted: true })).toBe('N\r\nOne\r\n12\r\n#3');
+  });
+  it('writes a label as text in an xlsx, even when it looks like a number', async () => {
+    const s = startExport('xlsx' as never, {}, data, [col], 'f', {})!;
+    const bytes = exportToXlsxBytes(s.rows, s.columns);
+    const { importFromXlsx } = await import('../io-engine');
+    const sheet = (await importFromXlsx(bytes, { headerRow: false })).sheets[0];
+    expect(sheet.matrix.map((r) => r[0])).toEqual(['N', 'One', '12', 3]);
   });
 });
 

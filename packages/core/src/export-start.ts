@@ -1,6 +1,6 @@
 // Starting an export, apart from `export-shaping.ts` so a first load that only shapes rows leaves it out.
 import { shapeExport, type ExportEvent, type ExportKind, type ExportShape } from './export-shaping.js';
-import { getCellValue, valueLabelOf } from './data-pipeline.js';
+import { formatCellValue, getCellValue, valueLabelOf } from './data-pipeline.js';
 import type { ColumnDef, GridRow } from './types.js';
 
 /** Columns with `valueLabels` write their labels, or with `exportLabels: false` their codes. */
@@ -10,9 +10,19 @@ function withExportLabels<T>(columns: ColumnDef<T>[]): ColumnDef<T>[] {
     if (!c.valueLabels) return c;
     const copy: ColumnDef<T> = { ...c, valueLabels: undefined };
     if (c.exportLabels !== false) {
+      // A label is text: the column's own format must not run on it, and a label that looks like a number stays text.
+      // A value with no label keeps the column's formatter.
+      const plain: ColumnDef<T> = { ...c, valueLabels: undefined };
       copy.valueGetter = (row) => {
         const value = getCellValue(row, c);
         return value === null || value === undefined ? value : (valueLabelOf(c, value) ?? value);
+      };
+      copy.dataType = 'text';
+      copy.valueFormatter = (value, row) => {
+        if (value === null || value === undefined) return '';
+        const label = valueLabelOf(c, getCellValue(row, c));
+        if (label !== undefined) return label;
+        return formatCellValue(value, row, plain);
       };
     }
     return copy;
