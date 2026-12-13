@@ -1,5 +1,5 @@
 import { beforeAll, describe, expect, it, vi } from 'vitest';
-import { filterToText, parseFloatingFilter } from '../internal/filter-text.js';
+import { filterToText, parseFloatingFilter } from '../internal/floating-text.js';
 import { installCompoundText } from '../internal/filter-compound.js';
 import { filterRows } from '../data-pipeline.js';
 import type { ColumnDef, GridRow } from '../types.js';
@@ -92,7 +92,7 @@ describe('AND and OR in a floating filter', () => {
 describe('before the menus have loaded', () => {
   it('reads one condition, leaving AND and OR as text', async () => {
     vi.resetModules();
-    const fresh = await import('../internal/filter-text.js');
+    const fresh = await import('../internal/floating-text.js');
     expect(fresh.parseFloatingFilter('>10 AND <20', num)).toEqual({ colKey: 'qty', operator: 'gt', value: '10 AND <20' });
     expect(fresh.filterToText({ colKey: 'qty', operator: 'gt', value: 1, extraConditions: [{ operator: 'lt', value: 2 }] })).toBe('');
   });
