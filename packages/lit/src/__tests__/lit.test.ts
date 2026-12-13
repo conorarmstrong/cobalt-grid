@@ -40,6 +40,21 @@ describe('@cobalt-grid/lit', () => {
     expect(onSort.mock.results[0].value).toHaveLength(1);
   });
 
+  it('types the swipe action and refresh events and the element properties', async () => {
+    await defineCobaltGrid();
+    const grid = document.createElement('cobalt-grid');
+    document.body.append(grid);
+    const seen: string[] = [];
+    grid.addEventListener('cobalt-swipe-action', (e) => seen.push(e.detail.key));
+    grid.addEventListener('cobalt-refresh', (e) => seen.push(typeof e.detail.waitUntil));
+    grid.swipeActions = { left: [{ key: 'del', label: 'Delete', onAction: () => undefined }] };
+    grid.onRefresh = () => undefined;
+    expect(grid.swipeActions?.left?.[0]?.key).toBe('del');
+    grid.dispatchEvent(new CustomEvent('cobalt-swipe-action', { detail: { key: 'del', rowId: 1, row: {}, rowIndex: 0 } }));
+    grid.dispatchEvent(new CustomEvent('cobalt-refresh', { detail: { waitUntil: () => undefined } }));
+    expect(seen).toEqual(['del', 'function']);
+  });
+
   it('types hideHeader and nonce on the element', async () => {
     await defineCobaltGrid();
     const target = document.createElement('div');

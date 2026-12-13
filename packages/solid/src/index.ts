@@ -2,10 +2,10 @@ import { createEffect, createSignal, on, onCleanup, onMount, untrack, type JSX }
 import { isServer, render } from 'solid-js/web';
 import type { ColumnDef, GridRow, MasterDetailConfig, RowId, ServerDataSource } from '@cobalt-grid/core';
 import { EVENTS, FLAG_ATTRS, TAG, VALUE_ATTRS, handlerName, kebab } from './events.js';
-import type { CellRendererParams, CobaltGridElement, CobaltGridHandle, ContextMenuParams, Data, EventDetails, LocaleText, MenuEntry, WebComponentTheme } from './events.js';
+import type { CellRendererParams, CobaltGridElement, CobaltGridHandle, ContextMenuParams, Data, EventDetails, LocaleText, MenuEntry, SwipeActions, WebComponentTheme } from './events.js';
 
-export type { CellRendererParams, ContextMenuParams, LocaleText, MenuEntry, PasteResult, WebComponentTheme } from './events.js';
-export type { CellEditDetail, SortChangeDetail, RowClickDetail, FilterChangeDetail, ZoomChangeDetail, CellsChangedDetail, RowSelectionChangeDetail, ExportDetail, CellClickDetail, RowDblClickDetail, SelectionChangeDetail, PageChangeDetail, ColumnChangeDetail, ColumnFilterChangeDetail, GroupToggleDetail, ClipboardDetail, ScrollDetail, LoadDetail, LoadErrorDetail, MenuOpenDetail, CobaltGridHandle } from './events.js';
+export type { CellRendererParams, ContextMenuParams, LocaleText, MenuEntry, PasteResult, SwipeActions, WebComponentTheme } from './events.js';
+export type { CellEditDetail, SortChangeDetail, RowClickDetail, FilterChangeDetail, ZoomChangeDetail, CellsChangedDetail, RowSelectionChangeDetail, ExportDetail, CellClickDetail, RowDblClickDetail, SelectionChangeDetail, PageChangeDetail, ColumnChangeDetail, ColumnFilterChangeDetail, GroupToggleDetail, ClipboardDetail, ScrollDetail, LoadDetail, LoadErrorDetail, MenuOpenDetail, RefreshDetail, SwipeActionDetail, CobaltGridHandle } from './events.js';
 
 type Camel<S extends string> = S extends `${infer A}-${infer B}` ? `${A}${Camel<Capitalize<B>>}` : S;
 /** `cobalt-cell-edit` becomes the callback prop `onCobaltCellEdit`. */
@@ -37,6 +37,12 @@ export interface CobaltGridProps extends Handlers {
   rowSelection?: boolean;
   contextMenu?: boolean;
   contextMenuItems?: (params: ContextMenuParams, defaults: MenuEntry[]) => MenuEntry[];
+  /** Buttons a row shows when a finger or pen swipes it sideways. `left` shows after a swipe to the left, `right` after a swipe to the right. */
+  swipeActions?: SwipeActions<Data>;
+  /** Called when a finger pulls the grid down at the top and lets go. The busy mark stays until the returned promise settles. */
+  onRefresh?: () => void | Promise<unknown>;
+  /** Turns on pull to refresh with no function: `cobalt-refresh` fires. */
+  pullToRefresh?: boolean;
   formulaBar?: boolean;
   exportMenu?: boolean;
   undoButtons?: boolean;
@@ -163,6 +169,8 @@ export function CobaltGrid(props: CobaltGridProps): JSX.Element {
   createEffect(() => {
     if (!ready()) return;
     grid.contextMenuItems = props.contextMenuItems as never;
+    grid.swipeActions = props.swipeActions;
+    grid.onRefresh = props.onRefresh;
     grid.localeText = props.localeText;
   });
 

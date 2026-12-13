@@ -13,6 +13,8 @@
     serverSide,
     masterDetail,
     contextMenuItems,
+    swipeActions,
+    onRefresh,
     localeText,
     cells,
     detail,
@@ -110,6 +112,8 @@
   $effect(() => {
     if (!ready || !el) return;
     el.contextMenuItems = contextMenuItems as never;
+    el.swipeActions = swipeActions;
+    el.onRefresh = onRefresh;
     el.localeText = localeText;
   });
 

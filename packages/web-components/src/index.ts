@@ -82,6 +82,7 @@ export type WebComponentTheme =
 export type { LocaleText } from './locale.js';
 export type { ContextMenuParams, MenuEntry } from './extras-types.js';
 export type { PasteResult } from './edit.js';
+export type { SwipeAction, SwipeActions, SwipeActionParams } from '@cobalt-grid/dom/touch';
 export type { CellRendererParams, ElementColumn } from './renderers.js';
 import type { DetailRenderer, EditingState } from './renderers.js';
 export type { DetailRenderer } from './renderers.js';

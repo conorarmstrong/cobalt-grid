@@ -30,6 +30,7 @@ import type {
   EventDetails,
   LocaleText,
   MenuEntry,
+  SwipeActions,
   WebComponentTheme,
 } from './events.js';
 
@@ -78,6 +79,8 @@ const OUTPUTS: ReadonlyArray<readonly [string, string]> = [
   ['cobalt-load-error', 'cobaltLoadError'],
   ['cobalt-menu-open', 'cobaltMenuOpen'],
   ['cobalt-menu-close', 'cobaltMenuClose'],
+  ['cobalt-refresh', 'cobaltRefresh'],
+  ['cobalt-swipe-action', 'cobaltSwipeAction'],
 ];
 
 @Component({
@@ -118,11 +121,17 @@ export class CobaltGridComponent implements AfterViewInit, OnChanges, OnDestroy 
   @Input({ transform: booleanAttribute }) groupPanel = false;
   @Input({ transform: booleanAttribute }) floatingFilters = false;
   @Input({ transform: booleanAttribute }) hideHeader = false;
+  /** Turns on pull to refresh with no function: `cobaltRefresh` fires. */
+  @Input({ transform: booleanAttribute }) pullToRefresh = false;
   /** Columns, by key, whose equal neighbouring cells are merged. */
   @Input() autoMergeColumns: string[] | undefined;
   /** Replaces the context menu. It gets the cell and the default entries, and returns the whole list. */
   @Input() contextMenuItems: ((params: ContextMenuParams, defaults: MenuEntry[]) => MenuEntry[]) | undefined;
   @Input() localeText: Partial<LocaleText> | undefined;
+  /** Buttons a row shows when a finger or pen swipes it sideways. `left` shows after a swipe to the left, `right` after a swipe to the right. */
+  @Input() swipeActions: SwipeActions<Data> | undefined;
+  /** Called when a finger pulls the grid down at the top and lets go. The busy mark stays until the returned promise settles. */
+  @Input() onRefresh: (() => void | Promise<unknown>) | undefined;
   @Input() serverSide: ServerDataSource<Data> | undefined;
   @Input() masterDetail: Partial<MasterDetailConfig<Data>> | undefined;
   /** Angular templates for cells, by column key. A column with a template draws it in every cell. */
@@ -157,6 +166,8 @@ export class CobaltGridComponent implements AfterViewInit, OnChanges, OnDestroy 
   @Output() cobaltLoadError = new EventEmitter<EventDetails['cobalt-load-error']>();
   @Output() cobaltMenuOpen = new EventEmitter<EventDetails['cobalt-menu-open']>();
   @Output() cobaltMenuClose = new EventEmitter<EventDetails['cobalt-menu-close']>();
+  @Output() cobaltRefresh = new EventEmitter<EventDetails['cobalt-refresh']>();
+  @Output() cobaltSwipeAction = new EventEmitter<EventDetails['cobalt-swipe-action']>();
 
   @ViewChild('grid', { static: true }) private gridRef!: ElementRef<CobaltGridElement<Data>>;
 
@@ -295,6 +306,8 @@ export class CobaltGridComponent implements AfterViewInit, OnChanges, OnDestroy 
     this.setSources = { merge: this.autoMergeColumns, server: this.serverSide, detail: this.masterDetail };
     if (changed('contextMenuItems')) el.contextMenuItems = this.contextMenuItems as never;
     if (changed('localeText')) el.localeText = this.localeText;
+    if (changed('swipeActions')) el.swipeActions = this.swipeActions;
+    if (changed('onRefresh')) el.onRefresh = this.onRefresh;
     if (changed('detailTemplate')) this.applyDetail(el);
   }
 
