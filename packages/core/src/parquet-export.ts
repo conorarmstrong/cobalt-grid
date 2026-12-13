@@ -63,7 +63,7 @@ class Thrift {
     this.head(id, T_BINARY);
     const b = utf8Bytes(s);
     this.varint(b.length);
-    this.out.push(...b);
+    for (let i = 0; i < b.length; i++) this.out.push(b[i]);
     return this;
   }
   begin(id?: number): this {
@@ -93,7 +93,7 @@ class Thrift {
   itemText(s: string): this {
     const b = utf8Bytes(s);
     this.varint(b.length);
-    this.out.push(...b);
+    for (let i = 0; i < b.length; i++) this.out.push(b[i]);
     return this;
   }
   bytes(): Uint8Array {

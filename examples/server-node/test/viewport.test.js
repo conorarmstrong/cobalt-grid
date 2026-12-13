@@ -155,6 +155,20 @@ describe('viewport', () => {
       ws.close();
     });
 
+    test('the requestId of a viewport message is repeated in the ack and in the error', async () => {
+      await s.reset();
+      const { ws, next } = await open();
+      ws.send(JSON.stringify({ type: 'viewport', table: T, clientId: 'ws-a', window: win(), requestId: 'q1' }));
+      assert.equal((await next('viewportAck')).requestId, 'q1');
+      ws.send(JSON.stringify({ type: 'viewport', table: T, clientId: 'ws-a', window: win({ endRow: 0 }), requestId: 'q2' }));
+      const err = await next('viewportAck');
+      assert.equal(err.code, 'bad_request');
+      assert.equal(err.requestId, 'q2');
+      ws.send(JSON.stringify({ type: 'viewport', table: T, clientId: 'ws-a', window: null }));
+      assert.equal((await next('viewportAck')).requestId, undefined);
+      ws.close();
+    });
+
     test('a bad viewport message gets an error and keeps the socket', async () => {
       await s.reset();
       const { ws, next } = await open();

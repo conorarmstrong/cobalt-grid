@@ -1,7 +1,8 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import { GridEngine, formatCellValue, headerClassOf, headerStyleOf, headerTooltipOf, trackColumnHistory, type ColumnDef, type GridRow } from '../index';
 import { startExport } from '../export-start';
 import { exportToCSV } from '../text-writers';
+import { exportToXlsxBytes } from '../io-engine';
 
 interface R {
   code: string;
@@ -39,6 +40,32 @@ describe('renaming columns', () => {
     expect(f.serializeState().columnTitles).toEqual({ qty: 'Count' });
     f.restoreState({ ...saved, columnTitles: {} });
     expect(f.getState().columns[1].title).toBe('Qty');
+  });
+  it('reports titles that are not valid, and a titles field that is not an object', () => {
+    const e = make();
+    e.setColumnTitle('code', 'Status');
+    const r1 = e.restoreState({ columnTitles: { qty: 'Count', nope: 'x', x: 5 } } as never);
+    expect(r1.dropped.map((d) => d.path).sort()).toEqual(['columnTitles.nope', 'columnTitles.x']);
+    expect(e.getState().columns[1].title).toBe('Count');
+    const r2 = e.restoreState({ columnTitles: ['a'] } as never);
+    expect(r2.dropped.map((d) => d.path)).toEqual(['columnTitles']);
+    expect(e.getState().columns[1].title).toBe('Count');
+    const r3 = e.restoreState({ columnTitles: null } as never);
+    expect(r3.dropped.map((d) => d.path)).toEqual(['columnTitles']);
+  });
+  it('puts back titles and pinned areas when a restore cannot be shown', () => {
+    const e = make();
+    e.setColumnTitle('code', 'Status');
+    e.setPinnedAreas({ left: { width: 120, collapsed: false } });
+    const spy = vi.spyOn(e, 'recompute').mockImplementationOnce(() => {
+      throw new Error('boom');
+    });
+    const r = e.restoreState({ columnTitles: { code: 'Other' }, pinnedAreas: { left: { width: 300, collapsed: true } } } as never);
+    spy.mockRestore();
+    expect(r.dropped.some((d) => d.path === 'state')).toBe(true);
+    expect(e.getState().columns[0].title).toBe('Status');
+    expect(e.getColumnTitles().get('code')).toBe('Status');
+    expect(e.getPinnedAreas()).toEqual({ left: { width: 120, collapsed: false } });
   });
   it('ignores unknown columns and leaves no key when none are renamed', () => {
     const e = make();
@@ -94,6 +121,23 @@ describe('valueLabels', () => {
     };
     expect(go(labelled)).toBe('Code\r\nOpen\r\nClosed');
     expect(go({ ...labelled, exportLabels: false })).toBe('Code\r\nO\r\nC');
+  });
+});
+
+describe('valueLabels on a number column in exports', () => {
+  type N = { n: number };
+  const col: ColumnDef<N> = { key: 'n', title: 'N', dataType: 'number', valueLabels: { 1: 'One', 2: '12' }, valueFormatter: (v) => `#${String(v)}` };
+  const data = [1, 2, 3].map((n, i) => ({ id: i, data: { n } })) as GridRow<N>[];
+  it('does not run the formatter on a label in a csv', () => {
+    const s = startExport('csv' as never, {}, data, [col], 'f', {})!;
+    expect(exportToCSV(s.rows, s.columns, { formatted: true })).toBe('N\r\nOne\r\n12\r\n#3');
+  });
+  it('writes a label as text in an xlsx, even when it looks like a number', async () => {
+    const s = startExport('xlsx' as never, {}, data, [col], 'f', {})!;
+    const bytes = exportToXlsxBytes(s.rows, s.columns);
+    const { importFromXlsx } = await import('../io-engine');
+    const sheet = (await importFromXlsx(bytes, { headerRow: false })).sheets[0];
+    expect(sheet.matrix.map((r) => r[0])).toEqual(['N', 'One', '12', 3]);
   });
 });
 

@@ -8,6 +8,8 @@ import { AGGREGATES, buildBlockQuery } from './query.js';
 import { foldAscii } from './values.js';
 
 const MAX_PIVOT_COLUMNS = 500;
+/** The most row tuples a pivot may make, subtotal rows included. `limits.maxPivotRows` overrides it. */
+const MAX_PIVOT_ROWS = 100_000;
 const isObject = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 const isEmptyCell = (v) => v === null || v === undefined || v === '';
 
@@ -119,6 +121,15 @@ export async function pivotBlocks({ t, view, body, limits, dialect, read, rowRul
     q.params.push(...c.params);
   }
 
+  // Bounds on the tuples, checked before any cell is read
+  const maxRows = limits.maxPivotRows ?? MAX_PIVOT_ROWS;
+  const maxTuples = Math.floor((MAX_PIVOT_COLUMNS - (pivot.rowTotals ? values.length : 0)) / values.length);
+  const levels = pivot.rowSubtotals && rowCols.length >= 2 ? rowCols.map((_, i) => i + 1) : [rowCols.length];
+  const checkTuples = (pivotCount, rowCounts) => {
+    if (pivotCount > maxTuples) throw tooLarge(`the pivot would make more than ${MAX_PIVOT_COLUMNS} columns`);
+    if (rowCounts.reduce((a, b) => a + b, 0) > maxRows) throw tooLarge(`the pivot would make more than ${maxRows} rows`);
+  };
+
   // Each cell: one row tuple, one pivot tuple, its aggregates. Each total: one row tuple, its aggregates.
   // The cells and the row totals of the rows that share the row columns `rc`
   let cellsFor;
@@ -137,6 +148,10 @@ export async function pivotBlocks({ t, view, body, limits, dialect, read, rowRul
       return map;
     };
     const aggs = (list) => values.map((v) => aggregateCells(list.map((r) => r[v.col.key]), v.fn));
+    checkTuples(
+      pivotCols.length ? new Set(rows.map((r) => tupleId(pivotCols.map((c) => (isEmptyCell(r[c.key]) ? null : r[c.key]))))).size : 1,
+      levels.map((k) => (k ? group(rowCols.slice(0, k)).size : rows.length ? 1 : 0))
+    );
     if (pivot.grandTotal) {
       const byPivot = new Map();
       for (const r of rows) {
@@ -169,6 +184,15 @@ export async function pivotBlocks({ t, view, body, limits, dialect, read, rowRul
     const aggSql = values.map((v) => `${v.fn === 'count' ? `count(CASE WHEN ${c2nonEmpty(v.col)} THEN 1 END)` : `${v.fn}(${v.col.sql})`} AS ${v.alias}`);
     const num = (v, x) => (x === null || x === undefined ? null : v.numeric ? Number(x) : x);
     const back = (c, x) => (x === null || x === undefined ? null : fromDb(c.type, x));
+    // The distinct tuples, each read with a limit one past the most allowed
+    const distinct = async (cols, max) => (cols.length ? (await read(`SELECT DISTINCT ${select(cols).join(', ')} FROM ${t.sqlTable}${q.where} LIMIT ${max + 1}`, q.params)).length : 1);
+    const pivotCount = await distinct(pivotCols, maxTuples);
+    if (pivotCount > maxTuples) checkTuples(pivotCount, []);
+    const rowCounts = [];
+    for (const k of levels) {
+      rowCounts.push(await distinct(rowCols.slice(0, k), maxRows + 1 - rowCounts.reduce((a, b) => a + b, 0)));
+      checkTuples(0, rowCounts);
+    }
     cellsFor = async (rc) => {
       const keys = rc.length + pivotCols.length;
       const groupBy = keys ? ` GROUP BY ${Array.from({ length: keys }, (_, i) => i + 1).join(', ')}` : '';

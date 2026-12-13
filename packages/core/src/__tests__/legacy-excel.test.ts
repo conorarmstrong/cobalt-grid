@@ -210,3 +210,36 @@ describe('formulas as text', () => {
     expect((await importFromXlsb(xlsb, { headerRow: false })).sheets[0].matrix[0]).toEqual([6, 3]);
   });
 });
+
+describe('limits and damaged files', () => {
+  it('drops an .xlsb cell outside the sheet grid and does not build a huge matrix for a far one', async () => {
+    const book = makeXlsb({
+      sheets: [{ name: 'S', rows: [{ r: 0, cells: [{ c: 0, real: 1 }, { c: 16384, real: 2 }] }, { r: 1048576, cells: [{ c: 0, real: 3 }] }, { r: 1000000, cells: [{ c: 16000, real: 4 }] }] }],
+    });
+    const { sheets, warnings } = await importFromXlsb(book, { headerRow: false });
+    expect(warnings.map((w) => w.message).join(' ')).toContain('outside the sheet');
+    expect(sheets[0].matrix.length).toBeLessThan(2);
+    expect(warnings.map((w) => w.message).join(' ')).toContain('too large');
+  });
+  it('reads a truncated .xls record as Invalid XLS, not a RangeError', async () => {
+    const book = makeXls({ sheets: [{ name: 'S', cells: [{ r: 0, c: 0, number: 1 }] }] });
+    for (const cut of [30, 60, 100, 150, 250]) {
+      const bad = book.slice(0, Math.max(512, book.length - cut));
+      try {
+        await importFromXls(bad);
+      } catch (e) {
+        expect((e as Error).message).toMatch(/^Invalid XLS/);
+      }
+    }
+  });
+  it('stops on a repeated DIFAT sector', async () => {
+    const book = makeOle([{ name: 'Workbook', data: new Array(5000).fill(0) }]).slice();
+    const v = new DataView(book.buffer);
+    v.setUint32(0x2c, 0x7fffffff, true);
+    v.setUint32(0x44, 0, true);
+    v.setUint32(0x48, 0x7fffffff, true);
+    // sector 0 points at itself
+    v.setUint32(512 + 508, 0, true);
+    await expect(importFromXls(book)).rejects.toThrow(/^Invalid XLS/);
+  });
+});

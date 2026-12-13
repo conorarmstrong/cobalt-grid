@@ -20,6 +20,14 @@ const mk = (count: number): GridRow<R>[] =>
 
 const expectName = (i: number) => (i % 4 === 0 ? null : `row é ${i}`);
 
+describe('Parquet export with a very long name', () => {
+  it('writes a column name of 300000 characters', () => {
+    const long = 'x'.repeat(300_000);
+    const file = exportToParquetBytes([{ id: '1', kind: 'data' as const, data: { [long]: 1 } }] as GridRow<Record<string, unknown>>[], [{ key: long, title: long }]);
+    expect(file.length).toBeGreaterThan(300_000);
+  });
+});
+
 describe('JSON Lines export', () => {
   it('writes one object per line with a line feed after each', () => {
     const out = exportToJSONL(mk(3), cols);

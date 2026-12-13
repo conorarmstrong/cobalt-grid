@@ -2,6 +2,7 @@ import type { FilterRowsOptions } from '../data-pipeline.js';
 import type { ColumnDef, ColumnFilter, CompoundFilter, GridRow, GroupingState, SortModelItem, SortWorkerOptions } from '../types.js';
 import type { SortColumnData, SortWorkerReply, SortWorkerRequest } from './worker-sort-job.js';
 import type { GroupPlan } from './worker-group.js';
+import { untrackData } from '../row-tracking.js';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 type AnyRow = GridRow<any>;
@@ -129,7 +130,7 @@ function ask(
       if (!subset && b.sent !== rows) {
         b.sentKey = b.nextKey++;
         const data = new Array(rows.length);
-        for (let i = 0; i < rows.length; i++) data[i] = { id: rows[i].id, data: rows[i].data };
+        for (let i = 0; i < rows.length; i++) data[i] = { id: rows[i].id, data: untrackData(rows[i].data) };
         b.worker.postMessage({ type: 'rows', rowsKey: b.sentKey, rows: data } satisfies SortWorkerRequest);
         b.sent = rows;
       }
@@ -222,7 +223,7 @@ export function filterInWorker<T>(
     options: options && ({ ...options, external: undefined } as FilterRowsOptions),
   }));
   if (!r) return undefined;
-  return (r.now?.out ?? r.last?.out ?? rows) as GridRow<T>[];
+  return (r.now?.out ?? (r.last?.rows === rows ? r.last.out : undefined) ?? rows) as GridRow<T>[];
 }
 
 /**

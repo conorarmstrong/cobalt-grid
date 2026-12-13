@@ -15,8 +15,11 @@ export interface ZipEntry {
   localOffset: number;
 }
 
-/** Largest single part the reader will inflate, whatever the archive declares. */
-const MAX_XLSX_PART_BYTES = 256 * 1024 * 1024;
+/**
+ * The size limits of the readers: the largest single part they will inflate, whatever the archive declares, and the most
+ * all the parts of one file may inflate to. Internal. Tests lower them to check a limit without building a huge file.
+ */
+export const xlsxLimits = { partBytes: 256 * 1024 * 1024, totalBytes: 512 * 1024 * 1024 };
 
 /** Reads a ZIP64 64-bit field. Values past 2^53 cannot be offsets into a real buffer. */
 function readU64(view: DataView, at: number): number {
@@ -147,7 +150,7 @@ export async function readZipEntry(
   if (o + 30 > bytes.length || view.getUint32(o, true) !== 0x04034b50) {
     throw new Error('Invalid XLSX: bad local header');
   }
-  if (entry.size > MAX_XLSX_PART_BYTES) throw new Error('Invalid XLSX: a part is too large to read');
+  if (entry.size > xlsxLimits.partBytes) throw new Error('Invalid XLSX: a part is too large to read');
   if (budget) {
     budget.left -= entry.size;
     if (budget.left < 0) throw new Error('Invalid XLSX: the parts are too large to read');

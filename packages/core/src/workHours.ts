@@ -96,6 +96,8 @@ function nthWorkingDay(k: number, calendar: WorkCalendar | undefined): number {
     if (workingDaysSinceEpoch(mid + 1, calendar) > k) hi = mid;
     else lo = mid + 1;
   }
+  // The search stops at its edge when the calendar has no such working day within range
+  if (!isWorkingDay(lo, calendar) || workingDaysSinceEpoch(lo, calendar) !== k) throw new RangeError('The calendar has no working day for that many working minutes within range');
   return lo;
 }
 
@@ -228,7 +230,7 @@ export function scheduleTimedTasks(tasks: TimedScheduleTask[], links: ScheduleLi
   }
 
   const given = tasks.map((t) => t.start).filter((d): d is number => d !== undefined);
-  const base = options.projectStart ?? (given.length > 0 ? Math.min(...given) : 0);
+  const base = options.projectStart ?? (given.length > 0 ? given.reduce((a, b) => Math.min(a, b)) : 0);
   const mins = (id: string) => Math.max(0, Math.round(byTask.get(id)!.minutes || 0));
   const S = new Map<string, number>();
   const conflicts: TimedConflict[] = [];
@@ -268,7 +270,7 @@ export function scheduleTimedTasks(tasks: TimedScheduleTask[], links: ScheduleLi
 
   const startAt = (p: number) => workingInstant(p, 'start', cal);
   const finishAt = (p: number, m: number) => (m === 0 ? startAt(p) : workingInstant(p, 'end', cal));
-  const last = order.length > 0 ? Math.max(...order.map((id) => S.get(id)! + mins(id))) : pos(base);
+  const last = order.length > 0 ? order.reduce((a, id) => Math.max(a, S.get(id)! + mins(id)), -Infinity) : pos(base);
   const LS = new Map<string, number>();
   for (let i = order.length - 1; i >= 0; i--) {
     const id = order[i];
@@ -305,8 +307,8 @@ export function scheduleTimedTasks(tasks: TimedScheduleTask[], links: ScheduleLi
   return {
     tasks: scheduled,
     byId: new Map(scheduled.map((t) => [t.id, t])),
-    projectStart: scheduled.length > 0 ? Math.min(...scheduled.map((t) => t.start)) : base,
-    projectFinish: scheduled.length > 0 ? Math.max(...scheduled.map((t) => t.finish)) : base,
+    projectStart: scheduled.length > 0 ? scheduled.reduce((a, t) => Math.min(a, t.start), Infinity) : base,
+    projectFinish: scheduled.length > 0 ? scheduled.reduce((a, t) => Math.max(a, t.finish), -Infinity) : base,
     criticalPath: scheduled
       .filter((t) => t.critical)
       .sort((a, b) => a.start - b.start)

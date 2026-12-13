@@ -55,6 +55,9 @@ export interface FilterSqlOptions {
   maxDepth?: number;
 }
 
+/** The most values one query binds. Several lists of 1000 would pass the other limits and still be too much for a database. */
+const MAX_PARAMS = 2000;
+
 /** A model that cannot be turned into a query. `reason` is safe to show a caller. */
 export class FilterModelError extends Error {
   constructor(reason: string) {
@@ -298,6 +301,7 @@ export function filterAstToSql(ast: FilterAst | null, options: { dialect: SqlDia
   const base = options.paramOffset ?? 0;
   const bind = (v: unknown): string => {
     // Databases without a boolean type take 0 and 1
+    if (params.length >= MAX_PARAMS) throw new FilterModelError('the model binds too many values');
     params.push(typeof v === 'boolean' && dialect !== 'postgres' ? (v ? 1 : 0) : v);
     const n = base + params.length;
     return dialect === 'postgres' ? `$${n}` : dialect === 'mssql' ? `@p${n}` : '?';

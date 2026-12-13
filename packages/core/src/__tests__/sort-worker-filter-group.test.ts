@@ -109,6 +109,41 @@ describe('sortWorker filtering', () => {
   });
 });
 
+describe('sortWorker with trackDataMutations', () => {
+  it('sends plain row data to the worker, not proxies', async () => {
+    const { e, w } = make({}, { trackDataMutations: true });
+    e.setSortModel([{ colKey: 'n', direction: 'desc' }]);
+    await settle();
+    expect(w.log.some((m) => m.type === 'sort')).toBe(true);
+    const ref = plain({ trackDataMutations: true });
+    ref.setSortModel([{ colKey: 'n', direction: 'desc' }]);
+    expect(ids(e)).toEqual(ids(ref));
+  });
+});
+
+describe('sortWorker with setSortOptions', () => {
+  it('keeps using the worker when the sort types are set', async () => {
+    const { e, w } = make();
+    e.setSortOptions({ sortTypes: { shout: (a, b) => String(a).localeCompare(String(b)) } });
+    e.setFilters([{ colKey: 'n', operator: 'gt', value: 60 }]);
+    await settle();
+    expect(w.log.some((m) => m.type === 'filter')).toBe(true);
+  });
+});
+
+describe('sortWorker filtering while rows change', () => {
+  it('does not show a removed row while the worker works on the new rows', async () => {
+    const { e } = make();
+    e.setFilters([{ colKey: 'n', operator: 'gt', value: 60 }]);
+    await settle();
+    const gone = ids(e)[0];
+    e.removeRows([gone]);
+    expect(ids(e)).not.toContain(gone);
+    await settle();
+    expect(ids(e)).not.toContain(gone);
+  });
+});
+
 describe('sortWorker grouping', () => {
   it('groups in the worker and gives the groups, counts and totals the page would', async () => {
     const { e, w } = make();

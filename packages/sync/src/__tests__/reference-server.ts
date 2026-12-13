@@ -256,7 +256,7 @@ export class ReferenceServer {
       const keys = this.rows.slice(msg.window.startRow, msg.window.endRow).map((r) => r.key);
       this.viewports.set(msg.clientId, { window: msg.window, keys, total: this.rows.length, seq: this.seq });
     }
-    return { type: 'viewportAck', table: this.table, clientId: msg.clientId, seq: this.seq, window: msg.window };
+    return { type: 'viewportAck', table: this.table, clientId: msg.clientId, seq: this.seq, window: msg.window, ...(msg.requestId !== undefined ? { requestId: msg.requestId } : {}) };
   }
 
   /** Narrow events to a client's window: others' entries for rows outside it go, and `shifted` says it moved. */

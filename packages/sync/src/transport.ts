@@ -41,6 +41,8 @@ export interface PushSubscription {
 
 export interface SubscribeContext {
   clientId: string;
+  /** `false` when the server does not hold viewports, so a transport that can leave the client id out does. A WebSocket always sends it. */
+  viewport?: boolean;
 }
 
 /**

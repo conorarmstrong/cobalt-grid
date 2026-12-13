@@ -457,7 +457,7 @@ How the answer is made:
 - There is one column for each combination of values of `pivotColumns`, and each `valueColumns` item. Combinations are ordered by their values, each compared as in [Sorting](#sorting) with `null` last, and reversed for `"desc"`, with `null` still last. Within a combination the columns follow `valueColumns`. With no `pivotColumns` there is one combination, the empty one. With `rowTotals`, the total columns come last, in `valueColumns` order.
 - A cell is the function over the value column's cells of the rows that have that row combination and that pivot combination. It is `null` when no row has both. A total is the function over every row with that row combination.
 - Rows are ordered by the sort items in turn, then by the values of `rowColumns` in order, ascending, with `null` last. A sort item names a row column or a key of a column the pivot made. Any other column is `400 bad_request`.
-- A server MAY answer `413 too_large` when the pivot would make too many columns. It MUST say how many it allows in the message.
+- A server MAY answer `413 too_large` when the pivot would make too many columns or too many rows. It MUST say how many it allows in the message. It SHOULD decide this from the distinct combinations, before it reads the cells.
 
 The reply is a `blockResponse` with `rows: []`, `totalRows` the number of pivoted rows, and:
 
@@ -513,11 +513,12 @@ The client sends `viewport` to set, move or clear its window:
 | `type` | `"viewport"` | yes | |
 | `table` | string | yes | MUST match the path. |
 | `clientId` | string | yes | The client's id, as in a mutation. |
+| `requestId` | string | no | Up to 64 characters. Over a WebSocket, the server repeats it in the `viewportAck` or the `error` that answers this message. A client sends it so a late reply to a message that timed out cannot be taken for the reply to another. A server that does not know it ignores it. |
 | `window` | object or `null` | yes | `null` clears the viewport. Otherwise the fields `startRow`, `endRow`, `sortModel`, `filters` and `quickSearch` of a `blockRequest`, with the same rules, `limits.maxBlockSize` included. |
 
 The server reads the window once, as for a `blockRequest` with no group columns, and answers `viewportAck` with `table`, `clientId`, `seq` (the `seq` of that read), and `window` (as sent). It keeps the keys of the rows in the window and the row count, as read. A new `viewport` for the same client replaces the old. A server forgets a viewport after a fixture reset and after a long time with no request from the client. A request that is not valid is `400 bad_request`, and leaves the old viewport as it was.
 
-Over a WebSocket the client MAY send the same `viewport` message as a text frame on the socket, and the server answers on the socket with `viewportAck`. Replies come in the order the messages were sent. A message that is not valid is answered with an `error` message that has no `mutationId`, and the socket stays open. A server that supports `viewport` and WebSocket SHOULD accept it there. A client falls back to `POST` while no socket is open.
+Over a WebSocket the client MAY send the same `viewport` message as a text frame on the socket, and the server answers on the socket with `viewportAck`. Replies come in the order the messages were sent. When the message has a `requestId`, the server MUST repeat it in the `requestId` field of the `viewportAck`, and of the `error` for that message, and a client matches replies by it and drops a reply whose id it no longer waits for. A reply with no `requestId` answers the oldest message still waiting. A message that is not valid is answered with an `error` message that has no `mutationId`, and the socket stays open. A server that supports `viewport` and WebSocket SHOULD accept it there. A client falls back to `POST` while no socket is open.
 
 From then on, the server narrows the events it sends to that client, whether in a `changes` reply, over SSE or over a WebSocket. The client is named by the `clientId` of the `changes` or events request, or the `subscribe` message.
 
@@ -948,6 +949,7 @@ A request error means the whole request failed and nothing was applied. It is ca
 | `code` | string | yes | From the closed list below. |
 | `message` | string | yes | For people. |
 | `mutationId` | string | no | WebSocket only: the mutation this error answers. |
+| `requestId` | string | no | WebSocket only: the `requestId` of the `viewport` message this error answers, when it had one. |
 
 ```json
 { "type": "error", "code": "too_large", "message": "endRow - startRow is 1000; maxBlockSize is 500" }

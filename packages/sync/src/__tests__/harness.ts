@@ -35,6 +35,7 @@ export class FakeTransport implements Transport {
   viewportMessages: ViewportMessage[] = [];
   changeClientIds: Array<string | undefined> = [];
   subscribeCalls: number[] = [];
+  subscribeContexts: Array<{ clientId: string; viewport?: boolean }> = [];
   /** Return an error to fail the next mutation call with it, or null to let it through. */
   mutationFault: (n: number, m: Mutation) => Error | null = () => null;
   /** As above, but the server still applies the mutation: the reply is lost. */
@@ -54,8 +55,9 @@ export class FakeTransport implements Transport {
 
   enablePush(): void {
     this.push = true;
-    this.subscribe = (since, handlers) => {
+    this.subscribe = (since, handlers, context) => {
       this.subscribeCalls.push(since);
+      this.subscribeContexts.push({ ...context });
       this.handlers = handlers;
       const sub = {
         close: () => {

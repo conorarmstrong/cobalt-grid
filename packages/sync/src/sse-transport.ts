@@ -48,7 +48,7 @@ export class SseTransport extends HttpTransport {
     let url = `${this.tableUrl}/events?since=${since}`;
     const token = typeof this.#token === 'function' ? this.#token() : this.#token;
     if (token) url += `&token=${encodeURIComponent(token)}`;
-    if (context?.clientId) url += `&clientId=${encodeURIComponent(context.clientId)}`;
+    if (context?.clientId && context.viewport !== false) url += `&clientId=${encodeURIComponent(context.clientId)}`;
 
     const es = new Ctor(url);
     let done = false;

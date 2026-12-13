@@ -192,6 +192,12 @@ describe('filterModelToSql', () => {
     }
   });
 
+  it('refuses a model that binds too many values in all', () => {
+    const list = (n: number) => ({ colKey: 'qty', operator: 'in', value: Array.from({ length: n }, (_, i) => i) });
+    expect(filterModelToSql({ filters: [list(1000), list(1000)] }, { dialect: 'postgres', columns }).params).toHaveLength(2000);
+    expect(() => filterModelToSql({ filters: [list(1000), list(1000), list(1)] }, { dialect: 'postgres', columns })).toThrow(/too many values/);
+  });
+
   it('refuses a model that is too big or too deep', () => {
     const many = Array.from({ length: 6 }, () => ({ colKey: 'qty', operator: 'gt', value: 1 }));
     expect(() => filterModelToSql({ filters: many }, { dialect: 'postgres', columns, maxConditions: 5 })).toThrow(/too many/);

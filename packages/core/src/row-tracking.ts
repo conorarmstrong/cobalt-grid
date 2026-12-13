@@ -2,6 +2,13 @@
 // Proxy. A write through it, at any depth, tells the engine, which refreshes the row.
 
 const proxies = new WeakSet<object>();
+/** The object each proxy wraps */
+const targets = new WeakMap<object, object>();
+
+/** The plain data under a tracked row's data, which can be copied to a worker. Other values come back as they are. */
+export function untrackData<D>(data: D): D {
+  return ((typeof data === 'object' && data !== null ? targets.get(data) : undefined) ?? data) as D;
+}
 
 const trackable = (value: unknown): value is object =>
   value !== null && typeof value === 'object' && (Array.isArray(value) || Object.getPrototypeOf(value) === Object.prototype);
@@ -33,6 +40,7 @@ export function trackData<D>(data: D, touched: (root: object) => void): D {
         },
       });
       proxies.add(proxy);
+      targets.set(proxy, value);
       cache.set(value, proxy);
     }
     return proxy;

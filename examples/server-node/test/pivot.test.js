@@ -188,6 +188,26 @@ describe('pivot', () => {
   });
 });
 
+describe('pivot row limit', () => {
+  const withCap = async (maxPivotRows, fn) => {
+    const old = s.app.store.limits;
+    s.app.store.limits = { ...old, maxPivotRows };
+    try {
+      await fn();
+    } finally {
+      s.app.store.limits = old;
+    }
+  };
+  test('a pivot with more row tuples than allowed is refused before the cells are read', async () => {
+    await withCap(3, async () => {
+      assert.equal((await pivot({ rowColumns: ['status'], pivotColumns: [] })).status, 413);
+      assert.equal((await pivot({ rowColumns: ['status', 'code'], pivotColumns: [], rowSubtotals: 'top' })).status, 413);
+      assert.equal((await pivot({ rowColumns: [], pivotColumns: ['status'] })).status, 200);
+    });
+    await withCap(4, async () => assert.equal((await pivot({ rowColumns: ['status'], pivotColumns: [] })).status, 200));
+  });
+});
+
 describe('pivot under row and column rules', () => {
   const USERS = { alice: { id: 'alice' }, bob: { id: 'bob' } };
   let p;
@@ -205,6 +225,18 @@ describe('pivot under row and column rules', () => {
   const ask = (who, pivotExtra = {}) =>
     p.call('POST', `/tables/${T}/blocks`, { type: 'blockRequest', table: T, startRow: 0, endRow: 50, sortModel: [], filters: [], quickSearch: '', groupColumns: [], pivot: { rowColumns: ['status'], pivotColumns: [], valueColumns: [{ colKey: 'qty', fn: 'sum' }], sortColumns: 'asc', ...pivotExtra } }, as(who));
   const T = 'cg_conformance';
+
+  test('the row limit applies under row rules too', async () => {
+    await p.call('POST', '/conformance/reset', undefined, as('alice'));
+    const old = p.app.store.limits;
+    p.app.store.limits = { ...old, maxPivotRows: 2 };
+    try {
+      assert.equal((await ask('alice')).status, 413);
+    } finally {
+      p.app.store.limits = old;
+    }
+    assert.equal((await ask('alice')).status, 200);
+  });
 
   test('a caller sees a pivot of the rows they may read', async () => {
     await p.call('POST', '/conformance/reset', undefined, as('alice'));

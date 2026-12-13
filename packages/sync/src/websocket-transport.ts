@@ -54,6 +54,7 @@ const CLOSE_CODES: Record<number, { code: TransportErrorCode; fatal: boolean }> 
 const WHOLE_SOCKET_ERRORS = new Set(['rate_limited', 'internal', 'unavailable', 'unauthorized', 'forbidden']);
 
 interface PendingViewport {
+  requestId: string;
   resolve: (a: ViewportAck) => void;
   reject: (e: TransportError) => void;
   timer: unknown;
@@ -79,6 +80,7 @@ export class WebSocketTransport extends HttpTransport {
   #pending = new Map<string, PendingMutation>();
   /** `viewport` messages waiting for their `viewportAck`. The server answers them in the order they were sent. */
   #viewports: PendingViewport[] = [];
+  #nextRequestId = 1;
 
   constructor(options: WebSocketTransportOptions) {
     super(options);
@@ -148,7 +150,7 @@ export class WebSocketTransport extends HttpTransport {
           handlers.onHeartbeat((msg as { seq: number }).seq);
           break;
         case 'viewportAck':
-          this.#settleViewport((p) => p.resolve(msg as ViewportAck));
+          this.#settleViewport((msg as ViewportAck).requestId, (p) => p.resolve(msg as ViewportAck));
           break;
         case 'mutationResult': {
           const r = msg as MutationResult;
@@ -162,8 +164,8 @@ export class WebSocketTransport extends HttpTransport {
               p.reject(new TransportError(e.code, e.message, { status: statusFor(e.code) }))
             );
           } else if (!WHOLE_SOCKET_ERRORS.has(e.code) && this.#viewports.length > 0) {
-            // An error with no mutation id that is not about the whole socket answers the oldest viewport message
-            this.#settleViewport((p) => p.reject(new TransportError(e.code, e.message, { status: statusFor(e.code) })));
+            // An error with no mutation id that is not about the whole socket answers the viewport message it names, or the oldest
+            this.#settleViewport(e.requestId, (p) => p.reject(new TransportError(e.code, e.message, { status: statusFor(e.code) })));
           } else if (WHOLE_SOCKET_ERRORS.has(e.code)) {
             // No mutation id: the failure covers every request waiting on this socket. A retryable
             // one makes the client resend the same mutation id, which is safe. Other codes, such as
@@ -226,7 +228,9 @@ export class WebSocketTransport extends HttpTransport {
     const ws = this.#socket;
     if (!ws || ws.readyState !== OPEN) return super.setViewport(message);
     return new Promise<ViewportAck>((resolve, reject) => {
+      const requestId = String(this.#nextRequestId++);
       const entry: PendingViewport = {
+        requestId,
         resolve,
         reject,
         timer: this.timers.setTimeout(() => {
@@ -237,9 +241,9 @@ export class WebSocketTransport extends HttpTransport {
       };
       this.#viewports.push(entry);
       try {
-        ws.send(JSON.stringify(message));
+        ws.send(JSON.stringify({ ...message, requestId }));
       } catch (err) {
-        this.#viewports.pop();
+        this.#viewports.splice(this.#viewports.indexOf(entry), 1);
         this.timers.clearTimeout(entry.timer);
         reject(new TransportError('network', err instanceof Error ? err.message : 'Send failed'));
       }
@@ -274,15 +278,18 @@ export class WebSocketTransport extends HttpTransport {
     fn(p);
   }
 
-  #settleViewport(fn: (p: PendingViewport) => void): void {
-    const p = this.#viewports.shift();
+  /** Settles the viewport message with this `requestId`. A reply with none goes to the oldest, as a server without ids replies in order. */
+  #settleViewport(requestId: string | undefined, fn: (p: PendingViewport) => void): void {
+    const at = requestId === undefined ? 0 : this.#viewports.findIndex((v) => v.requestId === requestId);
+    if (at < 0) return;
+    const [p] = this.#viewports.splice(at, 1);
     if (!p) return;
     this.timers.clearTimeout(p.timer);
     fn(p);
   }
 
   #failViewports(error: TransportError): void {
-    while (this.#viewports.length > 0) this.#settleViewport((p) => p.reject(error));
+    while (this.#viewports.length > 0) this.#settleViewport(undefined, (p) => p.reject(error));
   }
 
   #failPending(error: TransportError): void {

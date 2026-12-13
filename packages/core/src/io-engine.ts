@@ -14,7 +14,7 @@ import { cellNoteKey, noteMap, type CellMerge, type CellNote } from './sheet-too
 import { groupBands, groupDepth } from './column-groups.js';
 import { isLiteralColumn, type ExportExtraCell } from './export-shaping.js';
 import { ZipStreamWriter, crc32Update } from './zip-writer.js';
-import { parseAttrs, decodeXmlText, isDateFormatCode, isDateNumFmtId, readZipDirectory, readZipEntry, resolveXlsxTarget, serialToIso, shapeSheet } from './xlsx-read-kit.js';
+import { parseAttrs, decodeXmlText, isDateFormatCode, isDateNumFmtId, readZipDirectory, readZipEntry, resolveXlsxTarget, serialToIso, shapeSheet, xlsxLimits } from './xlsx-read-kit.js';
 import { pageSetupXml, protectionXml, tableName, tableXml, uniqueTitles, type XlsxPageSetup, type XlsxProtection, type XlsxTableOptions } from './xlsx-extras.js';
 import { parseCellStyle, type XlsxBorderSide, type XlsxCellStyle } from './xlsx-styles.js';
 
@@ -1781,7 +1781,6 @@ export interface XlsxImportSheet {
   matrix: unknown[][];
 }
 
-const MAX_XLSX_TOTAL_BYTES = 512 * 1024 * 1024;
 /** Largest dense matrix (rows times columns) the reader will build for one sheet. */
 const MAX_XLSX_MATRIX_CELLS = 25_000_000;
 
@@ -2028,7 +2027,7 @@ export async function importFromXlsx(
   const bytes = input instanceof Uint8Array ? input : new Uint8Array(input);
   const entries = readZipDirectory(bytes);
   const decoder = new TextDecoder();
-  const budget = { left: MAX_XLSX_TOTAL_BYTES };
+  const budget = { left: xlsxLimits.totalBytes };
   const text = async (name: string): Promise<string | null> => {
     const data = await readZipEntry(bytes, entries, name, budget);
     return data ? decoder.decode(data) : null;

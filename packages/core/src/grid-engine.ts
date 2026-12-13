@@ -47,6 +47,7 @@ import { columnEditsPart, enterprisePart } from './internal/lazy-parts.js';
 
 import type { ServerFetchOptions, ServerFetchResult } from './server-export.js';
 import { PIVOT_GROUP_PREFIX } from './pivot-prefix.js';
+import { parsePivotDateKey } from './pivot-date-key.js';
 import type { ServerEdits, ServerEditHost } from './server-edits.js';
 import { withGrandTotal } from './totals.js';
 import { TransactionQueue } from './transaction-queue.js';
@@ -685,7 +686,7 @@ export class GridEngine<T = Record<string, unknown>> {
    */
   public invalidateCaches(): void {
     this.#cacheEpoch++;
-    this.#applyColumnsInternal(this.#baseColumns);
+    this.#applyColumnsInternal(this.#propColumns);
     this.#stageCache = {};
     this.#held = null;
     this.#searchCache = new WeakMap();
@@ -3089,7 +3090,8 @@ export class GridEngine<T = Record<string, unknown>> {
    * goes back to none. Call it again after something `postSort` reads has changed.
    */
   public setSortOptions(options: { sortTypes?: GridOptions<T>['sortTypes']; postSort?: GridOptions<T>['postSort'] }): void {
-    this.#sortOptions = options;
+    // The worker is set with the grid, not here
+    this.#sortOptions = { ...options, sortWorker: this.#sortOptions.sortWorker };
     this.#sortVer++;
     this.recompute(true);
   }
@@ -4447,6 +4449,7 @@ export class GridEngine<T = Record<string, unknown>> {
     }
     // What a throw while recomputing puts back. Every part of the state is replaced, not changed, so a shallow copy is enough.
     const backup = { state: { ...this.#state }, userSized: this.#userSizedColumns, aggOverrides: this.#aggOverrides };
+    const parts = [this.#titles, this.#pinnedAreas, this.#columnEdits, this.#baseColumns, this.#propColumns] as const;
     if (snapshot.columnEdits !== undefined || (whole && !options?.only && this.#columnEdits)) {
       // Reading saved edits needs a part that loads on demand. A grid that has not loaded it applies them once it has.
       const edits = snapshot.columnEdits;
@@ -4466,7 +4469,10 @@ export class GridEngine<T = Record<string, unknown>> {
     };
     const isFlag = (v: unknown): v is boolean => typeof v === 'boolean';
     // A field of a pivot is a column, or a part of a date column
-    const field = (k: string): boolean => (known.has(k) || known.has(k.split('::')[0])) && this.#baseColumns.find((c) => c.key === k.split('::')[0])?.pivotable !== false;
+    const field = (k: string): boolean => {
+      const base = known.has(k) ? k : (parsePivotDateKey(k)?.colKey ?? '');
+      return known.has(base) && this.#baseColumns.find((c) => c.key === base)?.pivotable !== false;
+    };
 
     const order = snapshot.columnOrder !== undefined ? keyList('columnOrder', snapshot.columnOrder) : undefined;
     // A column the saved order does not name, such as one added since, goes last so it can still be moved
@@ -4674,8 +4680,16 @@ export class GridEngine<T = Record<string, unknown>> {
     }
 
     if (snapshot.columnTitles !== undefined) {
-      this.#titles = new Map(Object.entries(snapshot.columnTitles).filter(([k, v]) => known.has(k) && typeof v === 'string' && v));
-      this.#applyColumnsInternal(this.#baseColumns);
+      if (!isRecord(snapshot.columnTitles)) drop('columnTitles', 'not an object');
+      else {
+        const titles = new Map<ColumnKey, string>();
+        for (const [k, v] of Object.entries(snapshot.columnTitles)) {
+          if (known.has(k) && typeof v === 'string' && v) titles.set(k, v);
+          else drop(`columnTitles.${k}`, 'unknown column or not a title');
+        }
+        this.#titles = titles;
+        this.#applyColumnsInternal(this.#propColumns);
+      }
     }
 
     if (snapshot.pinnedAreas !== undefined || (whole && !options?.only && (this.#pinnedAreas.left || this.#pinnedAreas.right))) {
@@ -4784,6 +4798,7 @@ export class GridEngine<T = Record<string, unknown>> {
       Object.assign(this.#state, backup.state);
       this.#userSizedColumns = backup.userSized;
       this.#aggOverrides = backup.aggOverrides;
+      [this.#titles, this.#pinnedAreas, this.#columnEdits, this.#baseColumns, this.#propColumns] = parts as unknown as [ReadonlyMap<ColumnKey, string>, PinnedAreas, ColumnEdits | null, ColumnDef<T>[], ColumnDef<T>[]];
       this.recompute(true);
       drop('state', `could not be applied: ${err instanceof Error ? err.message : String(err)}`);
       return { dropped };
