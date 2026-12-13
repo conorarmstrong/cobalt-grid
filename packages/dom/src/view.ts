@@ -928,6 +928,12 @@ export function createGridView<T>(host: HTMLElement, input: GridViewInput<T>): G
         rebuildHooks();
         mask |= Dirty.FEATURES | Dirty.DATA | Dirty.COLUMNS | Dirty.ROWS;
       }
+      // Gestures an adapter adds once a pointer is over the grid are installed on the next frame
+      if (next.gestures && next.gestures !== input.gestures) {
+        input.gestures = next.gestures;
+        mark(Dirty.FEATURES);
+        paintSoon();
+      }
       if (next.callbacks) callbacks = next.callbacks;
       if (next.keyHandlers) keyHandlers = next.keyHandlers;
       if (mask) {

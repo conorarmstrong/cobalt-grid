@@ -39,7 +39,7 @@ import type { EditUi } from './edit-ui.js';
 import type { EditController } from './edit.js';
 import type { ContextMenuParams, ExportFormat, ExtrasHost, MenuEntry } from './extras-types.js';
 import type { Extras } from './extras.js';
-import { cellFeaturesPart, editingPart, editorHostPart, extrasPart, headerPart, menuPart, pagerPart, rowFeaturesPart, selectionPart, themesPart, toolsPart } from './parts.js';
+import { cellFeaturesPart, editingPart, editorHostPart, extrasPart, gesturesPart, headerPart, menuPart, pagerPart, rowFeaturesPart, selectionPart, themesPart, toolsPart } from './parts.js';
 import { cellsNeeded, rowsNeeded } from './feature-needs.js';
 import { buildEditor, coerceEditValue, editText, toBoolean, type EditExit } from './editor.js';
 import { columnsInGroup } from '@cobalt-grid/core';
@@ -48,7 +48,8 @@ import { drawStaticHeader } from '@cobalt-grid/dom/header-static';
 import { BODY_CSS } from '@cobalt-grid/dom/body-css';
 import { HEADER_CSS } from '@cobalt-grid/dom/header-css';
 import { computeCenterColumnRange, computeColumnLayout, type ColumnLayout } from '@cobalt-grid/dom/layout';
-import { Dirty, type GridView, type RenderFeature, type ViewOptions } from '@cobalt-grid/dom/internal';
+import { Dirty, type GestureRef, type GestureSpec, type GridView, type RenderFeature, type ViewOptions } from '@cobalt-grid/dom/internal';
+import { lateLoad } from '@cobalt-grid/dom/late';
 import { createSharedView, ElementSlots } from './shared-body.js';
 import type { DragState } from './group-panel.js';
 import type { GroupPanel, HeaderNav, HeaderNavHooks } from './chrome.js';
@@ -142,7 +143,7 @@ const ElementBase = (typeof HTMLElement === 'undefined' ? class {} : HTMLElement
  */
 export class CobaltGridElement<T extends Record<string, unknown> = Record<string, unknown>> extends ElementBase {
   public static get observedAttributes(): string[] {
-    return ['theme', 'height', 'quick-search', 'pagination', 'page-size', 'editable', 'src', 'floating-filters', 'hide-header', 'row-height', 'locale', 'currency', 'dir', 'zoom', 'zoom-control', 'row-selection', 'formula-bar', 'export-menu', 'undo-buttons', 'context-menu', 'no-fill-handle', 'group-panel', 'read-only'];
+    return ['theme', 'height', 'quick-search', 'pagination', 'page-size', 'editable', 'src', 'floating-filters', 'hide-header', 'row-height', 'locale', 'currency', 'dir', 'zoom', 'zoom-control', 'row-selection', 'formula-bar', 'export-menu', 'undo-buttons', 'context-menu', 'no-fill-handle', 'group-panel', 'read-only', 'row-resize'];
   }
 
   public get hideHeader(): boolean {
@@ -177,6 +178,10 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
   /** The shared editors, once their code is in and the grid has its editing code. Until then an edit opens the element's own editor. */
   #editorHost: ReturnType<typeof import('./editor-host.js').createElementEditorHost<T>> | null = null;
   #editorHostMod: typeof import('./editor-host.js') | null = null;
+  /** The pointer gestures are in the view, which they are from the first time a pointer is over it */
+  #gesturesOn = false;
+  /** A gesture took the press that is going on, so the cell was selected by it */
+  #pressTaken = false;
   #shellMounted = false;
   #inlineRead = false;
   #tr: Translate = createTranslator();
@@ -1233,9 +1238,10 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
       const hit = hitOf(e.target);
       if (!hit) return;
       this.#headerNav?.clear();
-      if (this.#selection) this.#selection.onMouseDown(e, hit);
-      else if (e.button === 0) {
-        // The press is over by the time the module is in, so it selects the cell and starts no drag
+      // A press the view's range gesture took has selected the cell, and goes on to follow the pointer
+      const taken = this.#pressTaken;
+      this.#pressTaken = false;
+      if (e.button === 0 && !taken) {
         const mode = e.shiftKey ? 'extend' : e.metaKey || e.ctrlKey ? 'add' : 'replace';
         this.#withSelection((selection) => selection.select(hit.ri, hit.ci, mode));
       }
@@ -1243,9 +1249,12 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
       // A checkbox needs its default action to toggle
       if (!check) e.preventDefault();
     });
-    viewport.addEventListener('mouseover', (e) => {
-      const hit = hitOf(e.target);
-      if (hit) this.#selection?.onMouseOver(hit);
+    // The gestures of the view follow the pointer: dragging a range, the fill handle and the edge of a row. They load when a pointer first comes over the grid.
+    viewport.addEventListener('pointerover', () => this.#enableGestures());
+    viewport.addEventListener('pointerdown', (e) => {
+      this.#enableGestures();
+      this.#pressTaken = false;
+      if (e.button === 0 && !isFormField(e.target) && toggleOf(e.target) === null && !checkOf(e.target)) this.#pressTaken = this.#view?.dispatch('pointerdown', e) ?? false;
     });
     viewport.addEventListener('click', (e) => {
       const target = e.target instanceof Element ? e.target : null;
@@ -1277,6 +1286,13 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
     });
     viewport.addEventListener('dblclick', (e) => {
       if (isFormField(e.target) || toggleOf(e.target) !== null) return;
+      // Twice on the edge of a row sets its height back
+      if (e.target instanceof Element && e.target.closest('[data-cg-part="rowResizeEdge"]')) {
+        const rowEl = e.target.closest<HTMLElement>('.cg-row[data-ri]');
+        const row = rowEl ? this.engine.getState().visibleRows[Number(rowEl.dataset.ri)] : undefined;
+        if (row && this.engine.setRowHeight(row.id, null)) this.#emit('cobalt-row-resized', { rowId: row.id, height: null });
+        return;
+      }
       const hit = hitOf(e.target);
       if (!hit) return;
       const row = this.engine.getState().visibleRows[hit.ri];
@@ -1293,6 +1309,28 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
       if (!this.#selection && /^(Arrow|Page|Home$|End$)/.test(e.key)) e.preventDefault();
       this.#withSelection((selection) => selection.onKeyDown(e));
     });
+  }
+
+  /** Gives the view its pointer gestures, once. Their code is a part, and so is the view's event code that runs them. */
+  #enableGestures(): void {
+    const view = this.#view;
+    if (!view || this.#gesturesOn) return;
+    this.#gesturesOn = true;
+    const ref = <G extends 'rangeDragGesture' | 'fillHandleGesture' | 'rowResizeGesture'>(id: string, name: G, needed: (o: ViewOptions<T>) => boolean): GestureRef<T> => ({
+      id,
+      part: 'gestures',
+      needed,
+      load: () =>
+        gesturesPart.load().then((m) => {
+          if (!m) throw new Error('gestures');
+          return (name === 'rangeDragGesture' ? m.rangeDragGesture<T>({ press: true }) : name === 'fillHandleGesture' ? m.fillHandleGesture<T>() : m.rowResizeGesture<T>()) as GestureSpec<T>;
+        }),
+    });
+    view.update({
+      gestures: [ref('rangeDrag', 'rangeDragGesture', () => true), ref('fillHandle', 'fillHandleGesture', (o) => Boolean(o.fillHandle)), ref('rowResize', 'rowResizeGesture', (o) => Boolean(o.rowResize))],
+    });
+    // The view's event code answers the press that comes next
+    void lateLoad('events');
   }
 
   #onCopy(e: ClipboardEvent): void {
@@ -1940,6 +1978,7 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
       // An editor or a focused cell whose row scrolls out of view goes with it
       keepRows: false,
       fillHandle: this.#ui?.fillHandleOn() ? 'fill' : false,
+      rowResize: this.hasAttribute('row-resize'),
       cellValue: this.#cellValue,
       locale: this.getAttribute('locale') || undefined,
       cellEditable: this.hasAttribute('editable') ? this.#editable : undefined,
@@ -2013,7 +2052,17 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
     for (const name of ['role', 'tabindex', 'aria-multiselectable', 'aria-rowcount', 'aria-colcount', 'aria-activedescendant']) this.#gridEl.removeAttribute(name);
     this.#gridEl.setAttribute('role', 'presentation');
     vp.removeAttribute('role');
-    const view = createSharedView<T>({ host: vp, engine: this.engine, options: this.#viewOptions(state, layout, null), slots, features: this.#features, overlayRoot: this.#wrapEl });
+    const view = createSharedView<T>({
+      host: vp,
+      engine: this.engine,
+      options: this.#viewOptions(state, layout, null),
+      slots,
+      features: this.#features,
+      overlayRoot: this.#wrapEl,
+      onFill: (source, target) => this.edit?.smartFill(source, target),
+      onRowResized: (resized) => this.#emit('cobalt-row-resized', resized),
+    });
+    this.#gesturesOn = false;
     this.#view = view;
     // The header draws into the view's header host now
     this.#header?.destroy();
