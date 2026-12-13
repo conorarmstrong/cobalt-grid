@@ -120,6 +120,12 @@ export interface HostViewOptions<T> {
   rowVersion?: (row: GridRow<T>) => number;
   /** Optimistic changes not yet accepted by a server, and the reasons for rejected ones. Given a row only, it answers for the row. */
   change?: (row: GridRow<T>, col?: ColumnDef<T>) => CellChange | undefined;
+  /** The width of the header, the body and the bottom block when it is more than the columns' (an add column button, an end panel). Added in step 5. */
+  contentWidth?: number;
+  /** The adapter draws something in the header after the pinned top rows, into `dom.headerExtraHost`. Added in step 5. */
+  headerExtras?: boolean;
+  /** The adapter draws something after the body, into `dom.afterHost`. Added in step 5. */
+  afterExtras?: boolean;
   /** The adapter draws something below the pinned bottom rows, into `dom.bottomHost`, so the bottom container stays. Added in step 5. */
   bottomExtras?: boolean;
   /** Inline custom properties for .cg-header: the header row heights */
@@ -232,6 +238,10 @@ export interface ViewDom {
   header: HTMLElement;
   /** A host inside .cg-header that takes no box (display: contents), before its pinned rows. An adapter draws the header into it. */
   headerHost: HTMLElement;
+  /** A host in .cg-header, after the pinned top rows, that takes no box. In the host only while `headerExtras` is set. */
+  headerExtraHost: HTMLElement;
+  /** A host after .cg-body that takes no box. In the host only while `afterExtras` is set. */
+  afterHost: HTMLElement;
   /** A host in .cg-pinned-rows-bottom, after its rows, that takes no box. An adapter draws the column footers into it. In the host only while `bottomExtras` is set. */
   bottomHost: HTMLElement;
   /** .cg-body */

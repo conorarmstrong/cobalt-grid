@@ -24,7 +24,6 @@ import type { CobaltGridProps } from '../CobaltGrid.js';
 import type { UseCobaltGridResult } from '../../hooks/useCobaltGrid.js';
 import { visibleColumnRange, type ScrollEventHandlers, type ScrollPosition } from './scrollEvents.js';
 import { headerSizeStyle } from './headerSizing.js';
-import { wantsRowPart } from './rowDrag.js';
 import { DetailMeasure } from './detailRows.js';
 import { buildRowNumber } from './rowNumbers.js';
 
@@ -89,7 +88,6 @@ function unsupported<T>(i: SupportInput<T>): string | null {
   if (f.fill) return 'fillHandle: the fill and range handle (step 7)';
   if (f.touch) return 'touch: touch handles (step 7)';
   if (f.rowSpacing) return 'rowSpacing: gaps between rows (step 5)';
-  if (f.draft) return 'draftRow: the draft row (step 5)';
   if (f.columnFeatures) return 'columnFeatures: responsive columns and pinned area widths (step 5)';
   if (f.customSelect) return 'rowSelect: custom checkbox cells (step 5)';
   if (f.selectable) return 'rowSelect: isRowSelectable (step 5)';
@@ -153,6 +151,22 @@ export interface DomPlanInput<T> {
 }
 
 /**
+ * What the grid draws around its rows beyond the footers: the draft row, the add column button, the end panel, the space past the
+ * last column and row, and the load more row. The adapter draws them into hosts the view keeps, and the view sizes its containers.
+ */
+function pieceFlags<T>(props: CobaltGridProps<T>, state: GridState<T>, engine: GridEngine<T>, layout: ColumnLayout<T>, hideHeader: boolean): Pick<ViewOptions<T>, 'bottomExtras' | 'headerExtras' | 'afterExtras' | 'contentWidth'> {
+  const draft = props.draftRow && !state.readOnly && !(state.serverSide.enabled && !engine.serverEditing().add) ? (typeof props.draftRow === 'string' ? props.draftRow : props.draftRow.position) : undefined;
+  const panel = props.endPanel ? (props.endPanelWidth ?? 240) : 0;
+  const width = layout.totalWidth + Math.max(props.onAddColumn ? 40 : 0, panel) + (props.overscrollX ?? 0);
+  return {
+    bottomExtras: state.visibleColumns.some((c) => c.footer !== undefined && c.footer !== null) || draft === 'bottom',
+    headerExtras: draft === 'top' || Boolean(props.onAddColumn && !hideHeader),
+    afterExtras: Boolean(props.overscrollY || (props.onLoadMore && !state.serverSide.enabled)),
+    contentWidth: width === layout.totalWidth ? undefined : width,
+  };
+}
+
+/**
  * Decides whether the shared body draws this grid, and makes the options it draws with. `reason` is null when it can. The options
  * are only worth reading then.
  */
@@ -178,7 +192,7 @@ export function plan<T>(memo: DomMemo, i: DomPlanInput<T>): { reason: string | n
       rowSpacing: engine.getRowSpacing() > 0,
       frozen: Boolean(props.frozenRows),
       sticky: Boolean(props.stickyGroupRows || props.stickyGroupTotals),
-      extras: wantsRowPart(props as never),
+      extras: Boolean(props.rowCaption),
       rowStyling: Boolean(props.getRowClass || props.getRowStyle),
       caption: Boolean(props.rowCaption),
       overlays: Boolean(props.overlays?.length),
@@ -247,7 +261,7 @@ export function plan<T>(memo: DomMemo, i: DomPlanInput<T>): { reason: string | n
       change: hasChanges ? m.change : undefined,
       rowVersion: m.rowVersion,
       locale: rowCtx.locale,
-      bottomExtras: state.visibleColumns.some((c) => c.footer !== undefined && c.footer !== null),
+      ...pieceFlags(props, state, engine, layout, hideHeader),
       rowNumberAt: layout.rowNumberWidth > 0 ? m.rowNums?.at : undefined,
       toggleExpand: m.toggleExpand,
       toggleDetail: m.toggleDetail,
@@ -499,8 +513,10 @@ export interface DomViewportProps<T> {
   header: React.ReactNode;
   /** Drawn inside the body after the rows: the outlines of the cells a formula names */
   bodyExtras?: React.ReactNode;
-  /** The column footers, drawn below the pinned bottom rows */
+  /** What goes below the pinned bottom rows: the bottom draft row and the column footers */
   footer?: React.ReactNode;
+  /** What the extras part draws around the rows: in the header after the pinned rows, in the body after the rows, and after the body */
+  pieces?: { header?: React.ReactNode; body?: React.ReactNode; after?: React.ReactNode };
   rowCtx: RowContext<T>;
   editTick: number;
   viewportRef: React.MutableRefObject<HTMLDivElement | null>;
@@ -663,6 +679,9 @@ function LiveViewport<T>(p: DomViewportProps<T>) {
       {view && p.header ? createPortal(p.header, view.dom.headerHost) : null}
       {view && p.bodyExtras ? createPortal(p.bodyExtras, view.dom.body) : null}
       {view && p.footer ? createPortal(p.footer, view.dom.bottomHost) : null}
+      {view && p.pieces?.header ? createPortal(p.pieces.header, view.dom.headerExtraHost) : null}
+      {view && p.pieces?.body ? createPortal(p.pieces.body, view.dom.body) : null}
+      {view && p.pieces?.after ? createPortal(p.pieces.after, view.dom.afterHost) : null}
     </div>
   );
 }

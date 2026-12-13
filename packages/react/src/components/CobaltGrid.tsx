@@ -1276,6 +1276,8 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
   domViewRef.current = domView;
   // The centre columns the shared body draws, which the header follows. Null while the React body draws.
   const [domCols, setDomCols] = useState<[number, number] | null>(null);
+  // The last row the shared body draws, for the load more row, which asks when the end is in view
+  const [domEnd, setDomEnd] = useState(-1);
   const viewportRef = useRef<HTMLDivElement | null>(null);
   const headerRef = useRef<HTMLDivElement | null>(null);
   const bottomRef = useRef<HTMLDivElement | null>(null);
@@ -3335,6 +3337,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
     setViewport((prev) => (prev.width === v.width && prev.height === v.height ? prev : { width: v.width, height: v.height }));
     setChrome((prev) => (prev.header === v.headerHeight && prev.bottom === v.bottomHeight ? prev : { header: v.headerHeight, bottom: v.bottomHeight }));
     setDomCols((prev) => (prev && prev[0] === v.colStart && prev[1] === v.colEnd ? prev : [v.colStart, v.colEnd]));
+    if (props.onLoadMore) setDomEnd(v.rowEnd);
     DomBodyImpl?.scrollEvents(domMemo, v, { virtualizer, layout: layoutRef.current, rowCount: stateRef.current.visibleRows.length, handlers: { onBodyScroll, onViewportChanged } });
   };
 
@@ -3394,7 +3397,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
   if (!domBody) for (const item of rowItems) bodyRows.push(bodyRow(item, item.index % slotCount, item.offset - rebase));
   const stickyRows = extras?.stickyBlocks(sticky, bodyRow, chrome.header + frozenHeight, chrome.bottom, canvasHeight);
 
-  const ex = extras?.shape({ props, engine, state, layout, colStart, colEnd, rowRange, rowHeight: effectiveRowHeight, chrome, hideHeader, rows: bodyRows, frozenCount, tools: ROW_TOOLS, api, t });
+  const ex = extras?.shape({ props, engine, state, layout, colStart, colEnd, rowRange: domBody && props.onLoadMore ? { endIndex: domEnd } : rowRange, rowHeight: effectiveRowHeight, chrome, hideHeader, rows: bodyRows, frozenCount, tools: ROW_TOOLS, api, t });
   const contentWidth = ex?.width ?? layout.totalWidth;
 
   const pinnedRow = (row: GridRow<T>, kind: 'top' | 'bottom') => {
@@ -3738,10 +3741,14 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
             header={headerNode}
             bodyExtras={state.editingCell ? <FormulaRefsHost draft={assistCtx.draft} /> : null}
             footer={
-              hasFooters ? (
-                <FooterSlot<T> layout={layout} colStart={colStart} colEnd={colEnd} rows={state.processedRows} dataVersion={state.dataVersion} aggregate={!state.serverSide.enabled} height={effectiveRowHeight} t={t} context={context} />
-              ) : null
+              <>
+                {ex?.bottom}
+                {hasFooters && (
+                  <FooterSlot<T> layout={layout} colStart={colStart} colEnd={colEnd} rows={state.processedRows} dataVersion={state.dataVersion} aggregate={!state.serverSide.enabled} height={effectiveRowHeight} t={t} context={context} />
+                )}
+              </>
             }
+            pieces={ex ? { header: ex.header, body: ex.body, after: ex.after } : undefined}
             rowCtx={rowCtx}
             editTick={cellEditing.tick}
             viewportRef={viewportRef}

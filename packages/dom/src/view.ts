@@ -110,6 +110,13 @@ export function createGridView<T>(host: HTMLElement, input: GridViewInput<T>): G
   const bottomHost = make(doc, 'div');
   bottomHost.style.display = 'contents';
   bottomHost.setAttribute('data-cg-bottom-slot', '');
+  // The same for what goes after the pinned top rows in the header, and after the body
+  const headerExtraHost = make(doc, 'div');
+  headerExtraHost.style.display = 'contents';
+  headerExtraHost.setAttribute('data-cg-bottom-slot', '');
+  const afterHost = make(doc, 'div');
+  afterHost.style.display = 'contents';
+  afterHost.setAttribute('data-cg-bottom-slot', '');
   let bodyLayer: HTMLElement | null = null;
   let viewportLayer: HTMLElement | null = null;
   let popupLayer: HTMLElement | null = null;
@@ -120,6 +127,8 @@ export function createGridView<T>(host: HTMLElement, input: GridViewInput<T>): G
     body: bodyEl,
     bottom: bottomEl,
     bottomHost,
+    headerExtraHost,
+    afterHost,
     rows: rowsEl,
     get bodyLayer() {
       if (!bodyLayer) {
@@ -668,8 +677,9 @@ export function createGridView<T>(host: HTMLElement, input: GridViewInput<T>): G
   /** Returns true when a container came or went, so the heights of the chrome need reading */
   function writeContainers(layout: ColumnLayout<T>, scale: RowScale, state: ReturnType<typeof engine.getState>): boolean {
     let toggled = false;
-    const width = `${layout.totalWidth}px`;
-    const wantHeader = !opts.hideHeader || state.pinnedTopRows.length > 0;
+    // The header, the body and the bottom block are as wide as the columns and what the adapter adds past them
+    const width = `${opts.contentWidth ?? layout.totalWidth}px`;
+    const wantHeader = !opts.hideHeader || state.pinnedTopRows.length > 0 || Boolean(opts.headerExtras);
     const wantBottom = state.pinnedBottomRows.length > 0 || Boolean(opts.bottomExtras);
     if (wantHeader) {
       if (headerEl.parentNode !== host) {
@@ -679,6 +689,7 @@ export function createGridView<T>(host: HTMLElement, input: GridViewInput<T>): G
       const children: HTMLElement[] = [];
       if (!opts.hideHeader) children.push(headerHost);
       if (state.pinnedTopRows.length > 0) children.push(pinnedTopEl);
+      if (opts.headerExtras) children.push(headerExtraHost);
       syncChildren(headerEl, children);
       headerEl.style.width = width;
       const hs: Record<string, string> = {};
@@ -693,6 +704,9 @@ export function createGridView<T>(host: HTMLElement, input: GridViewInput<T>): G
     bodyEl.style.width = width;
     const shift = scale.shift ? `translateY(${scale.shift}px)` : '';
     if (rowsEl.style.transform !== shift) rowsEl.style.transform = shift;
+    if (opts.afterExtras) {
+      if (afterHost.parentNode !== host || afterHost.previousSibling !== bodyEl) host.insertBefore(afterHost, bodyEl.nextSibling);
+    } else if (afterHost.parentNode) afterHost.remove();
     if (wantBottom) {
       if (bottomEl.parentNode !== host) {
         host.appendChild(bottomEl);
@@ -1007,7 +1021,7 @@ export function createGridView<T>(host: HTMLElement, input: GridViewInput<T>): G
       pool.clear();
       pinnedPool.clear();
       subscribers.clear();
-      for (const el of [headerEl, bodyEl, bottomEl, bodyLayer, viewportLayer, popupLayer]) el?.remove();
+      for (const el of [headerEl, bodyEl, afterHost, bottomEl, bodyLayer, viewportLayer, popupLayer]) el?.remove();
     },
   };
 
