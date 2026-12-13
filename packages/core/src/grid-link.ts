@@ -1,5 +1,6 @@
-import type { GridEngine } from './grid-engine.js';
-import type { ColumnKey, GridRow, RowId } from './types.js';
+import { createLazyEnterpriseHook } from './enterprise-hook.js';
+import { GridEngine } from './grid-engine.js';
+import type { ColumnKey, GridOptions, GridRow, RowId } from './types.js';
 
 /** A small message bus. Grids and plain code publish to a topic and every subscriber of it is called. */
 export interface GridChannel {
@@ -85,5 +86,62 @@ export function linkGrids<S = Record<string, unknown>, T = Record<string, unknow
   return () => {
     stop();
     if (match) target.setColumnFilter(null, match.to);
+  };
+}
+
+/** What `createGridView` makes. */
+export interface GridView<T = Record<string, unknown>> {
+  /** The engine of the view. Give it to a grid with the `engine` prop. */
+  engine: GridEngine<T>;
+  /** Stops the sharing and destroys the engine of the view. The source engine is left as it is. */
+  destroy: () => void;
+}
+
+/**
+ * A second view of the rows of `source`. It is an engine of its own, so it has its own sort, filters,
+ * grouping, tree, pagination, selection and columns, set in `options`. The rows are shared: a cell
+ * edit, an added, removed or moved row, or `setRows` in either engine shows in the other. A new view
+ * starts with the rows of `source` and, unless `options.columns` says otherwise, its columns.
+ *
+ * Each change to the rows of one engine sets the rows of the other, so keep it to a few views.
+ * Row events (`onRowsChanged`) and cell events fire in the engine the change was made in, and the
+ * other engine gets its rows replaced. Server-side data is not shared.
+ */
+export function createGridView<T = Record<string, unknown>>(
+  source: GridEngine<T>,
+  options: Omit<GridOptions<T>, 'rows'> = {}
+): GridView<T> {
+  const view = new GridEngine<T>({ ...options, columns: options.columns ?? source.getState().columns, rows: source.getState().rawRows });
+  view.registerPipelineHook(createLazyEnterpriseHook<T>());
+  let seenSource = source.getState().rawRows;
+  let seenView = view.getState().rawRows;
+  let syncing = false;
+  const pass = (from: GridEngine<T>, to: GridEngine<T>): void => {
+    syncing = true;
+    try {
+      to.setRows(from.getState().rawRows);
+    } finally {
+      syncing = false;
+    }
+    seenSource = source.getState().rawRows;
+    seenView = view.getState().rawRows;
+  };
+  const stopSource = source.subscribe((state) => {
+    if (syncing || state.rawRows === seenSource) return;
+    seenSource = state.rawRows;
+    pass(source, view);
+  });
+  const stopView = view.subscribe((state) => {
+    if (syncing || state.rawRows === seenView) return;
+    seenView = state.rawRows;
+    pass(view, source);
+  });
+  return {
+    engine: view,
+    destroy() {
+      stopSource();
+      stopView();
+      view.destroy();
+    },
   };
 }
