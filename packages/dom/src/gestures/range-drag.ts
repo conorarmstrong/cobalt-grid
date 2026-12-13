@@ -38,8 +38,14 @@ export function rangeDragGesture<T>(o: RangeDragOptions): GestureSpec<T> {
         } else engine.setActiveCell(addr);
       }
       let at = `${hit.ri}:${hit.ci}`;
+      // When the adapter selects on a press, the pressed cell is the active one by the time the pointer moves. If it is not, the app stopped the press, and the drag has nothing to grow.
+      const anchored = () => {
+        if (o.press) return true;
+        const a = engine.getState().activeCell;
+        return a !== null && a.rowIndex === hit.ri && a.colIndex === hit.ci;
+      };
       const extend = (h: typeof hit | null) => {
-        if (!h || h.zone !== 'body' || h.ci < 0) return;
+        if (!h || h.zone !== 'body' || h.ci < 0 || !anchored()) return;
         const key = `${h.ri}:${h.ci}`;
         if (key === at) return;
         const s = engine.getState();

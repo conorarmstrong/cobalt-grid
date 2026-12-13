@@ -129,6 +129,22 @@ describe('the gesture host', () => {
     expect(t.host.active()).toBe(true);
   });
 
+  it('does not grow a range from an old active cell when the app stopped the press', () => {
+    const t = setup([rangeDragGesture<Rec>({ press: false })]);
+    t.engine.setActiveCell({ rowIndex: 5, colIndex: 0 });
+    const before = t.engine.getState().selectionRanges;
+    t.host.press(pointer('pointerdown', 50, 60), t.hitOf(0, 0));
+    t.fire(pointer('pointermove', 250, 100));
+    t.fire(pointer('pointerup', 250, 100));
+    expect(t.engine.getState().selectionRanges).toEqual(before);
+    // and when the app did select the pressed cell, the drag grows from it
+    t.engine.setActiveCell({ rowIndex: 0, colIndex: 0 });
+    t.host.press(pointer('pointerdown', 50, 60), t.hitOf(0, 0));
+    t.fire(pointer('pointermove', 250, 100));
+    t.fire(pointer('pointerup', 250, 100));
+    expect(t.engine.getState().selectionRanges.length).toBeGreaterThan(0);
+  });
+
   it('removes its listeners when the pointer is released, and on cancel and Escape', () => {
     const calls: string[] = [];
     const spec: GestureSpec<Rec> = {
