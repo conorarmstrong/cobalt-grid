@@ -139,6 +139,24 @@ Formulas, Excel and PDF export, menus, charts and the searchable drop-down edito
 | `columnOverscan` | `number \| 'all'` | `2` | Columns drawn left and right of the visible ones. `'all'` draws every column, so keep it for few columns. The React grid only. |
 | `enableRowPinning` | `boolean` | `false` | Adds Pin to top and Pin to bottom to the row menu (Unpin all rows too, once any row is pinned), and a menu on a pinned row with Unpin row. Acts on the selected rows when the row is selected. See [Pinning rows](#pinning-rows). |
 | `pinSelectedRows` | `'top' \| 'bottom'` | none | Selected rows stay pinned to the top or bottom while they are selected. Unselecting a row in the pinned zone puts it back. |
+| `frozenRows` | `number` | `0` | Keeps the first rows in view while the rest scroll. They stay in the body and edit like any row. See [Frozen rows and row captions](#frozen-rows-and-row-captions). |
+| `rowCaption` | `(row: GridRow<T>) => ReactNode` | none | A line of text above or below each row it returns something for. Not a detail row. |
+| `rowCaptionPosition` | `'above' \| 'below'` | `'below'` | Where `rowCaption` goes. |
+| `rowCaptionHeight` | `number` | `20` | The height of the caption line in pixels, added to the row. |
+| `onLoadMore` | `() => void \| Promise<unknown>` | none | Called when the last row in view is within `loadMoreThreshold` rows of the end, once for each row count. Ignored for server-side rows. See [Load more, draft rows and the ends of the grid](#load-more-draft-rows-and-the-ends-of-the-grid). |
+| `hasMoreRows` | `boolean` | `true` | `false` stops `onLoadMore` and removes the Load more button. |
+| `loadMoreThreshold` | `number` | `10` | How many rows from the end the scroll must reach to call `onLoadMore`. |
+| `loadMoreButton` | `boolean` | `false` | Shows a Load more button under the last row in place of loading on scroll. |
+| `draftRow` | `'top' \| 'bottom'` | none | An inline row for a new record. Enter or the add button adds it, after the column validators pass. |
+| `draftRowDefaults` | `Partial<T>` | none | Values every record from the draft row starts with. |
+| `onDraftRowCommit` | `(record: T) => T \| false \| void` | none | Runs before the draft row is added. `false` refuses it, and a record replaces it. |
+| `indexBar` | `boolean \| string` | none | A vertical A to Z bar that scrolls to the first row starting with a letter. `true` uses the sorted column or the first. A string is a column key. |
+| `onAddColumn` | `() => void` | none | Shows an add column button at the end of the header and calls this when it is pressed. |
+| `endPanel` | `ReactNode` | none | A panel past the last column, below the header. |
+| `endPanelWidth` | `number` | `240` | The width of `endPanel` in pixels. |
+| `overscrollX` | `number` | `0` | Space in pixels to scroll past the last column. |
+| `overscrollY` | `number` | `0` | Space in pixels to scroll past the last row. |
+| `enableRowActions` | `boolean` | `false` | Adds Cut rows, Paste rows above and below, and Move row up and down to the cell menu, and Alt + Shift + Up and Down to step the row. See [Row actions](#cutting-pasting-and-stepping-rows). |
 | `onRowsPinned` | `(params: { rowIds: RowId[]; position: 'top' \| 'bottom' \| null }) => void` | none | After a user pins or unpins rows with the menu. `null` means unpinned. |
 | `isFullWidthRow` | `(row: GridRow<T>) => boolean` | none | Rows this returns `true` for are drawn by `renderFullWidthRow` as one panel across the grid, in place of their cells. Group, detail and totals rows are never full width. |
 | `renderFullWidthRow` | `(params: { row: GridRow<T>; rowIndex: number }) => React.ReactNode` | none | Draws a full-width row. Needs `isFullWidthRow`. The row stays in the data: it sorts, filters, selects and exports as any row. No cell is drawn, so there is no active cell or editor on it. The panel is `aria-colspan` the width of the columns. |
@@ -677,6 +695,34 @@ interface RowsDragEndParams<T> { rows: GridRow<T>[]; dropEffect: 'none' | 'copy'
 ### Pinning rows
 
 Pinned rows from `pinnedTopRows` and `pinnedBottomRows` are set in code. These props and methods pin rows of the data. A pinned row stays in `rawRows` and `processedRows`, and so in exports, counts and select all. It leaves `visibleRows` and shows in the pinned zone, after the rows from the options, in the order it was pinned. In the zone it is read-only, and sort and filter do not move it. Pinning reaches the pinned zone only: a grouped grid still counts the row in its group, and paging counts it in its page. For a keyboard route, select rows with Space and set `pinSelectedRows`, or open the row menu with Shift + F10. `CobaltGridRowPinningProps` holds these props.
+
+### Frozen rows and row captions
+
+`frozenRows` keeps the first rows of the grid in view while the rest scroll under them, as freezing rows does in a spreadsheet. The rows stay in the body, so they are selected, edited, sorted, filtered and undone like any row, and they keep their place in `A1` references. This is different from [pinned rows](#pinning-rows), which leave the body and are read-only. A frozen row is one of the first rows in the shown order, so a sort or filter changes which rows are frozen. Keyboard moves and `api.scrollToRow` leave a row below the frozen rows, never under them. Default 0.
+
+`rowCaption(row)` draws a line of text above or below each row that returns something. It is part of the row, so it moves, selects and scrolls with it, and it is not a [detail row](#detail-rows): there is nothing to open. `rowCaptionPosition` is `'above'` or `'below'` (default `'below'`). `rowCaptionHeight` is the height of the line in pixels (default 20), added to the height of a row that has a caption. Whether a row has a caption is read when the row is measured, so a caption that appears later needs the rows measured again, for example by changing `rows`. Group, total and detail rows have no caption.
+
+`CobaltGridRowExtrasProps<T>` holds `frozenRows`, `rowCaption`, `rowCaptionPosition`, `rowCaptionHeight` and the props of the next two sections.
+
+### Load more, draft rows and the ends of the grid
+
+`onLoadMore` is called when the rows run low, so you can add more. It fires once for each row count, when the last row in view is within `loadMoreThreshold` rows of the end (default 10). Return a promise to show the loading state. `hasMoreRows` set to `false` stops it. `loadMoreButton` shows a Load more button under the last row in place of loading on scroll. It works with plain rows, and is ignored for server-side rows, which load in blocks.
+
+`draftRow` (`'top'` or `'bottom'`) draws an inline row for a new record, pinned under the header or above the footer. Each editable column has a text box. Press Enter in a box, or the add button, to add the row. The text is read as pasted text is, so a number column takes `1,200` as a number. A column validator, or text a number or date column cannot read, refuses the row and shows the message, and the typed text stays. Escape clears the draft. The row is added with `engine.addRow`, so it is one undo step, goes through a server's `addRows` and fires `onRowsChanged`. An empty draft adds nothing. `draftRowDefaults` gives values every new record starts with. `onDraftRowCommit(record)` runs before the row is added: return `false` to refuse it, or a record to add that one instead. The draft row is left out of a read-only grid, and of a server-side grid whose data source has no `addRows`. Adding by typing into a blank last row, and adding without a button or Enter, are not built.
+
+`indexBar` draws a vertical bar of the letters A to Z, and `#` for anything else, at the edge of the grid. Pressing a letter, or dragging over the bar, scrolls to the first row whose value starts with it. A letter with no rows jumps to the next letter that has some. `true` reads the sorted column, or the first column when none is sorted. A string is a column key. It reads the shown values as text, and expects the rows to be sorted by that column.
+
+`onAddColumn` draws a `+` button at the end of the header and calls it when pressed. Adding the column is up to you, for example with `engine.setColumns`. `endPanel` is a panel past the last column, below the header. It scrolls sideways with the columns, and `endPanelWidth` is its width in pixels (default 240). `overscrollX` and `overscrollY` are space in pixels to scroll past the last column and the last row (default 0).
+
+### Cutting, pasting and stepping rows
+
+`enableRowActions` adds row entries to the cell menu and the keys that step a row. It does not need `enableRowDrag`, and loads with the same code.
+
+- Cut rows: copies the selected rows, or the row the menu opened on, as text and removes them. The rows are removed only once the clipboard holds them. One undo step.
+- Paste rows above and Paste rows below: read the clipboard text as one new row for each line, with the cells going into the visible columns from the first, and insert them next to the row. They are read as a paste reads them. They are one undo step, with the label Paste. Unlike a cell paste, they are not checked by column validators or `onBeforeCellChange`.
+- Move row up and Move row down, with Alt + Shift + Up and Down for the active row. They change the stored order, so they are off while a sort or a group hides it, and for server-side rows. One undo step each.
+
+Copying rows is the existing Copy selected rows entry. The entries are left out of a read-only grid. `contextMenuItems` sees them under the keys `cutRows`, `pasteRowsAbove`, `pasteRowsBelow`, `moveRowUp` and `moveRowDown`.
 
 ### Resizing rows
 
@@ -2675,7 +2721,7 @@ All functions are pure and run in the browser or Node. None need a third-party l
 | `styles` | `boolean` | `true` | Write what a column's `cellStyle` gives as cell styles. Set `false` to leave them out. See [XLSX cell styles](#xlsx-cell-styles). |
 | `formulas` | `'safe' \| 'all' \| 'none'` | `'safe'` | Which formulas are written live. `'safe'` writes those that use only built-in functions and cells in the workbook, as tested by `isSelfContainedFormula(formula)`, and the rest as text. Cell data can come from people you do not trust. The grid uses `'none'` when `enableFormulas` is `false`. |
 
-`XlsxWorkbookOptions`: `compress?: boolean` (default `false`, stored entries; `true` uses fixed-Huffman DEFLATE), `creator?: string` (default `'Cobalt Grid'`), `created?: Date`, `onTruncate?: (info: XlsxTruncation) => void`. `onTruncate` runs once, after the file is built, and only when something was cut. `XlsxTruncation` is `{ rowsDropped: number; cellsTruncated: number }`: rows past the sheet limit of 1,048,576, and cells cut to 32,767 characters. The streaming writers take it too and call it before the last chunk. `XlsxExportOptions<T>` adds `sheetName?: string`. `XlsxSheet<T>` adds `name`, `rows`, `columns`. `XlsxImportOptions`: `headerRow?: boolean` (default `true`), `sheet?: string \| number` (a name or zero-based index), `formulas?: 'values' \| 'text'` (default `'values'`: a formula cell gives its cached result, and its `=` text only when the file has no result; `'text'` gives the `=` text whenever the cell has a formula). `XlsxImportSheet`: `name`, `headers: string[]`, `rows: Record<string, unknown>[]` (fully empty rows omitted), `matrix: unknown[][]` (every cell from A1 to the last used cell, empty cells `null`), `frozenRows: number` (rows frozen under the header by a frozen pane, 0 when there is none, or every frozen row when `headerRow` is off). `workbookFromXlsx` passes it to the sheet's `frozenRows`.
+`XlsxWorkbookOptions`: `compress?: boolean` (default `false`, stored entries; `true` uses fixed-Huffman DEFLATE), `creator?: string` (default `'Cobalt Grid'`), `created?: Date`, `onTruncate?: (info: XlsxTruncation) => void`. `onTruncate` runs once, after the file is built, and only when something was cut. `XlsxTruncation` is `{ rowsDropped: number; cellsTruncated: number }`: rows past the sheet limit of 1,048,576, and cells cut to 32,767 characters. The streaming writers take it too and call it before the last chunk. `XlsxExportOptions<T>` adds `sheetName?: string`. `XlsxSheet<T>` adds `name`, `rows`, `columns`. `XlsxImportOptions`: `headerRow?: boolean` (default `true`), `sheet?: string \| number` (a name or zero-based index), `formulas?: 'values' \| 'text'` (default `'values'`: a formula cell gives its cached result, and its `=` text only when the file has no result; `'text'` gives the `=` text whenever the cell has a formula). `XlsxImportSheet`: `name`, `headers: string[]`, `rows: Record<string, unknown>[]` (fully empty rows omitted), `matrix: unknown[][]` (every cell from A1 to the last used cell, empty cells `null`), `frozenRows: number` (rows frozen under the header by a frozen pane, 0 when there is none, or every frozen row when `headerRow` is off). `frozenColumns: number` (columns frozen at the left by a frozen pane, from its `xSplit`, 0 when there is none). `workbookFromXlsx` passes them to the sheet's `frozenRows` and `frozenColumns`.
 
 Export notes:
 
@@ -3213,7 +3259,7 @@ A workbook is an ordered list of sheets. Each sheet has a stable id, a name, col
 
 `new Workbook(options?: WorkbookOptions)`. `WorkbookOptions`: `sheets?: WorkbookSheetInit[]` (default: one sheet named `Sheet1`), `activeSheetId?: string`. `WorkbookSheetInit`: `id?`, `name?`, `columns?`, `rows?`, `frozenRows?`, `frozenColumns?`. A sheet with no columns gets eight editable text columns, `A` to `H`, and 30 empty rows.
 
-`WorkbookSheet` is read-only: `id`, `name`, `columns`, `engine`, `frozenRows`, `frozenColumns`. Rename and reorder create a new sheet object with the same `id` and the same `engine`, so compare sheets by `id`. Frozen counts are stored with the sheet. `CobaltWorkbook` applies `frozenRows`: see [Frozen rows](#frozen-rows). `frozenColumns` is stored and has no effect.
+`WorkbookSheet` is read-only: `id`, `name`, `columns`, `engine`, `frozenRows`, `frozenColumns`. Rename and reorder create a new sheet object with the same `id` and the same `engine`, so compare sheets by `id`. Frozen counts are stored with the sheet. `CobaltWorkbook` applies `frozenRows` and `frozenColumns`: see [Frozen rows](#frozen-rows).
 
 | Member | Signature | Notes |
 | --- | --- | --- |
@@ -3243,7 +3289,11 @@ When a sheet's data changes, every sheet whose formulas read it, directly or thr
 
 ### Frozen rows
 
-`WorkbookSheetInit.frozenRows` and `workbook.setFrozen(id, { rows })` set how many rows stay at the top of a sheet. `CobaltWorkbook` pins the first rows of the sheet with `engine.pinRows(ids, 'top')`, so they stay in view while the rest scrolls, ignore sort and filter, and are read-only, as in [Pinning rows](#pinning-rows). It reads the first rows again when the sheet is shown and when the count changes, so rows added in between count. Rows pinned this way count in `A1` references in their place, before the body. The count is written to XLSX as a frozen pane under the header, and `workbookFromXlsx` reads it back. A grid you mount yourself on a sheet's engine does not apply it.
+`WorkbookSheetInit.frozenRows` and `workbook.setFrozen(id, { rows })` set how many rows stay at the top of a sheet. `CobaltWorkbook` gives each sheet's grid `frozenRows`, so the first rows stay in view while the rest scroll, as in [Frozen rows and row captions](#frozen-rows-and-row-captions). The rows are ordinary rows of the body: they can be edited, selected and undone, formulas in and about them work, and they keep their place in `A1` references. A sort or filter on the sheet changes which rows are frozen, since they are the first rows shown. The count follows `setFrozen` at once.
+
+`frozenColumns` and `setFrozen(id, { columns })` pin that many leading columns of the sheet to the left when the sheet is shown, as `pinned: 'left'` does. They follow `setFrozen` too. A user can still unpin one with the column menu until the sheet's columns change.
+
+Both counts are written to XLSX as a frozen pane (`ySplit` under the header, `xSplit` for columns), and `workbookFromXlsx` reads them back. A grid you mount yourself on a sheet's engine does not apply them.
 
 ### Cross-sheet formulas
 
@@ -3523,6 +3573,7 @@ The element does not have these React grid features:
 - Row drag (`enableRowDrag`).
 - The column options `editInPlace` and `editorPlacement`.
 - Importing a file: `api.importFile`, `fileImport` and `onImport`. The element has no `xml2003` export either. The core writers take the `table`, `pageSetup`, `protect` and `detailRows` options.
+- Frozen rows, row captions, `onLoadMore`, the draft row, `indexBar`, `onAddColumn`, `endPanel`, `overscrollX`, `overscrollY` and `enableRowActions`.
 - Export options that pick what is written: `rows`, `columns`, `onBeforeExport`, `onAfterExport` and print. The element writes the processed rows and visible columns. `skipRow` and `processCell` shape the file, and the writer options of each format are passed through.
 - Methods for JSON Lines, Arrow, Parquet and background export. Call the core functions. `exportPDF` takes every PDF option, so the layout, colour and right-to-left options work, and `rtl` is not set from the page direction.
 - `readOnly`. Use `editable: false` on the columns. The engine accepts the option, but the element's own edit code does not read it.
@@ -3600,7 +3651,7 @@ The element does not have these React grid features:
 | `mergeCells` | `boolean` | `false` | XLSX: merge the cells that `colSpan` and `rowSpan` cover. Covered cells are not written. In the grid, the `mergedCells` the user made by hand are written too, through `merges`. |
 | `merges` | `readonly CellMerge[]` | none | XLSX: merges you made by hand. A merge is found by `rowId` and `colKey` among the rows written, so rows `skipRow` leaves out are not counted. It is cut at a group or detail row and at the edge of the sheet, and left out when it touches a cell that a `colSpan` or `rowSpan` covers. Written whatever `mergeCells` is. Not in the streaming writer. |
 | `notes` | `boolean` (grid), `readonly CellNote[]` (core) | none | XLSX: cell notes. In the grid, `true` writes the grid's `cellNotes`. In `exportToXlsxBytes`, pass the notes. They are written as legacy Excel notes. A note is found by `rowId` and `colKey` among the rows written, so rows `skipRow` leaves out take their notes with them. A note on a group row, an unknown row or an unknown column is left out, a later note on the same cell wins, and empty text writes none. Text is cut to 32,767 characters. Not in the streaming writer. Import does not read notes back. |
-| `freezeColumns` | `number` | `0` | XLSX: freeze this many columns at the left, beside the header. |
+| `freezeColumns` | `number` | `0` | XLSX: freeze this many columns at the left, beside the header. `workbookToXlsxBytes` sets it from the sheet's `frozenColumns`. |
 | `freezeRows` | `number` | `0` | XLSX: freeze this many data rows under the header. The header is frozen too, whatever `freezeHeader` says. `workbookToXlsxBytes` sets it from the sheet's `frozenRows`. The streaming writer ignores it. |
 | `columnOutline` | `boolean` | `false` | XLSX: give each column an outline level from the depth of its `groupHeader`, so Excel can fold the group. |
 | `hyperlinks` | `boolean \| (params) => string \| null \| undefined` | `false` | XLSX: link text that starts with `http://`, `https://` or `mailto:`, or the address the function returns. Other schemes are never written. At most 65,530 links. A masked column never gives a link. |
@@ -3910,6 +3961,19 @@ The chart, Kanban, Gantt and calendar keys also apply when those components are 
 | `pinRowBottom` | Pin to bottom |
 | `unpinRow` | Unpin row |
 | `unpinAllRows` | Unpin all rows |
+| `loadMore` | Load more |
+| `loadingMore` | Loading more |
+| `draftRowPlaceholder` | New row |
+| `draftRowAdd` | Add row |
+| `draftRowUnreadable` | not a valid value |
+| `indexBar` | Jump to letter |
+| `indexBarOther` | Other characters |
+| `addColumn` | Add column |
+| `cutRows` | Cut rows |
+| `pasteRowsAbove` | Paste rows above |
+| `pasteRowsBelow` | Paste rows below |
+| `moveRowUp` | Move row up |
+| `moveRowDown` | Move row down |
 | `toggleGroup` | Expand or collapse |
 | `toggleDetail` | Show or hide details |
 | `columnMenu` | Column menu |

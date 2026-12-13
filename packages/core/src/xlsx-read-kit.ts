@@ -235,7 +235,8 @@ export function resolveXlsxTarget(target: string): string {
   return out.join('/');
 }
 
-export function shapeSheet(name: string, matrix: unknown[][], headerRow: boolean, frozenSplit = 0): XlsxImportSheet {
+export function shapeSheet(name: string, matrix: unknown[][], headerRow: boolean, frozen = { rows: 0, columns: 0 }): XlsxImportSheet {
+  const frozenSplit = frozen.rows;
   const width = matrix.reduce((w, r) => Math.max(w, r.length), 0);
   const firstIdx = matrix.findIndex((r) => r.some((v) => v !== null));
   let headers: string[];
@@ -271,5 +272,5 @@ export function shapeSheet(name: string, matrix: unknown[][], headerRow: boolean
       return rec;
     });
   const headerRows = headerRow && firstIdx >= 0 ? firstIdx + 1 : 0;
-  return { name, headers, rows, matrix, frozenRows: Math.max(0, frozenSplit - headerRows) };
+  return { name, headers, rows, matrix, frozenRows: Math.max(0, frozenSplit - headerRows), frozenColumns: frozen.columns };
 }

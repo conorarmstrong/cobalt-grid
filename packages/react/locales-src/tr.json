@@ -417,5 +417,18 @@
   "pinRowTop": "Üste sabitle",
   "pinRowBottom": "Alta sabitle",
   "unpinRow": "Satır sabitlemesini kaldır",
-  "unpinAllRows": "Tüm satır sabitlemelerini kaldır"
+  "unpinAllRows": "Tüm satır sabitlemelerini kaldır",
+  "loadMore": "Load more",
+  "loadingMore": "Loading more",
+  "draftRowPlaceholder": "New row",
+  "draftRowAdd": "Add row",
+  "draftRowUnreadable": "not a valid value",
+  "indexBar": "Jump to letter",
+  "indexBarOther": "Other characters",
+  "addColumn": "Add column",
+  "cutRows": "Cut rows",
+  "pasteRowsAbove": "Paste rows above",
+  "pasteRowsBelow": "Paste rows below",
+  "moveRowUp": "Move row up",
+  "moveRowDown": "Move row down"
 }

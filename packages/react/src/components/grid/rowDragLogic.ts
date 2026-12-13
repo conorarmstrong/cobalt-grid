@@ -367,3 +367,4 @@ export function createRowDrag<T>(
 }
 
 export { createRowResize } from './rowResizeLogic.js';
+export * from './rowExtras.js';
