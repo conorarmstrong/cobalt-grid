@@ -29,6 +29,22 @@
     "./classes": {
       "types": "./dist/classes.d.ts",
       "import": "./dist/classes.js"
+    },
+    "./header": {
+      "types": "./dist/header.d.ts",
+      "import": "./dist/header.js"
+    },
+    "./header-css": {
+      "types": "./dist/header-css.d.ts",
+      "import": "./dist/header-css.js"
+    },
+    "./select-summary": {
+      "types": "./dist/select-summary.d.ts",
+      "import": "./dist/select-summary.js"
+    },
+    "./header-features": {
+      "types": "./dist/header-features.d.ts",
+      "import": "./dist/header-features.js"
     }
   },
   "files": [
@@ -37,7 +53,7 @@
     "dist"
   ],
   "scripts": {
-    "build": "tsc -p tsconfig.json",
+    "build": "node scripts/header-css.mjs && tsc -p tsconfig.json",
     "typecheck": "tsc -p tsconfig.json --noEmit"
   },
   "dependencies": {

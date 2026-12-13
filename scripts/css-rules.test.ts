@@ -46,6 +46,18 @@ describe('the split stylesheet', () => {
     expect(diffRules(concatCss(), sheet)).toMatchObject({ same: true, reordered: false });
   });
 
+  it('keeps the header rules the element adopts in step with the stylesheet', async () => {
+    // @ts-expect-error plain .mjs without types
+    const { headerCss } = await import('../packages/dom/scripts/header-css.mjs');
+    const { HEADER_CSS } = await import('../packages/dom/src/header-css');
+    const { HEADER_FEATURE_CSS } = await import('../packages/dom/src/header-feature-css');
+    expect(HEADER_CSS).toBe(headerCss());
+    expect(HEADER_FEATURE_CSS).toBe(headerCss(true));
+    expect(HEADER_FEATURE_CSS).toContain('.cg-floating-filter-cell{');
+    expect(HEADER_CSS).toContain('.cg-header-cell{');
+    expect(HEADER_CSS).not.toContain('.cg-row');
+  });
+
   it('keeps the base part first among the parts that carry rules for the grid body', () => {
     const parts: string[] = cssParts();
     expect(parts.indexOf('base')).toBeLessThan(parts.indexOf('chrome'));

@@ -2,7 +2,7 @@
 
 The DOM layer that the React and Web Components packages of [Cobalt Grid](../../README.md) share. It has no framework and depends only on `@cobalt-grid/core`.
 
-Today it holds the layout maths and the class names.
+It holds the layout maths, the class names and the header renderer.
 
 | Export | What it is |
 | --- | --- |
@@ -14,6 +14,22 @@ Today it holds the layout maths and the class names.
 | `ROW_DRAG_WIDTH`, `ROW_SELECT_WIDTH`, `ROW_NUMBER_WIDTH` | Default widths of the leading utility columns. |
 | `computeRowScale` | The maths that maps a scroll position onto a virtual row space when a grid is taller than a browser allows. Returns a `RowScale`. |
 | `CLASSES`, `ClassKey` | The public class names listed in the theming guide. |
+
+The header renderer is in `@cobalt-grid/dom/header`. It draws the rows above the body with the public `cg-header` classes, and both adapters use it.
+
+| Export | What it is |
+| --- | --- |
+| `createHeaderView` | Draws a header into a host element. `update` takes a `HeaderViewOptions`, `dispatch` reads an event the host got, and `destroy` takes the nodes away. With `listen` the view reads events on the host. |
+| `HeaderView`, `HeaderViewOptions`, `HeaderHooks`, `HeaderEventType` | The view, what it is given, what it asks of the app, and the events it reads. |
+| `buildHeaderModel`, `HeaderModelInput`, `HeaderModel`, `HeaderRowModel`, `HeaderCell`, `HeaderCellModel`, `BandCellModel`, `FilterCellModel`, `UtilModel`, `HeaderColumn`, `HeaderTranslate` | The header as plain data, with no DOM. One model is read by the DOM writer and by React's static header. |
+| `HeaderPatch`, `PatchEnv`, `CellRec` | The DOM writer. It keeps the nodes it made and changes only what differs. |
+| `headerCellId` | The id of a header cell, which `aria-activedescendant` points at. |
+| `HeaderSlotHost`, `HeaderRowSlot`, `HeaderSlotKind` | How a framework draws content in the header. A row gets one portal target, and the framework draws the whole element of each cell that needs it. |
+| `HeaderFeatures`, `FilterText` | Floating filters, check-all boxes, summaries and column drag and drop, which load after the first draw, and the filter text codec they are given. |
+| `headerFeatures` | The implementation of `HeaderFeatures`, in `@cobalt-grid/dom/header-features`. |
+| `HEADER_CSS`, `HEADER_FEATURE_CSS` | The rules the first draw of the header needs, in `@cobalt-grid/dom/header-css`, and the rules of the header features, which `@cobalt-grid/dom/header-features` carries. The element adopts both. |
+| `startColumnResize`, `ResizeOptions` | A drag on a resize handle. |
+| `selectionSummary` | How many rows the select-all box covers and whether they are all selected, in `@cobalt-grid/dom/select-summary`. |
 
 The stylesheet source of the grid lives in `src/css`. `@cobalt-grid/react/styles.css` is built from it.
 
