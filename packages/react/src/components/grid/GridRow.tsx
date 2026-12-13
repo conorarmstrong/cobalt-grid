@@ -34,10 +34,10 @@ import { LazyEditor } from './LazyEditor.js';
 import { editorsPart, searchPart } from '../lazyParts.js';
 import { rowColumn, stepEditText } from './editOptions.js';
 import {
-  ROW_DRAG_WIDTH,
-  ROW_SELECT_WIDTH,
   isNumericColumn,
   parseRowRangeKey,
+  pinnedCellStyle,
+  utilityCellStyle,
   type ColumnLayout,
 } from './layout.js';
 import type { Translate } from './locale.js';
@@ -789,19 +789,7 @@ function GridRowInner<T>(props: GridRowProps<T>) {
     }
 
     const style: React.CSSProperties = { width };
-    let cls = 'cg-cell';
-    if (zone === 'left') {
-      style.insetInlineStart = layout.stickyLeft[ci];
-      cls += ' cg-pinned-left';
-      if (ci === layout.leftCount - 1) cls += ' cg-pinned-left-last';
-    } else if (zone === 'right') {
-      style.insetInlineEnd = layout.stickyRight[ci];
-      cls += ' cg-pinned-right';
-      if (ci === layout.centerEnd) cls += ' cg-pinned-right-first';
-    } else {
-      style.insetInlineStart = layout.centerOffsets[ci];
-      cls += ' cg-cell-center-zone';
-    }
+    let cls = 'cg-cell' + pinnedCellStyle(zone, layout, ci, style);
     if (span && span.rowSpan > 1) {
       style.height = height * span.rowSpan;
       cls += ' cg-cell-spanned';
@@ -1152,7 +1140,7 @@ function GridRowInner<T>(props: GridRowProps<T>) {
         <div
           role="gridcell"
           className={`cg-cell cg-cell-util cg-pinned-left${draggableRow ? ' cg-drag-handle' : ''}`}
-          style={{ width: ROW_DRAG_WIDTH, insetInlineStart: 0 }}
+          style={utilityCellStyle('drag', layout)}
           draggable={draggableRow && !dragWhole}
           onDragStart={draggableRow && !dragWhole ? (e) => ctx.onRowDragStart(row, e) : undefined}
           onDragEnd={draggableRow && !dragWhole ? ctx.onRowDragEnd : undefined}
@@ -1165,7 +1153,7 @@ function GridRowInner<T>(props: GridRowProps<T>) {
         <div
           role="gridcell"
           className="cg-cell cg-cell-util cg-pinned-left"
-          style={{ width: ROW_SELECT_WIDTH, insetInlineStart: layout.hasRowDrag ? ROW_DRAG_WIDTH : 0 }}
+          style={utilityCellStyle('select', layout)}
         >
           {(!isGroup || partial !== undefined) && !isTotal && (!pinned || ctx.pinnedChoosable?.(row)) && (
             <input
@@ -1189,7 +1177,7 @@ function GridRowInner<T>(props: GridRowProps<T>) {
         <div
           role="rowheader"
           className="cg-cell cg-cell-util cg-cell-rownum cg-pinned-left"
-          style={{ width: layout.rowNumberWidth, insetInlineStart: layout.rowNumberStart }}
+          style={utilityCellStyle('number', layout)}
           data-rn={rowNumber !== undefined && !pinned ? '' : undefined}
         >
           {rowNumber !== undefined && !pinned && rowNumber.toLocaleString(ctx.locale, { useGrouping: false })}

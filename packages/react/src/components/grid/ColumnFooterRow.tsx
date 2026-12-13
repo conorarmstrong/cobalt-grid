@@ -1,5 +1,5 @@
 import React, { useMemo } from 'react';
-import { isNumericColumn, type ColumnLayout, ROW_DRAG_WIDTH, ROW_SELECT_WIDTH } from './layout.js';
+import { isNumericColumn, pinnedCellStyle, utilityCellStyle, type ColumnLayout } from './layout.js';
 import { computeColumnFooters, type GridRow } from '@cobalt-grid/core';
 import type { CobaltGridColumn } from './GridRow.js';
 import type { Translate } from './locale.js';
@@ -34,19 +34,7 @@ export function ColumnFooterRow<T>({ layout, colStart, colEnd, rows, dataVersion
     const col = layout.columns[ci] as CobaltGridColumn<T>;
     const info = cells[ci];
     const style: React.CSSProperties = { width: layout.widths[ci] };
-    let cls = 'cg-cell cg-footer-cell';
-    if (zone === 'left') {
-      style.insetInlineStart = layout.stickyLeft[ci];
-      cls += ' cg-pinned-left';
-      if (ci === layout.leftCount - 1) cls += ' cg-pinned-left-last';
-    } else if (zone === 'right') {
-      style.insetInlineEnd = layout.stickyRight[ci];
-      cls += ' cg-pinned-right';
-      if (ci === layout.centerEnd) cls += ' cg-pinned-right-first';
-    } else {
-      style.insetInlineStart = layout.centerOffsets[ci];
-      cls += ' cg-cell-center-zone';
-    }
+    let cls = 'cg-cell cg-footer-cell' + pinnedCellStyle(zone, layout, ci, style);
     const align = col.align ?? (isNumericColumn(col) || col.dataType === 'bigint' ? 'right' : 'left');
     if (align === 'right') cls += ' cg-cell-right';
     else if (align === 'center') cls += ' cg-cell-center';
@@ -74,19 +62,19 @@ export function ColumnFooterRow<T>({ layout, colStart, colEnd, rows, dataVersion
 
   return (
     <div className="cg-row cg-row-pinned cg-row-footer" role="row" aria-label={t('columnFooter')} style={{ height, width: layout.totalWidth }}>
-      {layout.hasRowDrag && <div role="gridcell" className="cg-cell cg-cell-util cg-pinned-left" style={{ width: ROW_DRAG_WIDTH, insetInlineStart: 0 }} />}
+      {layout.hasRowDrag && <div role="gridcell" className="cg-cell cg-cell-util cg-pinned-left" style={utilityCellStyle('drag', layout)} />}
       {layout.hasRowSelect && (
         <div
           role="gridcell"
           className="cg-cell cg-cell-util cg-pinned-left"
-          style={{ width: ROW_SELECT_WIDTH, insetInlineStart: layout.hasRowDrag ? ROW_DRAG_WIDTH : 0 }}
+          style={utilityCellStyle('select', layout)}
         />
       )}
       {layout.rowNumberWidth > 0 && (
         <div
           role="rowheader"
           className="cg-cell cg-cell-util cg-cell-rownum cg-pinned-left"
-          style={{ width: layout.rowNumberWidth, insetInlineStart: layout.rowNumberStart }}
+          style={utilityCellStyle('number', layout)}
         />
       )}
       {left}

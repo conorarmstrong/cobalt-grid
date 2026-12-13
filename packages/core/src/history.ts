@@ -1,4 +1,5 @@
 import type { ColumnKey, GridRow, RowId } from './types.js';
+import { ListenerSet } from './internal/listener-set.js';
 
 // ==================== UNDO / REDO HISTORY MANAGER ====================
 
@@ -98,8 +99,8 @@ export type HistoryEventListener = (event: HistoryEvent) => void;
 export class HistoryManager {
   #undoStack: HistoryEntry[] = [];
   #redoStack: HistoryEntry[] = [];
-  #undoListeners = new Set<HistoryEventListener>();
-  #redoListeners = new Set<HistoryEventListener>();
+  #undoListeners = new ListenerSet<HistoryEvent>();
+  #redoListeners = new ListenerSet<HistoryEvent>();
   #maxDepth: number;
   #onChange?: () => void;
 
@@ -177,18 +178,12 @@ export class HistoryManager {
 
   /** Subscribe to undo events. Returns an unsubscribe function. */
   public onUndo(listener: HistoryEventListener): () => void {
-    this.#undoListeners.add(listener);
-    return () => {
-      this.#undoListeners.delete(listener);
-    };
+    return this.#undoListeners.add(listener);
   }
 
   /** Subscribe to redo events. Returns an unsubscribe function. */
   public onRedo(listener: HistoryEventListener): () => void {
-    this.#redoListeners.add(listener);
-    return () => {
-      this.#redoListeners.delete(listener);
-    };
+    return this.#redoListeners.add(listener);
   }
 
   /**
@@ -256,21 +251,7 @@ export class HistoryManager {
       undoCount: this.#undoStack.length,
       redoCount: this.#redoStack.length,
     };
-    let failure: unknown;
-    let failed = false;
-    for (const listener of Array.from(listeners)) {
-      try {
-        listener(event);
-      } catch (err) {
-        if (!failed) failure = err;
-        failed = true;
-      }
-    }
-    if (failed) {
-      queueMicrotask(() => {
-        throw failure;
-      });
-    }
+    listeners.emit(event);
   }
 
   /** Returns true when nothing is left in the step. */

@@ -1,5 +1,7 @@
+import type React from 'react';
 import { groupDepth, type CellRange, type ColumnDef, type GridState, type PinPosition } from '@cobalt-grid/core';
 export {
+  columnStepForKey,
   detectRtlScrollType,
   isNumericColumn,
   MAX_CANVAS_HEIGHT,
@@ -49,6 +51,32 @@ export interface ColumnLayout<T = Record<string, unknown>> {
   selectsRows: boolean;
   /** Rows of group headers above the column names. 0 when no column is in a group. */
   bandRows: number;
+}
+
+/**
+ * Sets the inline offset in `style` for a cell in the left, centre or right zone, as the data rows and the
+ * column footer draw it, and returns the classes to add. `index` is the column index.
+ */
+export function pinnedCellStyle<T>(zone: 'left' | 'center' | 'right', layout: ColumnLayout<T>, index: number, style: React.CSSProperties): string {
+  if (zone === 'left') {
+    style.insetInlineStart = layout.stickyLeft[index];
+    return ' cg-pinned-left' + (index === layout.leftCount - 1 ? ' cg-pinned-left-last' : '');
+  }
+  if (zone === 'right') {
+    style.insetInlineEnd = layout.stickyRight[index];
+    return ' cg-pinned-right' + (index === layout.centerEnd ? ' cg-pinned-right-first' : '');
+  }
+  style.insetInlineStart = layout.centerOffsets[index];
+  return ' cg-cell-center-zone';
+}
+
+/** The width and inline offset of a leading utility cell: the row drag handle, the row checkbox or the row number. */
+export function utilityCellStyle<T>(kind: 'drag' | 'select' | 'number', layout: ColumnLayout<T>): React.CSSProperties {
+  return kind === 'drag'
+    ? { width: ROW_DRAG_WIDTH, insetInlineStart: 0 }
+    : kind === 'select'
+      ? { width: ROW_SELECT_WIDTH, insetInlineStart: layout.hasRowDrag ? ROW_DRAG_WIDTH : 0 }
+      : { width: layout.rowNumberWidth, insetInlineStart: layout.rowNumberStart };
 }
 
 export function computeColumnLayout<T>(
@@ -228,12 +256,6 @@ export function scrollOffsetToReveal(x0: number, x1: number, current: number, vi
   if (x0 < current) return x0;
   if (x1 > current + visible) return x1 - visible;
   return null;
-}
-
-/** Which way a physical arrow key moves along the column axis: 1 towards the end, -1 towards the start, 0 for other keys. */
-export function columnStepForKey(key: string, rtl: boolean): 1 | -1 | 0 {
-  if (key !== 'ArrowLeft' && key !== 'ArrowRight') return 0;
-  return (key === 'ArrowRight') !== rtl ? 1 : -1;
 }
 
 /**
