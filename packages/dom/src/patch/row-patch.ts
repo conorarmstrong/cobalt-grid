@@ -10,7 +10,6 @@ import { SlotRowImpl } from './slot-row.js';
 // The row record and its framework slots live in row-rec.ts, which the first load holds. This file is the slow path.
 export { MAX_FREE_CELLS, RowRec };
 import { createVNode, patchNodes } from './vnode-patch.js';
-import type { VNode } from '../contracts/vnode.js';
 
 export interface PatchContext<T> {
   doc: Document;

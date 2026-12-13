@@ -713,6 +713,11 @@ export function createGridView<T>(host: HTMLElement, input: GridViewInput<T>): G
   }
 
   function bindPinned(menv: ModelEnv<T>, state: ReturnType<typeof engine.getState>, zone: RowZone, rows: GridRow<T>[], container: HTMLElement): void {
+    // The bottom block also holds what the adapter draws there, which is put in place without the pinned part
+    if (zone === 'pinnedBottom' && opts.bottomExtras && rows.length === 0 && pinnedPool.size === 0) {
+      if (bottomHost.parentNode !== container) container.appendChild(bottomHost);
+      return;
+    }
     if (rows.length === 0 && pinnedPool.size === 0) return;
     const P = late.pinned;
     // The pinned rows are a part that loads when a grid has some. They are drawn when it is in.
