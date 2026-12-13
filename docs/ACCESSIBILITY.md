@@ -69,7 +69,7 @@ The stylesheet has a `prefers-reduced-motion: reduce` rule that cuts animations 
 - No test with switch devices, voice control, magnification or high contrast mode on a real system.
 - No test with disabled users.
 - Touch input has been tested only with Playwright's touch emulation, and not on real phones and tablets.
-- The translations in `packages/react/src/locales` have not been read by native speakers. See [Languages](#languages).
+- The translations in `packages/react/locales-src` have not been read by native speakers. See [Languages](#languages).
 
 ## Known gaps
 
