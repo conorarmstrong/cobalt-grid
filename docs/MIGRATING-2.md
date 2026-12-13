@@ -1,8 +1,6 @@
 # Migrating from 1.x to 2.0
 
-2.0.0 draws the React grid, the custom element and the framework wrappers with one renderer, `@cobalt-grid/dom`. The public API is unchanged. The one removed option is the internal `__renderer`. What changes is some of the markup the grid writes.
-
-<!-- step 8: check this guide against the default switch before release -->
+2.0.0 draws the React grid, the custom element and the framework wrappers with one renderer, `@cobalt-grid/dom`. The public API is unchanged. The one removed option is the internal `__renderer`, with the `CG_RENDERER_*` variables. What changes is some of the markup the grid writes.
 
 ## Who is affected
 
@@ -23,6 +21,7 @@ If you use only the documented props, events and `api` methods, and the public c
 | `.pl`, `.pc`, `.pr` | `.cg-pinned-left`, `.cg-center`, `.cg-pinned-right` | Element |
 | `.cell` | `.cg-cell` | Element |
 | `.viewport` | `.cg-viewport` | Element |
+| `.di`, `.pbody` | none, the shared view draws these as `.cg-*` nodes | Element |
 | `role="grid"`, `tabindex` and `aria-activedescendant` on the grid box | The same, on `.cg-viewport`. The grid box has `role="presentation"`. | Element |
 | Cell ids, one per cell | The id of the active cell is `${gridId}-active`, as in React | Element |
 | Custom cell content is a direct child of the cell | It sits in a host with `display: contents`, after the plain cells in `.cg-center` | React and element |
@@ -33,7 +32,7 @@ If you use only the documented props, events and `api` methods, and the public c
 
 The React class names are unchanged. The element now uses them.
 
-<!-- step 8: confirm the full list of element selectors against packages/web-components/src/__tests__ -->
+The old element selectors are `body`, `rows`, `row`, `cell`, `pl`, `pc`, `pr`, `pbody` and `di`. None of them exists in 2.0. The element has no `::part` hooks, so only a rule written through a shadow root you opened yourself could reach them.
 
 ## What to do
 
@@ -43,7 +42,17 @@ The React class names are unchanged. The element now uses them.
 4. Do not count rows in the DOM to learn how many are visible. The active row and the editing row can be drawn outside the window.
 5. A selector like `.cg-cell > .badge` no longer matches custom content. Use `.cg-cell .badge`.
 6. Move tests that read the grid role, the focus or `aria-activedescendant` on the element to `.cg-viewport`.
-7. Remove `__renderer` from your options.
+7. Remove `__renderer` from your options, and `CG_RENDERER_BODY` and `CG_RENDERER_HEADER` from your environment.
+8. If a test queries markup right after mount, read the next section.
+
+## First render and the live view
+
+The first render of the React grid, and a server render, write static markup from the shared models. The live view takes over when its part loads, and replaces those nodes. Scroll position and focus carry across. Once the view is live, `.cg-viewport` has `data-cg-live`.
+
+- A test that queries rows right after mount sees the static rows. They take no input. Wait for `.cg-viewport[data-cg-live]` before you click or read live state.
+- A jsdom test that calls `preload()` sees the live rows one frame later. Wait a frame before you read them.
+- `preload()` with no names loads the live view ahead of time, so a client render draws it at once.
+- Do not keep a reference to a node from the first render.
 
 ## What does not change
 

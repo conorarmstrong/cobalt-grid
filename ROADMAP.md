@@ -12,11 +12,11 @@ To propose a change to this page, open an issue. See [CONTRIBUTING.md](CONTRIBUT
 
 | Area | State |
 | --- | --- |
-| Release | 1.7.0. Not on npm. |
-| Tests | About 6,680 unit and component tests in jsdom, run in three time zones in CI, 855 Playwright tests across three browsers, 119 protocol conformance checks and the reference servers' own tests. |
+| Release | 2.0.0. Not on npm. |
+| Tests | About 7,000 unit and component tests in jsdom, run in three time zones in CI, 876 Playwright tests across three browsers (843 passed and 33 skipped in the last run), 119 protocol conformance checks and the reference servers' own tests. |
 | CI | Lint, build, size budget, typecheck, coverage, benchmarks, package checks, and consumer smoke tests for Vite and Next.js. A release workflow runs on each tag. It builds and tests, and publishes nothing until an npm token is set. |
 | Packages | Thirteen, ESM only: core, dom, react, web-components, vue, svelte, solid, preact, lit, angular, sync, codemod and mcp. The custom element also ships as one bundled file. |
-| Renderers | The React grid is complete. The custom element has its own virtualised body and lacks some React features, listed in [Not in the element](docs/API.md#not-in-the-element). Both draw the header with the shared renderer in `@cobalt-grid/dom`. The shared body is item 3.9. |
+| Renderers | One shared renderer, `@cobalt-grid/dom`, draws the body and header of the React grid, the custom element and the wrappers. The element lacks some React features, listed in [Not in the element](docs/API.md#not-in-the-element). |
 | Live data | Protocol version 1, the `@cobalt-grid/sync` client, and Node and PHP reference servers. New and not used in production. |
 | Demo site | 22 demos. Pages deploys on push to `main`. |
 
@@ -30,23 +30,13 @@ Goal: a stranger can install the grid, trust the build and report a bug.
 | --- | --- | --- | --- |
 | 1.1 | Publish the packages to npm | Nobody can adopt a grid they must clone. This blocks everything else. It is the owner's to do. The first publish will be 1.6.0 or later. The API was settled for it in 1.6.0. | `npm install @cobalt-grid/react` works. The "not on npm yet" notes are gone from the README, the package READMEs and Getting started. |
 
-## Phase 3: Smaller source
-
-High priority, after the npm release. Goal: each rule is written once, so the source a maintainer must keep correct shrinks with no change in behaviour or in bundle size.
-
-Items 3.1 to 3.8 and 3.10 are done in 1.7.0. One item is left.
-
-| # | Item | Why | Done when |
-| --- | --- | --- | --- |
-| 3.9 | One body renderer. In progress | The React grid and the element each turn `GridState` into DOM. This is the only change that removes thousands of lines, about 4,000 to 7,000 net. The shared module must exist first, so the source grows before it shrinks. Steps 0 to 3 shipped in 1.7.0: the test harness, the shared controllers in core, the `@cobalt-grid/dom` package and the shared header. The element draws its header with it. The React grid mounts it behind the internal `__renderer` option, which is not public or the default. The shared body and the switch of the default are planned for 2.0.0. Decision 6.1 is accepted. | One renderer draws both. The other body's draw code and its template-string CSS are deleted. Cell renderers and scrolling, the hard parts, pass the existing tests in both. |
-
 ## Phase 2: Prove it
 
 Goal: the claims in the README are backed by tests that run in real browsers.
 
 | # | Item | Why | Done when |
 | --- | --- | --- | --- |
-| 2.2 | Manual screen reader pass | axe runs against every demo. Nobody has checked the grid with a real screen reader. | One manual pass with VoiceOver and NVDA is written up in `docs/KEYBOARD.md`. |
+| 2.2 | Manual screen reader pass | axe runs against every demo. Nobody has checked the grid with a real screen reader. The markup changed in 2.0.0, so the pass matters more. | One manual pass with VoiceOver and NVDA is written up in `docs/KEYBOARD.md`. |
 
 ## Phase 5: Grow adoption
 
@@ -59,11 +49,10 @@ Goal: make the grid easy to find, evaluate and switch to.
 
 ## Phase 6: Decisions to make
 
-These are open design questions. Each needs a short written decision before work starts. Recommendations are in [docs/DECISIONS.md](docs/DECISIONS.md). Decision 6.1 is made, and 6.3 was made earlier.
+These are open design questions. Each needs a short written decision before work starts. Recommendations are in [docs/DECISIONS.md](docs/DECISIONS.md). Decisions 6.1 and 6.3 are made.
 
 | # | Question | Options |
 | --- | --- | --- |
-| 6.1 | How should the two renderers converge? | Decided on 13 December 2026: a framework-free DOM renderer that both packages mount. The work is item 3.9 and is in progress. |
 | 6.2 | Should `core` be split into entry points? | Open, and needs no work yet, as [docs/DECISIONS.md](docs/DECISIONS.md) says. Formulas, export, row features and text helpers load on demand when first used, and a size check fails when code only those parts use reaches a first load. Some features have their own entries already: `filter-sql`, `legacy-excel`, `link` and `data-worker`. The question left is whether the rest should also be separate public imports. |
 | 6.4 | How far should the AI features go? | The schema generator and query parser are small today. Decide whether to deepen them or keep them as hooks for the user's own model. |
 | 6.5 | Which key strategy is the default for new rows? | Keys generated in the browser, or temporary keys swapped for server keys. The live data protocol supports both. The protocol and the examples must pick one to lead with. |
@@ -78,6 +67,18 @@ Some items were built as a first version. Follow-up work on them is listed here,
 
 - Selection tools: the range handle, highlights, copy outline, paste modes, preview and bulk bar were built as a first cut.
 - The custom element lacks most of what Phase 7 added to React. See [Not in the element](docs/API.md#not-in-the-element). The Svelte, Solid, Preact, Lit and Angular packages wrap the element, so they have the same gaps.
+
+## Phase 8: Follow-ups from 2.0.0
+
+Goal: finish what the shared renderer made possible, and win back the size it cost.
+
+| # | Item | Why | Done when |
+| --- | --- | --- | --- |
+| 8.1 | Touch input on the shared gestures | Touch handles are written for React only. The element has none. | The shared gestures take touch input, and the element gets touch handles. |
+| 8.2 | Element editing and gestures on the shared code | The element still has its own editing and gesture glue. Element interaction parity is 72 of 158 React tests. | The element edits through the shared editor host and runs gestures through the dispatcher. The parity count rises toward 158. |
+| 8.3 | Shared cells without React | The shared renderer still draws the sparkline, link, button, actions and markdown cells in the element through React only. | The element draws all five without React. |
+| 8.4 | Trim the React first load | The React first load is 152 kB gzip, against 139 kB in 1.7.0. Moving the keyboard, mouse and clipboard handlers out of `CobaltGrid.tsx` saves about 2 to 3 kB. Making floating filters live-only saves about 1.4 kB. | The React first load is near 148 kB, and the budget in `scripts/size-budget.json` is lowered. |
+| 8.5 | Faster alphanumeric sort as an on-demand part | In a test, sorting 1M rows took 11.5 s and a faster sort took 2.5 s. | The faster sort loads on demand, stays out of the first load, and matches the current order on the sort tests. |
 
 ## Not planned
 

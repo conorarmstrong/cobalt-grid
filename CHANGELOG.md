@@ -4,17 +4,19 @@ All notable changes to Cobalt Grid are recorded here. The format follows [Keep a
 
 ## [Unreleased]
 
+## [2.0.0] - 2026-12-13
+
 2.0.0 makes one framework-free renderer, `@cobalt-grid/dom`, the body and header of the React grid, the custom element and the framework wrappers. Before, React and the element each drew their own rows. Now one view draws them, and React and the element feed it events and framework cells. The public API is unchanged except for one removed internal option. The markup changes in a few places that users may style or query against. Each is listed below, and `docs/MIGRATING-2.md` has the upgrade steps.
 
-<!-- step 8: the default switch and the deletion of the old React body and the element's own body are still in progress. Check each line marked step 8 before release, and update the size and speed numbers. -->
+The old React body (about 2,470 lines) and the element's own body (about 1,550 lines) are deleted. The shared renderer is the only body and header.
 
 ### Breaking
 
 Markup of the custom element:
 
-<!-- step 8: confirm the element draws every grid with the shared view, with no own body left -->
 - The element's body and header use the same class names as the React grid: `cg-body`, `cg-header`, `cg-row`, `cg-cell`, `cg-center` and `cg-pinned-left`. The old element classes `body`, `rows`, `row`, `cell`, `pl`, `pc`, `pr`, `pbody` and `di` are gone. The element has no `::part` hooks, so a rule written for them could only reach in through a shadow root you opened yourself.
 - The `role="grid"`, the focus and `aria-activedescendant` of the element move from the inner grid box to the viewport, as in the React grid. The grid box has `role="presentation"`. A test that focuses or reads the grid role on the old box must use `.cg-viewport`.
+- The keyboard focus ring on the element viewport is a visible outline, also in forced colours.
 
 Behaviour of the body, in React and in the element:
 
@@ -28,12 +30,13 @@ Behaviour of the body, in React and in the element:
 
 Internal option:
 
-<!-- step 8: remove this line if __renderer is kept for one more release -->
-- The internal `__renderer` option is removed. It was not public API and was not the default. Nothing replaces it, because the shared renderer is the only renderer.
+- The internal `__renderer` option and the `CG_RENDERER_*` environment variables are removed. They were not public API. Nothing replaces them, because the shared renderer is the only renderer.
 
 ### Added
 
 Shared renderer:
+
+- `aria-colspan` and `aria-rowspan` on merged cells.
 
 - `@cobalt-grid/dom` draws the body as well as the header. `createGridView` draws a grid into a host element with a recycled row pool, slot hosts for framework cells, hit testing and scrolling by cell.
 - New subpaths of `@cobalt-grid/dom`: `layout-zones`, `body-css`, `view`, `models`, `row-features`, `editors`, `gestures`, `selection-marks`, `late` and `late-all`. See the package README for what each holds.
@@ -55,17 +58,74 @@ Core:
 
 ### Changed
 
-- Scrolling is faster. On a large screen in Chromium, scroll frames are 8 to 45 percent faster, depending on the grid. First render is at parity with the old body. <!-- step 8: re-run the benchmark on the final default and update the range -->
-- The renderer owns the viewport, so a scroll no longer re-renders the React grid. `onBodyScroll` and `onViewportChanged` still fire as before. <!-- step 8: true only once the shared body is the default -->
-- The element loads less at first. A grid of plain text rows draws with the shared view and the first load holds only the quick path. Menus, the columns and filter panels, the pagination bar, column sizing and the selection status load as their own parts after the first draw. Strings that only those parts show are in the lazy half of the locale. The element's own body, its rules and its cell spans load only when a grid needs them. <!-- step 8: update once the element's own body is gone -->
+- Scrolling is faster than the 1.7.0 React body. In Chromium on the wide bench (2560x1440 at zoom 0.5, 11,340 cells), the slowest-frame p95 while scrolling is:
+
+| Grid | 1.7.0 | 2.0.0 |
+| --- | --- | --- |
+| Plain | 89 ms | 57 ms |
+| 3 custom columns | 87 ms | 59 ms |
+| Every cell custom, light | 56 ms | 38 ms |
+| Every cell custom, heavy | 109 ms | 101 ms |
+
+  First render is unchanged within noise.
+- The renderer owns the viewport, so a scroll no longer re-renders the React grid. `onBodyScroll` and `onViewportChanged` still fire as before.
+- The element loads less at first. Every grid draws with the shared view. The first load holds only the quick path. Group, tree, detail, totals, server, spanned and rich-type grids load their feature parts on first use. Menus, the columns and filter panels, the pagination bar, column sizing and the selection status load as their own parts after the first draw. Strings that only those parts show are in the lazy half of the locale.
 - Edit rules moved into core, and the React edit hooks are thin adapters over them.
-- Size budgets in `scripts/size-budget.json` are raised for the parts of the shared view while the old and new bodies ship together. <!-- step 8: lower the budgets again after the old React body and the element's own body are deleted -->
+- Size budgets in `scripts/size-budget.json` are set for the shared view alone. React first load is 152 kB gzip (1.7.0: 139 kB), with a budget of 155 kB. The element first load is 88 kB gzip (1.7.0: 86 kB), with a budget of 90 kB.
+- The React grid's first render and a server render write static markup from the shared models. The live view takes over when its part loads. Scroll position and focus carry across. `preload()` with no names loads it ahead of time.
+- Cells drawn by your code sit in column order in the row, which is the reading order for a screen reader. Consecutive framework cells share one host.
+- A feature can say which columns it touches, so a grid with a few decorated columns keeps the quick row path for the rest.
+- Style values that contain `;`, `{` or `}` are dropped.
+- Pinned rows honour `rowVersion`.
 - The benchmark gives the 2 ms create-engine case more runs and a longer warm-up, so its best time is stable.
-- `docs/API.md` and the `@cobalt-grid/dom` README describe the shared renderer. <!-- step 8: say that the package API is public once the renderer is the default -->
+- `docs/API.md` and the `@cobalt-grid/dom` README describe the shared renderer. The package API is public.
 
 ### Fixed
 
+React and element:
+
+- `renderCell` cells drew once and never refreshed after a sort, an edit or a filter.
+- Row elements are no longer made again when the window size crosses a multiple of 8.
+- A row that switched between the fast and the model writer kept a stale top and height.
+- A deferred first paint could leave the grid empty.
+- `aria-activedescendant` could name a cell that was not drawn.
+- Pop-up editors are placed as they open.
+- A lazy part or editor that fails to load is reported and retried. A failed editor load ends the edit.
+- A row drag that ended after its source row was recycled, and a gesture stuck after the pointer capture was lost, are fixed.
+- Removed features are disposed.
+- Framework cells after a changed slot run are no longer mounted again.
+- A custom cell that stops the press no longer starts a range drag from the old active cell. `data-cg-no-gesture` is documented.
+- A locale change redraws translated text inside cells.
+- Framework cells in pinned rows get the pinned row's own value and a `rowIndex` of -1.
+- `onViewportChanged` reports the first viewport once, and no longer reports stale ranges after a layout change.
+- Cells redraw when the grid turns read-only or its locale changes.
+- Adding or removing an app renderer such as `renderExpandIcon` on its own redraws the rows.
+- A grid with `height: 'auto'` sizes itself again after a row resize.
+- Server-side grids request the blocks under the rows the view has scrolled to.
+- A click or double click reaches the pressed cell after a gesture press.
+- Zoom keeps rows in place after the first zoom of a very tall grid.
+- Auto-scroll works at the left edge of a right-to-left sheet.
+- Pinned right framework cells stay drawn after a horizontal scroll.
+- A press on another cell saves the open editor in Firefox and WebKit.
+- Enter and F2 with Ctrl, Alt or Meta no longer open an editor. A character is counted by code point, so emoji and rare CJK characters start an edit.
+
+Element:
+
+- `scrollToRow` and `scrollToCell` asked during a feature load run after the first draw.
+- An edit survives live updates to its row.
+- No view or custom cells are built while the element is detached.
+- Changing `localeText` redraws body strings.
+- Menu actions asked during a part load all run.
+- A press or an arrow key before the selection part loads no longer sticks a drag or scrolls the page.
+- Header CSS is not added again on reconnect.
+- Formula bar and menu styles go through the shadow sheet, so a strict `style-src` CSP works.
+- Setting `contextMenuItems` loads the editing code.
+- Arrow Up from the first row enters the header.
+- A merged cell is drawn while any of its rows is in view.
 - Boolean cells redraw when their value changes. A box drawn by the shared body now follows the value, as a property of the node.
+
+Tests and tooling:
+
 - The ZIP64 fuzz test has a 30 second timeout, so it does not time out in a loaded full run.
 - The DOM contract test normalises the ids React 18 writes, so it passes on React 18.
 - The conformance tests are passed to `node --test` by glob, which Node 24 needs.
