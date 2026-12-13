@@ -89,6 +89,9 @@ export default function CalendarTimeGrid<T>(props: CalendarTimeGridProps<T>) {
   const [drag, setDrag] = useState<Drag | null>(null);
   const dragRef = useRef<Drag | null>(null);
   dragRef.current = drag;
+  // Takes the window listeners of a drag away: for an end, a cancel, a new drag and unmounting
+  const stopDrag = useRef<(() => void) | null>(null);
+  useEffect(() => () => stopDrag.current?.(), []);
 
   const fmt = useMemo(() => {
     const loc = (() => {
@@ -207,6 +210,7 @@ export default function CalendarTimeGrid<T>(props: CalendarTimeGridProps<T>) {
   const startDrag = (e: React.PointerEvent | React.MouseEvent, o: Occurrence<T>, kind: 'move' | 'resize', col: number) => {
     if (!props.canEdit || (e.button !== undefined && e.button !== 0)) return;
     e.stopPropagation();
+    stopDrag.current?.();
     const start: Drag = { occ: o as Occurrence<unknown>, mode: kind, x: e.clientX, y: e.clientY, moved: false, startMs: o.startMs, endMs: o.endMs, col, fromCol: col };
     dragRef.current = start;
     setDrag(start);
@@ -228,9 +232,19 @@ export default function CalendarTimeGrid<T>(props: CalendarTimeGridProps<T>) {
       dragRef.current = next;
       setDrag(next);
     };
-    const up = () => {
+    const detach = () => {
       window.removeEventListener('pointermove', move as EventListener);
       window.removeEventListener('pointerup', up);
+      window.removeEventListener('pointercancel', cancel);
+      if (stopDrag.current === detach) stopDrag.current = null;
+    };
+    const cancel = () => {
+      detach();
+      dragRef.current = null;
+      setDrag(null);
+    };
+    const up = () => {
+      detach();
       const d = dragRef.current;
       dragRef.current = null;
       setDrag(null);
@@ -245,6 +259,8 @@ export default function CalendarTimeGrid<T>(props: CalendarTimeGridProps<T>) {
     };
     window.addEventListener('pointermove', move as EventListener);
     window.addEventListener('pointerup', up);
+    window.addEventListener('pointercancel', cancel);
+    stopDrag.current = detach;
   };
 
   const onEventKey = (e: React.KeyboardEvent, o: Occurrence<T>, col: number) => {
