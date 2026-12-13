@@ -64,7 +64,8 @@ export function PivotRecordsDialogView<T = Record<string, unknown>>({
   }, [engine]);
   // The records are kept by id, so a record that the pivot rebuilt is still the same record
   const ids = useMemo(() => records.map((r) => r.id), [records]);
-  const rows = useMemo(() => ids.map((id) => engine.getRowById(id)).filter((r): r is GridRow<T> => r !== undefined), [ids, engine, state.rawRows]);
+  // Read again on every render, which follows each change of the engine
+  const rows = ids.map((id) => engine.getRowById(id)).filter((r): r is GridRow<T> => r !== undefined);
   const columns = useMemo(() => state.columns.filter((c) => !c.hidden), [state.columns]);
   const [drafts, setDrafts] = useState<Record<string, string>>({});
   const [bad, setBad] = useState<Record<string, boolean>>({});
