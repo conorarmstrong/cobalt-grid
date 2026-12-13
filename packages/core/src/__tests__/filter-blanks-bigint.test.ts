@@ -15,7 +15,8 @@ import {
   parseExactBigInt,
 } from '../filter-match.js';
 import { GridEngine } from '../grid-engine.js';
-import { parseFloatingFilter, resolveFilterType } from '../internal/filter-text.js';
+import { resolveFilterType } from '../internal/filter-text.js';
+import { parseFloatingFilter } from '../internal/floating-text.js';
 import { floatingFilterWithOperator } from '../internal/floating-operator.js';
 import type { ColumnDef, ColumnFilter, CompoundFilter, GridRow } from '../types.js';
 

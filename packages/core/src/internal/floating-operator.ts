@@ -1,5 +1,6 @@
 import type { ColumnDef, ColumnFilter, FilterOperator } from '../types.js';
-import { floatingReader, resolveFilterType } from './filter-text.js';
+import { resolveFilterType } from './filter-text.js';
+import { floatingReader } from './floating-text.js';
 import { percentBoxText } from './percent.js';
 
 /**

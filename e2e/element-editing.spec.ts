@@ -41,7 +41,7 @@ const stored = (page: Page, id: number, key: string): Promise<unknown> =>
 test.describe('editing in the element', () => {
   test('checkbox column lines up with the header and stays put while scrolling across', async ({ page }) => {
     await open(page);
-    const head = await page.locator(`cobalt-grid ${S.headerRow} ${S.rowSelect}`).first().boundingBox();
+    const head = await page.locator(`cobalt-grid ${S.headerRow} ${S.headerRowSelect}`).first().boundingBox();
     const first = await page.locator(`cobalt-grid ${S.body} ${S.row}[data-ri="0"] ${S.rowSelect}`).boundingBox();
     const data = await cell(page, 0, 0).boundingBox();
     expect(Math.abs(head!.x - first!.x)).toBeLessThan(1);
@@ -61,8 +61,8 @@ test.describe('editing in the element', () => {
     await rowBox(page, 4).click({ modifiers: ['Shift'] });
     await expect(rowBox(page, 3)).toBeChecked();
     expect(await page.evaluate(() => (window as never as { grid: { selectedRowIds: Set<number> } }).grid.selectedRowIds.size)).toBe(4);
-    await page.locator(`cobalt-grid ${S.headerRow} ${S.rowSelect} input`).click();
-    await page.locator(`cobalt-grid ${S.headerRow} ${S.rowSelect} input`).click();
+    await page.locator(`cobalt-grid ${S.headerRow} ${S.headerRowSelect} input`).click();
+    await page.locator(`cobalt-grid ${S.headerRow} ${S.headerRowSelect} input`).click();
     expect(await page.evaluate(() => (window as never as { grid: { selectedRowIds: Set<number> } }).grid.selectedRowIds.size)).toBe(0);
     // Space ticks the active row
     await cell(page, 2, 0).click();

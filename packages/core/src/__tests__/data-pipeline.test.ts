@@ -18,7 +18,7 @@ import type {
   SortModelItem,
 } from '../types.js';
 import { FormulaEngine, isFormulaError } from '../formula-engine';
-import { parseFloatingFilter } from '../internal/filter-text.js';
+import { parseFloatingFilter } from '../internal/floating-text.js';
 import { getFieldValue } from '../field-path.js';
 import { GridEngine, computeAggregation, createEnterprisePipelineHook, detectDelimiter, exportToHTML, exportToMarkdown, computeSmartFill, exportToCSV, exportToXlsxBytes, exportWorkbookToXlsxBytes, importFromCSV, importFromXlsx, serializeRangeToTSV, coercePastedValue, toISODate } from '../index.js';
 import { buildPivotTable } from '../enterprise-engine.js';

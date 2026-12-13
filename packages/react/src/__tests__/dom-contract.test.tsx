@@ -44,6 +44,7 @@ const VOID = new Set(['input', 'br', 'img', 'hr']);
 
 function attrsOf(el: Element): string {
   return Array.from(el.attributes)
+    .filter((a) => a.name !== 'data-cg-cell')
     .map((a): [string, string] => {
       let v = a.value.replace(/_r_[0-9a-z]+_/g, 'GID');
       if (a.name === 'class') v = v.split(/\s+/).filter(Boolean).sort().join(' ');
@@ -70,6 +71,11 @@ function dump(node: Node, depth: number, out: string[]): void {
     return;
   }
   const kids = Array.from(el.childNodes).filter((n) => n.nodeType === Node.ELEMENT_NODE || (n.textContent ?? '').trim() !== '');
+  // The shared renderer draws into hosts that take no box of their own. Their children count as the parent's.
+  if (el.hasAttribute('data-cg-header-host') || el.classList.contains('cg-slot-row')) {
+    for (const k of kids) dump(k, depth, out);
+    return;
+  }
   if (VOID.has(tag) || kids.length === 0) {
     out.push(`${pad}<${tag}${attrsOf(el)}></${tag}>`);
     return;

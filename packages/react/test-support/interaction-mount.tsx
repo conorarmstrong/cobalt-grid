@@ -13,7 +13,7 @@
 import { describe as baseDescribe, it as baseIt, type TestFunction } from 'vitest';
 import { act } from 'react';
 import { CobaltGridElement, defineCobaltGridElement } from '@cobalt-grid/web-components';
-import { ELEMENT_MARKUP, REACT_MARKUP } from '../../../e2e/element-selectors';
+import { REACT_MARKUP, S } from '../../../e2e/element-selectors';
 import expectedFailures from './element-parity.json';
 
 type Rec = Record<string, unknown>;
@@ -38,8 +38,8 @@ export const isElementMode = (): boolean => elementMode;
 
 const PAIRS: Array<[string, string]> = [
   ...(Object.keys(REACT_MARKUP) as Array<keyof typeof REACT_MARKUP>)
-    .filter((k) => REACT_MARKUP[k] && ELEMENT_MARKUP[k])
-    .map((k): [string, string] => [REACT_MARKUP[k], ELEMENT_MARKUP[k]]),
+    .filter((k) => REACT_MARKUP[k] && S[k])
+    .map((k): [string, string] => [REACT_MARKUP[k], S[k]]),
   ['.cg-popover', '.popover'],
 ].sort((a, b) => b[0].length - a[0].length) as Array<[string, string]>;
 

@@ -30,7 +30,7 @@ function sizeViewport(el: CobaltGridElement, width: number, height: number) {
   Object.defineProperty(vp, 'clientWidth', { configurable: true, get: () => width });
   Object.defineProperty(vp, 'clientHeight', { configurable: true, get: () => height });
   Object.defineProperty(vp, 'scrollLeft', { configurable: true, get: () => left, set: (v: number) => (left = v) });
-  Object.defineProperty(q(el, '.header'), 'offsetHeight', { configurable: true, get: () => 38 });
+  Object.defineProperty(q(el, S.header), 'offsetHeight', { configurable: true, get: () => 38 });
   return {
     scrollTo(l: number) {
       left = l;
@@ -42,7 +42,7 @@ function sizeViewport(el: CobaltGridElement, width: number, height: number) {
   };
 }
 
-const headerKeys = (el: CobaltGridElement) => qa(el, `${S.headerRow}:not(${S.filterRow}) ${S.pinCentre} ${S.headerCell}`).map((h) => h.dataset.colKey);
+const headerKeys = (el: CobaltGridElement) => qa(el, `${S.headerRow}:not(${S.filterRow}) ${S.headerPinCentre} ${S.headerCell}`).map((h) => h.dataset.colKey);
 
 afterEach(() => {
   document.body.innerHTML = '';

@@ -11,7 +11,7 @@ function sizeViewport(el: CobaltGridElement, width: number, height: number, head
   Object.defineProperty(vp, 'clientHeight', { configurable: true, get: () => height });
   Object.defineProperty(vp, 'scrollTop', { configurable: true, get: () => top, set: (v: number) => (top = v) });
   Object.defineProperty(vp, 'scrollLeft', { configurable: true, get: () => left, set: (v: number) => (left = v) });
-  const header = el.shadowRoot!.querySelector('.header') as HTMLElement;
+  const header = el.shadowRoot!.querySelector(S.header) as HTMLElement;
   Object.defineProperty(header, 'offsetHeight', { configurable: true, get: headerH });
   vp.dispatchEvent(new Event('scroll'));
   return { vp, scrollTo(t: number) { top = t; vp.dispatchEvent(new Event('scroll')); } };

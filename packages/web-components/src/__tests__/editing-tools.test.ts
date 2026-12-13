@@ -281,12 +281,12 @@ describe('row selection', () => {
     expect(seen.at(-1)).toEqual(['b']);
     expect(cell(el, 1, 0).closest(`${S.row}`)!.getAttribute('aria-selected')).toBe('true');
     expect(ticks(el)[1].checked).toBe(true);
-    const head = q(el, `${S.headerRow} ${S.rowSelect} input`) as HTMLInputElement;
+    const head = q(el, `${S.headerRow} ${S.headerRowSelect} input`) as HTMLInputElement;
     expect(head.indeterminate).toBe(true);
     head.checked = true;
     head.dispatchEvent(new Event('change'));
     expect(el.selectedRowIds.size).toBe(4);
-    expect((q(el, `${S.headerRow} ${S.rowSelect} input`) as HTMLInputElement).checked).toBe(true);
+    expect((q(el, `${S.headerRow} ${S.headerRowSelect} input`) as HTMLInputElement).checked).toBe(true);
     head.checked = false;
     head.dispatchEvent(new Event('change'));
     expect(el.selectedRowIds.size).toBe(0);

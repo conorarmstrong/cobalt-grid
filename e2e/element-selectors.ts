@@ -33,6 +33,16 @@ export interface Markup {
   filterCell: string;
   focused: string;
   resizer: string;
+  /** Header cells: the zones of a header row (React lays pinned cells flat, so its left and right are the pinned cell classes) */
+  headerPinLeft: string;
+  headerPinCentre: string;
+  headerPinRight: string;
+  /** The checkbox cell of a header row */
+  headerRowSelect: string;
+  /** Controls of a header cell */
+  filterBtn: string;
+  menuBtn: string;
+  headerLabel: string;
   /** Modifiers of a body row or cell */
   groupRow: string;
   loading: string;
@@ -71,6 +81,13 @@ export const ELEMENT_MARKUP: Markup = {
   filterCell: '.fc',
   focused: '.focused',
   resizer: '.rz',
+  headerPinLeft: '.pl',
+  headerPinCentre: '.pc',
+  headerPinRight: '.pr',
+  headerRowSelect: '.rs',
+  filterBtn: '.on',
+  menuBtn: '.hbtn',
+  headerLabel: '.lbl',
   groupRow: '.group',
   loading: '.loading',
   detail: '.detail',
@@ -110,6 +127,13 @@ export const REACT_MARKUP: Markup = {
   filterCell: '.cg-floating-filter-cell',
   focused: '.cg-header-focused',
   resizer: '.cg-resize-handle',
+  headerPinLeft: '.cg-pinned-left',
+  headerPinCentre: '.cg-center',
+  headerPinRight: '.cg-pinned-right',
+  headerRowSelect: '.cg-cell-util',
+  filterBtn: '.cg-header-btn-active',
+  menuBtn: '.cg-header-menu-btn',
+  headerLabel: '.cg-header-label',
   groupRow: '.cg-row-group',
   loading: '.cg-row-loading',
   detail: '.cg-row-detail',
@@ -125,5 +149,14 @@ export const REACT_MARKUP: Markup = {
   detailInner: '.cg-detail-inner',
 };
 
-/** The markup the element tests and specs target. Change this one line when the element adopts the shared renderer. */
-export const S: Markup = ELEMENT_MARKUP;
+/**
+ * The header keys of the React markup. The element draws its header with the shared renderer (roadmap 3.9, step 3), so
+ * these hold for it. The body keys still hold the element's own markup until the body moves over.
+ */
+export const HEADER_KEYS = [
+  'header', 'headerRow', 'headerCell', 'band', 'bandRow', 'filterRow', 'filterCell', 'focused', 'resizer',
+  'headerPinLeft', 'headerPinCentre', 'headerPinRight', 'headerRowSelect', 'filterBtn', 'menuBtn', 'headerLabel',
+] as const satisfies ReadonlyArray<keyof Markup>;
+
+/** The markup the element tests and specs target. Each region that moves to the shared renderer takes its keys from `REACT_MARKUP`. */
+export const S: Markup = { ...ELEMENT_MARKUP, ...Object.fromEntries(HEADER_KEYS.map((k) => [k, REACT_MARKUP[k]])) };

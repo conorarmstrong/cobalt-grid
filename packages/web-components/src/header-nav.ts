@@ -1,32 +1,38 @@
+import { groupBands, groupKeyAt, groupPath } from '@cobalt-grid/core';
 import {
+  bandLevelOf,
   headerLevels,
   HeaderNav as Nav,
   RESIZE_STEP,
+  type HeaderFocusTarget,
   type HeaderLevel,
   type HeaderNavLayout,
 } from '@cobalt-grid/core/internal';
+import type { ColumnLayout } from '@cobalt-grid/dom/layout';
 import type { GridContext } from './context.js';
-import { bandName, bandsOf, type HeaderFocus } from './header.js';
-import { columnStepForKey, type GridLayout } from './layout.js';
+import { columnStepForKey } from './layout.js';
 
 export { RESIZE_STEP };
 
-type Level = HeaderFocus['level'];
+type Level = HeaderLevel;
+export type HeaderFocus = HeaderFocusTarget;
 
-/** The columns on screen, as header navigation reads them. The element has one row of bands. */
-function navLayout<T>(layout: GridLayout<T>): HeaderNavLayout {
+/** The columns on screen, as header navigation reads them */
+function navLayout<T>(layout: ColumnLayout<T>): HeaderNavLayout {
+  const zoneOf = (ci: number) => (ci < layout.leftCount ? 0 : ci >= layout.centerEnd ? 2 : 1);
   return {
-    keys: layout.cols.map((c) => c.col.key),
-    bandRows: layout.cols.some((c) => bandName(c.col)) ? 1 : 0,
-    bandStarts: () => bandsOf(layout).map((b) => b.start),
+    keys: layout.columns.map((c) => c.key),
+    bandRows: layout.bandRows,
+    bandStarts: (row) => groupBands(layout.columns, row, zoneOf).map((b) => b.start),
   };
 }
 
 export interface HeaderNavHooks<T> {
-  layout(): GridLayout<T> | null;
+  layout(): ColumnLayout<T> | null;
   floatingFilters(): boolean;
   collapsed(): Record<string, boolean>;
-  toggleBand(name: string, keys: string[]): void;
+  toggleBand(key: string, keys: string[]): void;
+  groupKeys(key: string, level: number): string[];
   openMenu(colKey: string, anchor: { x: number; y: number }, below: HTMLElement | null): void;
   announce(text: string): void;
   focusGrid(): void;
@@ -59,7 +65,7 @@ export class HeaderNav<T extends Record<string, unknown>> {
     });
   }
 
-  #levels(layout: GridLayout<T>): HeaderLevel[] {
+  #levels(layout: ColumnLayout<T>): HeaderLevel[] {
     return headerLevels(navLayout(layout).bandRows, this.#hooks.floatingFilters());
   }
 
@@ -74,9 +80,9 @@ export class HeaderNav<T extends Record<string, unknown>> {
   public enter(): boolean {
     const layout = this.#hooks.layout();
     const a = this.#ctx.engine.getState().activeCell;
-    if (!layout || !a || a.rowIndex !== 0 || !layout.cols[a.colIndex]) return false;
+    if (!layout || !a || a.rowIndex !== 0 || !layout.columns[a.colIndex]) return false;
     const levels = this.#levels(layout);
-    this.#nav.set(levels[levels.length - 1], layout.cols[a.colIndex].col.key);
+    this.#nav.set(levels[levels.length - 1], layout.columns[a.colIndex].key);
     return true;
   }
 
@@ -94,16 +100,15 @@ export class HeaderNav<T extends Record<string, unknown>> {
   public onKeyDown(e: KeyboardEvent): boolean {
     const { engine, t } = this.#ctx;
     const layout = this.#hooks.layout();
-    if (!layout || layout.cols.length === 0) return false;
+    if (!layout || layout.columns.length === 0) return false;
     const key = e.key;
 
     if (e.target !== e.currentTarget) {
       // Escape inside a floating filter input returns focus to its cell
-      const cell = e.target instanceof Element ? e.target.closest<HTMLElement>('.fc') : null;
-      const ci = cell ? Number(/-hf-(\d+)$/.exec(cell.id)?.[1]) : NaN;
-      if (key === 'Escape' && Number.isFinite(ci) && layout.cols[ci]) {
+      const cell = e.target instanceof Element ? e.target.closest<HTMLElement>('[data-filter-col]') : null;
+      if (key === 'Escape' && cell?.dataset.filterCol) {
         e.preventDefault();
-        this.#nav.set('filter', layout.cols[ci].col.key);
+        this.#nav.set('filter', cell.dataset.filterCol);
         this.#hooks.focusGrid();
         return true;
       }
@@ -126,23 +131,24 @@ export class HeaderNav<T extends Record<string, unknown>> {
     const lower = key.toLowerCase();
     if (mod && (lower === 'z' || lower === 'y')) return false;
 
-    const info = layout.cols[target.ci];
-    const col = info.col;
+    const col = layout.columns[target.ci];
+    const width = layout.widths[target.ci];
+    const targetBand = bandLevelOf(target.level);
     const layoutNav = navLayout(layout);
     // Resize and move
     const dir = columnStepForKey(key, this.#ctx.isRtl());
     if (dir !== 0 && target.level === 'header') {
       if (e.altKey && e.shiftKey && !mod) {
         if (col.resizable !== false) {
-          engine.setColumnWidth(col.key, info.width + dir * RESIZE_STEP);
+          engine.setColumnWidth(col.key, width + dir * RESIZE_STEP);
           this.#hooks.announce(t('announceColumnResized', { col: col.title, n: engine.getColumnWidth(col.key) }));
         }
         return swallow();
       }
       if (mod && e.shiftKey && !e.altKey) {
-        const other = layout.cols[target.ci + dir];
-        if (other && engine.canMoveColumn(col.key, other.col.key, dir > 0 ? 'after' : 'before')) {
-          engine.moveColumn(col.key, other.col.key, dir > 0 ? 'after' : 'before');
+        const other = layout.columns[target.ci + dir];
+        if (other && engine.canMoveColumn(col.key, other.key, dir > 0 ? 'after' : 'before')) {
+          engine.moveColumn(col.key, other.key, dir > 0 ? 'after' : 'before');
           const pos = engine.getState().visibleColumns.findIndex((c) => c.key === col.key) + 1;
           this.#hooks.announce(t('announceColumnMoved', { col: col.title, n: pos }));
         }
@@ -152,7 +158,7 @@ export class HeaderNav<T extends Record<string, unknown>> {
 
     // Column menu
     if (key === 'ContextMenu' || (key === 'F10' && e.shiftKey) || (key === 'ArrowDown' && e.altKey)) {
-      if (target.level !== 'band' && col.suppressMenu !== true) {
+      if (targetBand === null && col.suppressMenu !== true) {
         const node = this.#hooks.byId(this.#hooks.idOf(target.level, target.ci)) ?? null;
         this.#hooks.openMenu(col.key, { x: 0, y: 0 }, node);
       }
@@ -169,12 +175,14 @@ export class HeaderNav<T extends Record<string, unknown>> {
     if (key === 'Enter' || key === ' ' || key === 'F2') {
       if (target.level === 'header' && key !== 'F2') {
         if (col.sortable !== false) engine.toggleSort(col.key, engine.isMultiSortGesture({ shiftKey: e.shiftKey, ctrlKey: mod }));
-      } else if (target.level === 'band' && key !== 'F2') {
-        const name = bandName(col);
-        const keys = engine.getState().columns.filter((c) => bandName(c) === name).map((c) => c.key);
+      } else if (targetBand !== null && key !== 'F2') {
+        const path = groupPath(col);
+        const name = path[targetBand] ?? '';
+        const groupKey = groupKeyAt(path, targetBand);
+        const keys = name ? this.#hooks.groupKeys(groupKey, targetBand) : [];
         if (name && keys.length > 1) {
-          const collapsing = !this.#hooks.collapsed()[name];
-          this.#hooks.toggleBand(name, keys);
+          const collapsing = !this.#hooks.collapsed()[groupKey];
+          this.#hooks.toggleBand(groupKey, keys);
           this.#hooks.announce(t(collapsing ? 'announceGroupCollapsed' : 'announceGroupExpanded', { group: name }));
         }
       } else if (target.level === 'filter' && key !== ' ') {

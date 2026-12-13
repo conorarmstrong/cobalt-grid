@@ -1,5 +1,5 @@
 import type { ColumnFilter } from '../types.js';
-import { compoundText } from './filter-text.js';
+import { compoundText } from './floating-text.js';
 
 /** Words that join conditions typed in one box. Capitals only, so `Tom and Jerry` stays one text. */
 const JOINER = /\s+(AND|OR)\s+/;

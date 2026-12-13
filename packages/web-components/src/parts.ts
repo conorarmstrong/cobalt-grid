@@ -6,6 +6,9 @@ export const editingPart = createLazyPart('editing', () => import('./editing.js'
 /** The menus and the formula bar, which download the first time one is wanted. */
 export const extrasPart = createLazyPart('menus', () => import('./extras.js'));
 
+/** The header: column names, sort marks, group headers, floating filters and column drag and drop. Loads as the grid is drawn. */
+export const headerPart = createLazyPart('header', () => import('./header-part.js'));
+
 /** The themes other than obsidian, alpine and auto. Loads the first time a grid uses one. */
 export const themesPart = createLazyPart('themes', () => import('./themes.js'));
 

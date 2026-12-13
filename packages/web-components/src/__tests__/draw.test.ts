@@ -292,7 +292,7 @@ describe('group bands and column drag', () => {
     const over = new Event('dragover', { bubbles: true, cancelable: true }) as Event & { clientX: number };
     Object.defineProperty(over, 'clientX', { value: 90 });
     to.dispatchEvent(over);
-    expect(to.dataset.drop).toBe('after');
+    expect(to.classList.contains('cg-drop-after')).toBe(true);
     const drop = new Event('drop', { bubbles: true, cancelable: true }) as Event & { clientX: number };
     Object.defineProperty(drop, 'clientX', { value: 90 });
     to.dispatchEvent(drop);
@@ -371,7 +371,7 @@ describe('header keyboard', () => {
     const grid = q(el, '.grid');
     const header = q(el, `${S.headerCell}[data-col-key="b"]`);
     expect(grid.getAttribute('aria-activedescendant')).toBe(header.id);
-    expect(header.classList.contains('focused')).toBe(true);
+    expect(header.classList.contains(S.focused.slice(1))).toBe(true);
     press(el, 'ArrowRight');
     expect(grid.getAttribute('aria-activedescendant')).toBe(q(el, `${S.headerCell}[data-col-key="c"]`).id);
     press(el, 'Home');

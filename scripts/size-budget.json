@@ -19,12 +19,12 @@
     "gzip": 179000
   },
   "react": {
-    "minified": 1167000,
-    "gzip": 401000
+    "minified": 1218500,
+    "gzip": 418500
   },
   "web-components": {
-    "minified": 565000,
-    "gzip": 192000
+    "minified": 589500,
+    "gzip": 200000
   },
   "vue": {
     "minified": 4600,

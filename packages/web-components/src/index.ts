@@ -38,9 +38,12 @@ import type { EditUi } from './edit-ui.js';
 import type { EditController } from './edit.js';
 import type { ContextMenuParams, ExportFormat, ExtrasHost, MenuEntry } from './extras-types.js';
 import type { Extras } from './extras.js';
-import { editingPart, extrasPart, themesPart } from './parts.js';
+import { editingPart, extrasPart, headerPart, themesPart } from './parts.js';
 import { buildEditor, coerceEditValue, editText, toBoolean, type EditExit } from './editor.js';
-import { bandName, HeaderRenderer, type DragState } from './header.js';
+import { columnsInGroup } from '@cobalt-grid/core';
+import type { HeaderHooks, HeaderTranslate, HeaderView } from '@cobalt-grid/dom/header';
+import { computeColumnLayout, type ColumnLayout } from '@cobalt-grid/dom/layout';
+import type { DragState } from './group-panel.js';
 import type { GroupPanel, HeaderNav, HeaderNavHooks } from './chrome.js';
 import { lazyPart } from './parts.js';
 import {
@@ -54,9 +57,10 @@ import {
   type RowScale,
 } from './layout.js';
 import { createTranslator, LAZY_LOCALE, type LocaleText, type Translate } from './locale.js';
+import { filterToText, parseFloatingFilter } from './filters.js';
 import { MenuController } from './menu.js';
 import { Pager } from './pager.js';
-import { clampZoom, columnFilterChanges, createLazyEnterpriseHook, drawnScale, exportPart, formulasPart, groupSnapshot, type GroupSnapshot, groupToggles, textPart, wheelZoom, ZOOM_MAX, ZOOM_MIN } from '@cobalt-grid/core/internal';
+import { clampZoom, columnFilterChanges, createLazyEnterpriseHook, exportPart, formulasPart, groupSnapshot, type GroupSnapshot, groupToggles, textPart, wheelZoom, ZOOM_MAX, ZOOM_MIN } from '@cobalt-grid/core/internal';
 import { SelectionController, isFormField, normalizeRect } from './selection.js';
 import { SpanCache } from './spans.js';
 import { LATE_THEMES, SHADOW_STYLES } from './styles.js';
@@ -181,7 +185,33 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
   #partErrorText!: HTMLSpanElement;
   #partRetry!: HTMLButtonElement;
   #liveEl!: HTMLDivElement;
-  #header!: HeaderRenderer<T>;
+  readonly #dragState: DragState = { key: null };
+  /** Null until the header part has loaded */
+  #header: HeaderView<T> | null = null;
+  /** The element the header view draws into */
+  #headerEl!: HTMLDivElement;
+  #headerCss = false;
+  #colLayout: ColumnLayout<T> | null = null;
+  readonly #headerHooks: HeaderHooks<T> = {
+    openMenu: (col, r) => this.#menu.openColumnMenu(col, { x: this.#rtl ? r.right : r.left, y: r.height ? r.bottom + 2 : r.bottom }),
+    startResize: (e, ci) => {
+      const lay = this.#colLayout;
+      const col = lay?.columns[ci];
+      if (!lay || !col) return;
+      headerPart.get()?.startColumnResize(e, { engine: this.engine, col, width: lay.widths[ci], rightPinned: ci >= lay.centerEnd, rtl: this.#rtl, viewport: this.#viewportEl });
+    },
+    autoSize: (key) => this.#autosize([key]),
+    toggleGroupBand: (key, keys) => this.#toggleBand(key, keys),
+    draggingColumn: ((d: DragState) => ({
+      get current() {
+        return d.key;
+      },
+      set current(v: string | null) {
+        d.key = v;
+      },
+    }))(this.#dragState),
+  };
+  #colLayoutKey: unknown[] = [];
   #body!: BodyRenderer<T>;
   #topEl!: HTMLDivElement;
   #pinnedTop!: BodyRenderer<T>;
@@ -193,7 +223,6 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
     chrome: lazyPart(() => import('./chrome.js')),
   };
   #chromeAsked = false;
-  readonly #dragState: DragState = { key: null };
   readonly #spanCache = new SpanCache<T>();
   #autoMerge: string[] = [];
   #detailRenderer: DetailRenderer<T> | null = null;
@@ -705,7 +734,7 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
     this.#mountShell();
     const col = this.engine.getState().visibleColumns.find((c) => c.key === colKey);
     if (!col) return;
-    const cell = Array.from(this.#header.el.querySelectorAll<HTMLElement>('[data-col-key]')).find((h) => h.dataset.colKey === colKey);
+    const cell = Array.from(this.#headerEl.querySelectorAll<HTMLElement>('[data-col-key]')).find((h) => h.dataset.colKey === colKey);
     const r = (cell ?? this.#gridEl).getBoundingClientRect();
     this.#menu.openColumnMenu(col, { x: this.#rtl ? r.right : r.left, y: r.bottom });
   }
@@ -959,13 +988,7 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
     this.#gridEl = grid;
     const viewport = el('div', 'viewport', { role: 'presentation' });
     this.#viewportEl = viewport;
-    this.#header = new HeaderRenderer<T>(this.#ctx, {
-      openMenu: (col, anchor) => this.#menu.openColumnMenu(col, anchor),
-      startResize: (e, col, width) => this.#startResize(e, col, width),
-      autosize: (keys) => this.#autosize(keys),
-      drag: this.#dragState,
-      toggleBand: (name, keys) => this.#toggleBand(name, keys),
-    });
+    this.#headerEl = el('div', 'cg-header', { role: 'rowgroup' });
     const edit = (row: GridRow<T>, col: ColumnDef<T>, ri: number, ci: number, initial?: string) => this.#makeEditor(row, col, ri, ci, initial);
     this.#body = new BodyRenderer<T>(this.#ctx, edit);
     this.#pinnedTop = new BodyRenderer<T>(this.#ctx, edit, 'top');
@@ -975,7 +998,7 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
       b.onRenderers = () => this.#onRenderers();
     }
     this.#topEl = el('div', 'top');
-    this.#topEl.append(this.#header.el, this.#pinnedTop.el);
+    this.#topEl.append(this.#headerEl, this.#pinnedTop.el);
     viewport.append(this.#topEl, this.#body.el, this.#pinnedBottom.el);
     this.#overlayEl = el('div', 'overlay', { role: 'status' });
     this.#retryBtn = el('button', 'btn', { type: 'button' });
@@ -1018,7 +1041,10 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
     this.#liveEl = el('div', 'sr-only', { 'aria-live': 'polite', role: 'status' });
     wrap.appendChild(this.#liveEl);
 
-    this.#addCss(SHADOW_STYLES);
+    const headerIn = headerPart.get();
+    this.#headerCss = Boolean(headerIn);
+    this.#addCss(headerIn ? SHADOW_STYLES + headerIn.HEADER_CSS + headerIn.HEADER_FEATURE_CSS + headerIn.HEADER_DIR_CSS : SHADOW_STYLES);
+    this.#startHeader();
     this.#loadTheme();
     this.#actionsEl = actions;
     this.#statusEl = status;
@@ -1061,7 +1087,7 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
     this.#zoomSlider.setAttribute('aria-label', t('zoom'));
     this.#zoomReset.title = t('zoomReset');
     this.#pager.relabel();
-    this.#header.reset();
+    this.#header?.refresh();
     this.#ui?.relabel();
     this.#extras?.relabel();
     this.#groupPanel?.relabel();
@@ -1343,7 +1369,7 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
       wrap: this.#wrapEl,
       grid: this.#gridEl,
       viewport: this.#viewportEl,
-      header: this.#header.el,
+      header: this.#headerEl,
       body: this.#body.el,
       pinned: [this.#pinnedTop.el, this.#pinnedBottom.el],
       actions: this.#actionsEl,
@@ -1482,10 +1508,11 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
       }
       this.#addCss(m.CHROME_CSS);
       const navHooks: HeaderNavHooks<T> = {
-        layout: () => this.#layout,
+        layout: () => this.#colLayout,
         floatingFilters: () => this.hasAttribute('floating-filters'),
         collapsed: () => this.#collapsedBands,
-        toggleBand: (name, keys) => this.#toggleBand(name, keys),
+        toggleBand: (key, keys) => this.#toggleBand(key, keys),
+        groupKeys: (key, level) => this.#groupKeys(key, level),
         openMenu: (colKey, anchor, below) => {
           const col = this.engine.getState().visibleColumns.find((c) => c.key === colKey);
           if (!col) return;
@@ -1499,13 +1526,12 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
         selectCell: (r, c) => this.#selection.select(r, c),
         scrollToColumn: (ci) => this.#ensureColumnVisible(ci),
         changed: () => this.#paint(),
-        idOf: (level, ci) => `${this.#uid}-${level === 'band' ? 'hb' : level === 'filter' ? 'hf' : 'h'}-${ci}`,
+        idOf: (level, ci) => `${this.#uid}-hdr-${level}-${ci}`,
         byId: (id) => this.#shadow.getElementById(id),
       };
       this.#headerNav = new m.HeaderNav<T>(this.#ctx, navHooks);
       this.#groupPanel = new m.GroupPanel<T>(this.#ctx, this.#dragState);
       this.#gridEl.parentElement?.before(this.#groupPanel.el);
-      this.#header.bandRow = new m.BandRow<T>(this.#ctx, this.#header.hooks);
       this.#render();
     });
   }
@@ -1520,9 +1546,40 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
   }
 
   /** Collapses a group band to its first column, or opens it again. */
-  #toggleBand(name: string, keys: string[]): void {
-    const next = this.#collapsedBands[name] !== true;
-    this.#collapsedBands = { ...this.#collapsedBands, [name]: next };
+  /** Starts the header when its part is in, and asks for the part otherwise. The header draws as soon as it is there. */
+  #startHeader(): void {
+    const start = (m: NonNullable<ReturnType<typeof headerPart.get>>): void => {
+      if (this.#header) return;
+      this.#header = m.createHeaderView<T>(this.#headerEl);
+      // With the part in already the rules went in with the first style sheet
+      if (!this.#headerCss) this.#addCss(m.HEADER_CSS + m.HEADER_FEATURE_CSS + m.HEADER_DIR_CSS);
+    };
+    const have = headerPart.get();
+    if (have) return start(have);
+    void headerPart.load().then((m) => {
+      if (!m) return;
+      start(m);
+      if (this.#shellMounted) this.#paint();
+    }).catch(() => undefined);
+  }
+
+  /** The columns as the header lays them out. Kept while the columns, their widths and pins stay the same. */
+  #columnLayout(state: GridState<T>, lead: number): ColumnLayout<T> {
+    const key = [state.visibleColumns, state.resolvedWidths, state.columnWidths, state.pinnedColumns, lead];
+    if (!this.#colLayout || key.some((v, i) => v !== this.#colLayoutKey[i])) {
+      this.#colLayoutKey = key;
+      this.#colLayout = computeColumnLayout(state, 150, false, lead > 0);
+    }
+    return this.#colLayout;
+  }
+
+  #groupKeys(key: string, level: number): string[] {
+    return columnsInGroup(this.engine.getState().columns, key, level);
+  }
+
+  #toggleBand(key: string, keys: string[]): void {
+    const next = this.#collapsedBands[key] !== true;
+    this.#collapsedBands = { ...this.#collapsedBands, [key]: next };
     this.engine.setColumnsHidden(keys.slice(1), next);
   }
 
@@ -1554,18 +1611,6 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
   }
 
   // ==================== COLUMN SIZING ====================
-
-  #startResize(e: MouseEvent, col: ColumnDef<T>, width: number): void {
-    const startX = e.clientX;
-    const scale = drawnScale(this.#viewportEl);
-    const move = (ev: MouseEvent) => this.engine.setColumnWidth(col.key, width + (this.#rtl ? startX - ev.clientX : ev.clientX - startX) / scale);
-    const up = () => {
-      document.removeEventListener('mousemove', move, true);
-      document.removeEventListener('mouseup', up, true);
-    };
-    document.addEventListener('mousemove', move, true);
-    document.addEventListener('mouseup', up, true);
-  }
 
   #autosize(colKeys?: string[]): void {
     const s = this.engine.getState();
@@ -1680,13 +1725,34 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
     const rowWidth = Math.max(layout.totalWidth + lead, width);
     const rects = state.selectionRanges.map(normalizeRect);
     // The header goes first so its real height, which a theme or the filter row changes, sizes the body
-    if (!this.#chromeAsked && layout.cols.some((c) => bandName(c.col))) this.#loadChrome();
     const hideHeader = this.hideHeader;
-    this.#header.el.hidden = hideHeader;
+    this.#headerEl.hidden = hideHeader;
     if (hideHeader && this.#headerNav?.target) this.#headerNav.clear();
     const focus = hideHeader ? null : (this.#headerNav?.target ?? null);
+    const colLayout = this.#columnLayout(state, lead);
+    // The header keys load with the first group header, as the bands once did
+    if (!this.#chromeAsked && colLayout.bandRows > 0) this.#loadChrome();
     if (!hideHeader) {
-      this.#header.update({ state, layout, centerVisible, rowWidth, floatingFilters: floating, menuEnabled: true, focus, collapsed: this.#collapsedBands });
+      this.#headerEl.style.width = `${rowWidth}px`;
+      const first = centerVisible[0];
+      const last = centerVisible[centerVisible.length - 1];
+      this.#header?.update({
+        state,
+        layout: colLayout,
+        colStart: first ? first.ci : colLayout.leftCount,
+        colEnd: last ? last.ci + 1 : colLayout.leftCount,
+        gridId: this.#uid,
+        t: this.#ctx.t as unknown as HeaderTranslate,
+        showFloatingFilters: floating,
+        enableColumnMenu: true,
+        collapsedGroups: this.#collapsedBands,
+        focus,
+        engine: this.engine,
+        rtl: this.#rtl,
+        hooks: this.#headerHooks,
+        features: headerPart.get()?.headerFeatures as never,
+        text: { filterToText, parseFloatingFilter },
+      });
     }
     const rowHeight = this.engine.getDefaultRowHeight();
     const pinnedInput = (rows: GridRow<T>[]) => ({
@@ -1705,7 +1771,7 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
     this.#pinnedBottom.el.hidden = state.pinnedBottomRows.length === 0;
     if (state.pinnedTopRows.length > 0 || this.#pinnedTop.renderedRowCount > 0) this.#pinnedTop.update(pinnedInput(state.pinnedTopRows));
     if (state.pinnedBottomRows.length > 0 || this.#pinnedBottom.renderedRowCount > 0) this.#pinnedBottom.update(pinnedInput(state.pinnedBottomRows));
-    const headerRows = floating ? 2 : 1;
+    const headerRows = (floating ? 2 : 1) + colLayout.bandRows;
     const headerHeight = this.#topEl.offsetHeight || (hideHeader ? 0 : headerRows * FALLBACK_HEADER) + state.pinnedTopRows.length * rowHeight;
     const bottomHeight = this.#pinnedBottom.el.hidden ? 0 : this.#pinnedBottom.el.offsetHeight || state.pinnedBottomRows.length * rowHeight;
     const bodyHeight = Math.max(0, height - headerHeight - bottomHeight);
@@ -1753,6 +1819,7 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
       spans,
       viewWidth: width,
       hideHeader,
+      bandRows: colLayout.bandRows,
     });
 
     // An editor whose cell was recycled or scrolled away is gone, so leave edit mode or the keyboard stays dead
@@ -1784,7 +1851,7 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
 
     const rowCount = state.visibleRows.length;
     const hideHeader = this.hideHeader;
-    this.#gridEl.setAttribute('aria-rowcount', state.serverSide.moreRows ? '-1' : String(rowCount + (hideHeader ? 0 : 1)));
+    this.#gridEl.setAttribute('aria-rowcount', state.serverSide.moreRows ? '-1' : String(rowCount + (hideHeader ? 0 : 1 + (this.#colLayout?.bandRows ?? 0))));
     this.#gridEl.setAttribute('aria-colcount', String(state.visibleColumns.length));
     this.#clearFiltersBtn.hidden = !(state.filters.length > 0 || state.compoundFilter || state.quickSearch);
     this.#pager.update(state);
