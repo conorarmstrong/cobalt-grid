@@ -114,16 +114,6 @@
         "grouping-prop-fields.test.tsx": 1
       }
     },
-    "rowEditing": {
-      "step": 6,
-      "needs": "row edit mode",
-      "tests": 15,
-      "files": {
-        "cell-editing.test.tsx": 11,
-        "edit-extras.test.tsx": 2,
-        "row-features.test.tsx": 2
-      }
-    },
     "fullWidth": {
       "step": 5,
       "needs": "full-width rows and detail panels",
@@ -255,14 +245,6 @@
       "files": {
         "find.test.tsx": 5,
         "grouping-ui.test.tsx": 1
-      }
-    },
-    "editorPlacement": {
-      "step": 6,
-      "needs": "pop-up and dialog editors",
-      "tests": 5,
-      "files": {
-        "edit-extras.test.tsx": 5
       }
     },
     "pinnedSelect": {
