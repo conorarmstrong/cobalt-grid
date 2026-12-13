@@ -695,6 +695,10 @@ export interface SortWorkerOptions {
   worker: Worker | (() => Worker);
   /** The fewest rows worth sending away. Default 50000. */
   minRows?: number;
+  /** Also filter and search in the worker. Updates arrive later. Default false. */
+  filter?: boolean;
+  /** Also work out groups and their aggregates in the worker. Updates arrive later. Default false. */
+  group?: boolean;
 }
 
 /** A built-in sort type, or the name of one you registered in `GridOptions.sortTypes`. */

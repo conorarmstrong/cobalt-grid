@@ -2,7 +2,7 @@ import { foldCase, getCellValue, sortRows, type FilterRowsOptions } from '../dat
 import { foldAccents, parseSearchTerms } from '../filter-match.js';
 import { cellText } from '../rich-types.js';
 import type { ColumnDef, GridOptions, GridRow, GridState } from '../types.js';
-import { sortInWorker } from './worker-sort.js';
+import { filterInWorker, sortInWorker } from './worker-sort.js';
 import { resolveSortType } from './sort-types.js';
 
 /**
@@ -74,4 +74,15 @@ export function sortWithExtras<T>(
   if (state.filterOptions?.search?.rank) sorted = rankBySearch(sorted, state.columns, state.quickSearch, state.filterOptions);
   const out = postSort?.(sorted, { sortModel: state.sortModel, columns: state.columns, quickSearch: state.quickSearch });
   return Array.isArray(out) ? out : sorted;
+}
+
+/** The filter step: in the worker when `sortWorker.filter` is on and the filter can go there. Gives nothing when the page should filter. */
+export function filterWithWorker<T>(
+  rows: GridRow<T>[],
+  state: GridState<T>,
+  options: Pick<GridOptions<T>, 'sortWorker'>,
+  refresh: () => void
+): GridRow<T>[] | undefined {
+  const w = options.sortWorker;
+  return w && filterInWorker(w, rows, state.columns, state.filters, state.compoundFilter, state.quickSearch, state.filterOptions, refresh);
 }

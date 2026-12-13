@@ -140,7 +140,9 @@ export interface TreeOps<T = Record<string, unknown>> {
 type SortOptions<T> = Pick<GridOptions<T>, 'sortTypes' | 'postSort' | 'sortWorker'>;
 
 export interface RowPipelineHook<T = Record<string, unknown>> {
-  transformRows?: (rows: GridRow<T>[], state: GridState<T>) => GridRow<T>[];
+  transformRows?: (rows: GridRow<T>[], state: GridState<T>, options?: SortOptions<T>, refresh?: () => void) => GridRow<T>[];
+  /** Filters in a worker when `sortWorker.filter` is on. Gives nothing when the page should filter. */
+  filterRows?: (rows: GridRow<T>[], state: GridState<T>, options: SortOptions<T>, refresh: () => void) => GridRow<T>[] | undefined;
   /** Widens the rows a filter matched, as `treeData.filterMode` asks. Without a hook that has it, matches stay as they are. */
   treeFilter?: (all: GridRow<T>[], matched: GridRow<T>[], tree: TreeDataConfig<T>) => GridRow<T>[];
   transformColumns?: (columns: ColumnDef<T>[], state: GridState<T>) => ColumnDef<T>[];
@@ -302,6 +304,7 @@ export class GridEngine<T = Record<string, unknown>> {
     fFilters?: ColumnFilter[];
     fCompound?: CompoundFilter | null;
     fSearch?: string;
+    fVer?: number;
     fOptions?: FilterRowsOptions<T>;
     fDay?: string;
     fTreeEnabled?: boolean;
@@ -1496,6 +1499,8 @@ export class GridEngine<T = Record<string, unknown>> {
     const day = relativeFilterDay(s.filters, s.compoundFilter, s.filterOptions);
     const t = s.treeData;
     const treeFilter = t.enabled && t.filterMode && t.filterMode !== 'strict' ? this.#pipelineHooks.find((h) => h.treeFilter)?.treeFilter : undefined;
+    // A filter in a worker answers later, and the answer is a new version
+    const fv = this.#sortOptions.sortWorker?.filter ? this.#sortVer : 0;
     if (
       c.filtered &&
       c.fDay === day &&
@@ -1506,6 +1511,7 @@ export class GridEngine<T = Record<string, unknown>> {
       c.fCompound === s.compoundFilter &&
       c.fSearch === s.quickSearch &&
       c.fOptions === s.filterOptions &&
+      c.fVer === fv &&
       c.fTreeEnabled === t.enabled &&
       c.fTreeFilterMode === t.filterMode &&
       c.fTreeFilter === treeFilter &&
@@ -1519,15 +1525,9 @@ export class GridEngine<T = Record<string, unknown>> {
     } else {
       this.#syncSearchCache();
       const sourceRows = s.hiddenRowIds.size > 0 ? s.rawRows.filter((r) => !s.hiddenRowIds.has(r.id)) : s.rawRows;
-      filtered = applyFilters(
-        sourceRows,
-        s.columns,
-        s.filters,
-        s.compoundFilter,
-        s.quickSearch,
-        this.#searchCache,
-        s.filterOptions
-      );
+      filtered =
+        this.#pipelineHooks.find((h) => h.filterRows)?.filterRows?.(sourceRows, s, this.#sortOptions, this.#refreshSort) ??
+        applyFilters(sourceRows, s.columns, s.filters, s.compoundFilter, s.quickSearch, this.#searchCache, s.filterOptions);
       if (treeFilter) filtered = treeFilter(sourceRows, filtered, t);
       c.fRaw = s.rawRows;
       c.fHidden = s.hiddenRowIds;
@@ -1536,6 +1536,7 @@ export class GridEngine<T = Record<string, unknown>> {
       c.fCompound = s.compoundFilter;
       c.fSearch = s.quickSearch;
       c.fOptions = s.filterOptions;
+      c.fVer = fv;
       c.fDay = day;
       c.fTreeEnabled = t.enabled;
       c.fTreeFilterMode = t.filterMode;
@@ -1674,7 +1675,7 @@ export class GridEngine<T = Record<string, unknown>> {
     let processed = sorted;
     for (const hook of this.#pipelineHooks) {
       if (hook.transformRows) {
-        processed = hook.transformRows(processed, s);
+        processed = hook.transformRows(processed, s, this.#sortOptions, this.#refreshSort);
       }
     }
 

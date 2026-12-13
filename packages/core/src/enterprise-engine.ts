@@ -25,7 +25,9 @@ import { querySignature } from './server-total.js';
 import { fetchBlock, nextCacheGeneration, resolveLevelSize } from './server-blocks.js';
 import { relativeFilterDay } from './relative-day.js';
 import { getNestedChildren } from './internal/tree-helpers.js';
-import { sortWithExtras } from './internal/search-rank.js';
+import { filterWithWorker, sortWithExtras } from './internal/search-rank.js';
+import { groupInWorker } from './internal/worker-sort.js';
+import type { GroupNode, GroupPlan } from './internal/worker-group.js';
 import { expandTreeFilterMatches } from './internal/tree-filter.js';
 import type {
   AggregationFnName,
@@ -74,7 +76,7 @@ export function buildGroupedRows<T = Record<string, unknown>>(
   columns: ColumnDef<T>[],
   grouping: GroupingState,
   labels?: EnterpriseLabels,
-  options: { totals?: TotalsPosition | null } = {}
+  options: { totals?: TotalsPosition | null; plan?: { rows: GridRow<T>[]; plan: GroupPlan } } = {}
 ): GridRow<T>[] {
   if (grouping.columns.length === 0) return rows;
 
@@ -156,11 +158,15 @@ export function buildGroupedRows<T = Record<string, unknown>>(
     depth: number,
     parentGroupKey: string,
     out: GridRow<T>[],
-    parentAgg: Record<string, unknown> = rootAgg
+    parentAgg: Record<string, unknown> = rootAgg,
+    nodes?: GroupNode[]
   ): void => {
     const groupCol = groupCols[depth];
-    const buckets = new Map<string | symbol, { value: unknown; items: GridRow<T>[] }>();
-    for (const row of levelRows) {
+    type Bucket = { value: unknown; items: GridRow<T>[]; node?: GroupNode };
+    const buckets = new Map<string | symbol, Bucket>();
+    // A plan from a worker has the groups of this level, with their rows and aggregates
+    if (nodes) for (const n of nodes) buckets.set(n.id ?? BLANK_BUCKET, { value: n.value, items: options.plan!.rows.slice(n.start, n.end), node: n });
+    else for (const row of levelRows) {
       const val = groupCol.groupBy ? groupByValue(groupCol.groupBy, getCellValue(row, groupCol), row) : getCellValue(row, groupCol);
       const bucketId = val === null || val === undefined ? BLANK_BUCKET : plainText(val, groupCol.dataType === 'date' && !groupCol.groupBy);
       let bucket = buckets.get(bucketId);
@@ -173,8 +179,8 @@ export function buildGroupedRows<T = Record<string, unknown>>(
 
     const isLast = depth + 1 >= groupCols.length;
     const aggregatesOf = aggregatesOfItems;
-    type Entry = { bucketId: string | symbol; bucket: { value: unknown; items: GridRow<T>[] }; summary?: Record<string, unknown> };
-    let entries: Entry[] = Array.from(buckets, ([bucketId, bucket]) => ({ bucketId, bucket }));
+    type Entry = { bucketId: string | symbol; bucket: Bucket; summary?: Record<string, unknown> };
+    let entries: Entry[] = Array.from(buckets, ([bucketId, bucket]) => ({ bucketId, bucket, summary: bucket.node?.summary }));
     // Rows with no value here stop at this level, after the groups
     const unbalanced: GridRow<T>[] = [];
     if (grouping.allowUnbalancedGroups && buckets.has(BLANK_BUCKET)) {
@@ -274,7 +280,7 @@ export function buildGroupedRows<T = Record<string, unknown>>(
         if (options.totals === 'top') out.push(totalRow);
       }
       if (!isLast) {
-        buildLevel(bucket.items, depth + 1, groupKey, out, ownAgg);
+        buildLevel(bucket.items, depth + 1, groupKey, out, ownAgg, bucket.node?.kids);
       } else {
         for (const leaf of bucket.items) {
           out.push({ ...leaf, depth: depth + 1 });
@@ -286,7 +292,7 @@ export function buildGroupedRows<T = Record<string, unknown>>(
   };
 
   const result: GridRow<T>[] = [];
-  buildLevel(rows, 0, '', result);
+  buildLevel(rows, 0, '', result, rootAgg, options.plan?.plan.nodes);
   return result;
 }
 
@@ -1423,6 +1429,8 @@ export function createEnterprisePipelineHook<T = Record<string, unknown>>(option
   setLabels(labels: EnterpriseLabels | undefined): void;
 } {
   let labels = options.labels;
+  /** The groups made last, shown while a worker works out new ones */
+  let lastGrouped: GridRow<T>[] | null = null;
   let serverGrandMemo: { values: Record<string, unknown>; columns: ColumnDef<T>[]; at: TotalsPosition; row: GridRow<T> } | null = null;
   let grandMemo: { rows: GridRow<T>[]; columns: ColumnDef<T>[]; at: TotalsPosition; row: GridRow<T> } | null = null;
   // GridEngine resolves columns BEFORE rows, so pivot columns must be derived here
@@ -1487,7 +1495,8 @@ export function createEnterprisePipelineHook<T = Record<string, unknown>>(option
     treeFilter: expandTreeFilterMatches,
     treeOps,
     sortRows: sortWithExtras,
-    transformRows(rows, state) {
+    filterRows: filterWithWorker,
+    transformRows(rows, state, options, refresh) {
       if (pivotIsActive(state.pivot)) {
         const m = tableMemo;
         if (m && m.rows === rows && m.columns === state.columns && m.pivot === state.pivot && m.labels === labels && m.sortModel === state.sortModel) {
@@ -1502,7 +1511,10 @@ export function createEnterprisePipelineHook<T = Record<string, unknown>>(option
       if (state.treeData.enabled) {
         next = buildTreeRows(next, state.treeData, state.columns);
       } else if (state.grouping.columns.length > 0) {
-        next = buildGroupedRows(next, state.columns, state.grouping, labels, { totals: state.totals?.groupTotals });
+        // In a worker the groups come back later: until then the last groups stay, or the rows ungrouped
+        const worked = options?.sortWorker && refresh ? groupInWorker(options.sortWorker, next, state.columns, state.grouping, refresh) : undefined;
+        next = worked === null ? (lastGrouped ?? next) : buildGroupedRows(next, state.columns, state.grouping, labels, { totals: state.totals?.groupTotals, plan: worked });
+        lastGrouped = next;
       }
 
       if (state.masterDetail.enabled) {
