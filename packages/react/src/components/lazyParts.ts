@@ -11,9 +11,10 @@ export const findPart = createLazyPart('find', withLocaleText(() => import('./gr
 export const touchPart = createLazyPart('touch', withLocaleText(() => import('./grid/touchInput.js')));
 export const editorsPart = createLazyPart('editors', withLocaleText(() => import('./grid/ExtraEditors.js')));
 
-export type GridPart = 'formulas' | 'export' | 'menus' | 'chart' | 'search' | 'find' | 'touch' | 'editors' | 'filters' | 'filterBuilder' | 'pivotPanel' | 'formulaAssist' | 'sheetDialogs' | 'sidebar' | 'panels' | 'expression' | 'content' | 'footer' | 'infer' | 'columns' | 'rowDrag' | 'viewModes' | 'propertyGrid';
+export type GridPart = 'formulas' | 'export' | 'menus' | 'chart' | 'search' | 'find' | 'touch' | 'editors' | 'filters' | 'filterBuilder' | 'filterTools' | 'pivotPanel' | 'formulaAssist' | 'sheetDialogs' | 'sidebar' | 'panels' | 'expression' | 'content' | 'footer' | 'infer' | 'columns' | 'rowDrag' | 'viewModes' | 'propertyGrid';
 export const filtersPart = createLazyPart('filters', withLocaleText(() => import('./grid/FiltersPanel.js')));
 export const filterBuilderPart = createLazyPart('filterBuilder', withLocaleText(() => import('./grid/FilterBuilder.js')));
+export const filterToolsPart = createLazyPart('filterTools', withLocaleText(() => import('./grid/filterTools.js')));
 
 export const pivotPanelPart = createLazyPart('pivotPanel', withLocaleText(() => import('./PivotPanelView.js')));
 
@@ -67,6 +68,7 @@ const loaders: Record<GridPart | 'fill' | 'remoteCursors' | 'extras', () => Prom
   editors: () => editorsPart.preload(),
   filters: () => filtersPart.preload(),
   filterBuilder: () => filterBuilderPart.preload(),
+  filterTools: () => filterToolsPart.preload(),
   pivotPanel: () => pivotPanelPart.preload(),
   formulaAssist: () => formulaAssistPart.preload(),
   sheetDialogs: () => sheetDialogsPart.preload(),

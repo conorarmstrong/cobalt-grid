@@ -5,6 +5,7 @@ import type { IconName, IconOverrides } from './icons.js';
 import type { LocaleText, Translate } from './locale.js';
 import type { StatusBarItem, ToolbarItem } from './Toolbar.js';
 import type { TooltipOptions } from './tooltips.js';
+import type { SavedFiltersOptions } from './filterTools.js';
 import type { PersistStateOptions } from '../../hooks/usePersistedState.js';
 
 /** What a side bar panel is told when it draws. */
@@ -18,6 +19,9 @@ export interface SideBarPanelParams<T = Record<string, unknown>> {
   /** The grid's `localeText` and `locale` */
   localeText?: Partial<LocaleText>;
   locale?: string;
+  /** The side bar's `savedFilters` and `filterExpression` options, for the built-in filters panel */
+  savedFilters?: boolean | SavedFiltersOptions;
+  filterExpression?: boolean;
 }
 
 /** A panel of your own. `icon` is a built-in icon name, or any element. */
@@ -42,6 +46,10 @@ export interface SideBarOptions<T = Record<string, unknown>> {
   position?: 'start' | 'end';
   /** The width of the open panel in pixels. Default 280. */
   width?: number;
+  /** Shows saved filters in the filters panel. `true` keeps them in memory, or give a `storageKey`, or a list and `onChange`. Default off. */
+  savedFilters?: boolean | SavedFiltersOptions;
+  /** Shows a box in the filters panel where a filter is typed as an expression. Default off. */
+  filterExpression?: boolean;
 }
 
 /** Props for the panels, the toolbar, the status bar, icons, tooltips, saved layouts and full screen. */

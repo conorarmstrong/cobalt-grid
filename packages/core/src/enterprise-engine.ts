@@ -1,6 +1,6 @@
 import { createTreeOps } from './tree-lazy.js';
 import { plainText } from './dates.js';
-import { applyFilters, getCellValue, sortRows } from './data-pipeline.js';
+import { applyFilters, compileColumnFilter, getCellValue, sortRows, type RowPredicate } from './data-pipeline.js';
 import {
   type PivotAggregate,
   buildOutline,
@@ -98,6 +98,58 @@ export function buildGroupedRows<T = Record<string, unknown>>(
   const rootAgg: Record<string, unknown> = {};
   for (const c of asPercent) rootAgg[c.field ?? c.key] = wholeOf(rows, c);
 
+  const aggregatesOfItems = (items: GridRow<T>[]): Record<string, unknown> => {
+    const data: Record<string, unknown> = {};
+    for (const aggCol of aggCols) {
+      const vals = new Array<unknown>(items.length);
+      for (let i = 0; i < items.length; i++) vals[i] = getCellValue(items[i], aggCol);
+      data[aggCol.field ?? aggCol.key] = computeAggregation(aggCol.aggFunc!, vals, items);
+    }
+    return data;
+  };
+  const tests = (grouping.groupFilter ?? []).filter((g) => colMap.has(g.colKey));
+  const fn = grouping.groupFilterFn;
+  const compiled = new Map<string, RowPredicate<T>>();
+  const passes =
+    tests.length > 0 || fn
+      ? (e: { bucketId: string | symbol; bucket: { value: unknown; items: GridRow<T>[] }; summary?: Record<string, unknown> }, depth: number): boolean => {
+          const items = e.bucket.items;
+          for (const g of tests) {
+            if (g.level !== undefined && g.level !== depth) continue;
+            const col = colMap.get(g.colKey)!;
+            let v: unknown;
+            if (g.aggFunc !== undefined && g.aggFunc !== col.aggFunc) {
+              v = computeAggregation(g.aggFunc as never, items.map((r) => getCellValue(r, col)), items);
+            } else {
+              e.summary ??= aggregatesOfItems(items);
+              v = e.summary[col.field ?? col.key];
+            }
+            const type = typeof v === 'number' || typeof v === 'bigint' ? 'number' : v instanceof Date ? 'date' : 'text';
+            const id = `${tests.indexOf(g)}:${type}`;
+            let test = compiled.get(id);
+            if (!test) {
+              const probe = { key: g.colKey, field: 'v', title: '', dataType: type } as ColumnDef<T>;
+              test = compileColumnFilter(g, probe);
+              compiled.set(id, test);
+            }
+            if (!test({ id: 'group', data: { v } as T })) return false;
+          }
+          if (fn) {
+            e.summary ??= aggregatesOfItems(items);
+            const blank = e.bucketId === BLANK_BUCKET;
+            return fn({
+              column: groupCols[depth].key,
+              label: blank ? '(Blank)' : (e.bucketId as string),
+              value: blank ? null : e.bucket.value,
+              count: items.length,
+              depth,
+              aggregates: e.summary,
+            });
+          }
+          return true;
+        }
+      : null;
+
   const buildLevel = (
     levelRows: GridRow<T>[],
     depth: number,
@@ -119,15 +171,7 @@ export function buildGroupedRows<T = Record<string, unknown>>(
     }
 
     const isLast = depth + 1 >= groupCols.length;
-    const aggregatesOf = (items: GridRow<T>[]): Record<string, unknown> => {
-      const data: Record<string, unknown> = {};
-      for (const aggCol of aggCols) {
-        const vals = new Array<unknown>(items.length);
-        for (let i = 0; i < items.length; i++) vals[i] = getCellValue(items[i], aggCol);
-        data[aggCol.field ?? aggCol.key] = computeAggregation(aggCol.aggFunc!, vals, items);
-      }
-      return data;
-    };
+    const aggregatesOf = aggregatesOfItems;
     type Entry = { bucketId: string | symbol; bucket: { value: unknown; items: GridRow<T>[] }; summary?: Record<string, unknown> };
     let entries: Entry[] = Array.from(buckets, ([bucketId, bucket]) => ({ bucketId, bucket }));
     // Rows with no value here stop at this level, after the groups
@@ -136,6 +180,7 @@ export function buildGroupedRows<T = Record<string, unknown>>(
       unbalanced.push(...buckets.get(BLANK_BUCKET)!.items);
       entries = entries.filter((e) => e.bucketId !== BLANK_BUCKET);
     }
+    if (passes) entries = entries.filter((e) => passes(e, depth));
     const manual = grouping.groupOrder?.[groupCol.key];
     const compare = grouping.groupComparator;
     if (manual || compare) {

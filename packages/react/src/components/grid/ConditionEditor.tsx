@@ -29,6 +29,8 @@ export interface ConditionEditorProps<T> {
   manual?: boolean;
   /** Filled with what the buttons under the editor call. */
   apiRef?: MutableRefObject<ConditionApi | null>;
+  /** Takes the filter in place of `engine.setColumnFilter`. Used when a value list shares the column. */
+  onSet?: (filter: ColumnFilter | null) => void;
 }
 
 /** What the Apply and Clear buttons of the filter menu call. */
@@ -86,7 +88,12 @@ export function buildFilter(
  * The condition tab of the filter menu: one or more conditions on a column, joined by AND or OR.
  * Each row applies after a short pause once it is filled in, as the single box always did.
  */
-export function ConditionEditor<T>({ column, engine, state, t, choices, inputType, isPercent, existing, manual, apiRef }: ConditionEditorProps<T>) {
+export function ConditionEditor<T>({ column, engine, state, t, choices, inputType, isPercent, existing, manual, apiRef, onSet }: ConditionEditorProps<T>) {
+  const putNow = (f: ColumnFilter | null) => (onSet ? onSet(f) : engine.setColumnFilter(f, column.key));
+  // Read when it runs, so a new `onSet` on every render does not restart the pause
+  const putRef = useRef(putNow);
+  putRef.current = putNow;
+  const put = (f: ColumnFilter | null) => putRef.current(f);
   const params = column.filterParams;
   const minDay = inputType === 'date' ? dayText(params?.minDate) : undefined;
   const maxDay = inputType === 'date' ? dayText(params?.maxDate) : undefined;
@@ -105,7 +112,7 @@ export function ConditionEditor<T>({ column, engine, state, t, choices, inputTyp
   useEffect(() => {
     if (!dirty.current || manual) return;
     const handle = setTimeout(() => {
-      engine.setColumnFilter(buildFilter(column.key, rows, choices, logic, isPercent, match), column.key);
+      put(buildFilter(column.key, rows, choices, logic, isPercent, match));
     }, 160);
     return () => clearTimeout(handle);
   }, [rows, logic, engine, column.key, choices, isPercent, match, manual]);
@@ -115,7 +122,7 @@ export function ConditionEditor<T>({ column, engine, state, t, choices, inputTyp
   useEffect(() => {
     if (!apiRef) return;
     apiRef.current = {
-      apply: () => engine.setColumnFilter(buildFilter(column.key, latest.current.rows, choices, latest.current.logic, isPercent, match), column.key),
+      apply: () => put(buildFilter(column.key, latest.current.rows, choices, latest.current.logic, isPercent, match)),
       clear: () => {
         dirty.current = true;
         setRows([blankRow(choices, params?.defaultOperator)]);

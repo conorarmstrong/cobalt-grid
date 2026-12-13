@@ -1,7 +1,8 @@
 import { useMemo, useState } from 'react';
-import { type ColumnDef, type ColumnFilter, type GridEngine } from '@cobalt-grid/core';
-import { filterConditions, filterToText } from '@cobalt-grid/core/internal';
+import { type ColumnDef, type GridEngine } from '@cobalt-grid/core';
 import { useEngineState } from '../../hooks/useEngineState.js';
+import { filterSummary as summary } from './filterOps.js';
+import { FilterExpressionBox, SavedFilters, type SavedFiltersOptions } from './filterTools.js';
 import { FilterPanel } from './Menus.js';
 import { SearchBox } from './columnPanelParts.js';
 import { createTranslator, type LocaleText } from './locale.js';
@@ -14,29 +15,20 @@ export interface FiltersPanelProps<T> {
   /** BCP 47 locale for numbers and dates. */
   locale?: string;
   className?: string;
+  /** Shows the list of saved filters above the columns. `true` keeps them in memory. Default off. */
+  savedFilters?: boolean | SavedFiltersOptions;
+  /** Shows the box for a filter typed as an expression above the columns. Default off. */
+  expression?: boolean;
 }
 
 const offered = <T,>(c: ColumnDef<T>) => c.filterable !== false && c.dataType !== 'sparkline' && c.dataType !== 'actions';
-
-/** One line that says what a column's filter does. */
-function summary<T>(filters: ColumnFilter[], col: ColumnDef<T>): string {
-  return filters
-    .map((f) => {
-      if (f.operator === 'in' || f.operator === 'notIn') {
-        const n = Array.isArray(f.value) ? f.value.length : 1;
-        return `${f.operator === 'in' ? '' : '≠ '}${n}`;
-      }
-      return (filterConditions(f) ?? [f]).map((c) => filterToText({ ...c, colKey: f.colKey }, col) || String(c.operator)).join(f.extraLogic === 'OR' ? ' | ' : ' & ');
-    })
-    .join(' & ');
-}
 
 /**
  * Every filterable column with its filter editor, in one panel. A column's editor opens under its
  * name. Filters that are set show beside the names and can be removed. It is driven by `engine`,
  * so it can sit anywhere, such as in a side bar.
  */
-export function FiltersPanel<T>({ engine, localeText, locale, className }: FiltersPanelProps<T>) {
+export function FiltersPanel<T>({ engine, localeText, locale, className, savedFilters, expression }: FiltersPanelProps<T>) {
   const t = useMemo(() => createTranslator(localeText), [localeText]);
   const state = useEngineState(engine);
   const [open, setOpen] = useState<string | null>(null);
@@ -47,6 +39,8 @@ export function FiltersPanel<T>({ engine, localeText, locale, className }: Filte
 
   return (
     <div className={`cg-filters-panel${className ? ` ${className}` : ''}`} role="region" aria-label={t('filter')}>
+      {savedFilters && <SavedFilters engine={engine} localeText={localeText} {...(savedFilters === true ? {} : savedFilters)} />}
+      {expression && <FilterExpressionBox engine={engine} localeText={localeText} />}
       <SearchBox value={state.quickSearch} onChange={(v) => engine.setQuickSearch(v)} label="searchPlaceholder" t={t} />
       <SearchBox value={search} onChange={setSearch} label="searchColumns" t={t} />
       <div className="cg-filters-list">

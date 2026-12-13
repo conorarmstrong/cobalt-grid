@@ -65,6 +65,7 @@ Formulas, Excel and PDF export, menus, charts and the searchable drop-down edito
 | `preload(...parts)` | all three | Loads parts before they are needed, or every part when none is named. Resolves when they are ready and rejects if one cannot be loaded. |
 | `GridPart` | react | `'formulas' \| 'export' \| 'menus' \| 'chart' \| 'search' \| 'find' \| 'touch' \| 'editors' \| 'filters' \| 'filterBuilder' \| 'pivotPanel' \| 'formulaAssist' \| 'sheetDialogs' \| 'sidebar' \| 'panels' \| 'expression' \| 'content' \| 'footer' \| 'infer' \| 'columns' \| 'rowDrag'`. What `preload` takes in React. `'search'` is the searchable drop-down editor and `'editors'` the ready-made editors of a column's `editor`. `'filters'` and `'filterBuilder'` are the standalone [FiltersPanel and FilterBuilder](#filterspanel-and-filterbuilder). `'formulaAssist'` is the help while a formula is typed. `'sheetDialogs'` is the note editor and the conditional formatting panel. `'sidebar'` is the side bar. `'panels'` is the code behind `tooltips`, `enableFullScreen` and `persistState`. `'expression'` reads calculated columns and draws their form, `'content'` draws tags, links, pictures, avatars, buttons and Markdown, `'footer'` draws column footers and `'infer'` reads column types from the data. `'columns'` is the code for header drags that pin and hide, `selectColumnOnHeaderClick`, `headerHeight: 'auto'`, `headerComponent` and `columnGroupShow`. `'rowDrag'` is row dragging. `'extras'` is the code behind `titleBar`, `popups`, `emptyAreaMenu`, `scrollAxisLock` and `alwaysShowScrollbars`, which `preload()` with no names loads too. `'export'` also loads the code that writes export files. |
 | `GridPart` | react | `'formulas' \| 'export' \| 'menus' \| 'chart' \| 'search' \| 'find' \| 'touch' \| 'editors' \| 'filters' \| 'filterBuilder' \| 'pivotPanel' \| 'formulaAssist' \| 'sheetDialogs' \| 'sidebar' \| 'panels' \| 'expression' \| 'content' \| 'footer' \| 'infer' \| 'columns' \| 'rowDrag' \| 'viewModes' \| 'propertyGrid'`. What `preload` takes in React. `'search'` is the searchable drop-down editor and `'editors'` the ready-made editors of a column's `editor`. `'filters'` and `'filterBuilder'` are the standalone [FiltersPanel and FilterBuilder](#filterspanel-and-filterbuilder). `'formulaAssist'` is the help while a formula is typed. `'sheetDialogs'` is the note editor and the conditional formatting panel. `'sidebar'` is the side bar. `'panels'` is the code behind `tooltips`, `enableFullScreen` and `persistState`. `'expression'` reads calculated columns and draws their form, `'content'` draws tags, links, pictures, avatars, buttons and Markdown, `'footer'` draws column footers and `'infer'` reads column types from the data. `'columns'` is the code for header drags that pin and hide, `selectColumnOnHeaderClick`, `headerHeight: 'auto'`, `headerComponent` and `columnGroupShow`. `'rowDrag'` is row dragging. `'viewModes'` is the code for `pageScroll`, `cardView` and `alignedGrids`. `'propertyGrid'` is the code of `PropertyGrid`. `'export'` also loads the code that writes export files. |
+| `GridPart` | react | `'formulas' \| 'export' \| 'menus' \| 'chart' \| 'search' \| 'find' \| 'touch' \| 'editors' \| 'filters' \| 'filterBuilder' \| 'pivotPanel' \| 'formulaAssist' \| 'sheetDialogs' \| 'sidebar' \| 'panels' \| 'expression' \| 'content' \| 'footer' \| 'infer' \| 'columns' \| 'rowDrag'`. What `preload` takes in React. `'search'` is the searchable drop-down editor and `'editors'` the ready-made editors of a column's `editor`. `'filters'` and `'filterBuilder'` are the standalone [FiltersPanel and FilterBuilder](#filterspanel-and-filterbuilder). `'filterTools'` is the code of `filterPills` and of the [saved filters, expression box and pills](#saved-filters-the-expression-box-and-pills). `'formulaAssist'` is the help while a formula is typed. `'sheetDialogs'` is the note editor and the conditional formatting panel. `'sidebar'` is the side bar. `'panels'` is the code behind `tooltips`, `enableFullScreen` and `persistState`. `'expression'` reads calculated columns and draws their form, `'content'` draws tags, links, pictures, avatars, buttons and Markdown, `'footer'` draws column footers and `'infer'` reads column types from the data. `'columns'` is the code for header drags that pin and hide, `selectColumnOnHeaderClick`, `headerHeight: 'auto'`, `headerComponent` and `columnGroupShow`. `'rowDrag'` is row dragging. `'export'` also loads the code that writes export files. |
 | `CorePart` | core, web-components | `'formulas' \| 'export' \| 'enterprise' \| 'text'`. What `preload` takes elsewhere. `'enterprise'` is the code for grouping, tree data, pivot, master-detail and server-side rows. It loads when an option turns one of them on. `'text'` is the CSV, JSON and Markdown writers. |
 | `ElementPart` | web-components | `CorePart \| 'themes'`. What the element's `preload` takes. `'themes'` is the variables of `paper`, `midnight`, `liquid-glass`, `compact-terminal` and `high-contrast`. It loads when a grid uses one of them, and the grid shows the default theme until it arrives. `obsidian`, `alpine` and `auto` are in the first load. |
 | `FORMULA_LOADING` | react | The `…` a formula cell reads as while formulas load. |
@@ -103,6 +104,7 @@ Formulas, Excel and PDF export, menus, charts and the searchable drop-down edito
 | `showGroupPanel` | `boolean` | `false` | A bar above the header. Drop a column header on it to group by that column. |
 | `groupPanelShow` | `'always' \| 'onlyWhenGrouping' \| 'never'` | none | When the group panel shows. `'onlyWhenGrouping'` shows it only while rows are grouped. When set it takes the place of `showGroupPanel`. Without it, the panel follows `showGroupPanel`, and is `'always'` when `groupPanelPosition` is `'sideBar'`. See [Group panel](#group-panel). |
 | `groupPanelPosition` | `'top' \| 'sideBar'` | `'top'` | Where the group panel is. `'sideBar'` puts it in the side bar as a Row groups panel, and needs `sideBar`. |
+| `filterPills` | `boolean \| Array<'filters' \| 'groups' \| 'columns'>` | off | A bar of pills above the header for the filters, the grouped columns and the shown columns. See [FilterPills](#saved-filters-the-expression-box-and-pills). React only. |
 | `enableContextMenu` | `boolean` | `true` | Right-click menu on body cells. |
 | `enableColumnMenu` | `boolean` | `true` | Menu button on each header, and right-click on a header. |
 | `userColumns` | `boolean` | `false` | Adds Add column, Duplicate column and Remove column to the column menu (keys `addColumn`, `duplicateColumn`, `removeColumn`, with `separatorColumns` before them). See [Adding, duplicating and removing columns](#adding-duplicating-and-removing-columns). React only. |
@@ -1349,6 +1351,7 @@ The value goes to `onChange`, and is stored as `{ operator: 'custom', value }`. 
 | `values` | `Array<unknown \| FilterValueOption> \| ((params: FilterValuesParams) => Promise<Array<unknown \| FilterValueOption>>)` | the column's values | The value list, in your order and with your labels. An entry is a value, or `{ value, label }`. A function is called when the menu opens and again 250 ms after the user stops typing in the search box, with the text typed. It is meant for a server, which narrows the list. It shows a loading line, and an error line with Retry. An answer to an older call is dropped. Ticking a value keeps the values in the filter that the answer does not list. With `values`, the list tab is always offered, and server-side grids get a list too. |
 | `valueCounts` | `boolean` | `false` | Show how many rows hold each value, among the rows the column's own filter is not hiding. It reads every row when the menu opens and when other filters change. Server-side grids show no counts. |
 | `valuesFollowFilters` | `boolean` | `false` | List only the values that some row passing the other filters and the quick search still holds, so the list shrinks as other filters change. A value the column's own filter names stays listed, so it can be changed. It reads every row when the menu opens and when other filters change. Not for server-side grids or a `values` function. |
+| `multi` | `boolean` | `false` | The filter menu shows the value list and the conditions together, and both filter the column, so a row must pass both. They are stored as two filters on the column: a set filter (`in` or `notIn`) and a condition filter. Without it the menu has a tab for each and keeps one. Ignored with `control` or a `filterComponent`. |
 | `valueTree` | `boolean \| ((value: unknown) => string[] \| null)` | `false` | Show the value list as a tree, with a three-state box on every node. `true` groups a date column as year, month and day. A function gives the path of a value from the top down, such as `['Europe', 'Ireland']`, or `null` to list the value at the top by itself. A branch box ticks every value under it. The filter is the same `in` or `notIn` filter. Searching opens the tree and keeps matching branches. With `valueCounts`, a branch shows the rows under it. Not for a `values` function. |
 
 A `relative` condition is stored as `{ operator: 'relative', value: 'thisWeek' }`. It is read when the filter runs, from the local date, as a range of whole days. It works on `date` and `datetime` columns, and a `datetime` compares days. A filter kept over midnight moves to the new day the next time the grid filters or asks for rows. A server-side grid sends it as it is, and your data source works out the dates. A new day counts as a new query, so cached blocks and the data source `cache` are not reused across midnight. `@cobalt-grid/sync` sends the dates the name covers today, counting weeks from the column's `filterParams.weekStartsOn`. A name that is not a `RelativeDate` matches nothing, and `getFilterProblems` reports `unknownRelativeDate`.
@@ -2038,6 +2041,8 @@ Tooltips are for the pointer. Keyboard users read a cut-off cell in the formula 
 | `onOpenChange` | `(key: string \| null) => void` | none | Fired when a panel opens or closes. |
 | `position` | `'start' \| 'end'` | `'end'` | The edge it sits on. It follows the layout direction. |
 | `width` | `number` | `280` | Width of the open panel in pixels. |
+| `savedFilters` | `boolean \| SavedFiltersOptions` | off | Shows a saved filters list at the top of the filters panel. `true` keeps the list in memory. |
+| `filterExpression` | `boolean` | `false` | Shows the filter expression box at the top of the filters panel. |
 
 A panel of your own is `SideBarPanel<T>`: `{ key, title, icon?, render }`. `icon` is an `IconName` or any element, and `render` gets `SideBarPanelParams<T>`: `{ api, engine, state, t, close }`.
 
@@ -2266,7 +2271,7 @@ How the operators behave is described under [Filtering](GETTING_STARTED.md#filte
 | `SmartFillOptions` | `{ isFormulaColumn?: (colIndex: number) => boolean }`. Options for `computeSmartFill`. |
 | `FillRule` | `(cell: FillRuleCell) => unknown`. The value for the cell, or `undefined` to leave it to the built-in fill. |
 | `FillOperationParams<T>` | `values`, `index`, `direction`, `row: GridRow<T>`, `column: ColumnDef<T>`, `rowIndex`, `colIndex`. See `fillOperation`. |
-| `GroupingState` | `columns: ColumnKey[]`, `expandedGroups: Record<string, boolean>`, `defaultExpanded?: boolean`, `expandLevel?: number`. `expandLevel` replaces `defaultExpanded` for groups with no entry in `expandedGroups`: a group opens when it is nested less than `expandLevel` deep. Group keys look like `region=EMEA` and nested keys join with `::`. `groupOrder?: Record<ColumnKey, string[]>`, `groupComparator?: (a: GroupOrderEntry, b: GroupOrderEntry) => number`, `hideSingleRowGroups?: boolean` and `allowUnbalancedGroups?: boolean` shape the groups. See [Ordering and shaping groups](#ordering-and-shaping-groups). |
+| `GroupingState` | `columns: ColumnKey[]`, `expandedGroups: Record<string, boolean>`, `defaultExpanded?: boolean`, `expandLevel?: number`. `expandLevel` replaces `defaultExpanded` for groups with no entry in `expandedGroups`: a group opens when it is nested less than `expandLevel` deep. Group keys look like `region=EMEA` and nested keys join with `::`. `groupOrder?: Record<ColumnKey, string[]>`, `groupComparator?: (a: GroupOrderEntry, b: GroupOrderEntry) => number`, `hideSingleRowGroups?: boolean` and `allowUnbalancedGroups?: boolean` shape the groups. `groupFilter?: GroupFilter[]` and `groupFilterFn?: (group: GroupOrderEntry) => boolean` keep only the groups that pass a test of their aggregates. See [Ordering and shaping groups](#ordering-and-shaping-groups). |
 | `GroupPanelShow` | `'always' \| 'onlyWhenGrouping' \| 'never'`. See [Group panel](#group-panel). |
 | `GroupOrderEntry` | `column: ColumnKey`, `label: string`, `value: unknown`, `count: number`, `depth: number`, `aggregates: Record<string, unknown>`. What `groupComparator` is given for each of the two groups. |
 | `TreeDataConfig<T>` | `enabled`, `getDataPath?: (data: T) => string[]`, `idField?`, `parentIdField?`, `childrenField?: keyof T & string`, `getSubRows?: (data: T) => readonly T[] \| undefined \| null`, `filterMode?: TreeFilterMode`, `expandedIds?: Record<string, boolean>`, `defaultExpanded?`, `expandLevel?: number` (as on `GroupingState`, for tree depth), `aggregate?: boolean`. Supports path arrays (`getDataPath`), adjacency lists (`parentIdField`), or nested child lists (`childrenField` / `getSubRows`). `TreeFilterMode` is `'strict' \| 'includeParents' \| 'includeChildren' \| 'includeBoth'` (default `'strict'`). `aggregate` is off by default. See [Tree aggregation](#tree-aggregation). `accordion?`, `foldersFirst?` and `guideLines?` are described in [Tree options](#tree-options). `getChildren?`, `hasChildren?` and `loadState?` load children when a node opens, as in [Lazy tree children](#lazy-tree-children). |
@@ -2437,6 +2442,9 @@ Row groups appear in the order their first row has, so they follow the sort of t
 - **Changing it.** `engine.setGrouping({ groupOrder })` sets the order of every column. Set it to `undefined` to go back to the order of the rows.
 - **`hideSingleRowGroups`.** A group that holds one row is not drawn. The row sits where the group would, one level in from its parent. The group's totals row goes with it.
 - **`allowUnbalancedGroups`.** A row with no value for a grouping column stops at that level, after the groups of that level, in place of a `(Blank)` group. In a grid grouped by `region` then `team`, a row with a region and no team sits under its region, beside the team groups.
+
+- **`groupFilter`.** A list of `GroupFilter` conditions. A `GroupFilter` is a column filter (`colKey`, `operator`, `value`, `valueTo`, `extraConditions`) that is read against the group's aggregate of that column, so `{ colKey: 'sales', operator: 'gt', value: 1000 }` keeps the groups whose sales total is over 1000. Conditions are joined by AND. `aggFunc` picks how the column is aggregated for the test, for a column that has no `aggFunc` or to test another one, such as `'count'` or `'max'`. `level` tests only the groups at that depth, where `0` is the outermost. A group that fails is dropped with its rows and its totals row. The test runs on every level, so nested groups drop on their own. The aggregates are those of the rows that pass the column filters. An unknown column is ignored. `groupFilter` is saved by `serializeState` and read by `restoreState`.
+- **`groupFilterFn`.** `(group: GroupOrderEntry) => boolean`, given the same entry as `groupComparator`. It runs after `groupFilter`, and a group it rejects is dropped. It is a function, so it is not saved.
 
 The `grouping` prop of `CobaltGrid` and `useCobaltGrid` reads these settings when the grid is made. To change them later, use `engine.setGrouping`.
 
@@ -3793,12 +3801,47 @@ Two components that sit beside the grid and are driven by its engine, so they fi
 | `localeText` | `Partial<LocaleText>` | English | Words for the labels. Pass the grid's `localeText`. |
 | `locale` | `string` | none | `FiltersPanel` only. BCP 47 locale for the numbers in value counts. |
 | `className` | `string` | none | Added to the root element. |
+| `savedFilters` | `boolean \| SavedFiltersOptions` | off | `FiltersPanel` only. Shows saved filters above the columns. |
+| `expression` | `boolean` | `false` | `FiltersPanel` only. Shows the filter expression box above the columns. |
 
 `FiltersPanel` (props type `FiltersPanelProps`) shows a quick search box, a box that narrows the column list, and every filterable column. A column's name opens the same editor its filter menu has, with its `filterParams`, under the name. A column with a filter shows what it does beside its name, and a button that removes it. Clear filters clears column filters, the compound filter and quick search. The panel follows changes made elsewhere.
 
 `FilterBuilder` (props type `FilterBuilderProps`) edits `engine.getState().compoundFilter`. A group joins its rows by AND or OR. Add condition adds a row: a column, a condition and a value. Add group nests a group, which starts with the other join. Changes apply after a short pause, and a row not yet filled in is left out of the filter and kept in the form. A condition it cannot edit, such as a value list, is shown as text and kept in the filter. A column filter with several conditions shows as a group. The builder follows a compound filter set elsewhere, and clearing filters empties it. In server-side mode the compound filter goes to your `getRows` with each request.
 
 Every control is a native input, select or button, in the tab order. The groups are `role="group"` with a name.
+
+### Saved filters, the expression box and pills
+
+Three more components for the filters. They are driven by an engine as `FiltersPanel` is, load as the part `'filterTools'`, draw nothing until it has loaded, and are React only. `className` and `localeText` are taken as above.
+
+`SavedFilters` (props type `SavedFiltersProps`) names the current filters, lists them, and applies, renames or deletes one. A saved filter, `SavedFilter`, is `{ name, filters, compoundFilter, quickSearch }`: the column filters, the compound filter and the quick search. Save is off while no filter is set. Saving under a name already in the list, ignoring capitals, replaces that filter. A name is applied with a click, and the one that matches the current filters is marked. Renaming to a name that is taken does nothing. The list lives in one of three places, given by `SavedFiltersOptions`.
+
+| Option | Type | Default | Description |
+| --- | --- | --- | --- |
+| `storageKey` | `string` | none | Keeps the list under this key. It is read when the component draws and written on every change. |
+| `storage` | `StateStorage` | `window.localStorage` | Where `storageKey` is kept. |
+| `value` | `SavedFilter[]` | none | The list, for a parent that keeps it. The component shows it and asks for changes through `onChange`. |
+| `onChange` | `(list: SavedFilter[]) => void` | none | Called with the new list after a save, rename or delete. |
+
+With none of these the list is kept in memory while the component is drawn. `<FiltersPanel savedFilters />` and the side bar option `savedFilters` show the same list inside the filters panel. Applying a saved filter uses `engine.restoreState`, so a filter on a column that no longer exists is left out.
+
+`FilterExpressionBox` (props type `FilterExpressionBoxProps`) is a one-line box for the compound filter. Type `[Price] > 100 AND [Region] = "EMEA"` and it sets `engine.setCompoundFilter`. The rules are these.
+
+- Columns are written in square brackets by title, key or field, without regard to capitals. A bare word works when it has no spaces.
+- Conditions are `=`, `!=`, `>`, `>=`, `<`, `<=`, `contains`, `not contains`, `starts with`, `ends with`, `matches` (a regular expression), `in (a, b)`, `not in (a, b)`, `between a and b`, `is empty` and `is not empty`. The words and `AND`, `OR` can be in any case.
+- `AND` binds tighter than `OR`, and brackets group. Text values are in single or double quotes, and a bare word is text too. A number column takes numbers, and a number may end in `%` to mean a share of one.
+- A line that reads is applied after a short pause, and an empty box clears the filter. A line that does not read is coloured with the error underlined and explained below the box, and the filter stays as it was.
+- Columns, conditions, values and `AND` or `OR` are suggested at the caret as you type. The Up and Down keys move, Enter or Tab takes one and Escape closes the list. Values come from the column's distinct values.
+- A filter set elsewhere shows as text. One that a line cannot say, such as a custom operator, leaves the box empty with a note, and typing replaces it. The box edits only the compound filter, not the column filters.
+
+`FilterPills` (props type `FilterPillsProps`) is a bar of pills for what is applied: one for the quick search, one for each column with a filter, one for the compound filter, one for each grouped column and one for each shown column. The grid draws it above the header with `filterPills`. The props are `engine`, `localeText`, `locale` for the numbers in the editor, `className` and `sections`, a list of `'filters'`, `'groups'` and `'columns'` that picks the rows and their order.
+
+- The label of a pill opens an editor under the bar. A filter pill, and a column pill, opens the same editor as the filter menu. A group pill opens a list to change its column. The search pill opens a text box and the expression pill opens the expression box. Clicking the label again, the Close button or Escape closes it.
+- The x on a pill removes the filter or grouping, or hides the column. A list at the end of the groups row adds a group, and one at the end of the columns row shows a hidden column again.
+- Group pills drag into a new order. With the keyboard, Alt and the Left or Right arrow moves the focused group pill, and a polite message says where it went. The arrows follow the reading direction.
+- Every control is a button or a select in the tab order, the rows are `role="group"` with a name and the bar is a region.
+
+The expression reader and printer are not public API. The standalone components are the supported way to use them.
 
 ### Sparkline
 
@@ -4302,6 +4345,7 @@ The grid is built from `div` elements with ARIA roles, not a `<table>`. Code tha
 The element does not have these React grid features:
 
 - Renaming from the header or menu (`renameable`, `onColumnRenamed`), `headerStyle`, `headerSummary`, `headerTooltipRenderer`, `columnDragImage`, `onColumnDragOutside` and `undoColumnChanges`. The engine side works: `setColumnTitle`, `headerValueGetter`, `headerClass` and `headerTooltip` as functions, `valueLabels` and `trackColumnHistory`.
+- `filterPills`, the filter expression box, saved filters and `sideBar.savedFilters`. The engine side works: `setCompoundFilter`, `serializeState` and `restoreState`.
 - `groupPanelShow` and `groupPanelPosition`, `renderGroupRow`, `renderExpandIcon`, `renderFindBar` and `renderFloatingFilter`, and `treeData.guideLines`. The grouping, tree and `getChildren` options work in the element, since they are engine settings.
 
 - Adding, duplicating and removing columns from the menu and `api` (`userColumns`, `onColumnsEdited`), responsive columns (`responsive`), and pinned areas that scroll, resize and collapse (`pinnedMaxWidth`, `resizablePinnedAreas`, `onPinnedAreaChange`, `api.setPinnedArea`). The engine side of the first works: `addColumn`, `duplicateColumn`, `removeColumn` and `columnEdits` in `serializeState`.
@@ -5034,6 +5078,32 @@ The chart, Kanban, Gantt and calendar keys also apply when those components are 
 | `builderGroup` | Group |
 | `builderEmpty` | Add a condition to start. |
 | `builderColumn` | Column |
+| `savedFilters` | Saved filters |
+| `savedFilterName` | Name for the current filters |
+| `savedFilterSave` | Save |
+| `savedFilterNone` | No saved filters yet. |
+| `savedFilterApply` | Apply {name} |
+| `savedFilterRename` | Rename {name} |
+| `savedFilterDelete` | Delete {name} |
+| `savedFilterRenameDone` | Save the new name |
+| `expressionLabel` | Filter expression |
+| `expressionPlaceholder` | [Price] > 100 AND [Region] = "EMEA" |
+| `expressionSuggestions` | Suggestions |
+| `expressionUnsupported` | The filters set cannot be shown as text. Typing here replaces them. |
+| `pillBarLabel` | Filters, groups and columns |
+| `pillsFilters` | Filters |
+| `pillsGroups` | Groups |
+| `pillsColumns` | Columns |
+| `pillAddColumn` | Add column |
+| `pillEdit` | Edit {name} |
+| `pillRemove` | Remove {name} |
+| `pillHide` | Hide {name} |
+| `pillMoveHint` | Alt and the arrow keys move this group |
+| `pillMoved` | {name} moved to place {n} |
+| `pillSearch` | Search: {text} |
+| `pillExpression` | Expression |
+| `pillClose` | Close |
+| `pillColumn` | Column |
 | `formulaSuggestions` | Function suggestions |
 | `formulaPreviewLabel` | Result of the formula |
 | `noteLabel` | Cell note |

@@ -23,8 +23,8 @@ export interface PersistStateOptions {
 }
 
 /** A bigint filter value is saved as `{ $bigint: "123" }`, since JSON cannot hold one. */
-const replace = (_k: string, v: unknown): unknown => (typeof v === 'bigint' ? { $bigint: v.toString() } : v);
-const revive = (_k: string, v: unknown): unknown => {
+export const replace = (_k: string, v: unknown): unknown => (typeof v === 'bigint' ? { $bigint: v.toString() } : v);
+export const revive = (_k: string, v: unknown): unknown => {
   if (v && typeof v === 'object' && Object.keys(v).length === 1 && typeof (v as { $bigint?: unknown }).$bigint === 'string') {
     try {
       return BigInt((v as { $bigint: string }).$bigint);

@@ -3,7 +3,8 @@
 import { useEffect, useSyncExternalStore } from 'react';
 import type { FilterBuilderProps } from './grid/FilterBuilder.js';
 import type { FiltersPanelProps } from './grid/FiltersPanel.js';
-import { filterBuilderPart, filtersPart } from './lazyParts.js';
+import type { FilterExpressionBoxProps, FilterPillsProps, SavedFilter, SavedFiltersOptions, SavedFiltersProps } from './grid/filterTools.js';
+import { filterBuilderPart, filterToolsPart, filtersPart } from './lazyParts.js';
 
 const serverStatus = () => 'idle' as const;
 
@@ -27,4 +28,34 @@ export function FilterBuilder<T>(props: FilterBuilderProps<T>) {
   return Builder ? <Builder {...props} /> : null;
 }
 
-export type { FilterBuilderProps, FiltersPanelProps };
+/** The saved filters list. Its code is fetched the first time one is drawn, and nothing shows until then. */
+export function SavedFilters<T>(props: SavedFiltersProps<T>) {
+  useSyncExternalStore(filterToolsPart.subscribe, filterToolsPart.status, serverStatus);
+  useEffect(() => {
+    filterToolsPart.request();
+  }, []);
+  const View = filterToolsPart.get()?.SavedFilters;
+  return View ? <View {...props} /> : null;
+}
+
+/** The box for a filter typed as an expression. Its code is fetched the first time one is drawn, and nothing shows until then. */
+export function FilterExpressionBox<T>(props: FilterExpressionBoxProps<T>) {
+  useSyncExternalStore(filterToolsPart.subscribe, filterToolsPart.status, serverStatus);
+  useEffect(() => {
+    filterToolsPart.request();
+  }, []);
+  const View = filterToolsPart.get()?.FilterExpressionBox;
+  return View ? <View {...props} /> : null;
+}
+
+/** The bar of pills for filters, groups and columns. Its code is fetched the first time one is drawn, and nothing shows until then. */
+export function FilterPills<T>(props: FilterPillsProps<T>) {
+  useSyncExternalStore(filterToolsPart.subscribe, filterToolsPart.status, serverStatus);
+  useEffect(() => {
+    filterToolsPart.request();
+  }, []);
+  const View = filterToolsPart.get()?.FilterPills;
+  return View ? <View {...props} /> : null;
+}
+
+export type { FilterBuilderProps, FilterExpressionBoxProps, FilterPillsProps, FiltersPanelProps, SavedFilter, SavedFiltersOptions, SavedFiltersProps };

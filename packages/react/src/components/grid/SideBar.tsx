@@ -83,7 +83,7 @@ export function SideBar<T>({ options, open, onOpen, api, engine, state, t, local
           <Icon name="close" />
         </button>
       </div>
-      <div className="cg-sidebar-body">{current.render({ api, engine, state, t, close, localeText, locale })}</div>
+      <div className="cg-sidebar-body">{current.render({ api, engine, state, t, close, localeText, locale, savedFilters: options.savedFilters, filterExpression: options.filterExpression })}</div>
     </div>
   );
 
