@@ -158,7 +158,7 @@ export const Sparkline: React.FC<SparklineProps> = ({
     const base = Math.min(0, min);
     const baseY = config.type === 'winloss' ? midY : pad + h - ((0 - base) / (max - base || 1)) * h;
     return (
-      <svg width={width} height={height} viewBox={`0 0 ${width} ${height}`} aria-label={label}>
+      <svg width={width} height={height} viewBox={`0 0 ${width} ${height}`} role="img" aria-label={label}>
         {axisLine(baseY)}
         {values.map((v, i) => {
           if (!Number.isFinite(v)) return null;
@@ -214,7 +214,7 @@ export const Sparkline: React.FC<SparklineProps> = ({
   const zeroY = min <= 0 && max >= 0 ? pad + h - ((0 - min) / span) * h : pad + h;
 
   return (
-    <svg width={width} height={height} viewBox={`0 0 ${width} ${height}`} aria-label={label}>
+    <svg width={width} height={height} viewBox={`0 0 ${width} ${height}`} role="img" aria-label={label}>
       {axisLine(zeroY)}
       {config.type === 'area' && (
         <path d={areaPath} fill={color} fillOpacity={config.fillOpacity ?? 0.22} />

@@ -371,6 +371,13 @@ describe('chart, kanban, gantt and sparkline fixes', () => {
     });
   });
 
+  describe('Sparkline roles', () => {
+    it.each(['line', 'area', 'bar', 'winloss', 'bullet'] as const)('the %s svg is an image with a name', (type) => {
+      const markup = renderToStaticMarkup(<Sparkline values={[3, -2, 7, 4]} config={{ type }} />);
+      expect(markup).toMatch(/<svg[^>]*role="img"[^>]*aria-label=/);
+    });
+  });
+
   describe('Sparkline non-finite values', () => {
     it('draws the finite points of a line when a value is NaN', () => {
       const c = mount(<Sparkline values={[3, NaN, 7]} />);
