@@ -8,6 +8,7 @@ import { pinMenuItems } from './pinMenus.js';
 import { rowActionItems } from './rowActions.js';
 import type { MenuEntry } from './menuTree.js';
 import type { Translate } from './locale.js';
+import type { PasteMode } from './selectionExtras.js';
 
 // The entries of the cell menu and the export menu. They load with the menus, which a menu cannot open without.
 
@@ -26,7 +27,7 @@ export interface PopupHost<T> {
   copySelectedRows: (headers: boolean) => Promise<boolean>;
   clearRanges: UseCobaltGridResult<T>['clearRanges'];
   withClipboard: (action: (c: Clipboard) => Promise<unknown>) => Promise<void>;
-  pasteText: (text: string) => unknown;
+  pasteText: (text: string, mode?: PasteMode) => unknown;
   /** Splits clipboard text into rows and cells */
   parseMatrix: (text: string) => string[][];
   /** Reads pasted text for a column, as a paste does */
@@ -100,6 +101,18 @@ export function contextItems<T>(host: PopupHost<T>, rowIndex: number, colIndex: 
       onSelect: () => {
         void host.withClipboard((c) => c.readText().then((text) => host.pasteText(text)));
       },
+    },
+    {
+      key: 'pasteSpecial',
+      label: t('pasteSpecial'),
+      items: (['overwrite', 'update', 'insert'] as const).map((mode) => ({
+        key: `paste${mode[0].toUpperCase()}${mode.slice(1)}`,
+        label: t(mode === 'overwrite' ? 'pasteOverwrite' : mode === 'update' ? 'pasteUpdate' : 'pasteInsert'),
+        disabled: s.readOnly,
+        onSelect: () => {
+          void host.withClipboard((c) => c.readText().then((text) => host.pasteText(text, mode)));
+        },
+      })),
     },
     { key: 'clearCells', label: t('clearCells'), icon: 'trash', shortcut: 'Del', onSelect: () => host.deleteCells(s.selectionRanges) },
   ];

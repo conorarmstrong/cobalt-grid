@@ -157,7 +157,8 @@
     "densityStandard",
     "densityComfortable",
     "announceDensity",
-    "treeLoadFailed"
+    "treeLoadFailed",
+    "rangeHandle"
   ],
   "lazy": [
     "clearSort",
@@ -436,7 +437,25 @@
     "moveRowUp",
     "moveRowDown",
     "groupsPanelTitle",
-    "groupsAddColumn"
+    "groupsAddColumn",
+    "pasteSpecial",
+    "pasteOverwrite",
+    "pasteUpdate",
+    "pasteInsert",
+    "previewTitle",
+    "previewHint",
+    "previewRow",
+    "previewColumn",
+    "previewFrom",
+    "previewTo",
+    "previewMore",
+    "previewApply",
+    "previewCancel",
+    "bulkSelected",
+    "bulkDelete",
+    "bulkExport",
+    "bulkClear",
+    "bulkLabel"
   ],
   "element": {
     "keys": [

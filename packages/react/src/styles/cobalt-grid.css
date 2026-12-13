@@ -3546,6 +3546,211 @@
   font-size: var(--cg-font-size);
 }
 
+/* ==================== SELECTION TOOLS: highlights, copy outline, paste preview, bulk bar ==================== */
+
+/* A box drawn over one cell. Neighbouring cells of one range draw the edges that meet the outside. */
+.cg-mark {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  box-sizing: border-box;
+  pointer-events: none;
+  --cg-mark-edge: var(--cg-mark-color, var(--cg-accent));
+}
+
+.cg-mark-h {
+  background: color-mix(in srgb, var(--cg-mark-edge) 22%, transparent);
+  border: 0 solid var(--cg-mark-edge);
+}
+
+.cg-mark-h.cg-mark-top {
+  border-top-width: 2px;
+}
+
+.cg-mark-h.cg-mark-bottom {
+  border-bottom-width: 2px;
+}
+
+.cg-mark-h.cg-mark-start {
+  border-inline-start-width: 2px;
+}
+
+.cg-mark-h.cg-mark-end {
+  border-inline-end-width: 2px;
+}
+
+/* The moving outline of a copy. Four strips of dashes, one per edge, each slid along its edge. */
+.cg-mark-c {
+  --cg-ants-dash: 4px;
+  --cg-ants-size: 8px;
+  --cg-ant-top: 0 0;
+  --cg-ant-bottom: 0 0;
+  --cg-ant-start: 0 0;
+  --cg-ant-end: 0 0;
+  background-image:
+    repeating-linear-gradient(90deg, var(--cg-mark-edge) 0 var(--cg-ants-dash), transparent var(--cg-ants-dash) var(--cg-ants-size)),
+    repeating-linear-gradient(90deg, var(--cg-mark-edge) 0 var(--cg-ants-dash), transparent var(--cg-ants-dash) var(--cg-ants-size)),
+    repeating-linear-gradient(0deg, var(--cg-mark-edge) 0 var(--cg-ants-dash), transparent var(--cg-ants-dash) var(--cg-ants-size)),
+    repeating-linear-gradient(0deg, var(--cg-mark-edge) 0 var(--cg-ants-dash), transparent var(--cg-ants-dash) var(--cg-ants-size));
+  background-repeat: no-repeat;
+  background-size: var(--cg-ant-top), var(--cg-ant-bottom), var(--cg-ant-start), var(--cg-ant-end);
+  background-position:
+    var(--cg-ants-offset) 0,
+    calc(var(--cg-ants-offset) * -1) 100%,
+    0 var(--cg-ants-offset),
+    100% calc(var(--cg-ants-offset) * -1);
+  animation: cg-ants 0.6s linear infinite;
+}
+
+.cg-root[dir='rtl'] .cg-mark-c {
+  background-position:
+    var(--cg-ants-offset) 0,
+    calc(var(--cg-ants-offset) * -1) 100%,
+    100% var(--cg-ants-offset),
+    0 calc(var(--cg-ants-offset) * -1);
+}
+
+.cg-mark-c.cg-mark-top {
+  --cg-ant-top: 100% 2px;
+}
+
+.cg-mark-c.cg-mark-bottom {
+  --cg-ant-bottom: 100% 2px;
+}
+
+.cg-mark-c.cg-mark-start {
+  --cg-ant-start: 2px 100%;
+}
+
+.cg-mark-c.cg-mark-end {
+  --cg-ant-end: 2px 100%;
+}
+
+@property --cg-ants-offset {
+  syntax: '<length>';
+  inherits: false;
+  initial-value: 0px;
+}
+
+@keyframes cg-ants {
+  to {
+    --cg-ants-offset: 8px;
+  }
+}
+
+/* A cell a paste or fill would change */
+.cg-mark-p {
+  background: color-mix(in srgb, var(--cg-accent) 18%, transparent);
+  outline: 1px dashed var(--cg-accent);
+  outline-offset: -2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cg-mark-c {
+    animation: none;
+  }
+}
+
+@media (forced-colors: active) {
+  .cg-mark-h,
+  .cg-mark-p {
+    border-color: Highlight;
+    outline-color: Highlight;
+    background: transparent;
+  }
+  .cg-mark-c {
+    --cg-mark-edge: CanvasText;
+  }
+}
+
+.cg-preview,
+.cg-bulk-bar {
+  position: absolute;
+  z-index: 30;
+  inset-inline-start: 50%;
+  translate: -50% 0;
+  font-family: var(--cg-font-family);
+  font-size: var(--cg-font-size);
+  color: var(--cg-text);
+  background: var(--cg-surface-elevated);
+  border: 1px solid var(--cg-border-strong);
+  border-radius: var(--cg-radius-sm);
+  box-shadow: var(--cg-shadow);
+}
+
+.cg-root[dir='rtl'] .cg-preview,
+.cg-root[dir='rtl'] .cg-bulk-bar {
+  translate: 50% 0;
+}
+
+.cg-bulk-bar {
+  bottom: 12px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  max-width: calc(100% - 24px);
+  padding: 8px 12px;
+}
+
+.cg-bulk-count {
+  font-weight: 600;
+}
+
+.cg-bulk-bar .cg-btn-danger {
+  color: var(--cg-danger);
+}
+
+.cg-preview {
+  bottom: 12px;
+  display: grid;
+  gap: 8px;
+  width: min(480px, calc(100% - 24px));
+  padding: 10px 12px;
+}
+
+.cg-preview:focus-visible {
+  outline: 2px solid var(--cg-accent);
+  outline-offset: 2px;
+}
+
+.cg-preview-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.cg-preview-hint,
+.cg-preview-more {
+  font-size: 12px;
+  color: var(--cg-text-muted);
+}
+
+.cg-preview-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+}
+
+.cg-preview-table th,
+.cg-preview-table td {
+  max-width: 160px;
+  padding: 2px 6px;
+  overflow: hidden;
+  text-align: start;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  border-bottom: 1px solid var(--cg-border);
+}
+
+.cg-preview-actions {
+  display: flex;
+  gap: 8px;
+  justify-content: flex-end;
+}
+
 /* ==================== PANELS: icons, tooltips, full screen, side bar ==================== */
 
 /* An icon given through the `icons` prop. It is drawn in a box the size of the built-in one. */

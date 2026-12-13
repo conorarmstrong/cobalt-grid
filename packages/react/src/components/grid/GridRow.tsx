@@ -46,7 +46,7 @@ import {
 import type { Translate } from './locale.js';
 import type { CellFlash } from './useCellFlash.js';
 import { cursorsForColumn, type RemoteCursor } from './remoteCursors.js';
-import { remoteCursorsPart } from '../lazyParts.js';
+import { remoteCursorsPart, selectionToolsPart } from '../lazyParts.js';
 
 export type EditMove = 'down' | 'up' | 'right' | 'left' | null;
 
@@ -299,6 +299,8 @@ export interface RowContext<T = Record<string, unknown>> {
   openReader?: (rowIndex: number, colIndex: number, anchor: HTMLElement) => void;
   /** Writes a rating or progress value set in place, as a user edit. Says what became of it. */
   setInPlace: (row: GridRowModel<T>, col: ColumnDef<T>, value: number) => ReturnType<InPlaceSet>;
+  /** The handle at the corner of the selection grows it, in place of filling */
+  rangeHandle?: boolean;
   /** Copies one cell to the clipboard, for a column with `copyButton` */
   copyCell?: (rowIndex: number, colIndex: number) => void;
   /** True when the cell shows an editor because its row is being edited */
@@ -349,6 +351,8 @@ export interface GridRowProps<T = Record<string, unknown>> {
   editingCol: number;
   rangeKey: string;
   fillCol: number;
+  /** What the opt-in selection features draw on this row: highlights, the copy outline, a paste preview. Empty when none. */
+  cellMarks?: string;
   selected: boolean;
   /** `groupSelectsChildren`: some, not all, of the rows under this group or parent are selected. Left out for any other row. */
   partial?: boolean;
@@ -752,6 +756,7 @@ function GridRowInner<T>(props: GridRowProps<T>) {
     editingCol,
     rangeKey,
     fillCol,
+    cellMarks,
     selected,
     partial,
     dragOver,
@@ -1197,6 +1202,7 @@ function GridRowInner<T>(props: GridRowProps<T>) {
           </button>
         )}
         {marks && RemoteCursorMarks && <RemoteCursorMarks cursors={marks} t={ctx.t} />}
+        {cellMarks && selectionToolsPart.get()?.markAt(cellMarks, ci)}
         {change?.pending && <span className="cg-sr-only">{ctx.t(change.held ? 'changeUnsaved' : 'changePending')}</span>}
         {change?.rejection && (
           <span className="cg-reject-marker" role="img" aria-label={ctx.t('changeRejected', { message: change.rejection.message })} />
@@ -1205,7 +1211,7 @@ function GridRowInner<T>(props: GridRowProps<T>) {
           <span className="cg-elsewhere-marker" role="img" aria-label={ctx.t('changedElsewhere')} />
         )}
         {fillCol === ci && !isEditing && (
-          <span className="cg-fill-handle" data-fill="1" title={ctx.t('fillHandle')} />
+          <span className={ctx.rangeHandle ? 'cg-fill-handle cg-range-handle' : 'cg-fill-handle'} data-fill="1" title={ctx.t(ctx.rangeHandle ? 'rangeHandle' : 'fillHandle')} />
         )}
       </div>
     );

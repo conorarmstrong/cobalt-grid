@@ -163,4 +163,5 @@ export const CORE_LOCALE_TEXT = {
   densityComfortable: 'Comfortable',
   announceDensity: 'Row density: {name}',
   treeLoadFailed: 'Could not load. Select to try again.',
+  rangeHandle: 'Drag to change the selection',
 } as const;

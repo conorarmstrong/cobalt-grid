@@ -100,6 +100,35 @@ export interface PasteResult {
   refused?: string;
 }
 
+/** One cell a paste or fill would change, as `previewChanges` shows it before anything is written. */
+export interface PreviewChange {
+  rowIndex: number;
+  colIndex: number;
+  colKey: string;
+  /** The cell now. Absent for a row a paste would add, which has a `rowIndex` past the last row on show. */
+  before: unknown;
+  /** What the cell would hold, before the column reads it */
+  after: unknown;
+}
+
+/** How `pasteMatrixAt` places the rows of a paste. */
+export interface PasteOptions {
+  /** The row each pasted row goes to, as an index into the rows on show. -1 skips that row. Without it the rows go in order from the start row. */
+  rowIndexes?: number[];
+  /** Adds rows for the pasted rows that run past the last row on show, as `pasteAddsRows` does, even when that is off */
+  addRows?: boolean;
+  /** Called with the cells that would change. Nothing is written. */
+  preview?: (changes: PreviewChange[]) => void;
+}
+
+const previewOf = <T>(e: PendingCellEdit<T> & { rowIndex: number; colIndex: number }): PreviewChange => ({
+  rowIndex: e.rowIndex,
+  colIndex: e.colIndex,
+  colKey: e.col.key,
+  before: e.before,
+  after: e.value,
+});
+
 /** What `commitCellEdit` did. `blocked` and `reverted` carry the reason, from `invalidEdits`. */
 export type EditOutcome =
   | { status: 'applied' | 'unchanged' | 'refused' }
@@ -210,7 +239,7 @@ export interface UseCobaltGridResult<T = Record<string, unknown>> {
    */
   applyEdits: (changes: { rowId: RowId; colKey: ColumnKey; value: unknown }[], options?: ApplyEditsOptions) => CellEditsResult;
   /** Fills a range. The result counts cells left out by `onBeforeCellChange` or `invalidEdits` as `skipped`. */
-  applySmartFill: (sourceRange: CellRange, targetRange: CellRange) => PasteResult;
+  applySmartFill: (sourceRange: CellRange, targetRange: CellRange, preview?: (changes: PreviewChange[]) => void) => PasteResult;
   /**
    * Reads a rectangular range of cell values from the visible rows and columns as a 2D array.
    * Evaluates formulas by default; pass `{ raw: true }` for stored/formula text or
@@ -224,7 +253,7 @@ export interface UseCobaltGridResult<T = Record<string, unknown>> {
   copyRangeToTSV: (range: CellRange, includeHeaders?: boolean, guardFormulas?: boolean) => string;
   pasteTSVAt: (startRowIndex: number, startColIndex: number, tsvText: string) => PasteResult;
   /** As `pasteTSVAt`, for text already read into rows and cells */
-  pasteMatrixAt: (startRowIndex: number, startColIndex: number, matrix: string[][]) => PasteResult;
+  pasteMatrixAt: (startRowIndex: number, startColIndex: number, matrix: string[][], options?: PasteOptions) => PasteResult;
   /** Blank every editable cell in the given ranges as one undoable step */
   clearRanges: (ranges: CellRange[], label?: string, source?: 'clear' | 'cut') => void;
   /** Insert a blank row at a position in `rawRows` (end when omitted). One undoable step. Returns its key. */
@@ -1017,7 +1046,7 @@ export function useCobaltGrid<T = Record<string, unknown>>(
   }, [commitCellEdits, flowRevert]);
 
   const fillNow = useCallback(
-    (computeSmartFill: NonNullable<ReturnType<typeof fillPart.get>>['computeSmartFill'], sourceRange: CellRange, targetRange: CellRange): PasteResult => {
+    (computeSmartFill: NonNullable<ReturnType<typeof fillPart.get>>['computeSmartFill'], sourceRange: CellRange, targetRange: CellRange, preview?: (changes: PreviewChange[]) => void): PasteResult => {
       const s = engine.getState();
       const operation = fillOperationRef.current;
       const rule: FillRule | undefined = operation
@@ -1041,7 +1070,7 @@ export function useCobaltGrid<T = Record<string, unknown>>(
       const mutations: CellMutation[] = [];
       const result: PasteResult = { applied: 0, skipped: 0, unparsed: 0 };
 
-      const pending: PendingCellEdit<T>[] = [];
+      const pending: (PendingCellEdit<T> & { rowIndex: number; colIndex: number })[] = [];
       for (const item of filled) {
         const row = s.visibleRows[item.rowIndex];
         const col = s.visibleColumns[item.colIndex];
@@ -1049,7 +1078,11 @@ export function useCobaltGrid<T = Record<string, unknown>>(
         if (col.fillable === false || !isEditable(col, row, s)) continue;
         const before = row.formulas?.[col.key] ?? getCellValue(row, col);
         if (before === bindEntry(item.value, col)) continue;
-        pending.push({ row, col, before, value: item.value });
+        pending.push({ row, col, before, value: item.value, rowIndex: item.rowIndex, colIndex: item.colIndex });
+      }
+      if (preview) {
+        preview(pending.map(previewOf));
+        return result;
       }
       const gated = gateCellChanges(pending, 'fill');
       result.skipped = gated.refused.length + gated.invalid.length;
@@ -1082,10 +1115,10 @@ export function useCobaltGrid<T = Record<string, unknown>>(
   // The smart fill is a part that loads on its own. Called before it has arrived, this waits for it
   // and then fills once, and returns nothing applied. The grid's own fills wait for the part first.
   const applySmartFill = useCallback(
-    (sourceRange: CellRange, targetRange: CellRange): PasteResult => {
+    (sourceRange: CellRange, targetRange: CellRange, preview?: (changes: PreviewChange[]) => void): PasteResult => {
       const part = fillPart.get();
-      if (part) return fillNow(part.computeSmartFill, sourceRange, targetRange);
-      fillPart.load().then((p) => fillNow(p.computeSmartFill, sourceRange, targetRange), () => undefined);
+      if (part) return fillNow(part.computeSmartFill, sourceRange, targetRange, preview);
+      fillPart.load().then((p) => fillNow(p.computeSmartFill, sourceRange, targetRange, preview), () => undefined);
       return { applied: 0, skipped: 0, unparsed: 0 };
     },
     [fillNow]
@@ -1153,15 +1186,16 @@ export function useCobaltGrid<T = Record<string, unknown>>(
   );
 
   const pasteMatrixAt = useCallback(
-    (startRowIndex: number, startColIndex: number, matrix: string[][]): PasteResult => {
+    (startRowIndex: number, startColIndex: number, matrix: string[][], paste: PasteOptions = {}): PasteResult => {
       const s = engine.getState();
       const mutations: CellMutation[] = [];
       const updates: CellUpdate[] = [];
       /** `draft` is the place of a row the paste adds */
-      const pending: (PendingCellEdit<T> & { draft?: number })[] = [];
+      const pending: (PendingCellEdit<T> & { draft?: number; rowIndex: number; colIndex: number })[] = [];
       const result: PasteResult = { applied: 0, skipped: 0, unparsed: 0 };
       const process = processPasteRef.current;
-      const adds = pasteAddsRef.current;
+      const { rowIndexes, preview } = paste;
+      const adds = pasteAddsRef.current || paste.addRows;
       const mayAdd = !!adds && !s.readOnly && canPasteAddRows(s);
       // Rows the paste adds, as drafts that fill up cell by cell
       const drafts: GridRow<T>[] = [];
@@ -1176,7 +1210,7 @@ export function useCobaltGrid<T = Record<string, unknown>>(
       };
 
       matrix.forEach((rowCells, dr) => {
-        const at = startRowIndex + dr;
+        const at = rowIndexes ? rowIndexes[dr] : startRowIndex + dr;
         let row: GridRow<T> | undefined = s.visibleRows[at];
         const newIndex = at - s.visibleRows.length;
         if (!row && mayAdd && newIndex >= 0) {
@@ -1203,9 +1237,13 @@ export function useCobaltGrid<T = Record<string, unknown>>(
             if (isUnreadableEntry(coerced, col)) result.unparsed++;
             return;
           }
-          pending.push({ row: target, col, before, value: typed, draft });
+          pending.push({ row: target, col, before, value: typed, draft, rowIndex: at, colIndex: startColIndex + dc });
         });
       });
+      if (preview) {
+        preview(pending.map(previewOf));
+        return result;
+      }
       const gated = gateCellChanges(pending, 'paste');
       result.skipped += gated.refused.length + gated.invalid.length;
       const filled = new Set<number>();
