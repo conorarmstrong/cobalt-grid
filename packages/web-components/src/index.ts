@@ -1065,7 +1065,8 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
     // With the header part in already, its rules go in with the first style sheet
     const headerIn = headerPart.get();
     this.#headerFeatureCss = Boolean(headerIn);
-    this.#addCss(SHADOW_STYLES + HEADER_CSS + HEADER_DIR_CSS + BODY_CSS + (headerIn?.HEADER_FEATURE_CSS ?? ''));
+    // The rules of the body come first: its cells are `position: relative`, and the pinned cells of the header's rules make them sticky
+    this.#addCss(SHADOW_STYLES + BODY_CSS + HEADER_CSS + HEADER_DIR_CSS + (headerIn?.HEADER_FEATURE_CSS ?? ''));
     this.#startHeader();
     this.#loadTheme();
     this.#actionsEl = actions;
