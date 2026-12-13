@@ -3363,6 +3363,10 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [pendingNow, hook.heldEdits, hasChanges]
   );
+  // A formula result can change with no change of the engine, such as a new name for a range. The rows the shared body keeps are asked.
+  const rowTickRef = useRef(hook.rowDataTick);
+  rowTickRef.current = hook.rowDataTick;
+  const rowVersion = useCallback((row: GridRow<T>) => (formulaSeen.current ? rowTickRef.current(row) : 0), [formulaSeen]);
   const fillHandle = rangeHandle ? 'range' : enableFillHandle && !state.readOnly ? 'fill' : false;
   const domOptions: ViewOptions<T> = {
     gridId,
@@ -3390,6 +3394,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
     fillHandle,
     cellValue: getEvaluatedValue,
     change: changeFn,
+    rowVersion,
   };
 
   // ---------- Render rows ----------

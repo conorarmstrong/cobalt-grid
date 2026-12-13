@@ -51,6 +51,8 @@ export class RowRec<T> implements PoolRow {
   ri = -1;
   row: GridRow<T> | null = null;
   stamp = '';
+  /** What `rowVersion` said when the row was written */
+  version = 0;
   bound = false;
   /** A hold put on by `keepAlive`, the active cell or an editor */
   keep = false;

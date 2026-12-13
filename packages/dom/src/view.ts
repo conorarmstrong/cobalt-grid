@@ -29,6 +29,9 @@ const FALLBACK_SIZE = { width: 960, height: 420 };
 const SEP = '\u0001';
 /** Rows kept as spares beyond the window are destroyed. The window needs `slotCount` rows of each kind, see `slotCountFor`. */
 const MIN_POOL = 8;
+/** Most rows a scroll frame moves in the DOM. Beyond it the rows are put in order when the scroll stops, after `SORT_AFTER` ms. */
+const MAX_ROW_MOVES = 6;
+const SORT_AFTER = 120;
 
 /** Rows drawn for a window of `items` rows: the next multiple of 8 above `items + 1`, and at least 8. It is how many row elements are recycled. */
 export const slotCountFor = (items: number): number => Math.max(MIN_POOL, Math.ceil((items + 2) / 8) * 8);
@@ -142,6 +145,9 @@ export function createGridView<T>(host: HTMLElement, input: GridViewInput<T>): G
   let dirty: DirtyMask = Dirty.DATA | Dirty.ROWS | Dirty.COLUMNS | Dirty.SELECTION | Dirty.EDIT | Dirty.SIZE | Dirty.OPTIONS | Dirty.SCROLL;
   let painting = false;
   let rafId = 0;
+  let sortTimer: ReturnType<typeof setTimeout> | 0 = 0;
+  /** The rows are in the DOM, but not in the order of their index: a fast scroll left them */
+  let unsorted = false;
   let depth = 0;
   let frame = 0;
   /** Counts engine and option changes. A row element whose stamp is older is written again. */
@@ -241,6 +247,14 @@ export function createGridView<T>(host: HTMLElement, input: GridViewInput<T>): G
       rafId = 0;
       if (!destroyed) paint();
     });
+  };
+  const scheduleSort = () => {
+    if (sortTimer) clearTimeout(sortTimer);
+    sortTimer = setTimeout(() => {
+      sortTimer = 0;
+      if (destroyed || !unsorted) return;
+      unsorted = !syncOrdered(rowsEl, bound.map((r) => r.el));
+    }, SORT_AFTER);
   };
   const mark = (mask: DirtyMask) => {
     dirty |= mask;
@@ -398,7 +412,14 @@ export function createGridView<T>(host: HTMLElement, input: GridViewInput<T>): G
         }
       }
       bound = order;
-      syncOrdered(rowsEl, order.map((r) => r.el));
+      // A fast scroll moves more rows than the browser can move cheaply, so they are put in order when the scroll stops
+      const scrollOnly = (wasDirty & ~(Dirty.SCROLL | Dirty.SIZE)) === 0;
+      const sorted = syncOrdered(rowsEl, order.map((r) => r.el), scrollOnly ? MAX_ROW_MOVES : Infinity);
+      if (sorted) unsorted = false;
+      else {
+        unsorted = true;
+        scheduleSort();
+      }
       bindPinned(menv, state, 'pinnedTop', state.pinnedTopRows, pinnedTopEl);
       bindPinned(menv, state, 'pinnedBottom', state.pinnedBottomRows, bottomEl);
       writeHost(geo);
@@ -518,7 +539,9 @@ export function createGridView<T>(host: HTMLElement, input: GridViewInput<T>): G
   }
 
   function bindRow(rec: RowRec<T>, menv: ModelEnv<T>, row: GridRow<T>, ri: number, stamp: string, pcx: PatchContext<T>, fast: FastFrame<T> | null): void {
-    if (rec.ri === ri && rec.row === row && rec.stamp === stamp && rec.written) return;
+    const version = opts.rowVersion ? opts.rowVersion(row) : 0;
+    if (rec.ri === ri && rec.row === row && rec.stamp === stamp && rec.written && rec.version === version) return;
+    rec.version = version;
     if (fast && kindKey(row) === 'd') {
       rec.ri = ri;
       rec.row = row;
@@ -781,7 +804,7 @@ export function createGridView<T>(host: HTMLElement, input: GridViewInput<T>): G
       if (mask) {
         mark(mask);
         paintSoon();
-      }
+      } else if (opts.rowVersion) paintSoon();
     },
     dispatch(type, e) {
       if (destroyed) return false;
@@ -793,6 +816,11 @@ export function createGridView<T>(host: HTMLElement, input: GridViewInput<T>): G
     },
     flush() {
       if (dirty) paint();
+      if (unsorted) {
+        if (sortTimer) clearTimeout(sortTimer);
+        sortTimer = 0;
+        unsorted = !syncOrdered(rowsEl, bound.map((r) => r.el));
+      }
     },
     viewport: () => snapshot ?? snapshotNow(),
     subscribeViewport(fn) {
@@ -912,6 +940,7 @@ export function createGridView<T>(host: HTMLElement, input: GridViewInput<T>): G
       if (destroyed) return;
       destroyed = true;
       if (rafId) env.caf(rafId);
+      if (sortTimer) clearTimeout(sortTimer);
       for (const off of unsubscribers.splice(0)) off();
       for (const [type, fn] of nativeListeners) host.removeEventListener(type, fn);
       for (const rec of pool.values()) releaseSlots(rec, slots);

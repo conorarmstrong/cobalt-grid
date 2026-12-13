@@ -106,6 +106,8 @@ export interface HostViewOptions<T> {
   activeDescendant?: string | null;
   /** The value a cell shows, when the adapter evaluates more than the row holds (formulas). It gets the row and column index. */
   cellValue?: (ri: number, ci: number) => unknown;
+  /** A number that changes when something the adapter evaluates in the row may have, such as a formula result. The view asks on every update, and draws again the rows whose number changed. */
+  rowVersion?: (row: GridRow<T>) => number;
   /** Optimistic changes not yet accepted by a server, and the reasons for rejected ones. Given a row only, it answers for the row. */
   change?: (row: GridRow<T>, col?: ColumnDef<T>) => CellChange | undefined;
   /** Inline custom properties for .cg-header: the header row heights */

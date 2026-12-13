@@ -50,21 +50,25 @@ export function setText(node: Node, text: string): void {
 
 /**
  * Makes `parent`'s children exactly `desired`, in order, moving as few as it can. A node that is moved is taken out of the document
- * and put back, which makes the browser work out its box again, so a node whose place is already right is left alone: the longest
- * run of children that already stands in the wanted order stays, and only the others are moved. Scrolling a window of rows is a
- * rotation of the rows, which then moves only the rows that came in.
+ * and put back, which makes the browser paint more than the node: moving the rows of a window of a thousand cells each is the
+ * dearest part of a fast scroll. So a node whose place is already right is left alone: the longest run of children that already
+ * stands in the wanted order stays, and only the others are moved. Scrolling a window of rows is a rotation of the rows, which then
+ * moves only the rows that came in.
+ *
+ * With `maxMoves`, a parent that would need more moves than that is left out of order and the function returns false. Nodes it did not
+ * hold are added at the end, and nodes that are not wanted are taken out. The caller puts it in order later, when it is not busy.
  */
-export function syncOrdered(parent: Element, desired: ReadonlyArray<Node>): void {
+export function syncOrdered(parent: Element, desired: ReadonlyArray<Node>, maxMoves = Infinity): boolean {
   // An empty parent takes the nodes as they come. A parent that already holds them in order is left alone.
   if (parent.firstChild === null) {
     for (let i = 0; i < desired.length; i++) parent.appendChild(desired[i]);
-    return;
+    return true;
   }
   let same = parent.childNodes.length === desired.length;
   if (same) {
     let c: ChildNode | null = parent.firstChild;
     for (let i = 0; i < desired.length && same; i++, c = c?.nextSibling ?? null) same = c === desired[i];
-    if (same) return;
+    if (same) return true;
   }
   const at = new Map<Node, number>();
   for (let i = 0; i < desired.length; i++) at.set(desired[i], i);
@@ -99,9 +103,14 @@ export function syncOrdered(parent: Element, desired: ReadonlyArray<Node>): void
   }
   const stay = new Set<Node>();
   for (let k = tails.length > 0 ? tails[tails.length - 1] : -1; k >= 0; k = prev[k]) stay.add(kept[k]);
+  if (n - stay.size > maxMoves) {
+    for (const node of desired) if (!at.has(node) || node.parentNode !== parent) parent.appendChild(node);
+    return false;
+  }
   for (let i = desired.length - 1; i >= 0; i--) {
     const node = desired[i];
     if (stay.has(node)) continue;
     parent.insertBefore(node, desired[i + 1] ?? null);
   }
+  return true;
 }
