@@ -145,6 +145,13 @@ Formulas, Excel and PDF export, menus, charts and the searchable drop-down edito
 | `onExpandedDetailRowsChange` | `(rowIds: RowId[]) => void` | none | A user opened or closed a detail row. Gets every row that is open after the change. |
 | `onRowsDragEnd` | `(params: RowsDragEndParams<T>) => void` | none | A drag of rows ended and no grid took the rows. Gets `rows`, `dropEffect` and the `target` element under the pointer. Use it to take rows dropped on your own target. |
 | `enableFillHandle` | `boolean` | `true` | Shows the fill handle on the selection's bottom-right cell. |
+| `rangeHandle` | `boolean` | `false` | The handle at the corner of the selection grows or shrinks the selection when dragged, in place of the fill handle. It works in a read-only grid. See [Selection tools](#selection-tools). |
+| `rangeHighlights` | `RangeHighlight[]` | none | Ranges drawn in a colour, like the selection. See [Selection tools](#selection-tools). |
+| `copyOutline` | `boolean` | `false` | Draws a moving outline round the cells of the last copy or cut, until Escape, a paste, an edit or a change of the rows. |
+| `pasteMode` | `PasteMode` | `'overwrite'` | What a paste does with its rows: `'overwrite'`, `'update'` or `'insert'`. See [Selection tools](#selection-tools). |
+| `pasteKey` | `string` | none | The column key that `pasteMode="update"` matches rows on. Default: the column the paste starts in. |
+| `bulkActions` | `boolean \| (BulkActionName \| BulkAction<T>)[]` | none | A bar that shows while rows are selected. `true` gives Export and Delete. See [Selection tools](#selection-tools). |
+| `previewChanges` | `boolean` | `false` | Shows the cells a paste or fill would change, and waits for Enter or Escape before writing. |
 | `enableFind` | `boolean` | `false` | Ctrl or Cmd+F over the grid opens a find bar, and `api.find` works. See [Find](#find). |
 | `highlightHoveredColumn` | `boolean` | `false` | Tint the header and cells of the column under the pointer. It adds the class `cg-col-hover` in the DOM and draws no row again, so it costs nothing on a pointer move. The colour is `--cg-col-hover`. A cell drawn while the pointer rests takes the tint on the next move. |
 | `rowHeight` | `number` | theme default | Row height in px. Falls back to `defaultRowHeight`, then 28 for `compact-terminal`, then 36. Applied live. With an automatic theme, the theme in effect decides. |
@@ -1534,6 +1541,9 @@ With `enableFind`, Ctrl or Cmd+F while the grid has focus opens a small bar over
 | `closeFind` | `() => void` | Closes the bar and clears the highlights. |
 | `getContext` | `() => unknown` | The grid's `context` prop, as it is now. |
 | `flashCells` | `(cells: FlashCellRef[], options?: FlashOptions) => void` | Flashes cells for a while. A cell is `{ rowId, colKey }`. `options.duration` is in milliseconds, from 50 to 60000, default 900. `options.tone` is `'up'` (green), `'down'` (red) or `'neutral'` (the accent colour, the default). A cell not in view flashes when it scrolls into view, until its time is up. Cells that do not exist are ignored, as are those past 5000 in one call. Flashing a cell again starts it over. The flash is not announced and is not drawn with `prefers-reduced-motion`. `FlashCellRef` and `FlashOptions` are the types. |
+| `addRangeHighlight` | `(highlight: RangeHighlight) => void` | Draws a range in a colour. A highlight with the same `id` is replaced. |
+| `removeRangeHighlight` | `(id: string) => void` | Removes a highlight made with `addRangeHighlight`. Highlights from the `rangeHighlights` prop stay. |
+| `clearRangeHighlights` | `() => void` | Removes every highlight made with `addRangeHighlight`. |
 | `addCalculatedColumn` | `(column: CalculatedColumn) => Promise<AddCalculatedColumnResult>` | Adds a column from an expression. See [Calculated columns](#calculated-columns). |
 | `removeCalculatedColumn` | `(key: string) => void` | Removes a column added that way. Columns from the `columns` prop are not removed. |
 | `getCalculatedColumns` | `() => CalculatedColumn[]` | The columns added so far, and those in `defaultCalculatedColumns`. |
@@ -1586,9 +1596,9 @@ With `enableFind`, Ctrl or Cmd+F while the grid has focus opens a small bar over
 | `saveEdits` | `() => Promise<boolean>` | Passes the held cells to `onSaveEdits`. `true` when saved. `false` when the save failed or one is already running. |
 | `revertEdits` | `() => void` | Puts every held cell back as one undo step. |
 | `runCheck` | `(params: CheckEditsParams<T>, fallback: string) => Promise<string \| null>` | Runs `checkEdits`. Resolves to the refusal message or `null`. Absent without `checkEdits`. |
-| `applySmartFill` | `(sourceRange: CellRange, targetRange: CellRange) => PasteResult` | Fills the target from the source. Skips non-editable cells. The fill code loads on its own when the grid is made. A call that comes before it arrives fills once it has loaded and returns all zeros. Cells refused by `onBeforeCellChange` or held back by `invalidEdits` count as `skipped`. |
+| `applySmartFill` | `(sourceRange: CellRange, targetRange: CellRange, preview?: (changes: PreviewChange[]) => void) => PasteResult` | Fills the target from the source. Skips non-editable cells. The fill code loads on its own when the grid is made. A call that comes before it arrives fills once it has loaded and returns all zeros. Cells refused by `onBeforeCellChange` or held back by `invalidEdits` count as `skipped`. Pass `preview` to get the cells that would change, and write none. |
 | `copyRangeToTSV` | `(range: CellRange, includeHeaders?: boolean, guardFormulas?: boolean) => string` | Evaluated values as tab-separated text. With `guardFormulas`, a text cell that is not a formula and starts with `=` gets a leading `'`, so Excel reads it as text. Text that already starts with `'` before such a character gets one more. The grid uses this for its clipboard copy. |
-| `pasteMatrixAt` | `(startRowIndex: number, startColIndex: number, matrix: string[][]) => PasteResult` | As `pasteTSVAt`, for text already read into rows and cells. Applies `processPasteValue` and `pasteAddsRows`. |
+| `pasteMatrixAt` | `(startRowIndex: number, startColIndex: number, matrix: string[][], options?: PasteOptions) => PasteResult` | As `pasteTSVAt`, for text already read into rows and cells. Applies `processPasteValue` and `pasteAddsRows`. `options` is a `PasteOptions`: `rowIndexes` places each pasted row on a row on show, with -1 to skip one. `insert` adds every row as a new row. `preview` is called with the `PreviewChange` list and nothing is written. |
 | `pasteTSVAt` | `(startRowIndex: number, startColIndex: number, tsvText: string) => PasteResult` | Pastes a matrix at a position. Skips non-editable cells, group rows, detail rows and cells past the last row or column. Values are coerced by column type. Removes one leading `'` from a cell that starts with `'` and then `=`, `+`, `-` or `@`, which undoes `guardFormulas`. Returns counts of cells. |
 | `valuesForExport` | `(rows: GridRow<T>[], columns: ColumnDef<T>[]) => GridRow<T>[]` | Rows with each formula cell holding its computed value. The CSV download uses it. In positional mode a row that is not on the current page keeps its formula text. |
 | `clearRanges` | `(ranges: CellRange[], label?: string, source?: 'clear' \| 'cut') => void` | Blanks editable cells as one undoable step. `false` for boolean columns, `null` otherwise. `source` is what `onBeforeCellChange` and `onCellValueChanged` see, default `'clear'`. |
@@ -3313,6 +3323,7 @@ The element does not have these React grid features:
 
 - The headless parts (`@cobalt-grid/react/parts`) and the developer tools panel. `linkGrids` and `engine.refreshRows` work on its engine. Its option `trackDataMutations` is not read from an attribute.
 - Row drag (`enableRowDrag`).
+- The selection tools: `rangeHandle`, `rangeHighlights`, `copyOutline`, `pasteMode`, `pasteKey`, `bulkActions` and `previewChanges`, and the highlight methods of the API. See [Selection tools](#selection-tools).
 - Export options that pick what is written: `rows`, `columns`, `onBeforeExport`, `onAfterExport` and print. The element writes the processed rows and visible columns. `skipRow` and `processCell` shape the file, and the writer options of each format are passed through.
 - Methods for JSON Lines, Arrow, Parquet and background export. Call the core functions. `exportPDF` takes every PDF option, so the layout, colour and right-to-left options work, and `rtl` is not set from the page direction.
 - `readOnly`. Use `editable: false` on the columns. The engine accepts the option, but the element's own edit code does not read it.
@@ -3363,6 +3374,58 @@ The element does not have these React grid features:
 - Keys come from `getRowId`, then an `id` field on the record, then the positional `row-N` form. When `strictRowKeys` is on and a new row has no real key, or its key is taken, nothing is pasted. `PasteResult.refused` holds the reason and the grid shows it in a notice.
 - It does nothing in server-side, grouped, tree or pivot views, where rows past the end are skipped as before. With pagination, rows are added only when the paste starts on the last page.
 - In a sorted or filtered view, the new rows go at the end of the data, not at the end of what is on show. A sort puts them where their values sort, and a filter may hide them.
+
+## Selection tools
+
+These are off until a prop turns them on. Their code loads the first time a grid uses one. They are React only.
+
+### Range handle
+
+`rangeHandle` puts a handle at the bottom-right corner of the selection. Dragging it over cells grows or shrinks the selection, from the active cell. It takes the place of the fill handle, so Fill stays on the keyboard keys, and it works when `readOnly` is set.
+
+### Range highlights
+
+`rangeHighlights` and `api.addRangeHighlight` draw ranges in a colour, like the selection. A `RangeHighlight` is `{ id, range, color, label? }`. `range` is a `CellRange`. When an end has `rowId` or `colKey` it wins over the index, so the highlight follows the row or column through a sort or filter, and is left out while that row or column is not on show. `color` is any CSS colour. A value that could load a file, such as `url()`, is dropped. `label` is read to screen readers at the first cell. `api.addRangeHighlight` with an `id` that is already there replaces it. `api.removeRangeHighlight(id)` and `api.clearRangeHighlights()` take off those that were added by the API, and leave the prop alone.
+
+```tsx
+<CobaltGrid rangeHighlights={[{ id: 'late', range, color: '#e11d48', label: 'Late orders' }]} />
+api.addRangeHighlight({ id: 'review', range, color: 'rgb(34 197 94)' });
+```
+
+### Copy outline
+
+`copyOutline` draws a moving outline round the cells of the last copy or cut. It goes on Escape, on a paste or edit, and when the rows change by a sort, a filter or new data. The movement stops when the user has asked for less motion (`prefers-reduced-motion`), and the outline stays as dashes.
+
+### Paste modes
+
+`pasteMode` sets what a paste does with its rows.
+
+- `'overwrite'` writes over the cells from the selection. This is the default.
+- `'update'` writes each pasted row into the row on show whose key column holds the same text. The key column is `pasteKey`, or the column the paste starts in. A pasted row with no match is skipped and counted in `skipped`. When the paste does not reach the key column, every row is skipped. The first row wins when two have the same key.
+- `'insert'` adds every pasted row as a new row at the end of the data, whatever is selected. `pasteAddsRows` makes the records, and without it each record is `{}`. It is refused, with `refused` set on the result, where `pasteAddsRows` does not work: server-side, grouped, tree and pivot views.
+
+The cell menu has Paste special, with one entry for each mode, for a single paste. The same placing is open to code through `pasteMatrixAt` with `PasteOptions`.
+
+### Preview before a paste or fill
+
+`previewChanges` holds a paste or fill back. A panel lists the cells that would change, with what they hold now and what they would hold, and the cells are marked in the grid. Enter applies the change and Escape cancels it. Escape after a fill drag puts the selection back as it was. A paste or fill that changes nothing is not held. The list is made before `onBeforeCellChange` and the validators run, so a cell they refuse can be shown and then skipped when the change is applied. `PreviewChange` is `{ rowIndex, colIndex, rowId?, colKey, before, after }`. A row that a paste would add has no `rowId`.
+
+### Bulk actions
+
+`bulkActions` shows a bar at the bottom of the grid while rows are selected. It says how many, and has the buttons you list, and a Clear selection button. `true` is `['export', 'delete']`.
+
+- `'export'` runs `api.exportAs('csv', { rows: 'selected' })`.
+- `'delete'` runs `api.deleteRows` on the selected ids. It is left out of a read-only grid.
+- A `BulkAction` is `{ key, label, onSelect, danger? }`. `onSelect` gets a `BulkActionParams`, `{ rows, rowIds, api }`. `rows` leaves out a row that is no longer in the grid.
+
+```tsx
+<CobaltGrid enableRowSelection bulkActions={['export', { key: 'archive', label: 'Archive', onSelect: ({ rowIds }) => archive(rowIds) }]} />
+```
+
+### Part-ticked tree parents
+
+With `groupSelectsChildren`, a tree parent has a checkbox like a group row does. It shows mixed when only some of its descendants are selected. Ticking it selects every descendant, collapsed or not, and ticking it again clears them. See [Row selection](#row-selection).
+
 
 ## Choosing what to export
 
@@ -3618,6 +3681,25 @@ The chart, Kanban, Gantt and calendar keys also apply when those components are 
 | `columnMenu` | Column menu |
 | `formulaPlaceholder` | Select a cell, or type a formula such as =SUM(B1:B5) |
 | `fillHandle` | Drag to fill |
+| `rangeHandle` | Drag to change the selection |
+| `pasteSpecial` | Paste special |
+| `pasteOverwrite` | Overwrite cells |
+| `pasteUpdate` | Update matching rows |
+| `pasteInsert` | Insert as new rows |
+| `previewTitle` | {count} cells will change |
+| `previewHint` | Enter to apply, Escape to cancel |
+| `previewRow` | Row |
+| `previewColumn` | Column |
+| `previewFrom` | Now |
+| `previewTo` | New |
+| `previewMore` | and {count} more |
+| `previewApply` | Apply |
+| `previewCancel` | Cancel |
+| `bulkSelected` | {count} selected |
+| `bulkDelete` | Delete |
+| `bulkExport` | Export |
+| `bulkClear` | Clear selection |
+| `bulkLabel` | Actions for the selected rows |
 | `announceSorted` | Sorted by {col} {dir} |
 | `announceSortCleared` | Sort cleared |
 | `announceFiltered` | {n} rows shown |

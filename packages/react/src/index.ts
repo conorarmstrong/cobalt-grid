@@ -38,6 +38,7 @@ export {
 } from './hooks/useAutoRowHeight.js';
 export type { SheetToolProps } from './hooks/useSheetTools.js';
 export type { RemoteCursor } from './components/grid/remoteCursors.js';
+export type { BulkAction, BulkActionName, BulkActionParams, PasteMode, RangeHighlight } from './components/grid/selectionExtras.js';
 export type {
   CellEventParams,
   CellKeyEventParams,

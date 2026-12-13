@@ -156,7 +156,8 @@
     "densityCompact",
     "densityStandard",
     "densityComfortable",
-    "announceDensity"
+    "announceDensity",
+    "rangeHandle"
   ],
   "lazy": [
     "clearSort",
@@ -413,7 +414,25 @@
     "pinRowTop",
     "pinRowBottom",
     "unpinRow",
-    "unpinAllRows"
+    "unpinAllRows",
+    "pasteSpecial",
+    "pasteOverwrite",
+    "pasteUpdate",
+    "pasteInsert",
+    "previewTitle",
+    "previewHint",
+    "previewRow",
+    "previewColumn",
+    "previewFrom",
+    "previewTo",
+    "previewMore",
+    "previewApply",
+    "previewCancel",
+    "bulkSelected",
+    "bulkDelete",
+    "bulkExport",
+    "bulkClear",
+    "bulkLabel"
   ],
   "element": {
     "keys": [

@@ -33,6 +33,9 @@ export const columnsPart = createLazyPart('columns', withLocaleText(() => import
 /** The smart fill. Loads on idle, and when a fill handle or a fill key is used first. Not a `GridPart` name. */
 export const fillPart = createLazyPart('fill', () => import('./grid/fillPart.js'));
 
+/** Range highlights, the copy outline, the paste preview, the bulk bar and the paste modes. Loads when a grid first uses one. Not a `GridPart` name. */
+export const selectionToolsPart = createLazyPart('selectionTools', withLocaleText(() => import('./grid/selectionTools.js')));
+
 /** Outline and name labels of other users. Loads when a grid is first given cursors. Not a `GridPart` name. */
 export const remoteCursorsPart = createLazyPart('remoteCursors', () => import('./grid/remoteCursorMarks.js'));
 

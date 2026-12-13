@@ -41,7 +41,7 @@ import {
   type RowId,
   type RowsChangedEvent,
 } from '@cobalt-grid/core';
-import { FORMULA_LOADING, useCobaltGrid, type PasteResult, type UseCobaltGridOptions, type UseCobaltGridResult } from '../hooks/useCobaltGrid.js';
+import { FORMULA_LOADING, useCobaltGrid, type PasteResult, type PreviewChange, type UseCobaltGridOptions, type UseCobaltGridResult } from '../hooks/useCobaltGrid.js';
 import { useIsomorphicLayoutEffect } from '../hooks/useIsomorphicLayoutEffect.js';
 import { useControlledGridState, type CobaltGridControlledProps } from '../hooks/useControlledGridState.js';
 import { useAutoRowHeight, type RowMeasurer } from '../hooks/useAutoRowHeight.js';
@@ -54,7 +54,8 @@ import { useResolvedColumns } from '../hooks/useColumnSettings.js';
 import { useInferredColumns } from '../hooks/useInferredColumns.js';
 import { useCalculatedColumns, type AddCalculatedColumnResult } from '../hooks/useCalculatedColumns.js';
 import type { ChartDatum, ChartSeries, ChartType } from './IntegratedChart.js';
-import { chartPart, exportRunPart, fillPart, findPart, remoteCursorsPart, menusPart, panelsPart, touchPart, expressionPart, columnsPart } from './lazyParts.js';
+import { chartPart, exportRunPart, fillPart, findPart, remoteCursorsPart, menusPart, panelsPart, selectionToolsPart, touchPart, expressionPart, columnsPart } from './lazyParts.js';
+import { useSelectionExtras, type BulkAction, type BulkActionName, type PasteMode, type RangeHighlight } from './grid/selectionExtras.js';
 import type { ExportHost } from './grid/exportRun.js';
 import type { PopupHost } from './grid/popupMenus.js';
 import type { EditFlowOptions } from '../hooks/editFlow.js';
@@ -229,6 +230,12 @@ export interface CobaltGridApi<T = Record<string, unknown>> extends UseCobaltGri
    * Nothing is drawn when the user prefers reduced motion.
    */
   flashCells: (cells: FlashCellRef[], options?: FlashOptions) => void;
+  /** Draws a range in a colour, like the selection. A highlight with the same `id` is replaced. See `RangeHighlight`. */
+  addRangeHighlight: (highlight: RangeHighlight) => void;
+  /** Removes a highlight made with `addRangeHighlight`. Highlights from the `rangeHighlights` prop are not touched. */
+  removeRangeHighlight: (id: string) => void;
+  /** Removes every highlight made with `addRangeHighlight` */
+  clearRangeHighlights: () => void;
   /**
    * Adds a column worked out from an expression, such as `{price} * {qty}`. Resolves with
    * `{ ok: true }`, or `{ ok: false, problem }` when the key is taken, the expression cannot be read,
@@ -388,6 +395,30 @@ export interface CobaltGridProps<T = Record<string, unknown>>
   enableCellTextSelection?: boolean;
   enableRowDrag?: boolean;
   enableFillHandle?: boolean;
+  /**
+   * The handle at the corner of the selection grows or shrinks it when dragged, in place of the fill handle.
+   * It works in a read-only grid. Default `false`.
+   */
+  rangeHandle?: boolean;
+  /** Ranges drawn in a colour, like the selection. See `RangeHighlight`. `api.addRangeHighlight` adds more. */
+  rangeHighlights?: RangeHighlight[];
+  /** Draws a moving outline round the cells of the last copy or cut, until Escape, a paste, an edit or a change of the rows. Default `false`. */
+  copyOutline?: boolean;
+  /**
+   * What a paste does with its rows. `'overwrite'` writes over the cells from the selection, `'update'` writes
+   * into the rows whose key column holds the same text, and `'insert'` adds every row as a new row.
+   * The cell menu's Paste special chooses one for a single paste. Default `'overwrite'`.
+   */
+  pasteMode?: PasteMode;
+  /** The column that `pasteMode="update"` matches on, by `key`. Default: the column the paste starts in. */
+  pasteKey?: string;
+  /**
+   * A bar that shows while rows are selected. `true` gives Export and Delete. Or list the built-in
+   * `'export'` and `'delete'` actions and your own `BulkAction` objects. A Clear selection button is always there.
+   */
+  bulkActions?: boolean | readonly (BulkActionName | BulkAction<T>)[];
+  /** Before a paste or fill is written, shows the cells it would change and waits for Enter or Escape. Default `false`. */
+  previewChanges?: boolean;
   /** Ctrl or Cmd+F opens a find bar over the grid, and `api.find` works. It highlights matches and hides no rows. */
   enableFind?: boolean;
   /**
@@ -727,6 +758,13 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
     enableCellTextSelection = false,
     enableRowDrag = false,
     enableFillHandle = true,
+    rangeHandle = false,
+    rangeHighlights,
+    copyOutline = false,
+    pasteMode = 'overwrite',
+    pasteKey,
+    bulkActions,
+    previewChanges = false,
     clipboardJson,
     enableFind = false,
     highlightHoveredColumn = false,
@@ -1448,6 +1486,33 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
   const openRecordRef = useRef(openRecord);
   openRecordRef.current = openRecord;
 
+  // ---------- Selection tools: highlights, copy outline, paste preview, bulk bar, paste modes ----------
+  // They are opt in, and a part draws them. It loads when the grid first uses one.
+  const [extras, setExtras] = useSelectionExtras();
+  const usesTools = Boolean(rangeHighlights?.length || extras.added.length || copyOutline || previewChanges || bulkActions);
+  if (usesTools) selectionToolsPart.request();
+  useSyncExternalStore(selectionToolsPart.subscribe, selectionToolsPart.status, loadStatus);
+  const tools = selectionToolsPart.get();
+  /** Runs now when the part is here, else once it has loaded */
+  const withTools = (run: (m: NonNullable<typeof tools>) => void) => {
+    if (tools) run(tools);
+    else selectionToolsPart.load().then(run, () => showNotice(tRef.current('loadFailed')));
+  };
+  const askPreview = (changes: PreviewChange[], apply: () => void, cancel?: () => void) =>
+    withTools(() => setExtras((o) => ({ ...o, copied: null, preview: { changes, apply, cancel } })));
+  // Read when a paste or fill runs, so a new function each render does not remake those callbacks
+  const toolsRef = useRef({ withTools, askPreview, pasteMode, pasteKey, previewChanges });
+  toolsRef.current = { withTools, askPreview, pasteMode, pasteKey, previewChanges };
+  // The outline goes when the rows change, which a paste, an edit, a sort and a filter all do
+  useEffect(() => {
+    if (copyOutline) setExtras((o) => (o.copied ? { ...o, copied: null } : o));
+  }, [copyOutline, state.visibleRows, state.dataVersion, setExtras]);
+  const markList = useMemo(
+    () => (tools && usesTools ? tools.buildMarks(state, [...(rangeHighlights ?? []), ...extras.added], copyOutline ? extras.copied : null, extras.preview?.changes) : []),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [tools, usesTools, rangeHighlights, extras, copyOutline, state.visibleRows, state.visibleColumns]
+  );
+
   // ---------- Clipboard ----------
   // The clipboard hooks are read when they run, so a new function each render does not remake the callbacks
   const propsRef = useRef(props);
@@ -1492,7 +1557,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
   );
 
   const pasteText = useCallback(
-    (text: string) => {
+    (text: string, mode: PasteMode = toolsRef.current.pasteMode) => {
       const s = stateRef.current;
       const target = s.selectionRanges[s.selectionRanges.length - 1];
       if (!text || !target || s.readOnly) return;
@@ -1507,10 +1572,15 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
         const line = new Array(rect.c1 - rect.c0 + 1).fill(matrix[0][0]);
         matrix = new Array(Math.min(rect.r1 - rect.r0 + 1, 50_000)).fill(line);
       }
-      const result = pasteMatrixAt(rect.r0, rect.c0, matrix);
-      onPasteResult?.(result);
-      if (result.refused) showNotice(t('pasteRowsRefused', { reason: result.refused }));
-      else if (result.skipped > 0 || result.unparsed > 0) showNotice(t('pasteNotice', result as unknown as Record<string, number>));
+      const report = (result: PasteResult) => {
+        onPasteResult?.(result);
+        if (result.refused) showNotice(t('pasteRowsRefused', { reason: result.refused }));
+        else if (result.skipped > 0 || result.unparsed > 0) showNotice(t('pasteNotice', result as unknown as Record<string, number>));
+      };
+      const { withTools: load, askPreview: ask, pasteKey: key, previewChanges: preview } = toolsRef.current;
+      // A mode or a preview is the selection tools' work
+      if (mode !== 'overwrite' || preview) load((m) => m.pasteWith({ pasteMatrixAt, state: () => stateRef.current, pasteKey: key, preview, ask, report }, rect, matrix, mode));
+      else report(pasteMatrixAt(rect.r0, rect.c0, matrix));
     },
     [clipboardJson, onPasteResult, pasteMatrixAt, showNotice, t]
   );
@@ -1792,6 +1862,9 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
       ...panelApi,
       getContext: () => contextRef.current,
       flashCells,
+      addRangeHighlight: (highlight: RangeHighlight) => setExtras((o) => ({ ...o, added: [...o.added.filter((h) => h.id !== highlight.id), highlight] })),
+      removeRangeHighlight: (id: string) => setExtras((o) => ({ ...o, added: o.added.filter((h) => h.id !== id) })),
+      clearRangeHighlights: () => setExtras((o) => ({ ...o, added: [] })),
       addCalculatedColumn: (column: CalculatedColumn) => calcRef.current.addAsync(column),
       removeCalculatedColumn: (key: string) => calcRef.current.remove(key),
       getCalculatedColumns: () => calcRef.current.specs,
@@ -1817,7 +1890,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
         return prop in obj || prop in hookRef.current;
       },
     }) as unknown as CobaltGridApi<T>;
-  }, [autoSizeColumns, cellFrame, engine, flashCells, focusGrid, panelApi, scrollToCell, setZoom, startEditing]);
+  }, [autoSizeColumns, cellFrame, engine, flashCells, focusGrid, panelApi, scrollToCell, setExtras, setZoom, startEditing]);
 
   const readyFired = useRef(false);
   useEffect(() => {
@@ -2000,6 +2073,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
   rowCtx.renderFullWidthRow = props.renderFullWidthRow;
   rowCtx.measureDetail = state.masterDetail.autoDetailHeight ? (id, h) => engine.setDetailHeight(id, h) : undefined;
   rowCtx.toggleRowSelected = rowSelect.toggle;
+  rowCtx.rangeHandle = rangeHandle;
   const openReader = (rowIndex: number, colIndex: number, anchor: HTMLElement | null, opener?: HTMLElement) => {
     const r = (anchor ?? rootRef.current)!.getBoundingClientRect();
     setPopover({ kind: 'reader', x: rtl ? r.right : r.left, y: r.bottom + 2, rowIndex, colIndex, opener });
@@ -2183,6 +2257,13 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
     };
   };
 
+  /** Fills, after `previewChanges` has shown what would change and the user has agreed. `revert` runs if they decline. */
+  const runFill = (source: CellRange, target: CellRange, revert?: () => void) => {
+    const go = () => reportFill(applySmartFill(source, target));
+    if (previewChanges) withTools((m) => m.fillWith({ preview: true, ask: askPreview, fill: (preview) => applySmartFill(source, target, preview) }, go, revert));
+    else go();
+  };
+
   /** Runs a fill now when the smart fill has loaded, else once it has, unless the grid has gone. Says so if it cannot load. */
   const fillAlive = useRef(true);
   useEffect(() => {
@@ -2220,7 +2301,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
         const dst = normalizeRect(target);
         if (dst.r0 !== src.r0 || dst.r1 !== src.r1 || dst.c0 !== src.c0 || dst.c1 !== src.c1) {
           const source = fillSource.current;
-          whenFillLoaded(() => reportFill(applySmartFill(source, target)));
+          whenFillLoaded(() => runFill(source, target, () => engine.setSelectionRanges([source])));
         }
       }
     }
@@ -2245,6 +2326,13 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
     }
     if (e.button !== 0) return;
 
+    if (hit.fill && rangeHandle && s.activeCell) {
+      // The handle grows the selection from the active cell, as a drag over cells does
+      e.preventDefault();
+      dragMode.current = 'select';
+      window.addEventListener('mouseup', endDrag);
+      return;
+    }
     if (hit.fill && enableFillHandle && !stateRef.current.readOnly) {
       e.preventDefault();
       const cur = s.selectionRanges[s.selectionRanges.length - 1];
@@ -2329,6 +2417,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
     if (isFormField(e.target)) return;
     const hit = cellFromEvent(e.target);
     if (!hit) return;
+    if (hit.fill && rangeHandle) return;
     if (hit.fill && enableFillHandle) {
       // Double-clicking the fill handle fills down as far as the data beside the block goes
       const s = stateRef.current;
@@ -2339,7 +2428,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
         return at && col && at.kind !== 'group' && at.kind !== 'detail' ? getCellValue(at, col) : undefined;
       });
       if (fill) {
-        whenFillLoaded(() => cellEditing.reportFill(applySmartFill(fill.source, fill.target)));
+        whenFillLoaded(() => runFill(fill.source, fill.target));
         engine.setSelectionRanges([fill.target]);
       }
       return;
@@ -2407,7 +2496,9 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
     // A read-only grid copies but does not cut
     if (kind === 'cut' && stateRef.current.readOnly) return null;
     const hook = kind === 'copy' ? props.onBeforeCopy : props.onBeforeCut;
-    return hook?.({ text, range }) === false ? null : text;
+    if (hook?.({ text, range }) === false) return null;
+    if (copyOutline) setExtras((o) => ({ ...o, copied: range }));
+    return text;
   };
   /** Copies the selected rows on show. False when none is on show, `onBeforeCopy` stopped it or the browser refused. */
   const copySelectedRowsRef = useRef<(headers: boolean) => Promise<boolean>>(async () => false);
@@ -2646,6 +2737,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
       return;
     }
     if (key === 'Escape') {
+      if (extras.copied) setExtras((o) => ({ ...o, copied: null }));
       if (s.selectionRanges.length > 1 || (last && (last.start.rowIndex !== last.end.rowIndex || last.start.colIndex !== last.end.colIndex))) {
         engine.setActiveCell(active);
       }
@@ -2667,7 +2759,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
       const fill = fillFromEdge(normalizeRect(last), way);
       if (fill) {
         e.preventDefault();
-        whenFillLoaded(() => cellEditing.reportFill(applySmartFill(fill.source, fill.target)));
+        whenFillLoaded(() => runFill(fill.source, fill.target));
       }
       return;
     }
@@ -2758,7 +2850,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
   const slotCount = Math.max(8, Math.ceil((rowRange.items.length + 2) / 8) * 8);
   const formulasSeen = formulaSeen.current;
   const editing = state.editingCell;
-  const fillRow = enableFillHandle && !state.readOnly && currentRect && !editing ? currentRect.r1 : -1;
+  const fillRow = (rangeHandle || (enableFillHandle && !state.readOnly)) && currentRect && !editing ? currentRect.r1 : -1;
   const fillColIndex = currentRect ? currentRect.c1 : -1;
 
   const bodyRows: React.ReactNode[] = [];
@@ -2781,6 +2873,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
         editingCol={editing && editing.rowIndex === item.index ? editing.colIndex : -1}
         rangeKey={isDetail ? '' : rowRangeKey(rects, item.index)}
         fillCol={fillRow === item.index ? fillColIndex : -1}
+        cellMarks={markList.length > 0 && tools && !isDetail ? tools.rowMarks(markList, item.index) : undefined}
         selected={row ? (groupSel ? groupSel === 'all' : state.selectedRowIds.has(row.id)) : false}
         partial={groupSel ? groupSel === 'some' : undefined}
         dragOver={row ? dragOverRowId === row.id : false}
@@ -3233,6 +3326,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
       {recordForm.element}
       {HeldBar && hook.heldEdits.count > 0 && <HeldBar held={hook.heldEdits} t={t} onSave={() => void hook.saveEdits()} onRevert={hook.revertEdits} />}
       {notice.text !== null && <Notice text={notice.text} action={notice.action} dismissLabel={t('noticeDismiss')} onDismiss={notice.dismiss} />}
+      {tools && usesTools && <tools.Overlays<T> extras={extras} setExtras={setExtras} state={state} api={api} bulkActions={bulkActions} focus={focusGrid} t={t} />}
       {RemoteCursorAnnouncer && <RemoteCursorAnnouncer cursors={remoteCursors} t={t} fromEmpty={cursorsFromEmpty.current} />}
       {sheet.dialog && (
         <SheetDialogHost

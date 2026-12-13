@@ -162,4 +162,5 @@ export const CORE_LOCALE_TEXT = {
   densityStandard: 'Standard',
   densityComfortable: 'Comfortable',
   announceDensity: 'Row density: {name}',
+  rangeHandle: 'Drag to change the selection',
 } as const;
