@@ -238,6 +238,38 @@ describe('chat panel', () => {
     expect(onAsk).toHaveBeenCalledTimes(2);
   });
 
+  it('never sends a history that starts on a tool message', async () => {
+    const seen: string[] = [];
+    const calls = Array.from({ length: 8 }, () => ({ name: 'group', arguments: { columns: [] } }));
+    const onAsk = vi.fn(async (messages: Array<{ role: string }>) => {
+      seen.push(messages[1]!.role);
+      return { toolCalls: calls };
+    });
+    const g = await openChat(onAsk as never, { chat: { onAsk: onAsk as never, maxToolRounds: 8 } });
+    await ask(g, 'loop');
+    expect(onAsk).toHaveBeenCalledTimes(8);
+    expect(seen.every((r) => r === 'user')).toBe(true);
+  });
+
+  it('keeps the conversation when the side bar shows another tab', async () => {
+    const onAsk = vi.fn().mockResolvedValue({ content: 'Hello back.' });
+    const g = await openChat(onAsk);
+    await ask(g, 'hi');
+    expect(g.container.querySelector('.cg-chat-log')!.textContent).toContain('Hello back.');
+    act(() => g.api().openSideBar('columns'));
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 30));
+    });
+    expect(g.container.querySelector('.cg-chat-log')).toBeNull();
+    act(() => g.api().openSideBar('chat'));
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 30));
+    });
+    expect(g.container.querySelector('.cg-chat-log')!.textContent).toContain('Hello back.');
+    await ask(g, 'again');
+    expect(onAsk.mock.calls.at(-1)![0].filter((m: { role: string }) => m.role === 'assistant')).toHaveLength(1);
+  });
+
   it('adds a chat tab to a side bar and opens a grid with only the chat', async () => {
     const g = await mount({ chat: { onAsk: async () => ({}) }, sideBar: true });
     await act(async () => {

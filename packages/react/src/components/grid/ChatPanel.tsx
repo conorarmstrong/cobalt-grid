@@ -1,4 +1,4 @@
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useReducer, useRef, useState } from 'react';
 import { createGridTools, type GridEngine } from '@cobalt-grid/core';
 import type { CobaltGridApi } from '../CobaltGrid.js';
 import type { Translate } from './locale.js';
@@ -24,6 +24,36 @@ interface Entry {
   undone?: boolean;
 }
 
+/**
+ * The conversation of a grid, kept outside the panel so it outlives a switch to another side-bar tab. It goes with the
+ * engine.
+ */
+interface ChatStore {
+  entries: Entry[];
+  convo: ChatMessage[];
+  seq: number;
+  busy: boolean;
+  listeners: Set<() => void>;
+}
+const stores = new WeakMap<object, ChatStore>();
+function storeOf(engine: object): ChatStore {
+  let store = stores.get(engine);
+  if (!store) stores.set(engine, (store = { entries: [], convo: [], seq: 0, busy: false, listeners: new Set() }));
+  return store;
+}
+
+/**
+ * The last messages to send. The window starts at a user message, so it never opens on a tool result whose call was
+ * cut off. With no user message in the last `KEEP`, it starts at the latest one.
+ */
+export function recentMessages(convo: ChatMessage[], keep = KEEP): ChatMessage[] {
+  const tail = convo.slice(-keep);
+  const first = tail.findIndex((m) => m.role === 'user');
+  if (first >= 0) return tail.slice(first);
+  for (let i = convo.length - 1; i >= 0; i--) if (convo[i].role === 'user') return convo.slice(i);
+  return tail;
+}
+
 export interface ChatPanelProps<T> {
   api: CobaltGridApi<T>;
   engine: GridEngine<T>;
@@ -35,19 +65,17 @@ export interface ChatPanelProps<T> {
 
 /** The chat: your model asks, the grid's tools answer, and every step can be undone and is logged. */
 export default function ChatPanel<T>({ api, engine, t, chat, voice, sampleRows }: ChatPanelProps<T>) {
-  const [entries, setEntries] = useState<Entry[]>([]);
+  const store = storeOf(engine);
+  const [, redraw] = useReducer((n: number) => n + 1, 0);
+  useEffect(() => {
+    store.listeners.add(redraw);
+    return () => void store.listeners.delete(redraw);
+  }, [store]);
+  const notify = () => store.listeners.forEach((l) => l());
+  const { entries, busy } = store;
   const [input, setInput] = useState('');
-  const [busy, setBusy] = useState(false);
-  const convo = useRef<ChatMessage[]>([]);
-  const seq = useRef(0);
   const live = useRef({ api, chat });
   live.current = { api, chat };
-  const gone = useRef(true);
-  React.useEffect(() => {
-    gone.current = false;
-    return () => void (gone.current = true);
-  }, []);
-
   const tools = useMemo(
     () =>
       createGridTools(engine, {
@@ -65,7 +93,10 @@ export default function ChatPanel<T>({ api, engine, t, chat, voice, sampleRows }
     [engine, api.audit, chat.actorLabel, chat.allow, chat.maxSelect, sampleRows]
   );
 
-  const add = (e: Omit<Entry, 'id'>) => setEntries((list) => [...list, { ...e, id: ++seq.current }]);
+  const add = (e: Omit<Entry, 'id'>) => {
+    store.entries = [...store.entries, { ...e, id: ++store.seq }];
+    notify();
+  };
 
   const system = (): ChatMessage => {
     const schema = tools.schema();
@@ -76,35 +107,36 @@ export default function ChatPanel<T>({ api, engine, t, chat, voice, sampleRows }
     const text = input.trim();
     if (text === '' || busy) return;
     setInput('');
-    setBusy(true);
+    store.busy = true;
     add({ kind: 'user', text });
-    convo.current.push({ role: 'user', content: text });
+    store.convo.push({ role: 'user', content: text });
     const rounds = Math.max(1, chat.maxToolRounds ?? 4);
     try {
       for (let round = 0; round < rounds; round++) {
-        const reply = await live.current.chat.onAsk([system(), ...convo.current.slice(-KEEP)], tools.definitions);
-        if (gone.current) return;
+        const reply = await live.current.chat.onAsk([system(), ...recentMessages(store.convo)], tools.definitions);
         const calls: ChatToolCall[] = (reply.toolCalls ?? []).slice(0, MAX_CALLS).map((c, i) => ({ id: c.id ?? `call-${round}-${i}`, name: c.name, arguments: c.arguments }));
         if (reply.content) add({ kind: 'assistant', text: reply.content });
-        convo.current.push({ role: 'assistant', content: reply.content ?? '', ...(calls.length > 0 ? { toolCalls: calls } : {}) });
+        store.convo.push({ role: 'assistant', content: reply.content ?? '', ...(calls.length > 0 ? { toolCalls: calls } : {}) });
         if (calls.length === 0) break;
         for (const call of calls) {
           const result = tools.run(call);
           add({ kind: 'tool', text: result.message, ok: result.ok, undo: result.undo });
-          convo.current.push({ role: 'tool', toolCallId: call.id, name: call.name, content: JSON.stringify({ ok: result.ok, message: result.message, data: result.data }) });
+          store.convo.push({ role: 'tool', toolCallId: call.id, name: call.name, content: JSON.stringify({ ok: result.ok, message: result.message, data: result.data }) });
         }
       }
     } catch (e) {
-      if (!gone.current) add({ kind: 'error', text: t('chatError', { message: e instanceof Error ? e.message : String(e) }) });
+      add({ kind: 'error', text: t('chatError', { message: e instanceof Error ? e.message : String(e) }) });
     } finally {
-      if (!gone.current) setBusy(false);
+      store.busy = false;
+      notify();
     }
   };
 
   const undo = (entry: Entry) => {
     entry.undo?.();
     api.audit.record({ actor: 'user', action: 'undo', summary: `Undid: ${entry.text}`, changes: [] });
-    setEntries((list) => list.map((e) => (e.id === entry.id ? { ...e, undone: true } : e)));
+    store.entries = store.entries.map((e) => (e.id === entry.id ? { ...e, undone: true } : e));
+    notify();
   };
 
   return (
