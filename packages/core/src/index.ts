@@ -45,6 +45,7 @@ export * from './ai-and-formatting.js';
 export * from './ai-tools.js';
 export * from './state-schema.js';
 export * from './views-and-plugins.js';
+export * from './natural-language-query.js';
 export * from './cell-editability.js';
 export * from './totals.js';
 export * from './totals-labels.js';

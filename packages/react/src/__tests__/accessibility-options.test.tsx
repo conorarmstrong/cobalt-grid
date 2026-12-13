@@ -3,6 +3,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { afterEach, beforeAll, describe, expect, it } from 'vitest';
+import { aiPart } from '../components/lazyParts.js';
 import { CobaltGrid, type CobaltGridApi, type CobaltGridProps } from '../components/CobaltGrid.js';
 
 type Rec = Record<string, unknown>;
@@ -88,13 +89,16 @@ describe('focus outline', () => {
     expect(g.container.querySelector('.cg-root')!.classList.contains('cg-no-focus-outline')).toBe(true);
   });
 
-  it('draws your own outline inside the active cell only', () => {
+  it('draws your own outline inside the active cell only', async () => {
     const seen: Array<{ rowIndex: number; colIndex: number; key: string }> = [];
     const g = mount({
       renderFocusOutline: (p) => {
         seen.push({ rowIndex: p.rowIndex, colIndex: p.colIndex, key: p.column.key });
         return <i data-mine="1" />;
       },
+    });
+    await act(async () => {
+      await aiPart.load();
     });
     const drawn = g.container.querySelectorAll('.cg-focus-draw');
     expect(drawn).toHaveLength(1);

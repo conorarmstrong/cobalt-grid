@@ -13,7 +13,7 @@ export const touchPart = createLazyPart('touch', withLocaleText(() => import('./
 export const aiPart = createLazyPart('ai', withLocaleText(() => import('./grid/aiPart.js')));
 export const editorsPart = createLazyPart('editors', withLocaleText(() => import('./grid/ExtraEditors.js')));
 
-export type GridPart = 'ai' | 'formulas' | 'export' | 'menus' | 'chart' | 'search' | 'find' | 'touch' | 'editors' | 'filters' | 'filterBuilder' | 'pivotPanel' | 'formulaAssist' | 'sheetDialogs' | 'sidebar' | 'panels' | 'expression' | 'content' | 'footer' | 'infer' | 'columns' | 'rowDrag' | 'viewModes' | 'propertyGrid';
+export type GridPart = 'formulas' | 'export' | 'menus' | 'chart' | 'search' | 'find' | 'touch' | 'editors' | 'filters' | 'filterBuilder' | 'pivotPanel' | 'formulaAssist' | 'sheetDialogs' | 'sidebar' | 'panels' | 'expression' | 'content' | 'footer' | 'infer' | 'columns' | 'rowDrag' | 'viewModes' | 'propertyGrid';
 export const filtersPart = createLazyPart('filters', withLocaleText(() => import('./grid/FiltersPanel.js')));
 export const filterBuilderPart = createLazyPart('filterBuilder', withLocaleText(() => import('./grid/FilterBuilder.js')));
 
@@ -65,7 +65,6 @@ const loaders: Record<GridPart | 'fill' | 'remoteCursors' | 'extras', () => Prom
   chart: () => chartPart.preload(),
   search: () => searchPart.preload(),
   find: () => findPart.preload(),
-  ai: () => aiPart.preload(),
   touch: () => touchPart.preload(),
   editors: () => editorsPart.preload(),
   filters: () => filtersPart.preload(),

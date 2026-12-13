@@ -1,0 +1,645 @@
+import { decimalSeparator, normalizeNumberText } from './number-format.js';
+import type { GridEngine } from './grid-engine.js';
+import type { ColumnDef, ColumnFilter, ColumnKey, SortModelItem } from './types.js';
+
+// ==================== NATURAL LANGUAGE CONVERSATIONAL AI QUERY ====================
+
+export interface NLQueryAction {
+  type: 'sort' | 'filter' | 'group' | 'search' | 'clear' | 'column' | 'multi' | 'unknown';
+  summary: string;
+  /** Present when the query contained several clauses; one entry per clause that was applied. */
+  actions?: NLQueryAction[];
+}
+
+interface NLColRef {
+  key: ColumnKey;
+  title: string;
+}
+
+type NLOp =
+  | { kind: 'sort'; keys: SortModelItem[]; summary: string }
+  | { kind: 'topn'; n: number; key?: SortModelItem; summary: string }
+  | { kind: 'filter'; filters: ColumnFilter[]; labels: string[] }
+  | { kind: 'group'; cols: NLColRef[] }
+  | { kind: 'column'; hide: boolean; cols: NLColRef[] }
+  | { kind: 'showAllColumns' }
+  | { kind: 'clear'; scope: 'all' | 'filters' | 'sort' | 'group' | 'search' | 'pivot' | 'limit' }
+  | { kind: 'search'; text: string };
+
+type NLParse = NLOp | 'merged' | 'unresolved' | null;
+
+const savedPagination = new WeakMap<object, { enabled: boolean; pageIndex: number; pageSize: number }>();
+
+function singularWord(w: string): string {
+  if (w.length > 3 && w.endsWith('ies')) return `${w.slice(0, -3)}y`;
+  if (w.length > 4 && /(?:x|ch|sh|ss|z)es$/.test(w)) return w.slice(0, -2);
+  if (w.length > 3 && w.endsWith('s') && !w.endsWith('ss')) return w.slice(0, -1);
+  return w;
+}
+
+/** Splits camelCase, snake_case and spaced text into lower-cased singular words. */
+function wordTokens(text: string): Array<{ word: string; end: number }> {
+  const toks: Array<{ word: string; end: number }> = [];
+  const re = /\p{Lu}+(?!\p{Ll})|\p{Lu}?(?:\p{Ll}|\p{M})+|(?:\p{Lo}|\p{Lm}|\p{Lt}|\p{M})+|\p{N}+/gu;
+  let m: RegExpExecArray | null;
+  while ((m = re.exec(text)) !== null) {
+    toks.push({ word: singularWord(m[0].toLowerCase()), end: m.index + m[0].length });
+  }
+  return toks;
+}
+
+function nameWords(name: string): string[] {
+  return wordTokens(name).map((t) => t.word);
+}
+
+const ASC_WORDS = /^(?:asc|ascending|a\s*(?:-|to)\s*z|low(?:est)?\s*to\s*high(?:est)?|(?:lowest|smallest|oldest|least)\s+first)$/i;
+const DESC_WORDS = /^(?:desc|descending|z\s*(?:-|to)\s*a|high(?:est)?\s*to\s*low(?:est)?|(?:highest|largest|biggest|newest|latest|most)\s+first)$/i;
+const DIR_SUFFIX =
+  /\s+(?:in\s+)?(asc|ascending|desc|descending|a\s*(?:-|to)\s*z|z\s*(?:-|to)\s*a|low(?:est)?\s*to\s*high(?:est)?|high(?:est)?\s*to\s*low(?:est)?|(?:lowest|smallest|oldest|least|highest|largest|biggest|newest|latest|most)\s+first)(?:\s+order)?\s*$/i;
+
+const NUM_SUFFIX: Record<string, number> = { k: 1e3, m: 1e6, b: 1e9 };
+
+interface OperatorRule {
+  re: RegExp;
+  op: ColumnFilter['operator'];
+}
+
+const NL_OPERATORS: OperatorRule[] = [
+  { re: /^(?:is\s+|are\s+)?(?:greater\s+than\s+or\s+equal\s+to|greater\s+or\s+equal\s+to|at\s+least|no\s+less\s+than)\s+/i, op: 'gte' },
+  { re: /^(?:is\s+|are\s+)?(?:less\s+than\s+or\s+equal\s+to|less\s+or\s+equal\s+to|at\s+most|no\s+more\s+than)\s+/i, op: 'lte' },
+  { re: /^(?:is\s+|are\s+)?(?:greater\s+than|more\s+than|bigger\s+than|larger\s+than|higher\s+than|over|above|exceeds?|exceeding|after|later\s+than)\s+/i, op: 'gt' },
+  { re: /^(?:is\s+|are\s+)?(?:less\s+than|fewer\s+than|smaller\s+than|lower\s+than|under|below|before|earlier\s+than)\s+/i, op: 'lt' },
+  { re: /^(?:does\s+not|doesn'?t|do\s+not|don'?t)\s+contain\s+/i, op: 'notContains' },
+  { re: /^(?:is\s+|are\s+)?(?:not\s+containing|without)\s+/i, op: 'notContains' },
+  { re: /^(?:starts?|starting|begins?|beginning)\s+with\s+/i, op: 'startsWith' },
+  { re: /^(?:ends?|ending)\s+(?:with|in)\s+/i, op: 'endsWith' },
+  { re: /^(?:contains?|containing|includes?|including|has|have|with|like)\s+/i, op: 'contains' },
+  { re: /^(?:is\s+|are\s+)?(?:one\s+of|in)\s+/i, op: 'in' },
+  { re: /^(?:is\s+|are\s+)?(?:not\s+equal\s+to|not\s+equals?|does\s+not\s+equal|doesn'?t\s+equal|isn'?t|aren'?t|not)\s+/i, op: 'notEquals' },
+  { re: /^(?:equals?|equal\s+to|is\s+equal\s+to|is|are|of|for)\s+/i, op: 'equals' },
+];
+
+const NL_VERB_START =
+  /^(?:sort|order|rank|arrange|group|ungroup|filter|show|display|hide|unhide|remove|drop|top|bottom|clear|reset|search|find|look|list|get|keep|only|where|select|give)\b/i;
+
+function splitClauses(input: string): string[] {
+  const out: string[] = [];
+  const sep =
+    /^(?:\s*;\s*|\s*,?\s+(?:and\s+then|and|then|also|plus)\s+|\s*,\s+(?=(?:sort|group|filter|show|hide|top|bottom|where|order)\b))/i;
+  let cur = '';
+  let quote: string | null = null;
+  for (let i = 0; i < input.length; i++) {
+    const ch = input[i];
+    if (quote) {
+      cur += ch;
+      if (ch === quote) quote = null;
+      continue;
+    }
+    if ((ch === '"' || ch === "'") && (i === 0 || /[\s(=<>:,]/.test(input[i - 1]))) {
+      quote = ch;
+      cur += ch;
+      continue;
+    }
+    if (/[\s;,]/.test(ch) && cur.trim()) {
+      const m = sep.exec(input.slice(i));
+      if (m) {
+        const plainAnd = /^\s*,?\s+and\s+$/i.test(m[0]);
+        // "between 10 and 20": the and belongs to the clause.
+        if (!(plainAnd && /\bbetween\s+("[^"]*"|'[^']*'|\S+)$/i.test(cur))) {
+          out.push(cur.trim());
+          cur = '';
+          i += m[0].length - 1;
+          continue;
+        }
+      }
+    }
+    cur += ch;
+  }
+  if (cur.trim()) out.push(cur.trim());
+  return out;
+}
+
+class NLContext<T> {
+  #cols: ColumnDef<T>[];
+
+  constructor(cols: ColumnDef<T>[]) {
+    this.#cols = cols;
+  }
+
+  /** Longest column whose title or key (plural tolerant, case-insensitive) starts the text. */
+  public matchPrefix(text: string): { col: ColumnDef<T>; rest: string } | null {
+    const toks = wordTokens(text);
+    let best: { col: ColumnDef<T>; len: number } | null = null;
+    for (const col of this.#cols) {
+      const names = [nameWords(col.title), nameWords(col.key)];
+      if (col.field) names.push(nameWords(col.field));
+      for (const words of names) {
+        if (words.length === 0 || words.length > toks.length) continue;
+        if (words.every((w, i) => toks[i].word === w) && (!best || words.length > best.len)) {
+          best = { col, len: words.length };
+        }
+      }
+    }
+    if (best) return { col: best.col, rest: text.slice(toks[best.len - 1].end).trim() };
+
+    // Fuzzy: first word is an unambiguous prefix of exactly one column's first word (min 3 chars).
+    if (toks.length > 0 && toks[0].word.length >= 3) {
+      const hits = this.#cols.filter((c) => nameWords(c.title)[0]?.startsWith(toks[0].word));
+      if (hits.length === 1) return { col: hits[0], rest: text.slice(toks[0].end).trim() };
+    }
+    return null;
+  }
+
+  public exact(text: string): ColumnDef<T> | null {
+    const m = this.matchPrefix(text.trim());
+    return m && m.rest === '' ? m.col : null;
+  }
+}
+
+/** A number with an optional sign, any currency symbol, a k m b suffix and a percent sign. */
+const NL_NUMBER = /^(-?)\s*\p{Sc}?\s*(\d[\d,]*\.?\d*|\.\d+)\s*([kmb])?\s*(%)?\s*\p{Sc}?$/iu;
+/** The same where the comma is the decimal separator and the dot or an apostrophe groups thousands. */
+const NL_NUMBER_DECIMAL_COMMA = /^(-?)\s*\p{Sc}?\s*(\d[\d.'’]*,?\d*|,\d+)\s*([kmb])?\s*(%)?\s*\p{Sc}?$/iu;
+
+function usesDecimalComma(locale: string | undefined): boolean {
+  if (!locale) return false;
+  try {
+    return decimalSeparator(locale) === ',';
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * A number asked of a percent column, as the ratio it holds. As in Excel, below 1 with no sign is
+ * the ratio and any other is a percentage. Rounded so 1.1 gives 0.011.
+ */
+function percentRatio(n: number, signed: boolean): number {
+  return !signed && Math.abs(n) < 1 ? n : Number((n / 100).toPrecision(15));
+}
+
+function parseNLValue<T>(raw: string, col: ColumnDef<T>): unknown {
+  const text = raw.trim().replace(/^["']|["']$/g, '');
+  if (col.dataType === 'boolean') {
+    const l = text.toLowerCase();
+    if (['true', 'yes', 'y', '1', 'on'].includes(l)) return true;
+    if (['false', 'no', 'n', '0', 'off'].includes(l)) return false;
+  }
+  const decimalComma = usesDecimalComma(col.locale);
+  const m = NL_NUMBER.exec(text);
+  const dm = decimalComma ? NL_NUMBER_DECIMAL_COMMA.exec(text) : null;
+  if (dm) {
+    let n = Number(normalizeNumberText(dm[2], col.locale));
+    if (dm[3]) n *= NUM_SUFFIX[dm[3].toLowerCase()];
+    if (dm[1]) n = -n;
+    if (col.dataType === 'percent') n = percentRatio(n, Boolean(dm[4]));
+    if (Number.isFinite(n)) return n;
+  } else if (m) {
+    let n = Number(m[2].replace(/,/g, ''));
+    if (m[3]) n *= NUM_SUFFIX[m[3].toLowerCase()];
+    if (m[1]) n = -n;
+    if (col.dataType === 'percent') n = percentRatio(n, Boolean(m[4]));
+    if (Number.isFinite(n)) return n;
+  }
+  return text;
+}
+
+function parseNLCondition<T>(
+  col: ColumnDef<T>,
+  rest: string,
+  implicitEquals: boolean
+): { filter: ColumnFilter; label: string } | null {
+  const text = rest.trim();
+  const base = { colKey: col.key };
+
+  if (/^(?:(?:is|are)\s+)?not\s+(?:empty|blank|null|missing)$|^has\s+(?:a\s+)?value$/i.test(text)) {
+    return { filter: { ...base, operator: 'isNotEmpty' }, label: 'is not empty' };
+  }
+  if (/^(?:(?:is|are)\s+)?(?:empty|blank|null|missing)$|^has\s+no\s+value$/i.test(text)) {
+    return { filter: { ...base, operator: 'isEmpty' }, label: 'is empty' };
+  }
+
+  const between = /^(?:is\s+)?between\s+(.+?)\s+and\s+(.+)$/i.exec(text);
+  if (between) {
+    return {
+      filter: {
+        ...base,
+        operator: 'between',
+        value: parseNLValue(between[1], col),
+        valueTo: parseNLValue(between[2], col),
+      },
+      label: `between ${between[1].trim()} and ${between[2].trim()}`,
+    };
+  }
+
+  const sym = /^(>=|<=|!=|<>|==|=|>|<)\s*(.+)$/.exec(text);
+  if (sym) {
+    const opMap: Record<string, ColumnFilter['operator']> = {
+      '>=': 'gte',
+      '<=': 'lte',
+      '!=': 'notEquals',
+      '<>': 'notEquals',
+      '==': 'equals',
+      '=': 'equals',
+      '>': 'gt',
+      '<': 'lt',
+    };
+    const rawVal = sym[2].trim().replace(/^["']|["']$/g, '');
+    return {
+      filter: { ...base, operator: opMap[sym[1]], value: parseNLValue(sym[2], col) },
+      label: `${sym[1]} ${rawVal}`,
+    };
+  }
+
+  for (const rule of NL_OPERATORS) {
+    const m = rule.re.exec(text);
+    if (!m) continue;
+    const valueText = text.slice(m[0].length).trim();
+    if (valueText === '') continue;
+    const phrase = m[0].trim();
+    if (rule.op === 'in') {
+      // Where the comma is a decimal point, items are split by a comma and a space
+      const list = valueText
+        .split(usesDecimalComma(col.locale) ? /\s*,\s+|\s+or\s+/i : /\s*,\s*|\s+or\s+/i)
+        .filter(Boolean)
+        .map((v) => parseNLValue(v, col));
+      return { filter: { ...base, operator: 'in', value: list }, label: `${phrase} ${valueText}` };
+    }
+    return {
+      filter: { ...base, operator: rule.op, value: parseNLValue(valueText, col) },
+      label: `${phrase} ${valueText.replace(/^["']|["']$/g, '')}`,
+    };
+  }
+
+  if (implicitEquals && text !== '') {
+    return {
+      filter: { ...base, operator: 'equals', value: parseNLValue(text, col) },
+      label: `= ${text.replace(/^["']|["']$/g, '')}`,
+    };
+  }
+  return null;
+}
+
+function parseSortKeys<T>(ctx: NLContext<T>, arg: string): SortModelItem[] | null {
+  const pieces = arg.split(/\s*,\s*/).filter(Boolean);
+  if (pieces.length === 0) return null;
+  const keys: SortModelItem[] = [];
+  for (const piece of pieces) {
+    let text = piece.trim().replace(/^by\s+/i, '');
+    let dir: 'asc' | 'desc' = 'asc';
+    const d = DIR_SUFFIX.exec(text);
+    if (d) {
+      dir = DESC_WORDS.test(d[1].replace(/\s+/g, ' ')) ? 'desc' : ASC_WORDS.test(d[1].replace(/\s+/g, ' ')) ? 'asc' : 'asc';
+      text = text.slice(0, d.index);
+    }
+    const col = ctx.exact(text);
+    if (!col) return null;
+    keys.push({ colKey: col.key, direction: dir });
+  }
+  return keys;
+}
+
+function describeSort<T>(cols: ColumnDef<T>[], keys: SortModelItem[]): string {
+  const title = (k: string) => cols.find((c) => c.key === k)?.title ?? k;
+  return `Sorted by ${keys.map((k) => `${title(k.colKey)} (${k.direction.toUpperCase()})`).join(', ')}`;
+}
+
+function parseNLClause<T>(
+  ctx: NLContext<T>,
+  cols: ColumnDef<T>[],
+  clause: string,
+  prev: NLOp | undefined
+): NLParse {
+  const text = clause.trim();
+  const lower = text.toLowerCase();
+
+  // ----- clear / reset -----
+  if (lower === 'show all' || lower === 'reset' || lower === 'clear') return { kind: 'clear', scope: 'all' };
+  if (/^(?:ungroup|no\s+grouping|stop\s+grouping|remove\s+grouping)$/.test(lower)) return { kind: 'clear', scope: 'group' };
+  const clr = /^(?:clear|reset|remove|drop|undo)\s+(?:the\s+|all\s+|my\s+)*(.*)$/i.exec(text);
+  if (clr) {
+    const what = clr[1].toLowerCase();
+    if (/^(?:everything|all|)$/.test(what) && /^(?:clear|reset)/i.test(text)) return { kind: 'clear', scope: 'all' };
+    if (/^filter|^search|^quick/.test(what)) return { kind: 'clear', scope: /^search|^quick/.test(what) ? 'search' : 'filters' };
+    if (/^sort/.test(what)) return { kind: 'clear', scope: 'sort' };
+    if (/^group/.test(what)) return { kind: 'clear', scope: 'group' };
+    if (/^pivot/.test(what)) return { kind: 'clear', scope: 'pivot' };
+    if (/^(?:limit|pagination|top|rows)/.test(what)) return { kind: 'clear', scope: 'limit' };
+    if (/^(?:clear|reset)/i.test(text)) return { kind: 'clear', scope: 'all' };
+  }
+
+  // ----- show / unhide all columns -----
+  if (/^(?:show|unhide|display)\s+all\s+columns?$|^unhide\s+all$/i.test(text)) return { kind: 'showAllColumns' };
+
+  // ----- top / bottom N -----
+  const top =
+    /^(?:(?:show|get|give|list|display|find|see)\s+(?:me\s+)?)?(?:the\s+)?(top|bottom|highest|lowest|best|worst|largest|smallest|first|last)\s+(\d+)\s*(?:rows?|records?|items?|entries|results?)?\s*(?:(?:by|of|on|in|for|ranked\s+by|sorted\s+by|according\s+to|per)\s+)?(.*)$/i.exec(
+      text
+    );
+  if (top) {
+    const word = top[1].toLowerCase();
+    const n = Math.max(1, parseInt(top[2], 10));
+    const argText = top[3].trim();
+    const desc = ['top', 'highest', 'best', 'largest', 'last'].includes(word);
+    if (argText === '') {
+      return { kind: 'topn', n, summary: `Showing ${word} ${n} rows` };
+    }
+    const col = ctx.exact(argText);
+    if (!col) return 'unresolved';
+    return {
+      kind: 'topn',
+      n,
+      key: { colKey: col.key, direction: desc ? 'desc' : 'asc' },
+      summary: `Showing ${word} ${n} by ${col.title}`,
+    };
+  }
+
+  // ----- sort -----
+  // A column titled "Rank" or "Group" also looks like a command word, so an unresolved
+  // sort or group is retried below as a bare "<column> <operator> <value>" filter.
+  let retryAsFilter = false;
+  const sortM = /^(?:sort|order|rank|arrange)\s*(?:the\s+)?(?:(?:rows|table|data|grid|results)\s+)?(?:by|on|according\s+to)?\s*(.+)$/i.exec(text);
+  if (sortM) {
+    const keys = parseSortKeys(ctx, sortM[1]);
+    if (keys) return { kind: 'sort', keys, summary: describeSort(cols, keys) };
+    retryAsFilter = true;
+  }
+
+  // ----- group -----
+  const groupM = /^group(?:ed)?\s*(?:the\s+)?(?:(?:rows|table|data|grid|results)\s+)?(?:by|on)?\s*(.+)$/i.exec(text);
+  if (groupM) {
+    const found: ColumnDef<T>[] = [];
+    for (const piece of groupM[1].split(/\s*,\s*/).filter(Boolean)) {
+      const c = ctx.exact(piece.replace(/^by\s+/i, ''));
+      if (!c) break;
+      found.push(c);
+    }
+    if (found.length && found.length === groupM[1].split(/\s*,\s*/).filter(Boolean).length) return { kind: 'group', cols: found };
+    retryAsFilter = true;
+  }
+
+  // ----- filter (explicit verbs, or a bare "<column> <operator> <value>") -----
+  const verb = /^(filter|show|display|list|find|get|give|keep|only|where|select|rows?)\b/i.exec(text);
+  const isHideVerb = /^(?:hide|remove|drop)\b/i.test(text);
+  if (!isHideVerb && (verb || !NL_VERB_START.test(text) || retryAsFilter || prev?.kind === 'filter')) {
+    // Skip filler words ("show deals with ...") until a column name starts the remaining text.
+    // Bare conditions without a verb must start with the column.
+    const starts = [0];
+    if (verb) {
+      const wordRe = /\S+\s*/g;
+      let wm: RegExpExecArray | null;
+      let pos: number;
+      while (starts.length < 8 && (wm = wordRe.exec(text)) !== null) {
+        pos = wm.index + wm[0].length;
+        if (pos < text.length) starts.push(pos);
+      }
+    }
+    for (const start of starts) {
+      const body = text.slice(start);
+      const m = ctx.matchPrefix(body);
+      if (!m) continue;
+      const cond = parseNLCondition(m.col, m.rest, Boolean(verb) && m.rest !== '');
+      if (!cond) continue;
+      if (prev?.kind === 'filter' && !verb) {
+        prev.filters.push(cond.filter);
+        prev.labels.push(`${m.col.title} ${cond.label}`);
+        return 'merged';
+      }
+      return { kind: 'filter', filters: [cond.filter], labels: [`${m.col.title} ${cond.label}`] };
+    }
+    if (verb && /^(?:filter|where)\b/i.test(text)) return 'unresolved';
+  }
+  if (retryAsFilter) return 'unresolved';
+
+  // ----- hide / show columns -----
+  const colM = /^(hide|remove|drop|unhide|show|display)\s+(?:the\s+)?(?:columns?\s+)?(.+?)(?:\s+columns?)?$/i.exec(text);
+  if (colM) {
+    const hide = /^(?:hide|remove|drop)$/i.test(colM[1]);
+    const found: ColumnDef<T>[] = [];
+    for (const piece of colM[2].split(/\s*,\s*/).filter(Boolean)) {
+      const c = ctx.exact(piece);
+      if (!c) return 'unresolved';
+      found.push(c);
+    }
+    if (found.length) return { kind: 'column', hide, cols: found };
+  }
+
+  // ----- explicit search -----
+  const searchM = /^(?:search(?:\s+for)?|look\s+for|lookup|find)\s+(.+)$/i.exec(text);
+  if (searchM) return { kind: 'search', text: searchM[1].trim().replace(/^["']|["']$/g, '') };
+
+  // ----- continuation of the previous clause: "sort by a and b", "group by x then y", "hide a and b" -----
+  if (prev && !NL_VERB_START.test(text)) {
+    if (prev.kind === 'sort') {
+      const keys = parseSortKeys(ctx, text);
+      if (keys) {
+        prev.keys.push(...keys);
+        prev.summary = describeSort(cols, prev.keys);
+        return 'merged';
+      }
+    } else if (prev.kind === 'group' || prev.kind === 'column') {
+      const found: NLColRef[] = [];
+      for (const piece of text.replace(/^by\s+/i, '').split(/\s*,\s*/).filter(Boolean)) {
+        const c = ctx.exact(piece);
+        if (!c) return null;
+        found.push(c);
+      }
+      if (found.length) {
+        prev.cols.push(...found);
+        return 'merged';
+      }
+    }
+  }
+  if (/^by\s+/i.test(text) && prev?.kind === 'group') {
+    const c = ctx.exact(text.replace(/^by\s+/i, ''));
+    if (c) {
+      prev.cols.push(c);
+      return 'merged';
+    }
+  }
+
+  return NL_VERB_START.test(text) ? 'unresolved' : null;
+}
+
+/**
+ * Translates plain-English conversational queries into live GridEngine operations.
+ * Several clauses can be joined with "and", "then", ";" (a quoted value or the
+ * "and" of a "between X and Y" is kept intact). Column names match by title, key or
+ * field, case-insensitively and tolerant of plurals ("revenues" -> Revenue).
+ *
+ * - Sort: "sort by revenue desc", "order by region, revenue descending", "sort revenue high to low"
+ * - Top N: "top 5 by revenue", "bottom 3 revenue", "lowest 10 by price" (limits via pagination)
+ * - Filter: "filter revenue > 50000", "where region is EMEA", "revenue between 10k and 20k",
+ *   "name contains cloud", "status is not Done", "region in EMEA, APAC", "owner is empty"
+ * - Group: "group by region", "group by region then team", "ungroup"
+ * - Columns: "hide units", "show column region", "show all columns"
+ * - Reset: "clear", "reset", "clear filters", "clear sort"
+ * - Anything else becomes a global quick search.
+ */
+export function applyNaturalLanguageQuery<T = Record<string, unknown>>(
+  engine: GridEngine<T>,
+  query: string
+): NLQueryAction {
+  const trimmed = query.trim();
+  const cols = engine.getState().columns;
+  const ctx = new NLContext<T>(cols);
+
+  if (trimmed === '') {
+    return { type: 'unknown', summary: 'Empty query.' };
+  }
+
+  // A search phrase is taken verbatim ("search rock and roll").
+  const searchWhole = /^(?:search(?:\s+for)?|look\s+for)\s+(.+)$/i.exec(trimmed);
+  if (searchWhole) {
+    const q = searchWhole[1].trim().replace(/^["']|["']$/g, '');
+    engine.setQuickSearch(q);
+    return { type: 'search', summary: `Searched all columns for "${q}"` };
+  }
+
+  const ops: NLOp[] = [];
+  const unparsed: string[] = [];
+  let unresolved = false;
+  for (const clause of splitClauses(trimmed)) {
+    const res = parseNLClause(ctx, cols, clause, ops[ops.length - 1]);
+    if (res === 'merged') continue;
+    if (res === 'unresolved') {
+      unresolved = true;
+      unparsed.push(clause);
+    } else if (res === null) {
+      unparsed.push(clause);
+    } else {
+      ops.push(res);
+    }
+  }
+
+  if (ops.length === 0) {
+    if (unresolved) {
+      return { type: 'unknown', summary: `Could not match a column or value in "${trimmed}".` };
+    }
+    engine.setQuickSearch(trimmed);
+    return { type: 'search', summary: `Searched all columns for "${trimmed}"` };
+  }
+
+  // ----- apply -----
+  const actions: NLQueryAction[] = [];
+  const newFilters: ColumnFilter[] = [];
+  const filterSummaries: string[] = [];
+  let sortModel: SortModelItem[] | null = null;
+  let grouping: ColumnKey[] | null = null;
+  let limit: number | null = null;
+  const clearScope: Array<Extract<NLOp, { kind: 'clear' }>['scope']> = [];
+  let quickSearch: string | null = null;
+  const hidden = new Map<ColumnKey, boolean>();
+  let showAll = false;
+
+  for (const op of ops) {
+    switch (op.kind) {
+      case 'sort':
+        sortModel = op.keys;
+        actions.push({ type: 'sort', summary: op.summary });
+        break;
+      case 'topn':
+        if (op.key) sortModel = [op.key];
+        limit = op.n;
+        actions.push({ type: 'sort', summary: op.summary });
+        break;
+      case 'filter':
+        newFilters.push(...op.filters);
+        filterSummaries.push(...op.labels);
+        break;
+      case 'group':
+        grouping = op.cols.map((c) => c.key);
+        actions.push({
+          type: 'group',
+          summary: `Grouped rows by ${op.cols.map((c) => c.title).join(', ')}`,
+        });
+        break;
+      case 'column':
+        for (const c of op.cols) hidden.set(c.key, op.hide);
+        actions.push({
+          type: 'column',
+          summary: `${op.hide ? 'Hid' : 'Showed'} ${op.cols.map((c) => c.title).join(', ')}`,
+        });
+        break;
+      case 'showAllColumns':
+        showAll = true;
+        actions.push({ type: 'column', summary: 'Showed all columns' });
+        break;
+      case 'clear':
+        clearScope.push(op.scope);
+        break;
+      case 'search':
+        quickSearch = op.text;
+        actions.push({ type: 'search', summary: `Searched all columns for "${op.text}"` });
+        break;
+    }
+  }
+  if (filterSummaries.length > 0) {
+    actions.push({ type: 'filter', summary: `Filtered ${filterSummaries.join(' and ')}` });
+  }
+
+  // Clears run first so a later clause in the same query ("clear then sort by x") still applies.
+  for (const scope of clearScope) {
+    if (scope === 'all') {
+      engine.clearFilters();
+      engine.setSortModel([]);
+      engine.setGrouping({ columns: [] });
+      engine.setPivot({ enabled: false });
+      const saved = savedPagination.get(engine);
+      if (saved) {
+        engine.setPagination(saved);
+        savedPagination.delete(engine);
+      }
+      actions.unshift({ type: 'clear', summary: 'Cleared all filters, sorts, grouping, and pivot.' });
+    } else if (scope === 'filters') {
+      engine.clearFilters();
+      actions.unshift({ type: 'clear', summary: 'Cleared all filters.' });
+    } else if (scope === 'search') {
+      engine.setQuickSearch('');
+      actions.unshift({ type: 'clear', summary: 'Cleared search.' });
+    } else if (scope === 'sort') {
+      engine.setSortModel([]);
+      actions.unshift({ type: 'clear', summary: 'Cleared sorting.' });
+    } else if (scope === 'group') {
+      engine.setGrouping({ columns: [] });
+      actions.unshift({ type: 'clear', summary: 'Cleared grouping.' });
+    } else if (scope === 'pivot') {
+      engine.setPivot({ enabled: false });
+      actions.unshift({ type: 'clear', summary: 'Disabled pivot.' });
+    } else if (scope === 'limit') {
+      const saved = savedPagination.get(engine);
+      if (saved) {
+        engine.setPagination(saved);
+        savedPagination.delete(engine);
+      }
+      actions.unshift({ type: 'clear', summary: 'Removed the row limit.' });
+    }
+  }
+
+  if (showAll) {
+    for (const c of cols) engine.setColumnHidden(c.key, false);
+  }
+  for (const [key, hide] of hidden) engine.setColumnHidden(key, hide);
+
+  if (newFilters.length > 0) {
+    // New conditions replace older filters on the same columns; conditions within one query stack up.
+    const touched = new Set(newFilters.map((f) => f.colKey));
+    engine.setFilters([...engine.getState().filters.filter((f) => !touched.has(f.colKey)), ...newFilters]);
+  }
+  if (sortModel) engine.setSortModel(sortModel);
+  if (grouping) engine.setGrouping({ columns: grouping, defaultExpanded: true });
+  if (limit !== null) {
+    if (!savedPagination.has(engine)) {
+      const p = engine.getState().pagination;
+      savedPagination.set(engine, { enabled: p.enabled, pageIndex: p.pageIndex, pageSize: p.pageSize });
+    }
+    engine.setPagination({ enabled: true, pageSize: limit, pageIndex: 0 });
+  }
+  if (quickSearch !== null) engine.setQuickSearch(quickSearch);
+
+  if (actions.length === 1 && unparsed.length === 0) return actions[0];
+  const summary =
+    actions.map((a) => a.summary).join('; ') + (unparsed.length ? ` (ignored: ${unparsed.join(', ')})` : '');
+  const type = actions.every((a) => a.type === actions[0].type) ? actions[0].type : 'multi';
+  return { type, summary, actions };
+}

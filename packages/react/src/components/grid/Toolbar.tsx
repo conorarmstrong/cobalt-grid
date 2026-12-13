@@ -7,7 +7,6 @@ import type { Translate } from './locale.js';
 /** The built-in parts of the toolbar. `fill` is the gap that pushes what follows it to the far end. */
 export type ToolbarKey =
   | 'search'
-  | 'ask'
   | 'clearFilters'
   | 'fill'
   | 'undo'
@@ -39,8 +38,8 @@ export type ToolbarItem<T = Record<string, unknown>> = ToolbarKey | CustomBarIte
 export type StatusBarItem<T = Record<string, unknown>> = StatusBarKey | CustomBarItem<T>;
 
 /** The toolbar as it was before `toolbarItems`. Full screen is added only when `enableFullScreen` is on. */
-export function defaultToolbarItems(fullScreen: boolean, ask = false): ToolbarKey[] {
-  const items: ToolbarKey[] = ['search', ...(ask ? (['ask'] as const) : []), 'clearFilters', 'fill', 'undo', 'redo', 'pivot', 'chart', 'calc', 'density', 'columns', 'export'];
+export function defaultToolbarItems(fullScreen: boolean): ToolbarKey[] {
+  const items: ToolbarKey[] = ['search', 'clearFilters', 'fill', 'undo', 'redo', 'pivot', 'chart', 'calc', 'density', 'columns', 'export'];
   if (fullScreen) items.push('fullScreen');
   items.push('extras');
   return items;
@@ -68,10 +67,6 @@ export interface ToolbarProps<T> {
   openMenu: (kind: 'columns' | 'export', button: HTMLElement) => void;
   fullScreen: { on: boolean; toggle: () => void } | null;
   extras: React.ReactNode;
-  /** The plain-language filter box, from the lazy `ai` part. Null until it has loaded. */
-  ask?: React.ReactNode;
-  /** The microphone in the search box, from the lazy `ai` part */
-  searchVoice?: React.ReactNode;
 }
 
 /**
@@ -96,11 +91,8 @@ export function Toolbar<T>(p: ToolbarProps<T>) {
               onChange={(e) => p.onSearch(e.target.value)}
             />
             <ClearButton show={p.searchText !== ''} t={t} onClear={() => p.onSearch('')} />
-            {p.searchVoice}
           </label>
         );
-      case 'ask':
-        return p.ask ?? null;
       case 'clearFilters':
         return (
           p.filterCount > 0 && (

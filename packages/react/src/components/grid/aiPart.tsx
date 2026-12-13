@@ -1,5 +1,7 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { applyNaturalLanguageFilter, type NaturalLanguageFilterHook, type NaturalLanguageFilterResult } from '@cobalt-grid/core';
+import { createPortal } from 'react-dom';
+import { applyNaturalLanguageFilter, type GridState, type NaturalLanguageFilterHook, type NaturalLanguageFilterResult } from '@cobalt-grid/core';
+import type { FocusOutlineParams } from './GridRow.js';
 import type { CobaltGridApi } from '../CobaltGrid.js';
 import type { Translate } from './locale.js';
 
@@ -148,10 +150,10 @@ function setInputValue(el: HTMLInputElement | HTMLTextAreaElement, value: string
  * A microphone beside the cell that is being edited. What is heard is added to the text already in the editor,
  * and the editor stays open for the user to check it and press Enter. It sits over the end of the cell and never takes focus.
  */
-export function EditorVoice({ root, gridId, t, lang, editKey }: { root: HTMLElement; gridId: string; t: Translate; lang?: string; editKey: string }) {
+export function EditorVoice({ root, t, lang, editKey }: { root: HTMLElement; t: Translate; lang?: string; editKey: string }) {
   const [at, setAt] = useState<{ top: number; left: number; height: number } | null>(null);
   const base = useRef('');
-  const cell = () => root.ownerDocument.getElementById(`${gridId}-active`);
+  const cell = () => root.querySelector<HTMLElement>('.cg-cell-active');
   const field = () => cell()?.querySelector<HTMLInputElement | HTMLTextAreaElement>('input:not([type="checkbox"]):not([type="radio"]):not([type="file"]), textarea') ?? null;
   useLayoutEffect(() => {
     const el = cell();
@@ -160,7 +162,7 @@ export function EditorVoice({ root, gridId, t, lang, editKey }: { root: HTMLElem
     const rr = root.getBoundingClientRect();
     setAt({ top: r.top - rr.top - root.clientTop, left: r.right - rr.left - root.clientLeft, height: r.height });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [editKey, root, gridId]);
+  }, [editKey, root]);
   if (!at) return null;
   return (
     <span className="cg-editor-voice" style={{ top: at.top, left: at.left, height: at.height }}>
@@ -258,5 +260,77 @@ export function AskBox<T>({ api, t, hook, sampleRows, voice }: AskBoxProps<T>) {
         {note}
       </span>
     </form>
+  );
+}
+
+// ---------- What the grid draws from this part ----------
+
+export interface AiLayerProps<T> {
+  api: CobaltGridApi<T>;
+  t: Translate;
+  /** The grid's props this layer reads */
+  grid: {
+    naturalLanguageFilter?: NaturalLanguageFilterHook | true;
+    aiSampleRows?: number;
+    enableVoiceInput?: boolean | { lang?: string };
+    renderFocusOutline?: (params: FocusOutlineParams<T>) => React.ReactNode;
+  };
+  rootRef: { current: HTMLElement | null };
+  state: GridState<T>;
+  /** Sets the quick search, as typing in the box does */
+  onSearch: (text: string) => void;
+}
+
+/**
+ * A place of our own inside an element the grid draws, for a portal. It is added after the element's own children
+ * and taken away again, so the grid never sees it.
+ */
+function useHost(find: () => Element | null | undefined, deps: unknown[], className: string): HTMLElement | null {
+  const [host, setHost] = useState<HTMLElement | null>(null);
+  useLayoutEffect(() => {
+    const parent = find();
+    if (!parent) return setHost(null);
+    const el = parent.ownerDocument.createElement('span');
+    el.className = className;
+    if (className === 'cg-focus-draw') el.setAttribute('aria-hidden', 'true');
+    parent.appendChild(el);
+    setHost(el);
+    return () => {
+      el.remove();
+      setHost(null);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, deps);
+  return host;
+}
+
+/**
+ * The toolbar filter box, the microphone for the search box and the one for the cell editor, and the outline
+ * `renderFocusOutline` draws. They are put into the toolbar, the search box and the active cell with portals, so the
+ * grid itself carries none of this code.
+ */
+export function AiLayer<T>(p: AiLayerProps<T>) {
+  const { grid, t, state } = p;
+  const root = p.rootRef.current;
+  const voice = grid.enableVoiceInput ? (typeof grid.enableVoiceInput === 'object' ? grid.enableVoiceInput : {}) : null;
+  const toolbar = useHost(() => root?.querySelector('.cg-toolbar'), [root], 'cg-ask-host');
+  const search = useHost(() => root?.querySelector('.cg-search'), [root, toolbar], 'cg-search-voice-host');
+  const at = state.activeCell;
+  const cell = useHost(
+    () => (grid.renderFocusOutline && at ? root?.querySelector('.cg-cell-active') : null),
+    [root, at?.rowIndex, at?.colIndex, !!grid.renderFocusOutline],
+    'cg-focus-draw'
+  );
+  const row = at ? state.visibleRows[at.rowIndex] : undefined;
+  const column = at ? state.visibleColumns[at.colIndex] : undefined;
+  return (
+    <>
+      {toolbar && grid.naturalLanguageFilter && createPortal(<AskBox<T> api={p.api} t={t} hook={grid.naturalLanguageFilter} sampleRows={grid.aiSampleRows} voice={voice} />, toolbar)}
+      {search && voice && createPortal(<SearchVoice t={t} lang={voice.lang} onText={p.onSearch} />, search)}
+      {cell && row && column && at && grid.renderFocusOutline && createPortal(grid.renderFocusOutline({ rowIndex: at.rowIndex, colIndex: at.colIndex, column, row, editing: !!state.editingCell }), cell)}
+      {voice && state.editingCell && root && (
+        <EditorVoice root={root} t={t} lang={voice.lang} editKey={`${state.editingCell.rowIndex}:${state.editingCell.colIndex}`} />
+      )}
+    </>
   );
 }

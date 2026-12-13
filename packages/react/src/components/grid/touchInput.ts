@@ -41,18 +41,17 @@ export interface SwipeActions<T = Record<string, unknown>> {
 
 export interface TouchInputOptions<T> {
   t: Translate;
-  /** Reveals buttons when a row is swiped sideways */
-  swipeActions?: SwipeActions<T>;
-  /** Called when the grid is pulled down at the top. The pull shows a busy mark until the result settles. */
-  onRefresh?: () => void | Promise<unknown>;
-  /** A header held and dragged to the start or end edge is pinned there */
-  dragToPin?: boolean;
-  /** A header held and dragged out of the grid is hidden */
-  dragToHide?: boolean;
-  /** Holding a row lifts it for dragging, in place of the row handle. From `rowDragEntireRow` with `enableRowDrag`. */
-  rowDragEntire?: boolean;
-  /** False for a row that may not be dragged */
-  canDragRow?: (row: GridRow<T>) => boolean;
+  /** The grid's props that touch reads: `swipeActions`, `onRefresh`, `dragToPin`, `dragToHide`, `enableRowDrag` and `rowDragEntireRow` */
+  grid: {
+    swipeActions?: SwipeActions<T>;
+    onRefresh?: () => void | Promise<unknown>;
+    dragToPin?: boolean;
+    dragToHide?: boolean;
+    enableRowDrag?: boolean;
+    rowDragEntireRow?: boolean;
+    isRowLocked?: (row: GridRow<T>) => boolean;
+  };
+
   viewportRef: Ref<HTMLDivElement | null>;
   rootRef: Ref<HTMLDivElement | null>;
   engine: GridEngine<T>;
@@ -192,6 +191,9 @@ export function attachTouchInput<T>(viewport: HTMLElement, o: () => TouchInputOp
         onFrame,
       });
 
+    // Rows keep horizontal drags for themselves while swipe actions are on
+    viewport.closest('.cg-root')?.classList.toggle('cg-swipe-on', !!o().grid.swipeActions);
+
     // ---------- Pointer type ----------
     const onAnyDown = (e: PointerEvent) => {
       lastType = e.pointerType || 'mouse';
@@ -293,7 +295,7 @@ export function attachTouchInput<T>(viewport: HTMLElement, o: () => TouchInputOp
       return bar;
     };
     const onTouchStart = (e: TouchEvent) => {
-      if (!o().onRefresh || refreshing || e.touches.length !== 1 || viewport.scrollTop > 0) {
+      if (!o().grid.onRefresh || refreshing || e.touches.length !== 1 || viewport.scrollTop > 0) {
         pull = null;
         return;
       }
@@ -338,7 +340,7 @@ export function attachTouchInput<T>(viewport: HTMLElement, o: () => TouchInputOp
       };
       let result: void | Promise<unknown>;
       try {
-        result = o().onRefresh?.();
+        result = o().grid.onRefresh?.();
       } catch {
         return done();
       }
@@ -437,7 +439,7 @@ export function attachTouchInput<T>(viewport: HTMLElement, o: () => TouchInputOp
     /** Draws the buttons under the finger. Returns the controls of the swipe, or null when this row has none on that side. */
     const makeSwipe = (rowEl: HTMLElement, row: GridRow<T>, ri: number, dir: 'left' | 'right') => {
       const root = o().rootRef.current;
-      const all = o().swipeActions?.[dir] ?? [];
+      const all = o().grid.swipeActions?.[dir] ?? [];
       const params = { row: row as GridRow<T>, rowIndex: ri };
       const actions = all.filter((a) => a.visible?.(params) !== false);
       if (!root || actions.length === 0) return null;
@@ -500,7 +502,7 @@ export function attachTouchInput<T>(viewport: HTMLElement, o: () => TouchInputOp
       const ri = rowEl ? Number(rowEl.dataset.ri) : -1;
       const row = ri >= 0 ? o().stateRef.current.visibleRows[ri] : undefined;
       const plain = !!row && row.kind !== 'group' && row.kind !== 'detail' && !row.total && !rowEl?.classList.contains('cg-row-pinned');
-      const lifts = plain && !!o().rowDragEntire && o().canDragRow?.(row) !== false;
+      const lifts = plain && !!(o().grid.enableRowDrag && o().grid.rowDragEntireRow) && o().grid.isRowLocked?.(row) !== true && !o().stateRef.current.readOnly;
       let swipe: ReturnType<typeof makeSwipe> = null;
       let swiping = false;
       const timer = window.setTimeout(() => {
@@ -535,7 +537,7 @@ export function attachTouchInput<T>(viewport: HTMLElement, o: () => TouchInputOp
           }
           const dx = nx - x0;
           const dy = ny - y0;
-          if (plain && rowEl && row && o().swipeActions && Math.abs(dx) > SLOP && Math.abs(dx) > Math.abs(dy) * 1.5) {
+          if (plain && rowEl && row && o().grid.swipeActions && Math.abs(dx) > SLOP && Math.abs(dx) > Math.abs(dy) * 1.5) {
             window.clearTimeout(timer);
             closeSwipe();
             swipe = makeSwipe(rowEl, row, ri, dx < 0 ? 'left' : 'right');
@@ -768,7 +770,7 @@ export function attachTouchInput<T>(viewport: HTMLElement, o: () => TouchInputOp
       const place = (x: number, y: number) => {
         const r = o().rootRef.current?.getBoundingClientRect();
         const vr = viewport.getBoundingClientRect();
-        const { dragToPin, dragToHide, rtl: dir } = o();
+        const { grid: { dragToPin, dragToHide }, rtl: dir } = o();
         away = !!dragToHide && !!r && (x < r.left || x > r.right || y < r.top || y > r.bottom);
         ghost?.fade(away && canHideColumn(col));
         edge = null;
@@ -991,6 +993,7 @@ export function attachTouchInput<T>(viewport: HTMLElement, o: () => TouchInputOp
     cleanups.push(() => viewport.removeEventListener('pointerdown', onDown, true));
 
     return () => {
+      viewport.closest('.cg-root')?.classList.remove('cg-swipe-on');
       for (const fn of cleanups) fn();
     };
 }

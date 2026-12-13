@@ -1,11 +1,11 @@
 import { generateAISchema, type AIGridSchema } from './ai-and-formatting.js';
 import type { AuditGovernanceManager } from './audit-governance.js';
 import { computeAggregation } from './aggregation.js';
-import { filterRows, getCellValue, validateFilter } from './data-pipeline.js';
+import { applyFilters, getCellValue, validateFilter } from './data-pipeline.js';
 import type { GridEngine } from './grid-engine.js';
 import { canGroupColumn } from './internal/column-locks.js';
 import type { AggregationFnName, ColumnDef, ColumnFilter, ColumnKey, FilterCondition, GridRow, RowId, SortModelItem } from './types.js';
-import { applyNaturalLanguageQuery, type NLQueryAction } from './views-and-plugins.js';
+import { applyNaturalLanguageQuery, type NLQueryAction } from './natural-language-query.js';
 
 // ==================== FILTERS WRITTEN IN PLAIN LANGUAGE ====================
 
@@ -31,10 +31,10 @@ const MAX_FILTERS = 20;
 const MAX_CONDITIONS = 5;
 const MAX_LIST = 100;
 const MAX_TEXT = 500;
-const VALUELESS = new Set(['isEmpty', 'isNotEmpty']);
-const NUMERIC = new Set(['number', 'currency', 'percent', 'bigint', 'progress', 'rating']);
-const DATED = new Set(['date', 'datetime']);
-const ORDERED = new Set(['gt', 'gte', 'lt', 'lte', 'between']);
+const VALUELESS = /* @__PURE__ */ new Set(['isEmpty', 'isNotEmpty']);
+const NUMERIC = /* @__PURE__ */ new Set(['number', 'currency', 'percent', 'bigint', 'progress', 'rating']);
+const DATED = /* @__PURE__ */ new Set(['date', 'datetime']);
+const ORDERED = /* @__PURE__ */ new Set(['gt', 'gte', 'lt', 'lte', 'between']);
 
 const isPlain = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 const isScalar = (v: unknown) => typeof v === 'string' || typeof v === 'number' || typeof v === 'boolean' || typeof v === 'bigint';
@@ -421,7 +421,7 @@ export function createGridTools<T>(engine: GridEngine<T>, options: GridToolsOpti
 
   const shown = (): GridRow<T>[] => {
     const s = engine.getState();
-    return filterRows(s.rawRows, s.columns, s).filter(isData);
+    return applyFilters(s.rawRows, s.columns, s.filters, s.compoundFilter ?? null, s.quickSearch).filter(isData);
   };
 
   const handlers: Record<GridToolName, (args: Record<string, unknown>) => GridToolResult | string> = {
@@ -481,7 +481,7 @@ export function createGridTools<T>(engine: GridEngine<T>, options: GridToolsOpti
         const checked = validateFilterModel(args.where, columns());
         if (checked.rejected.length > 0) return `Refused: ${checked.rejected.map((r) => r.reason).join('; ')}.`;
         const s = engine.getState();
-        const hits = filterRows(shown(), s.columns, { filters: checked.filters, compoundFilter: null, quickSearch: '' });
+        const hits = applyFilters(shown(), s.columns, checked.filters, null, '');
         if (hits.length > maxSelect) return `Refused: ${hits.length} rows match, and at most ${maxSelect} can be selected.`;
         ids = hits.map((r) => r.id);
       } else return 'Refused: give "where", "rowIds" or "clear".';
