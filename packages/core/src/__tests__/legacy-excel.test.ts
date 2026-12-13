@@ -147,9 +147,6 @@ describe('importFromXlsb', () => {
 describe('importFromExcelFile', () => {
   it('tells the formats by their bytes', async () => {
     const xls = makeXls({ sheets: [{ name: 'A', cells: [{ r: 0, c: 0, number: 1 }] }] });
-    // The same sum in the layout of an .xlsb file: 32-bit rows
-    const u32 = (n: number): number[] => [...u16(n & 0xffff), ...u16(n >>> 16)];
-    const wideTokens = [0x45, ...u32(0), ...u32(2), ...u16(0xc000), ...u16(0xc000), 0x42, 1, ...u16(4)];
     const xlsb = makeXlsb({ sheets: [{ name: 'B', rows: [{ r: 0, cells: [{ c: 0, real: 1 }] }] }] });
     expect((await importFromExcelFile(xls)).sheets[0].name).toBe('A');
     expect((await importFromExcelFile(xlsb)).sheets[0].name).toBe('B');
@@ -203,6 +200,10 @@ describe('formulas as text', () => {
     const tokens = [...area(0, 2, 0, 0), 0x42, 1, ...u16(4)];
     const book = xls([{ r: 1, c: 0, formulaTokens: tokens, value: 6 }]);
     expect((await importFromXls(book, { headerRow: false })).sheets[0].matrix[1][0]).toBe(6);
+    // The same sum in the layout of an .xlsb file: 32-bit rows
+    const u32 = (n: number): number[] => [...u16(n & 0xffff), ...u16(n >>> 16)];
+    const wideTokens = [0x45, ...u32(0), ...u32(2), ...u16(0xc000), ...u16(0xc000), 0x42, 1, ...u16(4)];
+    const xlsb = makeXlsb({ sheets: [{ name: 'S', rows: [{ r: 0, cells: [{ c: 0, formulaTokens: wideTokens, value: 6 }, { c: 1, formulaTokens: [0x23, 0, 0, 0, 0], value: 3 }] }] }] });
     const text = await importFromXlsb(xlsb, { formulas: 'text', headerRow: false });
     expect(text.sheets[0].matrix[0]).toEqual(['=SUM(A1:A3)', 3]);
     expect(text.warnings).toHaveLength(1);
