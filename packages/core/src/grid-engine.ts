@@ -67,6 +67,7 @@ import {
   ColumnKey,
   ColumnResetPart,
   CompoundFilter,
+  GroupFilter,
   PivotFilter,
   FilterOperator,
   GridOptions,
@@ -4245,6 +4246,7 @@ export class GridEngine<T = Record<string, unknown>> {
         defaultExpanded: this.#state.grouping.defaultExpanded,
         expandLevel: this.#state.grouping.expandLevel,
         groupOrder: cloneValue(this.#state.grouping.groupOrder),
+        groupFilter: cloneValue(this.#state.grouping.groupFilter),
       },
       treeData: cloneValue({
         expandedIds: this.#state.treeData.expandedIds,
@@ -4473,6 +4475,12 @@ export class GridEngine<T = Record<string, unknown>> {
           const o = g.groupOrder;
           if (isRecord(o) && Object.values(o).every((v) => Array.isArray(v) && v.every((x) => typeof x === 'string'))) next.groupOrder = cloneValue(o) as Record<string, string[]>;
           else drop('grouping.groupOrder', 'not lists of text');
+        }
+        if (g.groupFilter === null || (g.groupFilter === undefined && whole)) delete next.groupFilter;
+        else if (g.groupFilter !== undefined) {
+          const f = g.groupFilter as unknown;
+          if (Array.isArray(f) && f.every((x) => isRecord(x) && typeof x.colKey === 'string' && typeof x.operator === 'string')) next.groupFilter = cloneValue(f) as GroupFilter[];
+          else drop('grouping.groupFilter', 'not a list of conditions');
         }
         this.#state.grouping = next;
       }

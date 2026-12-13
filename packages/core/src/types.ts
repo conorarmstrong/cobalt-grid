@@ -724,10 +724,30 @@ export interface GroupingState {
   groupOrder?: Record<ColumnKey, string[]>;
   /** Orders the groups of every level that `groupOrder` does not list. Not saved. */
   groupComparator?: (a: GroupOrderEntry, b: GroupOrderEntry) => number;
+  /**
+   * Keeps only the groups whose aggregates pass every condition here. A condition is a column
+   * filter read against the group's aggregate of `colKey`: `{ colKey: 'sales', operator: 'gt',
+   * value: 1000 }` keeps groups whose sales total is over 1000. See `GroupFilter`. A group that
+   * fails is dropped with its rows and its totals row, at any depth. Saved and restored with the state.
+   */
+  groupFilter?: GroupFilter[];
+  /** Your own test of a group, as `groupComparator` is given it. Groups it rejects are dropped, after `groupFilter`. Not saved. */
+  groupFilterFn?: (group: GroupOrderEntry) => boolean;
   /** A group that holds one row is not drawn. Its row sits at the group's place. Off by default. */
   hideSingleRowGroups?: boolean;
   /** A row with no value for a grouping column stops at that level, instead of going in a blank group. Off by default. */
   allowUnbalancedGroups?: boolean;
+}
+
+/** A condition on a group's aggregate. See `GroupingState.groupFilter`. */
+export interface GroupFilter extends ColumnFilter {
+  /**
+   * How the column is aggregated for the test. Default is the column's own `aggFunc`, so a column
+   * with none needs one here.
+   */
+  aggFunc?: AggregationFnName | CustomAggregationFn;
+  /** Tests only groups at this depth, `0` for the outermost level. Default is every level. */
+  level?: number;
 }
 
 /** What `groupComparator` is given for each of the two groups. */
