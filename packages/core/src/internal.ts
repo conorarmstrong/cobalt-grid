@@ -18,6 +18,7 @@ export * from './internal/sort-rules.js';
 export * from './internal/state-changes.js';
 export * from './internal/zoom.js';
 export * from './internal/lazy-parts.js';
+export * from './controller/index.js';
 // `./internal/formula-edit` is its own entry, so the grid does not load it with the rest
 export { relativeDateRange } from './filter-match.js';
 export { querySignature } from './server-total.js';

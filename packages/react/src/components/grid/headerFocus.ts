@@ -1,31 +1,21 @@
 import { useEffect, useRef, useState } from 'react';
 import type React from 'react';
 import { groupBands, groupKeyAt, groupPath, type GridState } from '@cobalt-grid/core';
+import {
+  bandLevelName,
+  bandLevelOf,
+  headerLevels,
+  HeaderNav,
+  RESIZE_STEP,
+  type HeaderFocusTarget,
+  type HeaderLevel,
+  type HeaderNavLayout,
+} from '@cobalt-grid/core/internal';
 import type { HeaderContext } from './Header.js';
 import { columnStepForKey, type ColumnLayout } from './layout.js';
 import type { ShortcutAction, ShortcutMatcher } from './shortcuts.js';
 
-/**
- * The rows a keyboard user can reach above the body, top to bottom. `band` is the outermost row of
- * group headers, and `band1`, `band2` and so on are the rows under it.
- */
-export type HeaderLevel = 'band' | `band${number}` | 'header' | 'filter';
-
-/** The level name of group header row `level`, where 0 is the outermost. */
-export const bandLevelName = (level: number): HeaderLevel => (level === 0 ? 'band' : `band${level}`);
-
-/** The row of group headers a level names, or null when it is not one. */
-export const bandLevelOf = (level: HeaderLevel): number | null =>
-  level === 'band' ? 0 : level.startsWith('band') ? Number(level.slice(4)) : null;
-
-/** Where header focus sits, as a column index in the current layout. */
-export interface HeaderFocusTarget {
-  level: HeaderLevel;
-  ci: number;
-}
-
-/** Pixels added or removed by one Alt + Shift + Left or Right press. */
-export const RESIZE_STEP = 10;
+export { bandLevelName, bandLevelOf, RESIZE_STEP, type HeaderFocusTarget, type HeaderLevel };
 
 /** Id of a header cell, used by `aria-activedescendant`. A band uses its first column. */
 export const headerCellId = (gridId: string, level: HeaderLevel, ci: number): string =>
@@ -56,39 +46,33 @@ function bandStarts<T>(layout: ColumnLayout<T>, level: number): number[] {
   return groupBands(layout.columns, level, zoneOf).map((b) => b.start);
 }
 
+/** The columns on screen, as header navigation reads them */
+function navLayout<T>(layout: ColumnLayout<T>): HeaderNavLayout {
+  return {
+    keys: layout.columns.map((c) => c.key),
+    bandRows: layout.bandRows,
+    bandStarts: (row) => bandStarts(layout, row),
+  };
+}
+
 /**
  * Keyboard focus for the header rows. Header cells join the grid's
  * `aria-activedescendant` model: the scrolling body keeps DOM focus and this
  * hook tracks which header cell is the active descendant.
  */
 export function useHeaderFocus<T>(opts: HeaderFocusOptions<T>) {
-  // Focus is stored by column key so it follows a column that moves.
-  const [focus, setFocus] = useState<{ level: HeaderLevel; key: string } | null>(null);
+  // Focus is stored by column key so it follows a column that moves. The controller holds it and
+  // this state mirrors it, so a change draws again.
+  const [, setMirror] = useState<unknown>(null);
   const optsRef = useRef(opts);
   optsRef.current = opts;
-  const focusRef = useRef(focus);
-  focusRef.current = focus;
-
-  const levels: HeaderLevel[] = opts.disabled
-    ? []
-    : [
-        ...Array.from({ length: opts.layout.bandRows }, (_, level) => bandLevelName(level)),
-        'header',
-        ...(opts.showFloatingFilters ? (['filter'] as const) : []),
-      ];
-  let ci = focus ? opts.layout.columns.findIndex((c) => c.key === focus.key) : -1;
-  // The focused column may no longer start its band after a move, so use the band's start
-  const focusBand = focus ? bandLevelOf(focus.level) : null;
-  if (focusBand !== null && ci >= 0) {
-    for (const start of bandStarts(opts.layout, focusBand).reverse()) {
-      if (start <= ci) {
-        ci = start;
-        break;
-      }
-    }
-  }
-  const target: HeaderFocusTarget | null =
-    focus && ci >= 0 && levels.includes(focus.level) ? { level: focus.level, ci } : null;
+  const [nav] = useState(() => {
+    const made: HeaderNav = new HeaderNav(() => setMirror(made.focus));
+    return made;
+  });
+  const lay0 = navLayout(opts.layout);
+  const levels: HeaderLevel[] = opts.disabled ? [] : headerLevels(opts.layout.bandRows, opts.showFloatingFilters);
+  const target: HeaderFocusTarget | null = nav.target(lay0, levels);
 
   // A click or move in the body hands focus back to the cells
   // Not when the engine re-anchored the same cell after rows or columns moved
@@ -101,8 +85,8 @@ export function useHeaderFocus<T>(opts: HeaderFocusOptions<T>) {
       prev && next && prev.rowId !== undefined && prev.colKey !== undefined &&
       prev.rowId === next.rowId && prev.colKey === next.colKey &&
       (prev.rowIndex !== next.rowIndex || prev.colIndex !== next.colIndex);
-    if (!followed) setFocus(null);
-  }, [opts.activeCell]);
+    if (!followed) nav.clear();
+  }, [nav, opts.activeCell]);
 
   useEffect(() => {
     if (target) optsRef.current.scrollToCell(-1, target.ci);
@@ -111,14 +95,13 @@ export function useHeaderFocus<T>(opts: HeaderFocusOptions<T>) {
   }, [target?.level, target?.ci]);
 
   useEffect(() => {
-    if (opts.disabled) setFocus(null);
-  }, [opts.disabled]);
+    if (opts.disabled) nav.clear();
+  }, [nav, opts.disabled]);
 
   const onKeyDown = (e: React.KeyboardEvent<HTMLElement>): boolean => {
     const o = optsRef.current;
     if (o.disabled) return false;
     const s = o.stateRef.current;
-    const f = focusRef.current;
     const key = e.key;
 
     if (e.target !== e.currentTarget) {
@@ -126,7 +109,7 @@ export function useHeaderFocus<T>(opts: HeaderFocusOptions<T>) {
       const el = e.target instanceof Element ? e.target.closest<HTMLElement>('[data-filter-col]') : null;
       if (key === 'Escape' && el?.dataset.filterCol) {
         e.preventDefault();
-        setFocus({ level: 'filter', key: el.dataset.filterCol });
+        nav.set('filter', el.dataset.filterCol);
         o.focusGrid();
         return true;
       }
@@ -138,31 +121,21 @@ export function useHeaderFocus<T>(opts: HeaderFocusOptions<T>) {
     const lay = o.layout;
     const lvls = levels;
 
-    if (!f || !target) {
+    if (!target) {
       // Arrow up from the first row enters the header, at the same column
       const a = s.activeCell;
       if (key === 'ArrowUp' && !mod && !e.altKey && !e.shiftKey && a && a.rowIndex === 0) {
         const col = lay.columns[a.colIndex];
         if (!col) return false;
         e.preventDefault();
-        setFocus({ level: lvls[lvls.length - 1], key: col.key });
+        nav.set(lvls[lvls.length - 1], col.key);
         return true;
       }
       return false;
     }
 
     const col = lay.columns[target.ci];
-    const n = lay.columns.length;
     const targetBand = bandLevelOf(target.level);
-    const starts = targetBand !== null ? bandStarts(lay, targetBand) : null;
-    const goTo = (next: number) => {
-      const c = lay.columns[next];
-      if (c) setFocus({ level: target.level, key: c.key });
-    };
-    const step = (dir: 1 | -1) => {
-      if (starts) goTo(starts[starts.indexOf(target.ci) + dir] ?? target.ci);
-      else goTo(Math.max(0, Math.min(n - 1, target.ci + dir)));
-    };
     const swallow = () => {
       e.preventDefault();
       return true;
@@ -214,41 +187,11 @@ export function useHeaderFocus<T>(opts: HeaderFocusOptions<T>) {
     }
 
     // Move between cells
-    switch (key) {
-      case 'ArrowLeft':
-      case 'ArrowRight':
-        step(arrowStep as 1 | -1);
-        return swallow();
-      case 'Home':
-        goTo(starts ? starts[0] : 0);
-        return swallow();
-      case 'End':
-        goTo(starts ? starts[starts.length - 1] : n - 1);
-        return swallow();
-      case 'ArrowUp': {
-        const lvl = lvls[Math.max(0, lvls.indexOf(target.level) - 1)];
-        const lvlBand = bandLevelOf(lvl);
-        const at = lvlBand !== null ? [...bandStarts(lay, lvlBand)].reverse().find((x) => x <= target.ci) ?? 0 : target.ci;
-        setFocus({ level: lvl, key: lay.columns[at].key });
-        return swallow();
-      }
-      case 'ArrowDown': {
-        const idx = lvls.indexOf(target.level);
-        if (idx < lvls.length - 1) setFocus({ level: lvls[idx + 1], key: col.key });
-        else if (s.visibleRows.length > 0) {
-          setFocus(null);
-          o.selectCell(0, target.ci);
-        }
-        return swallow();
-      }
-      case 'Escape':
-        setFocus(null);
-        return swallow();
-      case 'Tab':
-        setFocus(null);
-        return true; // focus leaves the grid
-      default:
-        break;
+    const moved = nav.move(key, arrowStep, target, navLayout(lay), lvls, s.visibleRows.length > 0);
+    if (moved === 'tab') return true; // focus leaves the grid
+    if (moved) {
+      if (typeof moved === 'object') o.selectCell(0, moved.select);
+      return swallow();
     }
 
     // Act on the focused cell

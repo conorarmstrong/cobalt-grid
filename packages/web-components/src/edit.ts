@@ -1,4 +1,9 @@
 import {
+  applyChangeGate,
+  commitCellEdit,
+  type EditSessionDeps,
+} from '@cobalt-grid/core/internal';
+import {
   HistoryManager,
   placeRows,
   rowChangesFromEvent,
@@ -62,8 +67,29 @@ export class EditController<T extends Record<string, unknown>> {
 
   #host: EditHost<T>;
 
+  /** The edit commit path in core, with the element's own write steps */
+  #session: EditSessionDeps<T>;
+
   constructor(host: EditHost<T>) {
     this.#host = host;
+    this.#session = {
+      engine: host.engine,
+      bind: (value) => host.bind(value),
+      gate: (edits, source) =>
+        applyChangeGate<T, (typeof edits)[number]>(edits, source, {
+          readOnly: host.engine.getState().readOnly,
+          unreadable: () => '',
+          shown: (_row, _col, stored) => stored,
+        }),
+      mode: () => undefined,
+      formulas: true,
+      wrote: ({ label, source, mutations }) => {
+        this.#record(label, mutations);
+        host.runValidation(mutations.map((m) => m.rowId));
+        for (const m of mutations) host.emit('cobalt-cell-edit', { rowId: m.rowId, colKey: m.colKey, value: m.after });
+        host.emit('cobalt-cells-changed', { changes: mutations, source });
+      },
+    };
   }
 
   public get canUndo(): boolean {
@@ -94,16 +120,7 @@ export class EditController<T extends Record<string, unknown>> {
 
   /** Stores one value from the user. Does nothing when the cell already holds it. */
   public commit(row: GridRow<T>, col: ColumnDef<T>, typed: unknown, label = 'Cell Edit', source: CellChangeSource = 'edit'): void {
-    const { engine } = this.#host;
-    const value = this.#host.bind(typed);
-    const before = row.formulas?.[col.key] ?? getCellValue(row, col);
-    if (before === value) return;
-    engine.updateCell(row.id, col.key, value);
-    const mutation: CellMutation = { rowId: row.id, colKey: col.key, before, after: value };
-    this.#record(label, [mutation]);
-    this.#host.runValidation([row.id]);
-    this.#host.emit('cobalt-cell-edit', { rowId: row.id, colKey: col.key, value });
-    this.#host.emit('cobalt-cells-changed', { changes: [mutation], source });
+    commitCellEdit(this.#session, row.id, col.key, typed, label, source);
   }
 
   // ---------- Paste ----------
