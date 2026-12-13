@@ -389,6 +389,19 @@ export interface ColumnDef<T = Record<string, unknown>> {
    * not editable. A `valueGetter` of your own wins. See `compileExpression` for the language.
    */
   expression?: string;
+  /**
+   * Class names that apply to a cell when a test passes, as `{ 'low': '{stock} < 5' }`. Each value is an
+   * expression, read as `expression` is, or a function of the cell value and the row. In an expression
+   * `{value}` is this cell's own value, unless a column has that name. A true result, or a number that is not 0, applies the
+   * class. Added to what `cellClass` gives. Expressions load on first use, so until then no class is added.
+   */
+  cellClassRules?: Record<string, string | ((value: unknown, row: GridRow<T>, context?: unknown) => boolean)>;
+  /**
+   * An expression that must be true for a cell to be editable, such as `{status} <> "locked"`. It adds to
+   * `editable`: a column that is not editable stays so. `{value}` is this cell's own value. Until expressions
+   * have loaded, the cells are not editable.
+   */
+  editableWhen?: string;
 }
 
 /** A column a user added from an expression. Keep these to bring the same columns back later. */

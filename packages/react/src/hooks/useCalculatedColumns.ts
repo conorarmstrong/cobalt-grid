@@ -17,7 +17,7 @@ interface Options {
 
 /**
  * Gives every column with an `expression`, and every column a user added, a `valueGetter` that
- * works the expression out. The expression reader is a lazy part, so until it loads those columns
+ * works the expression out. It also reads `cellClassRules` and `editableWhen`. The expression reader is a lazy part, so until it loads those columns
  * are empty. Without any expression column the columns come back as they went in.
  */
 export function useCalculatedColumns<T, C extends ColumnDef<T>>(columns: C[], { initial, onChange }: Options) {
@@ -27,7 +27,7 @@ export function useCalculatedColumns<T, C extends ColumnDef<T>>(columns: C[], { 
   onChangeRef.current = onChange;
   useSyncExternalStore(expressionPart.subscribe, expressionPart.status, idle);
   const mod = expressionPart.get();
-  const needs = specs.length > 0 || columns.some((c) => c.expression !== undefined);
+  const needs = specs.length > 0 || columns.some((c) => c.expression !== undefined || c.cellClassRules !== undefined || c.editableWhen !== undefined);
 
   useEffect(() => {
     if (needs) expressionPart.request();
@@ -40,7 +40,10 @@ export function useCalculatedColumns<T, C extends ColumnDef<T>>(columns: C[], { 
     const added = specs
       .filter((x) => !columns.some((c) => c.key === x.key))
       .map((x) => ({ key: x.key, title: x.title, dataType: x.dataType ?? 'number', editable: false, expression: x.expression }) as unknown as C);
-    return [...columns, ...added].map((c) => (c.expression !== undefined && !c.valueGetter ? { ...c, editable: false, valueGetter: () => undefined } : c));
+    return [...columns, ...added].map((c) => {
+      const open = c.expression !== undefined && !c.valueGetter ? { ...c, editable: false, valueGetter: () => undefined } : c;
+      return open.editableWhen !== undefined ? { ...open, editable: false } : open;
+    });
   }, [columns, specs, mod, needs]);
 
   const add = useCallback(
