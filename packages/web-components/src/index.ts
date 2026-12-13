@@ -53,7 +53,7 @@ import {
   type GridLayout,
   type RowScale,
 } from './layout.js';
-import { createTranslator, type LocaleText, type Translate } from './locale.js';
+import { createTranslator, LAZY_LOCALE, type LocaleText, type Translate } from './locale.js';
 import { MenuController } from './menu.js';
 import { Pager } from './pager.js';
 import { clampZoom, columnFilterChanges, createLazyEnterpriseHook, drawnScale, exportPart, formulasPart, groupSnapshot, type GroupSnapshot, groupToggles, textPart, wheelZoom, ZOOM_MAX, ZOOM_MIN } from '@cobalt-grid/core/internal';
@@ -615,7 +615,16 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
   /** Overrides for the grid's text. Accepts the same keys as the React grid's `localeText`. */
   public set localeText(overrides: Partial<LocaleText> | undefined) {
     this.#localeOverrides = overrides;
-    this.#tr = createTranslator(overrides);
+    this.#setTranslator(overrides);
+    // A split language pack has its lazy half in a separate file. It is loaded now and put under the pack's own strings.
+    (overrides as { [LAZY_LOCALE]?: () => Promise<Partial<LocaleText>> } | undefined)?.[LAZY_LOCALE]?.().then(
+      (half) => this.#localeOverrides === overrides && this.#setTranslator({ ...half, ...overrides }),
+      () => undefined
+    );
+  }
+
+  #setTranslator(texts: Partial<LocaleText> | undefined): void {
+    this.#tr = createTranslator(texts);
     if (this.#shellMounted) {
       this.#applyLocale();
       this.#render();

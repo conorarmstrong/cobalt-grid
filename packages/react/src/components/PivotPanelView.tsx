@@ -4,7 +4,7 @@ import React, { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { PIVOT_DATE_PARTS, pivotDateKey, type AggregationFnName, type ColumnDef, type GridEngine, type PivotConfig, type PivotDatePart } from '@cobalt-grid/core';
 import { themeClassFor, type CobaltGridThemeSetting } from './autoTheme.js';
 import { Icon } from './grid/icons.js';
-import { createTranslator, type LocaleKey, type LocaleText } from './grid/locale.js';
+import { createTranslator, type LocaleKey, type LocaleText, useLocaleText } from './grid/locale.js';
 import { PivotExportButton, PivotFilterValues, PivotLayouts, PivotOptions } from './PivotPanelParts.js';
 
 export { PivotRecordsDialogView, type PivotRecordsDialogProps } from './PivotRecordsDialogView.js';
@@ -62,7 +62,8 @@ export function PivotPanelView<T = Record<string, unknown>>({
   className,
   style,
 }: PivotPanelProps<T>) {
-  const t = useMemo(() => createTranslator(localeText), [localeText]);
+  const pack = useLocaleText(localeText);
+  const t = useMemo(() => createTranslator(pack), [pack]);
   const [state, setState] = useState(() => engine.getState());
   useEffect(() => {
     setState((prev) => (prev === engine.getState() ? prev : engine.getState()));

@@ -2,7 +2,7 @@
 
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { toWallClockMs, type ColumnKey, type GridRow, type RowId } from '@cobalt-grid/core';
-import { addLocaleText, createTranslator, type LocaleText, type Translate } from './grid/locale.js';
+import { addLocaleText, createTranslator, type LocaleText, type Translate, useLocaleText } from './grid/locale.js';
 import { LAZY_LOCALE_TEXT } from './grid/localeLazy.js';
 import { ItemEditor, type EditorField } from './ItemEditor.js';
 
@@ -270,7 +270,8 @@ export function KanbanView<T = Record<string, unknown>>({
   fieldLabels,
   localeText,
 }: KanbanViewProps<T>) {
-  const t = useMemo(() => createTranslator(localeText), [localeText]);
+  const pack = useLocaleText(localeText);
+  const t = useMemo(() => createTranslator(pack), [pack]);
   const [dragRowId, setDragRowId] = useState<RowId | null>(null);
   const [overLane, setOverLane] = useState<string | null>(null);
   const [editing, setEditing] = useState<EditTarget<T> | null>(null);
@@ -553,7 +554,8 @@ function localToday(): number {
  * below always runs the same hooks in the same order.
  */
 export function GanttView<T = Record<string, unknown>>(props: GanttViewProps<T>) {
-  const t = useMemo(() => createTranslator(props.localeText), [props.localeText]);
+  const pack = useLocaleText(props.localeText);
+  const t = useMemo(() => createTranslator(pack), [pack]);
   const [editing, setEditing] = useState<EditTarget<T> | null>(null);
   const hasData = props.rows.some((r) => !r.kind || r.kind === 'data');
   const groups = props.groupField
@@ -617,7 +619,8 @@ function GanttTimeline<T = Record<string, unknown>>({
   addButton,
   onOpen,
 }: GanttViewProps<T> & { addButton?: React.ReactNode; onOpen?: (row: GridRow<T>) => void }) {
-  const t = useMemo(() => createTranslator(localeText), [localeText]);
+  const pack = useLocaleText(localeText);
+  const t = useMemo(() => createTranslator(pack), [pack]);
   const weekFirst = resolveWeekStart(locale, weekStart) ?? 1;
   const dayNames = useMemo(
     () => (safeLocale(locale) ? weekdayNames(locale).map((n) => n.slice(0, 2)) : ['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa']),
@@ -1372,7 +1375,8 @@ export function CalendarView<T = Record<string, unknown>>({
   onDeleteItem,
   fieldLabels,
 }: CalendarViewProps<T>) {
-  const t = useMemo(() => createTranslator(localeText), [localeText]);
+  const pack = useLocaleText(localeText);
+  const t = useMemo(() => createTranslator(pack), [pack]);
   const first = resolveWeekStart(locale, weekStart) ?? 0;
   const names = weekdayNames(locale);
   const [curYear, setCurYear] = useState(year);

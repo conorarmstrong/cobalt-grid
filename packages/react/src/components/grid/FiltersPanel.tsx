@@ -5,7 +5,7 @@ import { filterSummary as summary } from './filterOps.js';
 import { FilterExpressionBox, SavedFilters, type SavedFiltersOptions } from './filterTools.js';
 import { FilterPanel } from './Menus.js';
 import { SearchBox } from './columnPanelParts.js';
-import { createTranslator, type LocaleText } from './locale.js';
+import { createTranslator, type LocaleText, useLocaleText } from './locale.js';
 
 export interface FiltersPanelProps<T> {
   /** The engine whose filters are shown and edited. */
@@ -29,7 +29,8 @@ const offered = <T,>(c: ColumnDef<T>) => c.filterable !== false && c.dataType !=
  * so it can sit anywhere, such as in a side bar.
  */
 export function FiltersPanel<T>({ engine, localeText, locale, className, savedFilters, expression }: FiltersPanelProps<T>) {
-  const t = useMemo(() => createTranslator(localeText), [localeText]);
+  const pack = useLocaleText(localeText);
+  const t = useMemo(() => createTranslator(pack), [pack]);
   const state = useEngineState(engine);
   const [open, setOpen] = useState<string | null>(null);
   const [search, setSearch] = useState('');

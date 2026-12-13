@@ -40,7 +40,7 @@ Related pages: [Getting started](GETTING_STARTED.md), [Architecture](ARCHITECTUR
 | --- | --- | --- |
 | `@cobalt-grid/core` | `index.ts` | Everything in sections 6 to 19: types, `GridEngine`, pipeline functions, `FormulaEngine`, I/O, history, audit, migrations, virtualisers. No runtime dependencies. |
 | `@cobalt-grid/core/link` | `grid-link.ts` | `linkGrids` and `createGridChannel`, with their types. See [Linking grids](#linking-grids). Not in the main entry. |
-| `@cobalt-grid/react` | `index.ts` | `CobaltGrid`, `CobaltWorkbook`, `Sparkline`, `IntegratedChart`, `KanbanView`, `GanttView`, `CalendarView`, `useCobaltGrid`, `DEFAULT_LOCALE_TEXT`, `Icon`, and their types. |
+| `@cobalt-grid/react` | `index.ts` | `CobaltGrid`, `CobaltWorkbook`, `Sparkline`, `IntegratedChart`, `KanbanView`, `GanttView`, `CalendarView`, `useCobaltGrid`, `DEFAULT_LOCALE_TEXT`, `preloadLocale`, `Icon`, and their types. |
 | `@cobalt-grid/react/parts` | `parts.ts` | Headless pieces for building your own grid on `useCobaltGrid`. See [Building a grid from parts](#building-a-grid-from-parts). Not loaded by the main entry. |
 | `@cobalt-grid/react/ui` | `ui.ts` | `Menu`, `Dialog`, `Tree`, `GridTheme` and `tidyEntries`, the grid's own menu, dialog and tree for your app. See [Menu, dialog and tree parts](#menu-dialog-and-tree-parts). Not loaded by the main entry. |
 | `@cobalt-grid/react/devtools` | `devtools.ts` | `CobaltGridDevtools`, a panel for development. See [Developer tools](#developer-tools). Not loaded by the main entry. |
@@ -208,7 +208,7 @@ Formulas, Excel and PDF export, menus, charts and the searchable drop-down edito
 | `measureRow` | `RowMeasurer<T>` | DOM measurer | Replaces the function that measures a rendered row for [automatic row height](#automatic-row-height). For tests, where there is no layout. |
 | `autoMergeColumns` | `string[]` | none | Column keys whose vertically adjacent identical values are merged into one tall cell. |
 | `loading` | `boolean` | `false` | Shows a loading overlay. For data you fetch yourself. Server-side mode shows its own overlay until the first block arrives. |
-| `localeText` | `Partial<LocaleText>` | none | Overrides for UI strings. See [localeText keys](#localetext-keys). |
+| `localeText` | `Partial<LocaleText> \| LocaleCode` | none | Overrides for UI strings, a language pack, or the code of a pack such as `'de'`, which loads that pack on demand. See [localeText keys](#localetext-keys) and [Locale packs](#locale-packs). |
 | `remoteCursors` | `RemoteCursor[]` | none | Other users' active cells. See [Remote cursors](#remote-cursors). |
 | `toolbarExtras` | `React.ReactNode` | none | Rendered at the end of the toolbar. |
 | `toolbarItems` | `ToolbarItem<T>[]` | all, in the usual order | Which parts the toolbar holds, and in what order. See [Toolbar and status bar](#toolbar-and-status-bar). |
@@ -4198,7 +4198,7 @@ What it does not have is listed in [Not in the element](#not-in-the-element). Se
 | `contextMenuItems` | `(params: ContextMenuParams, defaults: MenuEntry[]) => MenuEntry[]` | Replaces the cell context menu. It gets the cell (`row`, `column`, `rowIndex`, `colIndex` and the `element`) and the default entries, and returns the whole list. An entry is `{ label, onSelect, shortcut?, checked?, disabled?, items? }` or `{ kind: 'separator' }`. Entries with `items` show those as an indented group under the label. |
 | `canUndo`, `canRedo` | `boolean` | Whether there is a step to undo or redo. |
 | `hideHeader` | `boolean` | Get or set whether the header row is hidden (mirrors the `hide-header` attribute). |
-| `localeText` | `Partial<LocaleText> \| undefined` | Overrides for the element's text. It takes the same keys as the React grid, so a pack such as the German one can be assigned as it is. Keys the element does not use are ignored. It uses the search, filter, column menu, pager, announcement, `loading`, `retry`, `loadError` and export keys, and the keys of the editing tools: `undo`, `redo`, `export`, `exportJson`, `copyMarkdown`, `min`, `max`, `copy`, `copyWithHeaders`, `cut`, `paste`, `clearCells`, `insertRowAbove`, `insertRowBelow`, `deleteRows`, `selectAllRows`, `selectRow`, `formulaPlaceholder`, `formulaLabel`, `clipboardFailed`, `noticeDismiss`, `pasteNotice` and `undoDropped`. `exportJson` reads `JSON` in the element. The export buttons read `exportCsv`, `exportXlsx` and `exportPdf`, which default to `CSV`, `XLSX` and `PDF` in the element, not the longer text the React grid shows. A column made from an untitled table header reads `defaultColumnTitle`, which is `Col {n}` and is used by the element only. See [localeText keys](#localetext-keys). |
+| `localeText` | `Partial<LocaleText> \| undefined` | Overrides for the element's text. It takes the same keys as the React grid, so a pack such as the German one can be assigned as it is. A pack's lazy half is loaded when it is assigned and put under the pack's own strings, so the element shows all of the pack once it arrives. The element does not take a language code. Import the pack and assign it. Keys the element does not use are ignored. It uses the search, filter, column menu, pager, announcement, `loading`, `retry`, `loadError` and export keys, and the keys of the editing tools: `undo`, `redo`, `export`, `exportJson`, `copyMarkdown`, `min`, `max`, `copy`, `copyWithHeaders`, `cut`, `paste`, `clearCells`, `insertRowAbove`, `insertRowBelow`, `deleteRows`, `selectAllRows`, `selectRow`, `formulaPlaceholder`, `formulaLabel`, `clipboardFailed`, `noticeDismiss`, `pasteNotice` and `undoDropped`. `exportJson` reads `JSON` in the element. The export buttons read `exportCsv`, `exportXlsx` and `exportPdf`, which default to `CSV`, `XLSX` and `PDF` in the element, not the longer text the React grid shows. A column made from an untitled table header reads `defaultColumnTitle`, which is `Col {n}` and is used by the element only. See [localeText keys](#localetext-keys). |
 
 ### Methods
 
@@ -5211,7 +5211,9 @@ The chart, Kanban, Gantt and calendar keys also apply when those components are 
 
 ### Locale packs
 
-Fifteen packs ship as separate subpath exports. Each is a complete `LocaleText`. They are not exported from the main entry, so a pack you do not import is not bundled.
+Fifteen packs ship as separate subpath exports. They are not exported from the main entry, so a pack you do not import is not bundled.
+
+A pack is in two halves. The core half holds the strings the grid shows before any part has loaded. The lazy half holds the strings only the lazy parts show, such as the column menu, the filter panel and the chart. The lazy half is a separate file that loads with the first lazy part, the same way the English text of the parts does. A German app's first load carries the German core strings only, about 2.8 KB gzip, and the English core text the grid has anyway. The old whole pack added about 6.7 KB gzip, and Russian about 8.4 KB.
 
 | Code | Language | Code | Language |
 | --- | --- | --- | --- |
@@ -5224,20 +5226,37 @@ Fifteen packs ship as separate subpath exports. Each is a complete `LocaleText`.
 | `ja` | Japanese | `nl` | Dutch |
 | `ko` | Korean | | |
 
+There are two ways to use a pack. Both load the lazy half with the parts.
+
 ```tsx
 import { CobaltGrid } from '@cobalt-grid/react';
 import { de } from '@cobalt-grid/react/locales/de';
 
+// By import. The core half is in your first load.
 <CobaltGrid columns={columns} rows={rows} localeText={de} />;
+
+// By code. The core half downloads on demand and the grid shows English until it arrives.
+<CobaltGrid columns={columns} rows={rows} localeText="de" />;
 ```
 
-Each pack is imported by its code: `@cobalt-grid/react/locales/fr` exports `fr`, and so on. To change a few strings, spread the pack: `localeText={{ ...de, noRows: 'Nichts da' }}`. Every pack keeps the `{n}`, `{col}`, `{dir}`, `{name}` and `{names}` placeholders.
+By import, `de` is the core strings plus a hidden loader for the lazy half, kept under a symbol so `Object.keys(de)` lists only the core keys. The type is `LocalePack`, which is `Partial<LocaleText>` with that loader. A bundler puts the lazy half in its own chunk. By code, the type is `LocaleCode`, `'ar' | 'de' | 'es' | 'fr' | 'he' | 'it' | 'ja' | 'ko' | 'nl' | 'pl' | 'pt' | 'ru' | 'sv' | 'tr' | 'zh'`, and nothing of the pack is in your first load. A code that is not a pack warns in development and the grid shows English. A new code loads its pack and the grid changes language.
+
+Each pack is imported by its code: `@cobalt-grid/react/locales/fr` exports `fr`, and so on. To change a few strings, spread the pack: `localeText={{ ...de, noRows: 'Nichts da' }}`. The spread keeps the lazy half. Your strings win over the pack. Every pack keeps the `{n}`, `{col}`, `{dir}`, `{name}` and `{names}` placeholders.
+
+`preloadLocale(code: LocaleCode): Promise<void>` loads both halves of a pack before the grid renders. Use it for server rendering and where English must not flash. After it resolves, `localeText="de"` and `localeText={de}` show the whole pack on the first render, in `renderToString` too. It never rejects, and a code that is not a pack warns in development.
+
+```tsx
+await preloadLocale('de');
+const html = renderToString(<CobaltGrid columns={columns} rows={rows} localeText="de" />);
+```
+
+What changed for code that passed a whole pack. `de.someLazyKey` is no longer a property of the import, because those strings are in the lazy half, so read a string by its key from `DEFAULT_LOCALE_TEXT` or from the grid's text, not from the pack. A lazy part, the chart, `KanbanView`, `GanttView`, `CalendarView`, `IntegratedChart` and `CobaltWorkbook` show English for the strings of the lazy half until it arrives, which is a moment after the first render, then change. `preloadLocale` removes that moment. The element takes a pack as it is, see `localeText` on the element.
 
 A pack changes text only. For Arabic and Hebrew also set `dir="rtl"` on the grid, so the layout, the arrow keys and the menus run right to left.
 
 **No native speaker has checked these translations.** They were written without review and may have wrong terms, wrong tone or wrong grammar, in the longer sentences most of all. Have a native speaker read a pack before you ship it. The `ganttBarTitle` and `chartSummary` strings are the likeliest to read oddly, because they join several values into one sentence. Fixes are welcome as pull requests.
 
-A test reads every file in `packages/react/src/locales`. It fails when a pack lacks a key that `DEFAULT_LOCALE_TEXT` has, has a key it does not have, changes a placeholder, leaves a value empty or is mostly English. It also fails when `package.json` has no export for the pack. Add a key to `DEFAULT_LOCALE_TEXT` and every pack must get it.
+A test reads every file in `packages/react/src/locales`, joining the two halves of each pack. It fails when a pack lacks a key that `DEFAULT_LOCALE_TEXT` has, has a key it does not have, changes a placeholder, leaves a value empty or is mostly English. It also fails when `package.json` has no export for the pack. Add a key to `DEFAULT_LOCALE_TEXT` and every pack must get it.
 
 ## Supporting core types
 
