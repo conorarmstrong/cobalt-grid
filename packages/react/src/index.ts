@@ -134,4 +134,4 @@ export type { CobaltGridRowResizeProps, RowResizedParams } from './components/gr
 export type { CobaltGridDensityProps, GridDensity } from './components/grid/density.js';
 export type { CobaltGridRowPinningProps } from './components/grid/rowPinning.js';
 export type { CobaltGridRowExtrasProps } from './components/grid/rowExtrasProps.js';
-export type { CobaltGridDetailRowProps } from './components/grid/detailRows.js';
+export type { CobaltGridDetailRowProps, DetailGridConfig } from './components/grid/detailRows.js';

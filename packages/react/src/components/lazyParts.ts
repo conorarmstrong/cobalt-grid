@@ -42,6 +42,9 @@ export const exportRunPart = createLazyPart('exportRun', withLocaleText(() => im
 /** The reading of import files. Loads on the first import. Not a `GridPart` name. */
 export const importRunPart = createLazyPart('importRun', withLocaleText(() => import('./grid/importRun.js')));
 
+/** The grid in a detail panel. Loads with the first panel of a `detailGrid`. Not a `GridPart` name. */
+export const detailGridPart = createLazyPart('detailGrid', () => import('./grid/detailGrid.js'));
+
 export const rowDragPart = createLazyPart('rowDrag', withLocaleText(() => import('./grid/rowDragLogic.js')));
 
 

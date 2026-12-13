@@ -187,6 +187,7 @@ Formulas, Excel and PDF export, menus, charts and the searchable drop-down edito
 | `groupRowRenderer` | `(params: GroupRowRendererParams<T>) => React.ReactNode` | none | Draws the label of a group row, in place of the field name, value and count. The chevron stays. Called once for the row. A click inside it still opens or closes the group unless you stop it, or call `toggle` yourself. For the aggregate cells use a column's `groupCellRenderer`. |
 | `renderCell` | `(params: CellRendererParams<T>) => React.ReactNode` | none | Grid-wide cell renderer. A column's own `cellRenderer` wins. Not called for group rows. |
 | `renderDetailRow` | `(row: GridRow<T>) => React.ReactNode` | none | Content of an expanded master-detail row. Without it the row's data is shown as JSON. |
+| `detailGrid` | `DetailGridConfig` | none | A grid with its own columns in the detail panel of every master row, nested to as many levels as you like. See [Detail grids](#detail-grids). |
 | `onGridReady` | `(api: CobaltGridApi<T>) => void` | none | Called once after mount. |
 | `onBodyScroll` | `(params: BodyScrollParams) => void` | none | The sheet scrolled, from the user or the API. At most one call a frame. `params` is `{ top, left, direction }`. `top` and `left` are pixels of the sheet, so they match `api.scrollTo` and are not the scroll bar's own position in a scaled grid. `direction` is `{ vertical: 'up' \| 'down' \| null, horizontal: 'start' \| 'end' \| null }`. |
 | `onViewportChanged` | `(params: ViewportChangedParams) => void` | none | The rows or columns in view changed. `params` is `{ firstRow, lastRow, firstColumn, lastColumn }`, indexes into `visibleRows` and `visibleColumns`. A row or column only partly in view counts. Columns pinned to an edge are always in view. Not called while there are no rows. |
@@ -691,6 +692,31 @@ interface RowsDragEndParams<T> { rows: GridRow<T>[]; dropEffect: 'none' | 'copy'
 - `singleOpen`: opening one detail row closes the others.
 
 `expandedDetailRows` sets which rows are open. Without it the grid keeps the list itself. With only the list, it is applied on mount and again when it changes. With `onExpandedDetailRowsChange` too, the list is controlled. `CobaltGridDetailRowProps` holds these props.
+
+#### Detail grids
+
+`detailGrid` draws a grid in the detail panel of every master row, with its own columns, and turns master-detail on. `renderDetailRow` wins when both are given. A `DetailGridConfig` is `{ columns, getRows, height?, detailGrid?, gridProps? }`.
+
+- `columns`: the columns of the detail grid.
+- `getRows(master)`: the rows for a master row. It gets the master row as a `GridRow`, and may return a promise. The detail grid shows its loading state until it settles, and stays empty when it rejects. It is called each time the panel is drawn, so keep your own cache for slow calls.
+- `height`: the panel height in pixels. It sets `masterDetail.detailHeight` of the grid above. A `masterDetail` prop of your own wins.
+- `detailGrid`: the config of the next level. Every row of the detail grid then has an expand arrow, and the levels nest as deep as you write them. Limit the rows that open with `gridProps.masterDetail.isRowMaster`.
+- `gridProps`: other props for the detail grid, such as `rowHeight`, `theme` or `enableRowSelection`.
+
+```tsx
+<CobaltGrid
+  rows={customers}
+  columns={customerColumns}
+  detailGrid={{
+    columns: orderColumns,
+    getRows: (customer) => fetchOrders(customer.id),
+    height: 260,
+    detailGrid: { columns: lineColumns, getRows: (order) => order.data.lines },
+  }}
+/>
+```
+
+The code of the detail grid loads when the first panel opens. It is React only, and is listed in [Not in the element](#not-in-the-element).
 
 ### Pinning rows
 
@@ -3571,6 +3597,7 @@ The element does not have these React grid features:
 
 - The headless parts (`@cobalt-grid/react/parts`) and the developer tools panel. `linkGrids` and `engine.refreshRows` work on its engine. Its option `trackDataMutations` is not read from an attribute.
 - Row drag (`enableRowDrag`).
+- Detail grids (`detailGrid`). Use `renderDetailRow` to draw a grid in the panel.
 - The column options `editInPlace` and `editorPlacement`.
 - Importing a file: `api.importFile`, `fileImport` and `onImport`. The element has no `xml2003` export either. The core writers take the `table`, `pageSetup`, `protect` and `detailRows` options.
 - Frozen rows, row captions, `onLoadMore`, the draft row, `indexBar`, `onAddColumn`, `endPanel`, `overscrollX`, `overscrollY` and `enableRowActions`.

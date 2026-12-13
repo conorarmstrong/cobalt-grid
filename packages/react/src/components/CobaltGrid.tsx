@@ -56,7 +56,7 @@ import { useResolvedColumns } from '../hooks/useColumnSettings.js';
 import { useInferredColumns } from '../hooks/useInferredColumns.js';
 import { useCalculatedColumns, type AddCalculatedColumnResult } from '../hooks/useCalculatedColumns.js';
 import type { ChartDatum, ChartSeries, ChartType } from './IntegratedChart.js';
-import { chartPart, exportRunPart, importRunPart, fillPart, findPart, remoteCursorsPart, menusPart, panelsPart, touchPart, expressionPart, columnsPart, editorsPart } from './lazyParts.js';
+import { chartPart, detailGridPart, exportRunPart, importRunPart, fillPart, findPart, remoteCursorsPart, menusPart, panelsPart, touchPart, expressionPart, columnsPart, editorsPart } from './lazyParts.js';
 import type { ExportHost } from './grid/exportRun.js';
 import type { GridImportOptions, GridImportResult, ImportHost } from './grid/importRun.js';
 import { useFileDrop } from './grid/fileDrop.js';
@@ -123,7 +123,7 @@ import { useRowStyling } from './grid/rowStyling.js';
 import { useRowDrag, useRowPart, type CobaltGridRowDragProps } from './grid/rowDrag.js';
 import { useValueState } from '../hooks/useValueState.js';
 import { densityRowHeight, useDensity, type CobaltGridDensityProps } from './grid/density.js';
-import { useDetailRows, type CobaltGridDetailRowProps } from './grid/detailRows.js';
+import { DetailGridHost, useDetailRows, type CobaltGridDetailRowProps } from './grid/detailRows.js';
 import { useRowOverscan } from './grid/rowOverscan.js';
 import { useRowPinning, type CobaltGridRowPinningProps } from './grid/rowPinning.js';
 import type { CobaltGridRowExtrasProps } from './grid/rowExtrasProps.js';
@@ -795,6 +795,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
     renderCell,
     groupRowRenderer,
     renderDetailRow,
+    detailGrid,
     onGridReady,
     apiRef,
     onCellValueChanged,
@@ -905,6 +906,8 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
   const announceChangesRef = useRef<((changes: CellMutation[], source: CellChangeSource) => void) | null>(null);
   const hook = useCobaltGrid<T>({
     ...(gridOptions as GridOptions<T>),
+    // A detail grid turns master-detail on, at its height, and the app's own `masterDetail` wins
+    ...(detailGrid ? { masterDetail: { enabled: true, ...(detailGrid.height ? { detailHeight: detailGrid.height } : {}), ...gridOptions.masterDetail } } : {}),
     columns: externalEngineWithoutColumns ? undefined : resolvedColumns,
     context,
     labels: groupLabels,
@@ -2051,7 +2054,8 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
   rowCtx.getColumnTitle = (key) => state.columns.find((c) => c.key === key)?.title ?? key;
   rowCtx.renderCell = renderCell;
   rowCtx.renderGroupRow = groupRowRenderer;
-  rowCtx.renderDetailRow = renderDetailRow;
+  rowCtx.renderDetailRow =
+    renderDetailRow ?? (detailGrid ? (row) => <DetailGridHost part={detailGridPart} config={detailGrid} row={row} grid={CobaltGrid} /> : undefined);
   rowCtx.renderLoadingCell = renderLoadingCell;
   rowCtx.context = context;
   rowCtx.treeEnabled = state.treeData.enabled;
