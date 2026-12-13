@@ -27,6 +27,8 @@
     "check:starters": "node scripts/check-starters.mjs",
     "themes": "node scripts/themes.mjs",
     "check:themes": "node scripts/themes.mjs --check",
+    "check:shadcn": "node scripts/build-shadcn-registry.mjs --check",
+    "check:versions": "node scripts/check-versions.mjs",
     "check:docs": "node scripts/check-api-docs.mjs",
     "smoke:consumer": "node scripts/smoke-consumer.mjs",
     "smoke:consumer:next": "node scripts/smoke-consumer-next.mjs",
