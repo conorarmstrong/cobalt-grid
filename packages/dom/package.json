@@ -45,6 +45,10 @@
     "./header-features": {
       "types": "./dist/header-features.d.ts",
       "import": "./dist/header-features.js"
+    },
+    "./header-static": {
+      "types": "./dist/header-static.d.ts",
+      "import": "./dist/header-static.js"
     }
   },
   "files": [

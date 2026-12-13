@@ -42,6 +42,8 @@ import { editingPart, extrasPart, headerPart, themesPart } from './parts.js';
 import { buildEditor, coerceEditValue, editText, toBoolean, type EditExit } from './editor.js';
 import { columnsInGroup } from '@cobalt-grid/core';
 import type { HeaderHooks, HeaderTranslate, HeaderView } from '@cobalt-grid/dom/header';
+import { drawStaticHeader } from '@cobalt-grid/dom/header-static';
+import { HEADER_CSS } from '@cobalt-grid/dom/header-css';
 import { computeColumnLayout, type ColumnLayout } from '@cobalt-grid/dom/layout';
 import type { DragState } from './group-panel.js';
 import type { GroupPanel, HeaderNav, HeaderNavHooks } from './chrome.js';
@@ -100,6 +102,8 @@ const THEME_ROW_HEIGHT: Record<string, number> = { 'compact-terminal': 28 };
 const FALLBACK_WIDTH = 960;
 const FALLBACK_HEIGHT = 380;
 const FALLBACK_HEADER = 38;
+/** The header reads the pinned shadows and the drop marks in the direction of the grid. */
+const HEADER_DIR_CSS = '.wrap[dir=rtl]{--cg-dir-sign:-1}';
 const MAX_STATS_CELLS = 10_000;
 let nextUid = 0;
 
@@ -186,11 +190,11 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
   #partRetry!: HTMLButtonElement;
   #liveEl!: HTMLDivElement;
   readonly #dragState: DragState = { key: null };
-  /** Null until the header part has loaded */
+  /** Null until the header part has loaded. Until then the header is drawn as plain markup. */
   #header: HeaderView<T> | null = null;
   /** The element the header view draws into */
   #headerEl!: HTMLDivElement;
-  #headerCss = false;
+  #headerFeatureCss = false;
   #colLayout: ColumnLayout<T> | null = null;
   readonly #headerHooks: HeaderHooks<T> = {
     openMenu: (col, r) => this.#menu.openColumnMenu(col, { x: this.#rtl ? r.right : r.left, y: r.height ? r.bottom + 2 : r.bottom }),
@@ -1041,9 +1045,10 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
     this.#liveEl = el('div', 'sr-only', { 'aria-live': 'polite', role: 'status' });
     wrap.appendChild(this.#liveEl);
 
+    // With the header part in already, its rules go in with the first style sheet
     const headerIn = headerPart.get();
-    this.#headerCss = Boolean(headerIn);
-    this.#addCss(headerIn ? SHADOW_STYLES + headerIn.HEADER_CSS + headerIn.HEADER_FEATURE_CSS + headerIn.HEADER_DIR_CSS : SHADOW_STYLES);
+    this.#headerFeatureCss = Boolean(headerIn);
+    this.#addCss(SHADOW_STYLES + HEADER_CSS + HEADER_DIR_CSS + (headerIn?.HEADER_FEATURE_CSS ?? ''));
     this.#startHeader();
     this.#loadTheme();
     this.#actionsEl = actions;
@@ -1546,13 +1551,13 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
   }
 
   /** Collapses a group band to its first column, or opens it again. */
-  /** Starts the header when its part is in, and asks for the part otherwise. The header draws as soon as it is there. */
+  /** The names draw with the first body. The interactive header loads next, and takes over the same markup. */
   #startHeader(): void {
+    if (this.#header) return;
     const start = (m: NonNullable<ReturnType<typeof headerPart.get>>): void => {
       if (this.#header) return;
       this.#header = m.createHeaderView<T>(this.#headerEl);
-      // With the part in already the rules went in with the first style sheet
-      if (!this.#headerCss) this.#addCss(m.HEADER_CSS + m.HEADER_FEATURE_CSS + m.HEADER_DIR_CSS);
+      if (!this.#headerFeatureCss) this.#addCss(m.HEADER_FEATURE_CSS);
     };
     const have = headerPart.get();
     if (have) return start(have);
@@ -1736,7 +1741,7 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
       this.#headerEl.style.width = `${rowWidth}px`;
       const first = centerVisible[0];
       const last = centerVisible[centerVisible.length - 1];
-      this.#header?.update({
+      const input = {
         state,
         layout: colLayout,
         colStart: first ? first.ci : colLayout.leftCount,
@@ -1748,11 +1753,20 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
         collapsedGroups: this.#collapsedBands,
         focus,
         engine: this.engine,
-        rtl: this.#rtl,
-        hooks: this.#headerHooks,
-        features: headerPart.get()?.headerFeatures as never,
-        text: { filterToText, parseFloatingFilter },
-      });
+      };
+      if (this.#header) {
+        this.#header.update({
+          ...input,
+          rtl: this.#rtl,
+          hooks: this.#headerHooks,
+          features: headerPart.get()?.headerFeatures as never,
+          text: { filterToText, parseFloatingFilter },
+        });
+      } else {
+        // The select-all box is drawn unticked. The interactive header counts the selection when it takes over.
+        const select = colLayout.hasRowSelect ? { checked: false, indeterminate: false, single: this.engine.getSelectionMode() === 'single' } : null;
+        drawStaticHeader<T>(this.#headerEl, { ...input, select, groupKeys: (key, level) => this.#groupKeys(key, level) });
+      }
     }
     const rowHeight = this.engine.getDefaultRowHeight();
     const pinnedInput = (rows: GridRow<T>[]) => ({

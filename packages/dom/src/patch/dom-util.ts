@@ -1,11 +1,6 @@
 /** Small DOM writers. Each touches the DOM only where the value differs from what the caller last wrote. */
 
-export function make<K extends keyof HTMLElementTagNameMap>(doc: Document, tag: K, className?: string, attrs?: Record<string, string>): HTMLElementTagNameMap[K] {
-  const node = doc.createElement(tag);
-  if (className) node.className = className;
-  if (attrs) for (const k of Object.keys(attrs)) node.setAttribute(k, attrs[k]);
-  return node;
-}
+export { make } from './make.js';
 
 /** Makes `parent`'s children exactly `children`, in order, touching the DOM only where it differs. */
 export function syncChildren(parent: Element, children: ReadonlyArray<Node>): void {
