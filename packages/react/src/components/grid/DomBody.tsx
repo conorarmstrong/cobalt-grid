@@ -125,6 +125,15 @@ function findOption<T>(memo: DomMemo, highlight: FindHighlight | undefined): Vie
   return memo.find.value as ViewOptions<T>['find'];
 }
 
+/** Which of the app's renderers there are, as bits. The view draws again when it changes. */
+function slotWants<T>(c: RowContext<T>): number {
+  let bits = c.renderCell ? 1 : 0;
+  (['groupRow', 'detail', 'fullWidth', 'caption', 'expandIcon', 'loadingCell'] as const).forEach((kind, i) => {
+    if (wantsRowOf(c, kind)) bits |= 2 << i;
+  });
+  return bits;
+}
+
 /** Makes the options the shared body draws the grid with */
 export function plan<T>(memo: DomMemo, i: DomPlanInput<T>): { options: ViewOptions<T> } {
   const { props, engine, state, layout, rowCtx, hook } = i;
@@ -238,14 +247,16 @@ export function plan<T>(memo: DomMemo, i: DomPlanInput<T>): { options: ViewOptio
       sheetCells: hasSheetCells ? (m.sheetCells!.value as ViewOptions<T>['sheetCells']) : undefined,
       spans: spanMap ? (m.spans!.value as ViewOptions<T>['spans']) : undefined,
       rowEdit: props.editMode === 'row' ? m.rowEdit : undefined,
+      // Which renderers the app brings, so the view draws again when one is added or taken away alone. The view compares every option.
+      ...({ slotWants: slotWants(rowCtx) } as object),
     },
   };
 }
 
 /**
  * The same three events, for the shared body, which keeps the scroll position in the view and not in state. The returned function
- * takes the view's snapshot after each frame. The first frame only sets the baseline, as `useScrollEvents` reports the first
- * viewport and the first draw itself.
+ * takes the view's snapshot after each frame. The first frame sets the baseline for scrolling, and reports the first viewport that
+ * has rows.
  */
 function createDomScrollEvents<T>() {
   let last: ScrollPosition | null = null;
@@ -270,10 +281,9 @@ function createDomScrollEvents<T>() {
     const lastRow = Math.max(firstRow, o.virtualizer.getRowIndexAtOffset(top + Math.max(1, v.bodyHeight) - 1));
     const [firstColumn, lastColumn] = visibleColumnRange(o.layout, left, v.width);
     const key = `${firstRow}:${lastRow}:${firstColumn}:${lastColumn}`;
-    const first = lastView === '';
     if (key === lastView) return;
     lastView = key;
-    if (!first) o.handlers.onViewportChanged?.({ firstRow, lastRow, firstColumn, lastColumn });
+    o.handlers.onViewportChanged?.({ firstRow, lastRow, firstColumn, lastColumn });
   };
 }
 
@@ -305,6 +315,8 @@ export interface BodyBridge<T> {
   renderCell?: (params: CellRendererParams<T>) => React.ReactNode;
   /** Counts up when a renderer the cells run changed identity, so they run again */
   rev: number;
+  /** Counts up when the grid's read-only state, translation, locale or tree setting changed, so the cells that read them run again */
+  ctxRev: number;
   /** Counts up when an editor has to draw again */
   editTick: number;
 }
@@ -403,6 +415,13 @@ export function RowContent<T>({ row: slot, rowCtx }: { row: NonNullable<SlotRow<
 
 // ==================== the viewport ====================
 
+/** What the live viewport takes over from the static one */
+export interface TakeoverState {
+  top: number;
+  left: number;
+  focused: boolean;
+}
+
 export interface DomViewportProps<T> {
   engine: GridEngine<T>;
   /** A page with no layout engine (a test in jsdom) draws the first rows at once. A page with one draws them in the next frame, before the browser paints. */
@@ -421,6 +440,8 @@ export interface DomViewportProps<T> {
   rowCtx: RowContext<T>;
   editTick: number;
   viewportRef: React.MutableRefObject<HTMLDivElement | null>;
+  /** What the static viewport had when the live one replaced it: where it was scrolled to, and whether it had the focus */
+  carry?: React.MutableRefObject<TakeoverState | null>;
   headerRef: React.MutableRefObject<HTMLDivElement | null>;
   bottomRef: React.MutableRefObject<HTMLDivElement | null>;
   /** Tells the grid about the live view, so it can scroll and read it */
@@ -462,7 +483,8 @@ export function DomViewport<T>(props: DomViewportProps<T>) {
   useSyncExternalStore(domLivePart.subscribe, domLivePart.status, idle);
   if (fresh) domLivePart.request();
   const live = fresh ? domLivePart.get() : undefined;
-  return live ? <live.LiveViewport<T> key="live" {...props} /> : <StaticViewport key="static" {...props} />;
+  const carry = useRef<TakeoverState | null>(null);
+  return live ? <live.LiveViewport<T> key="live" {...props} carry={carry} /> : <StaticViewport key="static" {...props} carry={carry} />;
 }
 
 // ==================== static markup, for the server and the first client render ====================
@@ -528,10 +550,20 @@ function StaticRow<T>({ m, row, bridge, paramsOf }: { m: RowModel; row: GridRow<
 
 function StaticViewport<T>(p: DomViewportProps<T>) {
   const { engine, options } = p;
+  // Before the live viewport replaces this one, note where the user had scrolled to and whether it had the focus
+  const el = useRef<HTMLDivElement | null>(null);
+  useIsomorphicLayoutEffect(
+    () => () => {
+      const v = el.current;
+      if (v && p.carry) p.carry.current = { top: v.scrollTop, left: v.scrollLeft, focused: v.ownerDocument.activeElement === v };
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    []
+  );
   const state = engine.getState();
   const layout = options.layout as ColumnLayout<T>;
   const renderCell = p.rowCtx.renderCell;
-  const bridge: BodyBridge<T> = { rowCtx: p.rowCtx, renderCell, rev: 0, editTick: 0, engine };
+  const bridge: BodyBridge<T> = { rowCtx: p.rowCtx, renderCell, rev: 0, ctxRev: 0, editTick: 0, engine };
   // The first draw is the one the React body makes before it has measured: the starting size, at the top, with the header's starting height
   const width = options.initialSize?.width ?? 960;
   const body = Math.max(0, (options.initialSize?.height ?? 420) - (options.hideHeader ? 0 : 40));
@@ -558,10 +590,11 @@ function StaticViewport<T>(p: DomViewportProps<T>) {
     hooks: [...staticHooks(engine, options, layout), ...rowStaticHooks(engine, options, layout, wantsRow)],
     ariaBase: options.hideHeader ? 1 : layout.bandRows + 2,
   });
-  const paramsOf = (row: GridRow<T>, ri: number) => (ci: number): CellParams<T> => {
+  // A pinned row is not among the visible rows, so its cells read their own value and have row index -1
+  const paramsOf = (row: GridRow<T>, ri: number, pinned = false) => (ci: number): CellParams<T> => {
     const col = layout.columns[ci];
-    const value = options.cellValue ? options.cellValue(ri, ci) : getCellValue(row, col);
-    return { value, formattedValue: formatCellValue(value, row, col), row, column: col, rowIndex: ri, colIndex: ci, context: options.context };
+    const value = options.cellValue && !pinned ? options.cellValue(ri, ci) : getCellValue(row, col);
+    return { value, formattedValue: formatCellValue(value, row, col), row, column: col, rowIndex: pinned ? -1 : ri, colIndex: ci, context: options.context };
   };
   // A row a server has not sent yet is a loading row (`.cg-row-loading`), drawn from a placeholder
   const rows = items.map((item) => {
@@ -571,11 +604,12 @@ function StaticViewport<T>(p: DomViewportProps<T>) {
     return <StaticRow key={item.index} m={m} row={row} bridge={bridge} paramsOf={paramsOf(row, item.index)} />;
   });
   const pinned = (list: GridRow<T>[], zone: 'pinnedTop' | 'pinnedBottom') =>
-    list.map((row, i) => <StaticRow key={`${zone}${String(row.id)}`} m={buildRowModel(env, row, i, zone)} row={row} bridge={bridge} paramsOf={paramsOf(row, i)} />);
+    list.map((row, i) => <StaticRow key={`${zone}${String(row.id)}`} m={buildRowModel(env, row, i, zone)} row={row} bridge={bridge} paramsOf={paramsOf(row, i, true)} />);
   const w = layout.totalWidth;
   const attrs = { ...(options.hostAttrs ?? {}) };
   return (
     <div
+      ref={el}
       className="cg-viewport"
       role={state.treeData.enabled || state.masterDetail.enabled || state.grouping.columns.length > 0 ? 'treegrid' : 'grid'}
       tabIndex={0}

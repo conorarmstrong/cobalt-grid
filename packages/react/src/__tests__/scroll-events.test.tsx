@@ -85,6 +85,25 @@ describe('scroll events', () => {
     expect(last.firstColumn).toBe(0);
   });
 
+  it('does not report the top rows again when the layout changes while scrolled down', () => {
+    const fn = vi.fn();
+    const m = mount({ onViewportChanged: fn });
+    act(() => {
+      m.vp.scrollTop = 3000;
+      m.vp.dispatchEvent(new Event('scroll', { bubbles: true }));
+    });
+    fn.mockClear();
+    act(() => m.api().engine.setColumnWidth('name', 260));
+    expect(fn.mock.calls.filter((c) => c[0].firstRow === 0)).toEqual([]);
+  });
+
+  it('reports the first viewport once, with the rows the view draws', () => {
+    const fn = vi.fn();
+    mount({ onViewportChanged: fn });
+    expect(fn).toHaveBeenCalledTimes(1);
+    expect(fn.mock.calls[0][0].firstRow).toBe(0);
+  });
+
   it('reads and sets the scroll position', () => {
     const m = mount();
     act(() => m.api().scrollTo({ top: 450 }));

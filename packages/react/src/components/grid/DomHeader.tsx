@@ -1,4 +1,4 @@
-import React, { useRef, useSyncExternalStore } from 'react';
+import React, { useState, useSyncExternalStore } from 'react';
 import type { ColumnDef } from '@cobalt-grid/core';
 import { headerModelFeatures } from '@cobalt-grid/dom/header-features-model';
 import { buildHeaderModel, type HeaderCell, type HeaderTranslate } from '@cobalt-grid/dom/header-model';
@@ -191,7 +191,7 @@ function StaticCheck<T>({ col, p }: { col: ColumnDef<T>; p: HeaderProps<T> }) {
 }
 
 function StaticHeader<T>(p: HeaderProps<T>) {
-  const store = useRef(new HeaderSlotStore<T>()).current;
+  const [store] = useState(() => new HeaderSlotStore<T>());
   configure(store, p, false);
   const model = buildHeaderModel<T>(modelInput(p, store) as never);
   const bridge: HeaderBridge<T> = {

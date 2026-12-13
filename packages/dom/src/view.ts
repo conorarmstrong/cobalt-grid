@@ -346,10 +346,11 @@ export function createGridView<T>(host: HTMLElement, input: GridViewInput<T>): G
     return false;
   };
 
-  const paramsOf = (row: GridRow<T>, ri: number, ci: number): CellParams<T> => {
+  const paramsOf = (row: GridRow<T>, ri: number, ci: number, pinned = false): CellParams<T> => {
     const col = geo!.layout.columns[ci];
-    const value = opts.cellValue ? opts.cellValue(ri, ci) : getCellValue(row, col);
-    return { value, formattedValue: formatCellValue(value, row, col), row, column: col, rowIndex: ri, colIndex: ci, context: opts.context };
+    // A pinned row is not among the visible rows, so its cells read their own value and have row index -1
+    const value = opts.cellValue && !pinned ? opts.cellValue(ri, ci) : getCellValue(row, col);
+    return { value, formattedValue: formatCellValue(value, row, col), row, column: col, rowIndex: pinned ? -1 : ri, colIndex: ci, context: opts.context };
   };
 
   // A server-side grid has holes where the rows have not come yet. Each is drawn as a loading row, from a placeholder that keeps its identity.
@@ -635,7 +636,7 @@ export function createGridView<T>(host: HTMLElement, input: GridViewInput<T>): G
   }
 
   function patchContext(pinnedZone: boolean): PatchContext<T> {
-    return { doc, slots, paramsOf, pinnedZone, slotEpoch, editorSlot: (ci) => Boolean(slots && slots.wantsEditor(geo!.layout.columns[ci])) };
+    return { doc, slots, paramsOf: (row, ri, ci) => paramsOf(row, ri, ci, pinnedZone), pinnedZone, slotEpoch, editorSlot: (ci) => Boolean(slots && slots.wantsEditor(geo!.layout.columns[ci])) };
   }
 
   function acquire(key: string, kind: string): RowRec<T> {

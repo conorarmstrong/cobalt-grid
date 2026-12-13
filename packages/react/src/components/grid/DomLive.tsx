@@ -22,6 +22,15 @@ import { builtinContent, RowContent, userContent, wantsRowOf, type BodyBridge, t
 
 type Listener = () => void;
 
+/** The key of each host the view made, so a cell's portal keeps its state while the hosts around it come and go */
+const hostKeys = new WeakMap<HTMLElement, number>();
+let nextHostKey = 0;
+const hostKey = (host: HTMLElement): string => {
+  let key = hostKeys.get(host);
+  if (key === undefined) hostKeys.set(host, (key = nextHostKey++));
+  return String(key);
+};
+
 const BridgeContext = createContext<BodyBridge<never> | null>(null);
 const StoreContext = createContext<BodySlotStore<never> | null>(null);
 
@@ -120,6 +129,8 @@ interface CellViewProps<T> {
   mrev: number;
   prev: number;
   bridgeRev: number;
+  /** Counts up when the context the cells read changed */
+  ctxRev: number;
   tick: number;
   /** The app's mark for the expand button in this cell's wrap */
   icon?: React.ReactNode;
@@ -174,6 +185,7 @@ const RowSlot = memo(function RowSlot({ id }: { id: string }) {
         mrev={s.modelRev}
         prev={s.paramsRev}
         bridgeRev={bridge.rev}
+        ctxRev={bridge.ctxRev}
         tick={s.kind === 'editor' ? bridge.editTick : 0}
         icon={inCell && s.model.ci === 0 && sr.icon ? <ExpandIcon icon={sr.icon} rowCtx={bridge.rowCtx} /> : undefined}
       />
@@ -185,7 +197,7 @@ const RowSlot = memo(function RowSlot({ id }: { id: string }) {
   }
   return (
     <>
-      {[...byHost].map(([host, list], i) => createPortal(list.sort((a, b) => a[0] - b[0]).map((x) => x[1]), host, String(i)))}
+      {[...byHost].map(([host, list]) => createPortal(list.sort((a, b) => a[0] - b[0]).map((x) => x[1]), host, hostKey(host)))}
       {sr.icon && sr.iconHost && !inCell ? createPortal(<ExpandIcon icon={sr.icon} rowCtx={bridge.rowCtx} />, sr.iconHost) : null}
       {sr.row && sr.rowHost ? createPortal(<RowContent row={sr.row} rowCtx={bridge.rowCtx} />, sr.rowHost) : null}
     </>
@@ -246,6 +258,8 @@ export function LiveViewport<T>(p: DomViewportProps<T>) {
     const host = hostRef.current;
     if (!host) return;
     const cur = latest.current;
+    // The static viewport this one replaces had been scrolled, and may have had the focus
+    const carried = cur.carry?.current ?? null;
     const v = createGridView<T>(host, {
       engine: cur.engine,
       options: cur.options,
@@ -273,10 +287,28 @@ export function LiveViewport<T>(p: DomViewportProps<T>) {
       adoptCss: () => undefined,
     });
     viewRef.current = v;
+    // The rows may not be drawn yet, and a viewport with no content cannot scroll, so the position is set again at the first frame
+    let restore = carried;
+    const scrollBack = () => {
+      if (!restore) return;
+      host.scrollTop = restore.top;
+      host.scrollLeft = restore.left;
+    };
+    if (carried) {
+      scrollBack();
+      if (carried.focused) host.focus({ preventScroll: true });
+      cur.carry!.current = null;
+    }
     cur.viewportRef.current = host;
     cur.headerRef.current = v.dom.header as HTMLDivElement;
     cur.bottomRef.current = v.dom.bottom as HTMLDivElement;
-    const off = v.subscribeViewport((snap: ViewportSnapshot) => latest.current.onFrame(snap));
+    const off = v.subscribeViewport((snap: ViewportSnapshot) => {
+      if (restore) {
+        scrollBack();
+        restore = null;
+      }
+      latest.current.onFrame(snap);
+    });
     // A view that drew its rows reports them now. One that defers them reports them when it draws, through the subscription.
     if (cur.syncFirstPaint) cur.onFrame(v.viewport());
     cur.onView(v);
@@ -311,7 +343,11 @@ export function LiveViewport<T>(p: DomViewportProps<T>) {
     };
   }, []);
 
-  const bridge: BodyBridge<T> = { rowCtx: p.rowCtx, renderCell, rev: rev.current.n, editTick: p.editTick };
+  // The row context is one object that changes in place, so the cells that read it run again when what they read changed
+  const { readOnly, t, locale, treeEnabled } = p.rowCtx;
+  const ctx = useRef({ readOnly, t, locale, treeEnabled, n: 0 });
+  if (ctx.current.readOnly !== readOnly || ctx.current.t !== t || ctx.current.locale !== locale || ctx.current.treeEnabled !== treeEnabled) ctx.current = { readOnly, t, locale, treeEnabled, n: ctx.current.n + 1 };
+  const bridge: BodyBridge<T> = { rowCtx: p.rowCtx, renderCell, rev: rev.current.n, ctxRev: ctx.current.n, editTick: p.editTick };
   const fwd = (type: DomEventType, legacy?: (e: never) => void) => (e: React.SyntheticEvent) => {
     viewRef.current?.dispatch(type, e.nativeEvent);
     legacy?.(e as never);

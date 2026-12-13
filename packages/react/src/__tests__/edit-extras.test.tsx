@@ -477,6 +477,16 @@ describe('edit ratings and progress in place (7.186)', () => {
     expect(q(cellAt(ro, 0, 2), '[role="slider"]')).toBeNull();
   });
 
+  it('draws the cells again when the grid turns read-only, and back', () => {
+    const m = go();
+    expect(q(cellAt(m, 0, 2), '[role="slider"]')).not.toBeNull();
+    act(() => m.api.engine.setReadOnly(true));
+    expect(q(cellAt(m, 0, 2), '[role="slider"]')).toBeNull();
+    expect(q(cellAt(m, 0, 1), '[data-star]')).toBeNull();
+    act(() => m.api.engine.setReadOnly(false));
+    expect(q(cellAt(m, 0, 2), '[role="slider"]')).not.toBeNull();
+  });
+
   it('respects onBeforeCellChange and valueSetter', () => {
     const refused = go({ onBeforeCellChange: () => false });
     mouse(q(cellAt(refused, 0, 1), '[data-star="5"]') as HTMLElement, 'mousedown');

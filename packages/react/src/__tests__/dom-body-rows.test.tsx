@@ -277,3 +277,78 @@ describe('loading rows', () => {
     expect(q(m.container, '.cg-row-loading .cg-skeleton')).toBeNull();
   });
 });
+
+describe('pinned rows with framework cells', () => {
+  const own = ({ value, rowIndex }: { value: unknown; rowIndex: number }) => <em className="own">{`${String(value)}|${rowIndex}`}</em>;
+  const cols: CobaltGridColumn<Rec>[] = [{ key: 'name', title: 'Name', width: 140, cellRenderer: own }, COLUMNS[1]];
+  const pins = { pinnedTopRows: [{ id: 'pt', name: 'Top', team: 'T', qty: 0 }], pinnedBottomRows: [{ id: 'pb', name: 'Bottom', team: 'T', qty: 0 }] };
+
+  it('gives the pinned row its own value and row index -1, live', () => {
+    const m = mount({ columns: cols, ...pins });
+    expect(m.drawn()).toBe(true);
+    expect(qa(m.container, '.cg-pinned-rows .own').map((n) => n.textContent)).toEqual(['Top|-1', 'Bottom|-1']);
+  });
+
+  it('does the same in the static markup', () => {
+    const html = renderToString(<CobaltGrid<Rec> rows={ROWS} columns={cols} getRowId={(d) => d.id as number} height={300} {...pins} />);
+    const doc = document.createElement('div');
+    doc.innerHTML = html;
+    expect(qa(doc, '.cg-pinned-rows .own').map((n) => n.textContent)).toEqual(['Top|-1', 'Bottom|-1']);
+  });
+});
+
+describe('framework cells keep their state when a neighbour stops being drawn by the app', () => {
+  // Needs the view to keep a host by the first cell it holds (packages/dom, slotRuns), as it keys hosts by their place in the row today. Enable it once that lands.
+  it.skip('does not mount the cell of a later run again', () => {
+    const mounts: string[] = [];
+    function Probe({ id }: { id: string }) {
+      React.useEffect(() => {
+        mounts.push(id);
+      }, [id]);
+      return <em className="probe">{id}</em>;
+    }
+    const first = ({ row }: { row: Rec }) => <Probe id={`n${String(row.id)}`} />;
+    const last = ({ row }: { row: Rec }) => <Probe id={`q${String(row.id)}`} />;
+    const mk = (named: boolean): CobaltGridColumn<Rec>[] => [{ ...COLUMNS[0], cellRenderer: named ? first : undefined }, COLUMNS[1], { ...COLUMNS[2], cellRenderer: last }];
+    const container = document.createElement('div');
+    document.body.appendChild(container);
+    const root = createRoot(container);
+    const draw = (named: boolean) => act(() => root.render(<CobaltGrid<Rec> rows={ROWS} columns={mk(named)} getRowId={(d) => d.id as number} height={300} />));
+    live.push({ root, container });
+    draw(true);
+    const before = mounts.filter((m) => m.startsWith('q')).length;
+    expect(before).toBe(4);
+    draw(false);
+    expect(mounts.filter((m) => m.startsWith('q')).length).toBe(before);
+  });
+});
+
+describe('turning an app renderer on or off alone', () => {
+  const draw = (extra: Partial<CobaltGridProps<Rec>>) => {
+    const container = document.createElement('div');
+    document.body.appendChild(container);
+    const root = createRoot(container);
+    const render = (more: Partial<CobaltGridProps<Rec>>) =>
+      act(() => root.render(<CobaltGrid<Rec> rows={ROWS} columns={COLUMNS} getRowId={(d) => d.id as number} height={300} grouping={{ columns: ['team'] }} {...more} />));
+    live.push({ root, container });
+    render(extra);
+    return { container, render };
+  };
+
+  it('draws the group rows of renderGroupRow when it is added, and the plain ones when it goes', () => {
+    const m = draw({});
+    expect(qa(m.container, '.cg-row-fullwidth.cg-row-group')).toHaveLength(0);
+    m.render({ renderGroupRow: ({ value }) => <i className="whole">{String(value)}</i> });
+    expect(qa(m.container, '.cg-row-fullwidth.cg-row-group .whole').map((n) => n.textContent)).toEqual(['A', 'B']);
+    m.render({});
+    expect(qa(m.container, '.cg-row-fullwidth.cg-row-group')).toHaveLength(0);
+    expect(qa(m.container, '.cg-row-group')).toHaveLength(2);
+  });
+
+  it('draws the expand mark of the app when renderExpandIcon is added', () => {
+    const m = draw({ masterDetail: { enabled: true }, grouping: undefined });
+    expect(qa(m.container, '.cg-expand-btn .mark')).toHaveLength(0);
+    m.render({ masterDetail: { enabled: true }, grouping: undefined, renderExpandIcon: () => <b className="mark" /> });
+    expect(qa(m.container, '.cg-expand-btn .mark').length).toBeGreaterThan(0);
+  });
+});

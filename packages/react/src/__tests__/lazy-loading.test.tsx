@@ -75,6 +75,31 @@ describe('the live views of the body and the header', () => {
   });
 });
 
+describe('the takeover of the static body', () => {
+  it('keeps the scroll position and the focus the user gave the static viewport', async () => {
+    const { React, lib, parts, host, root } = await fresh(false);
+    const many = Array.from({ length: 200 }, (_, i) => ({ id: i + 1, a: i }));
+    const cols = [{ key: 'a', title: 'A', dataType: 'number' as const }];
+    await React.act(async () => root.render(<lib.CobaltGrid rows={many} columns={cols} getRowId={(r: { id: number }) => r.id} height={300} />));
+    const staticViewport = host.querySelector('.cg-viewport') as HTMLElement;
+    expect(staticViewport.hasAttribute('data-cg-live')).toBe(false);
+    staticViewport.scrollTop = 120;
+    staticViewport.scrollLeft = 7;
+    staticViewport.focus();
+    expect(document.activeElement).toBe(staticViewport);
+    await React.act(async () => {
+      await parts.domLivePart.load();
+      await parts.domHeaderLivePart.load();
+    });
+    const liveViewport = host.querySelector('.cg-viewport') as HTMLElement;
+    expect(liveViewport.hasAttribute('data-cg-live')).toBe(true);
+    expect(liveViewport).not.toBe(staticViewport);
+    expect(liveViewport.scrollTop).toBe(120);
+    expect(liveViewport.scrollLeft).toBe(7);
+    expect(document.activeElement).toBe(liveViewport);
+  });
+});
+
 describe('formulas', () => {
   it('load themselves, and the cell shows a mark and never its formula', async () => {
     const { React, core, lib, host, root } = await fresh();
