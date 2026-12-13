@@ -10,7 +10,7 @@ import {
   type SortModelItem,
 } from '@cobalt-grid/core';
 import { setFieldValue } from '@cobalt-grid/core/internal';
-import { pinnedCellStyle, utilityCellStyle, type ColumnLayout } from './layout.js';
+import { pinnedCellStyle, utilityCellClass, utilityCellStyle, type ColumnLayout } from './layout.js';
 import type { Translate } from './locale.js';
 import type { CobaltGridRowExtrasProps } from './rowExtrasProps.js';
 
@@ -190,14 +190,16 @@ export function DraftRow<T>({ tools, engine, layout, colStart, colEnd, height, p
 
   return (
     <div ref={root} className={`cg-row cg-row-pinned cg-row-draft cg-row-draft-${position}`} role="row" aria-label={t('draftRowPlaceholder')} style={{ height, width: layout.totalWidth }}>
-      {layout.hasRowDrag && <div role="gridcell" className="cg-cell cg-cell-util cg-pinned-left" style={utilityCellStyle('drag', layout)} />}
-      {layout.hasRowSelect && <div role="gridcell" className="cg-cell cg-cell-util cg-pinned-left" style={utilityCellStyle('select', layout)} />}
+      {layout.hasRowDrag && !layout.dragRight && <div role="gridcell" className="cg-cell cg-cell-util cg-pinned-left" style={utilityCellStyle('drag', layout)} />}
+      {layout.hasRowSelect && !layout.selectRight && <div role="gridcell" className="cg-cell cg-cell-util cg-pinned-left" style={utilityCellStyle('select', layout)} />}
       {layout.rowNumberWidth > 0 && <div role="rowheader" className="cg-cell cg-cell-util cg-cell-rownum cg-pinned-left" style={utilityCellStyle('number', layout)} />}
       {left}
       <div className="cg-center" style={{ width: layout.centerWidth }}>
         {center}
       </div>
       {right}
+      {layout.selectRight && <div role="gridcell" className={`cg-cell cg-cell-util${utilityCellClass('select', layout)}`} style={utilityCellStyle('select', layout)} />}
+      {layout.dragRight && <div role="gridcell" className={`cg-cell cg-cell-util${utilityCellClass('drag', layout)}`} style={utilityCellStyle('drag', layout)} />}
       {error && (
         <div className="cg-draft-error" role="alert">
           {error.message}

@@ -41,6 +41,7 @@ import {
   parseRowRangeKey,
   pinnedCellStyle,
   spanAwareStart,
+  utilityCellClass,
   utilityCellStyle,
   type ColumnLayout,
 } from './layout.js';
@@ -1248,6 +1249,59 @@ function GridRowInner<T>(props: GridRowProps<T>) {
   const draggableRow = layout.hasRowDrag && !isGroup && !isTotal && !pinned && (ctx.rowDraggable?.(row) ?? true);
   const dragWhole = draggableRow && ctx.dragWholeRow === true && editingCol < 0;
 
+  const dragCell = (
+    <div
+      role="gridcell"
+      className={`cg-cell cg-cell-util${utilityCellClass('drag', layout)}${draggableRow ? ' cg-drag-handle' : ''}`}
+      style={utilityCellStyle('drag', layout)}
+      draggable={draggableRow && !dragWhole}
+      onDragStart={draggableRow && !dragWhole ? (e) => ctx.onRowDragStart(row, e) : undefined}
+      onDragEnd={draggableRow && !dragWhole ? ctx.onRowDragEnd : undefined}
+      title={draggableRow ? ctx.t('dragRow') : undefined}
+    >
+      {ctx.renderDragCell
+        ? ctx.renderDragCell({ row, rowIndex, draggable: draggableRow, handle: draggableRow ? <Icon name="grip" size={14} /> : null })
+        : draggableRow && <Icon name="grip" size={14} />}
+    </div>
+  );
+  const selectCell = (
+    <div
+      role="gridcell"
+      className={`cg-cell cg-cell-util${utilityCellClass('select', layout)}`}
+      style={utilityCellStyle('select', layout)}
+    >
+      {(!isGroup || partial !== undefined) && !isTotal && (!pinned || ctx.pinnedChoosable?.(row)) && (() => {
+        const box = (
+          <input
+            type="checkbox"
+            className="cg-checkbox"
+            checked={selected}
+            disabled={selectable === false && partial === undefined}
+            ref={partial === undefined ? undefined : (el) => {
+              if (el) el.indeterminate = partial;
+            }}
+            tabIndex={-1}
+            aria-label={ctx.t('selectRow')}
+            onMouseDown={(e) => e.stopPropagation()}
+            onClick={(e) => ctx.toggleRowSelected(row, rowIndex, pinned ? false : e.shiftKey)}
+            onChange={() => undefined}
+          />
+        );
+        return ctx.renderSelectCell
+          ? ctx.renderSelectCell({
+              row,
+              rowIndex,
+              selected,
+              indeterminate: partial === true,
+              selectable: selectable !== false,
+              toggle: (shiftKey = false) => ctx.toggleRowSelected(row, rowIndex, pinned ? false : shiftKey),
+              checkbox: box,
+            })
+          : box;
+      })()}
+    </div>
+  );
+
   return (
     <div
       className={rowCls}
@@ -1304,58 +1358,8 @@ function GridRowInner<T>(props: GridRowProps<T>) {
           </span>
         </div>
       )}
-      {layout.hasRowDrag && (
-        <div
-          role="gridcell"
-          className={`cg-cell cg-cell-util cg-pinned-left${draggableRow ? ' cg-drag-handle' : ''}`}
-          style={utilityCellStyle('drag', layout)}
-          draggable={draggableRow && !dragWhole}
-          onDragStart={draggableRow && !dragWhole ? (e) => ctx.onRowDragStart(row, e) : undefined}
-          onDragEnd={draggableRow && !dragWhole ? ctx.onRowDragEnd : undefined}
-          title={draggableRow ? ctx.t('dragRow') : undefined}
-        >
-          {ctx.renderDragCell
-            ? ctx.renderDragCell({ row, rowIndex, draggable: draggableRow, handle: draggableRow ? <Icon name="grip" size={14} /> : null })
-            : draggableRow && <Icon name="grip" size={14} />}
-        </div>
-      )}
-      {layout.hasRowSelect && (
-        <div
-          role="gridcell"
-          className="cg-cell cg-cell-util cg-pinned-left"
-          style={utilityCellStyle('select', layout)}
-        >
-          {(!isGroup || partial !== undefined) && !isTotal && (!pinned || ctx.pinnedChoosable?.(row)) && (() => {
-            const box = (
-              <input
-                type="checkbox"
-                className="cg-checkbox"
-                checked={selected}
-                disabled={selectable === false && partial === undefined}
-                ref={partial === undefined ? undefined : (el) => {
-                  if (el) el.indeterminate = partial;
-                }}
-                tabIndex={-1}
-                aria-label={ctx.t('selectRow')}
-                onMouseDown={(e) => e.stopPropagation()}
-                onClick={(e) => ctx.toggleRowSelected(row, rowIndex, pinned ? false : e.shiftKey)}
-                onChange={() => undefined}
-              />
-            );
-            return ctx.renderSelectCell
-              ? ctx.renderSelectCell({
-                  row,
-                  rowIndex,
-                  selected,
-                  indeterminate: partial === true,
-                  selectable: selectable !== false,
-                  toggle: (shiftKey = false) => ctx.toggleRowSelected(row, rowIndex, pinned ? false : shiftKey),
-                  checkbox: box,
-                })
-              : box;
-          })()}
-        </div>
-      )}
+      {layout.hasRowDrag && !layout.dragRight && dragCell}
+      {layout.hasRowSelect && !layout.selectRight && selectCell}
       {layout.rowNumberWidth > 0 && (
         <div
           role="rowheader"
@@ -1387,6 +1391,8 @@ function GridRowInner<T>(props: GridRowProps<T>) {
         {center}
       </div>
       {right}
+      {layout.hasRowSelect && layout.selectRight && selectCell}
+      {layout.hasRowDrag && layout.dragRight && dragCell}
     </div>
   );
 }

@@ -1156,11 +1156,13 @@ The switches are not in the element. Use the column options and the attributes t
 
 ### Checkbox and drag columns
 
-`rowSelectColumn` and `rowDragColumn` change the two columns that `enableRowSelection` and `enableRowDrag` add at the start edge. They stay before the row numbers and pinned left. Putting them at the end edge is not supported.
+`rowSelectColumn` and `rowDragColumn` change the two columns that `enableRowSelection` and `enableRowDrag` add at the start edge. By default they stay before the row numbers and pinned left. With `position: 'right'` a column sits at the end edge instead, after the right pinned columns. The checkbox column is next to the columns and the drag column at the very edge. Start and end follow the text direction, so both flip with `direction: 'rtl'`. The row numbers always stay at the start edge.
 
 | Option | Type | Description |
 | --- | --- | --- |
 | `width` | `number` | Width in pixels. 38 for the checkbox column and 30 for the drag column. |
+| `position` | `'left' \| 'right'` | The edge the column sits at. Default `'left'`, the start edge. `'right'` is the end edge. |
+| `renderHeader` | function | The checkbox column only. The content of its header cell, in place of the select all box. It gets `RowSelectHeaderParams`: `allSelected`, `indeterminate`, `single`, `selectAll(selected?)` and `checkbox`, the grid's own box (null in single selection), ready to place. |
 | `render` | function | The content of each row's cell, in place of the checkbox or the grip. The cell keeps its width, its position and, for the drag column, its drag source. |
 
 `RowSelectColumnOptions.render` gets `RowSelectCellParams`: `row`, `rowIndex`, `selected`, `indeterminate`, `selectable`, `toggle(shiftKey?)` and `checkbox`, the grid's own box, ready to place. `RowDragColumnOptions.render` gets `RowDragCellParams`: `row`, `rowIndex`, `draggable` and `handle`, the grid's grip or null. A render function is read when a row is drawn, so pass one that keeps its identity.

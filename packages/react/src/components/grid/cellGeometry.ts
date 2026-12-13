@@ -61,7 +61,7 @@ export function cellBox<T>(f: CellFrame<T>, rowIndex: number, colIndex: number):
 export function cellIndexAt<T>(f: CellFrame<T>, clientX: number, clientY: number): { rowIndex: number; colIndex: number } | null {
   const x = ((f.rtl ? f.right - clientX : clientX - f.left)) / f.scale;
   const y = (clientY - f.top) / f.scale - f.header;
-  if (x < f.layout.leading || x >= f.clientWidth || y < 0 || y >= f.bodyHeight) return null;
+  if (x < f.layout.leading || x >= f.clientWidth - f.layout.trailing || y < 0 || y >= f.bodyHeight) return null;
   const offset = y + f.scrollTop;
   const rowIndex = f.rowAtOffset(offset);
   if (rowIndex < 0 || rowIndex >= f.rowCount) return null;

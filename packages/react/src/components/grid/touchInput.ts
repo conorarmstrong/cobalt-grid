@@ -123,7 +123,7 @@ export function attachTouchInput<T>(viewport: HTMLElement, o: () => TouchInputOp
       const head = viewport.querySelector<HTMLElement>('.cg-header');
       const foot = viewport.querySelector<HTMLElement>('.cg-pinned-rows-bottom');
       const lead = (lay.leading + lay.leftWidth) * scale;
-      const trail = lay.rightWidth * scale;
+      const trail = (lay.rightWidth + lay.trailing) * scale;
       return {
         top: head ? Math.max(0, head.getBoundingClientRect().bottom - vr.top) : 0,
         bottom: foot ? foot.getBoundingClientRect().height : 0,

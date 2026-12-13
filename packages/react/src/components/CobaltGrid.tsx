@@ -1375,14 +1375,14 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
   const [hints, setHints] = useState<ColumnHints<T> | null>(null);
   const pinCaps = rtl ? undefined : (hints?.caps ?? (typeof pinnedMaxWidth === 'number' ? { left: pinnedMaxWidth, right: pinnedMaxWidth } : pinnedMaxWidth));
   const layout = useMemo(
-    () => computeColumnLayout(state, defaultColW, enableRowDrag, enableRowSelection, rowNumberWidth, selectsRows, rowDragColumn?.width, rowSelectColumn?.width, pinCaps),
+    () => computeColumnLayout(state, defaultColW, enableRowDrag, enableRowSelection, rowNumberWidth, selectsRows, rowDragColumn?.width, rowSelectColumn?.width, pinCaps, rowDragColumn?.position === 'right', rowSelectColumn?.position === 'right'),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [state.visibleColumns, state.resolvedWidths, state.columnWidths, state.pinnedColumns, defaultColW, enableRowDrag, enableRowSelection, rowNumberWidth, selectsRows, rowDragColumn?.width, rowSelectColumn?.width, pinCaps?.left, pinCaps?.right]
+    [state.visibleColumns, state.resolvedWidths, state.columnWidths, state.pinnedColumns, defaultColW, enableRowDrag, enableRowSelection, rowNumberWidth, selectsRows, rowDragColumn?.width, rowSelectColumn?.width, pinCaps?.left, pinCaps?.right, rowDragColumn?.position, rowSelectColumn?.position]
   );
 
   useEffect(() => {
-    engine.setViewportWidth(viewport.width - layout.leading);
-  }, [engine, viewport.width, layout.leading]);
+    engine.setViewportWidth(viewport.width - layout.leading - layout.trailing);
+  }, [engine, viewport.width, layout.leading, layout.trailing]);
 
   const { applyMerges: applySheetMerges, merges: sheetMerges } = sheet;
   const spanMap = useMemo(() => {
@@ -1590,7 +1590,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
       if (colIndex >= lay.leftCount && colIndex < lay.centerEnd) {
         const x0 = lay.centerOffsets[colIndex];
         const x1 = x0 + lay.widths[colIndex];
-        const visible = Math.max(0, el.clientWidth - lay.leading - lay.leftWidth - lay.rightWidth);
+        const visible = Math.max(0, el.clientWidth - lay.leading - lay.leftWidth - lay.rightWidth - lay.trailing);
         const current = toLogicalScrollLeft(el.scrollLeft, rtl, el);
         const next = scrollOffsetToReveal(x0, x1, current, visible);
         if (next !== null) el.scrollLeft = toNativeScrollLeft(next, rtl, el);
@@ -2443,6 +2443,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
   headerCtx.autoSize = (key) => autoSizeAsked([key]);
   headerCtx.context = context;
   headerCtx.startRename = setRenamingKey;
+  headerCtx.renderSelectHeader = rowSelectColumn?.renderHeader;
   headerCtx.showMenu = (items, x, y, opener) => setPopover({ kind: 'actions', x, y, items, opener });
   headerCtx.openMenu = (column, anchor, tab) =>
     setPopover({ kind: 'column', x: rtl ? anchor.right : anchor.left, y: anchor.bottom + 4, column, tab });
@@ -3956,7 +3957,7 @@ function StatusBar<T>({ state, engine, t, locale, stats, loading, zoom, onZoom, 
 export type { CardRenderParams, CobaltGridCardView, AlignedGrid } from './grid/viewModesPart.js';
 export type { CellRendererParams, GroupRowRendererParams, ExpandIconParams, CellEditorParams, CobaltGridColumn, EditMove, FilterComponentParams, FloatingFilterComponentParams, HeaderButton } from './grid/GridRow.js';
 export type { GridFeatures } from './grid/features.js';
-export type { RowDragCellParams, RowDragColumnOptions, RowSelectCellParams, RowSelectColumnOptions } from './grid/utilityColumns.js';
+export type { RowDragCellParams, RowDragColumnOptions, RowSelectCellParams, RowSelectColumnOptions, RowSelectHeaderParams } from './grid/utilityColumns.js';
 export type { GroupHeaderOptions, GroupHeaderParams, GroupHeaderRenderParams } from './grid/groupHeaders.js';
 export type { HeaderComponentParams } from './grid/HeaderComponent.js';
 export type { MenuEntry } from './grid/Menus.js';

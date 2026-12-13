@@ -50,7 +50,7 @@ export function visibleColumnRange<T>(layout: ColumnLayout<T>, left: number, vie
   if (total === 0) return [-1, -1];
   const first = layout.leftCount;
   const end = layout.centerEnd;
-  const visible = Math.max(0, viewportWidth - layout.leading - layout.leftWidth - layout.rightWidth);
+  const visible = Math.max(0, viewportWidth - layout.leading - layout.leftWidth - layout.rightWidth - layout.trailing);
   let lo = first;
   let hi = Math.max(first, end - 1);
   while (lo < hi) {
