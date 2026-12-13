@@ -1,0 +1,17 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "noEmit": true,
+    "jsx": "react-jsx",
+    "lib": ["es2022", "dom", "dom.iterable"],
+    "baseUrl": ".",
+    "rootDir": "../..",
+    "paths": {
+      "@cobalt-grid/core": ["../../packages/core/src/index.ts"],
+      "@cobalt-grid/core/internal": ["../../packages/core/src/internal.ts"],
+      "@cobalt-grid/react": ["../../packages/react/src/index.ts"],
+      "@cobalt-grid/react/styles.css": ["./css.d.ts"]
+    }
+  },
+  "include": ["./**/*.ts", "./**/*.tsx"]
+}
