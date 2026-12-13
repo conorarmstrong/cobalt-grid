@@ -60,6 +60,16 @@ const ID = /^[A-Za-z0-9._:-]{1,64}$/;
 // ---------- small helpers ----------
 
 const fold = (s) => s.replace(/[A-Z]/g, (ch) => ch.toLowerCase());
+/** Order by Unicode code point for text. A plain `<` on strings compares UTF-16 code units. */
+const cmp = (a, b) => {
+  if (typeof a === 'string' && typeof b === 'string') {
+    const x = Array.from(a, (ch) => ch.codePointAt(0));
+    const y = Array.from(b, (ch) => ch.codePointAt(0));
+    for (let i = 0; i < x.length && i < y.length; i++) if (x[i] !== y[i]) return x[i] < y[i] ? -1 : 1;
+    return x.length < y.length ? -1 : x.length > y.length ? 1 : 0;
+  }
+  return a < b ? -1 : a > b ? 1 : 0;
+};
 const isObj = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 const isInt = (v) => Number.isSafeInteger(v) && v >= 0;
 const isScalar = (v) => v === null || ['string', 'number', 'boolean'].includes(typeof v);
@@ -166,7 +176,6 @@ export function createReferenceServer({ mode = null, regex = false, grouping = t
     const text = col.type === 'text';
     const cs = f.caseSensitive === true;
     const norm = (v) => (text && !cs && typeof v === 'string' ? fold(v) : v);
-    const cmp = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
     switch (f.operator) {
       case 'isEmpty': return empty;
       case 'isNotEmpty': return !empty;
@@ -174,9 +183,9 @@ export function createReferenceServer({ mode = null, regex = false, grouping = t
       case 'notIn': return empty ? !f.value.includes(null) : !f.value.some((v) => v !== null && v === cell);
       case 'between': {
         if (empty) return false;
-        const lo = f.value < f.valueTo ? f.value : f.valueTo;
-        const hi = f.value < f.valueTo ? f.valueTo : f.value;
-        return cell >= lo && cell <= hi;
+        const lo = cmp(f.value, f.valueTo) < 0 ? f.value : f.valueTo;
+        const hi = cmp(f.value, f.valueTo) < 0 ? f.valueTo : f.value;
+        return cmp(cell, lo) >= 0 && cmp(cell, hi) <= 0;
       }
       case 'regex': return !empty && new RegExp(f.value, cs ? '' : 'i').test(cell);
       default:
@@ -209,7 +218,7 @@ export function createReferenceServer({ mode = null, regex = false, grouping = t
   const cmpScalar = (a, b) => {
     const x = typeof a === 'string' ? fold(a) : a;
     const y = typeof b === 'string' ? fold(b) : b;
-    return x < y ? -1 : x > y ? 1 : a < b ? -1 : a > b ? 1 : 0;
+    return cmp(x, y) || cmp(a, b);
   };
   function cmpTuples(a, b, dir = 1) {
     for (let i = 0; i < a.length; i++) {
@@ -462,7 +471,7 @@ export function createReferenceServer({ mode = null, regex = false, grouping = t
             b = fold(b);
           }
           if (a === b) continue;
-          const c = a < b ? -1 : 1;
+          const c = cmp(a, b);
           return s.direction === 'desc' ? -c : c;
         }
         return x.index - y.index;
@@ -486,8 +495,8 @@ export function createReferenceServer({ mode = null, regex = false, grouping = t
         if (a === null || b === null) return a === b ? 0 : (a === null) === nullsFirst ? -1 : 1;
         const x = norm(a);
         const y = norm(b);
-        if (x !== y) return (x < y ? -1 : 1) * dir;
-        return a < b ? -1 : a > b ? 1 : 0;
+        if (x !== y) return cmp(x, y) * dir;
+        return cmp(a, b);
       });
       const groups = keys.slice(body.startRow, body.endRow).map((key) => {
         const rows = buckets.get(key);
