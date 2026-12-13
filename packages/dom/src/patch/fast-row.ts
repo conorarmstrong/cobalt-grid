@@ -4,7 +4,7 @@ import type { CellSlot } from '../contracts/slots.js';
 import type { ViewOptions } from '../contracts/view.js';
 import type { ColumnLayout } from '../layout.js';
 import { px } from '../model/header-zone.js';
-import { make, syncOrdered } from './dom-util.js';
+import { make, syncOrdered, syncStyle } from './dom-util.js';
 import { late } from '../late.js';
 import type { PatchContext } from './row-patch.js';
 import { MAX_FREE_CELLS, slotRuns, type RowRec } from './row-rec.js';
@@ -126,6 +126,9 @@ function writeStatic<T>(c: FastCell, f: FastFrame<T>, ci: number, col: ColumnDef
   else if (!fresh) el.removeAttribute('data-col-key');
 }
 
+/** The attributes the fast path writes to a row, which it keeps when the model path wrote the row last */
+const FAST_ATTRS = new Set(['role', 'aria-rowindex', 'data-ri', 'data-row-id', 'aria-selected']);
+
 /**
  * Binds a plain data row to its element without building its model. The cells of columns the frame marks as fast are written
  * directly. Cells that need a model (framework content, an editor, a box, the fill handle) and the utility cells go through
@@ -143,6 +146,18 @@ export function bindFastRow<T>(rec: RowRec<T>, row: GridRow<T>, ri: number, f: F
     rec.cls = cls;
   }
   const A = rec.attrs;
+  if (rec.model !== null) {
+    // The model path wrote this row last. What only it writes is taken off, and the fast path's records start again.
+    for (const k of Object.keys(A)) {
+      if (FAST_ATTRS.has(k)) continue;
+      if (A[k] !== null) el.removeAttribute(k);
+      delete A[k];
+    }
+    syncStyle(el, {}, rec.style);
+    rec.h = -1;
+    rec.t = Number.NaN;
+    rec.w = -1;
+  }
   const aria = String(ri + f.ariaBase);
   if (A['aria-rowindex'] !== aria) {
     el.setAttribute('aria-rowindex', aria);

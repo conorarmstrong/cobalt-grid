@@ -133,6 +133,10 @@ function writeShell<T>(rec: RowRec<T>, m: RowModel, cx: PatchContext<T>): void {
     if (v !== null) style[k] = v;
   }
   syncStyle(el, style, rec.style);
+  // The fast path keeps its own record of the top, height and width, which this write has changed
+  rec.h = -1;
+  rec.t = Number.NaN;
+  rec.w = -1;
   const w = `${m.centerWidth}px`;
   if (rec.centerWidth !== w) {
     rec.center.style.width = w;

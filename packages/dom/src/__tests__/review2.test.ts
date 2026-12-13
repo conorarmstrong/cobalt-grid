@@ -1,0 +1,91 @@
+import { afterEach, describe, expect, it } from 'vitest';
+import type { ColumnDef } from '@cobalt-grid/core';
+import { createGridView } from '../view.js';
+import type { GridViewInput } from '../contracts/view.js';
+import { defaultViewOptions, fakeEngine, testEnv } from '../testing/index.js';
+
+type Rec = Record<string, unknown>;
+const COLS: ColumnDef<Rec>[] = [
+  { key: 'name', title: 'Name', width: 120 },
+  { key: 'qty', title: 'Qty', dataType: 'number', width: 90 },
+  { key: 'team', title: 'Team', width: 100 },
+];
+const rows = (n: number): Rec[] => Array.from({ length: n }, (_, i) => ({ id: i + 1, name: `n${i}`, qty: i * 10, team: i % 2 ? 'B' : 'A' }));
+
+const live: Array<() => void> = [];
+afterEach(() => {
+  for (const f of live.splice(0)) f();
+  document.body.innerHTML = '';
+});
+
+function mount(opts: { rows?: Rec[]; columns?: ColumnDef<Rec>[]; options?: Partial<ReturnType<typeof defaultViewOptions<Rec>>>; input?: Partial<GridViewInput<Rec>>; listen?: boolean } = {}) {
+  const engine = fakeEngine(opts.rows ?? rows(100), opts.columns ?? COLS);
+  const host = document.createElement('div');
+  document.body.appendChild(host);
+  const env = testEnv();
+  const view = createGridView<Rec>(host, {
+    engine,
+    options: defaultViewOptions<Rec>({ initialSize: { width: 300, height: 108 }, ...opts.options }),
+    listen: opts.listen ?? false,
+    callbacks: { editDeps: () => ({}) as never, clipboard: () => ({}) as never },
+    features: [],
+    editors: [],
+    gestures: [],
+    keyHandlers: [],
+    adoptCss: () => undefined,
+    env,
+    ...opts.input,
+  });
+  live.push(() => view.destroy());
+  return { engine, host, view, env };
+}
+const rowEls = (host: HTMLElement) => Array.from(host.querySelectorAll<HTMLElement>('.cg-body-rows > .cg-row'));
+
+describe('review 2: dom', () => {
+  it('1: a renderCell cell draws again after a sort', () => {
+    const m = mount({ input: { renderCell: (p) => `v${String(p.value)}` } });
+    const first = () => rowEls(m.host)[0].querySelector('[data-ci="0"]')!.textContent;
+    expect(first()).toBe('vn0');
+    m.engine.setSortModel([{ colKey: 'qty', direction: 'desc' }] as never);
+    m.env.tick();
+    expect(first()).toBe('vn99');
+  });
+
+  it('2: scrolling does not destroy rows when the window size flips around a multiple of 8', () => {
+    const m = mount({ listen: true, rows: rows(400), options: { initialSize: { width: 300, height: 330 } } });
+    m.host.scrollTop = 36 * 50;
+    m.host.dispatchEvent(new Event('scroll'));
+    m.env.tick();
+    const seen = new Set<HTMLElement>();
+    const counts = new Set<number>();
+    for (let top = 36 * 50; top <= 36 * 60; top += 3) {
+      m.host.scrollTop = top;
+      m.host.dispatchEvent(new Event('scroll'));
+      m.env.tick();
+      counts.add(rowEls(m.host).length);
+      for (const r of rowEls(m.host)) seen.add(r);
+    }
+    expect(seen.size).toBeLessThanOrEqual(32);
+  });
+
+  it('3: a recycled row element has the right top after the fast path and the model path swap', () => {
+    const m = mount({ listen: true });
+    const opts = (over: object) => defaultViewOptions<Rec>({ initialSize: { width: 300, height: 108 }, ...over });
+    const wrong = () => rowEls(m.host).filter((r) => r.style.top !== `${Number(r.getAttribute('data-ri')) * 36}px`).map((r) => r.getAttribute('data-ri'));
+    expect(wrong()).toEqual([]);
+    // a drag target makes the rows go through the model path while the window moves on
+    m.view.update({ options: opts({ dragOverRowId: 1 }) });
+    m.env.tick();
+    m.host.scrollTop = 36 * 15;
+    m.host.dispatchEvent(new Event('scroll'));
+    m.env.tick();
+    expect(wrong()).toEqual([]);
+    // the target goes and the window returns in one frame, so these rows go back to the fast path
+    m.host.scrollTop = 0;
+    m.view.update({ options: opts({}) });
+    m.env.tick();
+    m.host.dispatchEvent(new Event('scroll'));
+    m.env.tick();
+    expect(wrong()).toEqual([]);
+  });
+});
