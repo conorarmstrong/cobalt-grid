@@ -18,6 +18,9 @@ export const rowFeaturesPart = lazyPart(() => import('./row-features.js'));
 /** The cell features of the shared view: the rich cell types, cell decoration, spans, wrapped text and flash. Loads the first time a grid uses one. */
 export const cellFeaturesPart = lazyPart(() => import('./cell-features.js'));
 
+/** Renaming, check all, copy and read buttons, column undo, the resize guide, row height and the column events. Loads the first time a grid uses one. */
+export const columnExtrasPart = lazyPart(() => import('./column-extras.js'));
+
 /** The pagination bar. Loads the first time a grid turns pagination on. */
 export const pagerPart = lazyPart(() => import('./pager-part.js'));
 

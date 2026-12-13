@@ -17,7 +17,7 @@ export function cellsNeeded<T>(s: GridState<T>, merged: boolean): boolean {
   if (merged) return true;
   for (const col of s.visibleColumns) {
     const c = col as ElementColumn<T>;
-    if (c.colSpan || c.rowSpan || c.cellClass || c.cellStyle || c.tooltip || c.flashOnChange || isWrapColumn(c) || (c.dataType && RICH.has(c.dataType))) return true;
+    if (c.colSpan || c.rowSpan || c.cellClass || c.cellStyle || c.tooltip || c.flashOnChange || c.copyButton || c.longText || isWrapColumn(c) || (c.dataType && RICH.has(c.dataType))) return true;
   }
   return false;
 }

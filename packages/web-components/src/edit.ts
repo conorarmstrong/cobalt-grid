@@ -1,6 +1,7 @@
 import {
   applyChangeGate,
   commitCellEdit,
+  commitCellEdits,
   type EditSessionDeps,
 } from '@cobalt-grid/core/internal';
 import {
@@ -63,7 +64,8 @@ export interface EditHost<T extends Record<string, unknown>> {
  * and result counts.
  */
 export class EditController<T extends Record<string, unknown>> {
-  public readonly history = new HistoryManager(100);
+  /** The engine's own history, so steps of the engine, such as a column change, and steps of the element undo in one order */
+  public readonly history: HistoryManager;
 
   #host: EditHost<T>;
 
@@ -72,6 +74,7 @@ export class EditController<T extends Record<string, unknown>> {
 
   constructor(host: EditHost<T>) {
     this.#host = host;
+    this.history = host.engine.getHistory();
     this.#session = {
       engine: host.engine,
       bind: (value) => host.bind(value),
@@ -116,6 +119,11 @@ export class EditController<T extends Record<string, unknown>> {
   #changed(mutations: CellMutation[], source: CellChangeSource): void {
     this.#host.runValidation(mutations.map((m) => m.rowId));
     this.#host.emit('cobalt-cells-changed', { changes: mutations, source });
+  }
+
+  /** Stores several values from the user as one undo step */
+  public commitMany(edits: { rowId: RowId; colKey: string; value: unknown }[], label = 'Cell Edit', source: CellChangeSource = 'toggle'): void {
+    commitCellEdits(this.#session, edits, label, undefined, source);
   }
 
   /** Stores one value from the user. Does nothing when the cell already holds it. */
@@ -359,6 +367,11 @@ export class EditController<T extends Record<string, unknown>> {
     this.#host.historyChanged();
     if (!entry) return;
     this.#reportDropped(entry.dropped);
+    if (entry.action) {
+      entry.action.undo();
+      this.history.emitApplied('undo', entry);
+      return;
+    }
     if (entry.mutations.length === 0 && !entry.rowChanges) return;
     try {
       if (entry.rowChanges) this.#applyRowChanges(entry.rowChanges, false, 'undo');
@@ -385,6 +398,11 @@ export class EditController<T extends Record<string, unknown>> {
     this.#host.historyChanged();
     if (!entry) return;
     this.#reportDropped(entry.dropped);
+    if (entry.action) {
+      entry.action.redo();
+      this.history.emitApplied('redo', entry);
+      return;
+    }
     if (entry.mutations.length === 0 && !entry.rowChanges) return;
     try {
       if (entry.rowChanges) this.#applyRowChanges(entry.rowChanges, true, 'redo');

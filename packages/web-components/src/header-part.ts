@@ -4,3 +4,4 @@ import './locale-late.js';
 export { createHeaderView, startColumnResize } from '@cobalt-grid/dom/header';
 export { headerFeatures, HEADER_FEATURE_CSS } from '@cobalt-grid/dom/header-features';
 export { filterToText, parseFloatingFilter } from './filters.js';
+export { extrasNeeded } from './extras-needs.js';

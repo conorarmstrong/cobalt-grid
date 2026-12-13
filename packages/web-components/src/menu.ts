@@ -4,10 +4,12 @@ import type { GridContext } from './context.js';
 import { el } from './dom.js';
 import { buildFilterPanel } from './filters.js';
 
-export interface MenuActions {
+export interface MenuActions<T extends Record<string, unknown> = Record<string, unknown>> {
   autosize(colKeys?: string[]): void;
   /** True when the grid has a group panel, so the menu offers to group by a column */
   canGroup?(): boolean;
+  /** Runs a function with the column extras, which load on first use. Renaming, and adding or removing columns, are theirs. */
+  withExtras?(fn: (x: { startRename(key: string): void; userColumn(kind: 'add' | 'duplicate' | 'remove', key: string): void }) => void): void;
 }
 
 /**
@@ -22,9 +24,9 @@ export class MenuController<T extends Record<string, unknown>> {
   #ctx: GridContext<T>;
   #root: ShadowRoot;
   #host: HTMLElement;
-  #actions: MenuActions;
+  #actions: MenuActions<T>;
 
-  constructor(ctx: GridContext<T>, root: ShadowRoot, host: HTMLElement, actions: MenuActions) {
+  constructor(ctx: GridContext<T>, root: ShadowRoot, host: HTMLElement, actions: MenuActions<T>) {
     this.#ctx = ctx;
     this.#root = root;
     this.#host = host;
@@ -71,6 +73,12 @@ export class MenuController<T extends Record<string, unknown>> {
     }
     item(t('autosizeColumn'), () => this.#actions.autosize([col.key]));
     item(t('autosizeAll'), () => this.#actions.autosize());
+    const extras = this.#actions.withExtras;
+    if (col.renameable && extras) item(t('renameColumn'), () => extras((x) => x.startRename(col.key)));
+    if (extras && this.#host.hasAttribute('user-columns')) {
+      sep();
+      for (const [kind, key] of [['add', 'addColumn'], ['duplicate', 'duplicateColumn'], ['remove', 'removeColumn']] as const) item(t(key), () => extras((x) => x.userColumn(kind, col.key)));
+    }
     if (this.#actions.canGroup?.() && canGroupColumn(col)) {
       sep();
       const grouped = state.grouping.columns.includes(col.key);
