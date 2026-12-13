@@ -6,6 +6,7 @@ export * from './formula-error.js';
 export * from './formula-ref-shift.js';
 export * from './formula-sheet.js';
 export * from './public-names.js';
+export * from './public-export-extras.js';
 export * from './public-enterprise.js';
 export * from './public-pdf.js';
 export * from './public-pipeline.js';

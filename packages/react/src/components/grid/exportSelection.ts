@@ -1,5 +1,5 @@
 /* eslint-disable @typescript-eslint/no-explicit-any -- the options are not generic over the row type */
-import type { ColumnDef, ExportEvent, ExportExtraCell, ExportShape, GridRow, GridState, XlsxSheetOptions } from '@cobalt-grid/core';
+import type { ColumnDef, ExportEvent, ExportExtraCell, ExportProgress, ExportShape, GridRow, GridState, PdfExportOptions, XlsxSheetOptions } from '@cobalt-grid/core';
 
 /** Which rows and columns an export holds, and how the file is made. */
 export interface ExportOptions {
@@ -50,6 +50,18 @@ export interface ExportOptions {
   columnOutline?: boolean;
   /** XLSX: make links of text that starts with `http://`, `https://` or `mailto:`, or of what the function returns. Default false. */
   hyperlinks?: XlsxSheetOptions<any>['hyperlinks'];
+  /** PDF: layout and style options, as `PdfExportOptions`. They win over what the grid sets: `title`, `pageSize`, `pageLabel`, `truncatedLabel` and `rtl`. */
+  pdf?: PdfExportOptions<any>;
+  /**
+   * Write the file without freezing the page, with progress to `onWriteProgress`. `true` writes in chunks on the main thread
+   * for CSV, JSON Lines and XLSX, and in one block for the other formats. `worker` is a worker running
+   * `@cobalt-grid/core/export-worker`, or a function that makes one, and moves the writing off the page for every format but
+   * an XLSX with merges, notes, links, pictures, group headers, outline, frozen columns or extra rows, which is written in one piece.
+   * `chunkSize` is the rows written before the main thread pauses, 5000 by default. `signal` stops it.
+   */
+  background?: boolean | { worker?: Worker | (() => Worker); chunkSize?: number };
+  /** With `background`: called as the file is made. */
+  onWriteProgress?: (progress: ExportProgress) => void;
   /** XLSX: put a picture in cells that hold a `data:image` PNG, JPEG or GIF URL, or what the function returns. Default false. */
   images?: XlsxSheetOptions<any>['images'];
 }

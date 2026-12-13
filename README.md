@@ -124,7 +124,7 @@ See [Getting started](docs/GETTING_STARTED.md) for Vue, Angular, Svelte, Solid, 
 
 - XLSX export with typed cells, number formats, frozen headers, autofilter, formulas and multiple sheets.
 - XLSX and CSV import in the browser, and streaming XLSX export for very large sheets.
-- PDF, CSV, TSV, JSON, Markdown and HTML export.
+- PDF, CSV, TSV, JSON, JSON Lines, Arrow, Parquet, Markdown and HTML export. PDF has margins, orientation, wrapped text, headers, footers, a cover page, colours, links, pictures and watermarks. Large exports can run in a Web Worker with progress.
 - None of this needs a third-party library.
 
 **Accessibility and theming**
@@ -289,7 +289,8 @@ The packages run on Node 22 or later. The [support policy](docs/SUPPORT.md) list
 - The packages are not published to npm yet.
 - The `<cobalt-grid>` custom element has its own renderer. It has virtualisation, menus, filters, paging, range selection and every theme, but it lacks charts, row drag and some newer React options.
 - `INDIRECT` reads `A1` text only, not named ranges.
-- PDF export needs a TrueType font from you for text beyond Western European. It does not shape right-to-left or complex scripts.
+- PDF export needs a TrueType font from you for text beyond Western European. With one, Hebrew and Arabic are reordered and Arabic is joined, and a right-to-left grid is laid out from the right. Other complex scripts, such as Devanagari and Thai, are not shaped.
+- PDF pictures are PNG without an alpha channel, and JPEG. Parquet files are uncompressed.
 - Live data, workbooks and the custom element's new renderer have not been used in production.
 - XLSX import needs `DecompressionStream`, which is in current browsers and Node 18 or later.
 

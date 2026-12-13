@@ -1353,7 +1353,7 @@ With `pagination.enabled`, the status bar shows a pager.
 
 ### Other exported types
 
-`RemoteCursor`, `CobaltGridTheme`, `ExportFormat` (`'csv' \| 'xlsx' \| 'json' \| 'pdf'`), `ExportOptions`, `CopyBeforeParams`, `PasteBeforeParams`, `DeleteBeforeParams`, `ProcessCopyParams`, `ProcessPasteParams`, `NewPasteRow`, `LocaleText`, `LocaleKey`, `IconName`, `ChartType`, `ChartDatum`, `ChartSeries`, `GanttZoom`, `UseCobaltGridResult`, `UseCobaltGridOptions`.
+`RemoteCursor`, `CobaltGridTheme`, `ExportFormat` (`'csv' \| 'xlsx' \| 'json' \| 'jsonl' \| 'arrow' \| 'parquet' \| 'pdf'`), `ExportOptions`, `CopyBeforeParams`, `PasteBeforeParams`, `DeleteBeforeParams`, `ProcessCopyParams`, `ProcessPasteParams`, `NewPasteRow`, `LocaleText`, `LocaleKey`, `IconName`, `ChartType`, `ChartDatum`, `ChartSeries`, `GanttZoom`, `UseCobaltGridResult`, `UseCobaltGridOptions`.
 
 Each standalone component also exports its props type: `SparklineProps`, `IntegratedChartProps`, `KanbanViewProps`, `GanttViewProps` and `CalendarViewProps`. Their props are listed under [Standalone React components](#standalone-react-components).
 
@@ -2496,6 +2496,7 @@ All functions are pure and run in the browser or Node. None need a third-party l
 | `exportToCSV` | `(rows, columns, options?: CsvExportOptions) => string` | Lines end in `\r\n`. Detail and loading rows are skipped. |
 | `exportToTSV` | `(rows, columns, options?: Omit<CsvExportOptions, 'delimiter'>) => string` | CSV with a tab delimiter. |
 | `exportToJSON` | `(rows, columns, options?: JsonExportOptions) => string` | Records keyed by column `key`, raw values. `JsonExportOptions.pretty` defaults to `true`. |
+| `exportToJSONL` | `(rows, columns) => string` | JSON Lines: the same objects as `exportToJSON`, one per line, each ending in a line feed. Empty for no rows. Loads on first use in the grids. |
 | `exportToMarkdown` | `(rows, columns, options?: TableTextOptions) => string` | GitHub table. Pipes and line breaks are escaped. |
 | `exportToHTML` | `(rows, columns, options?: TableTextOptions) => string` | `thead` and `tbody`, escaped. |
 | `importFromCSV` | `(text, options?: CsvImportOptions) => { headers, records, delimiter, warnings }` | RFC 4180 parser. Strips a BOM. With `inferTypes: true` records hold numbers, booleans and `Date` objects. Otherwise strings. `warnings` lists a row with more cells than headers (the extras are dropped) and a quote that is never closed (the rest of the file is read into it). |
@@ -2560,9 +2561,50 @@ Streaming export notes:
 
 ### PDF
 
-`exportToPdfBytes(rows, columns, options?: PdfExportOptions): Uint8Array`. `PdfExportOptions.title` is the heading and the document title. `PdfExportOptions.pageSize` is `'letter'` (default) or `'a4'`. `PdfExportOptions.pageLabel(page, pages)` and `truncatedLabel(shown, total)` replace the fixed strings `Page 1 of 3` and `Showing first 10000 of 12000 rows`. `pdfPageSizeForLocale(locale)` gives `'a4'` unless the locale's region is the US or Canada, or there is no locale. The React grid uses it with its `locale` and takes the two strings from `localeText`. `title` defaults to `'Cobalt Grid Export'`. `PdfExportOptions.maxRows` defaults to `10000`. A note on the last page says when rows were cut. Output is PDF 1.4 with Helvetica. Text is WinAnsi, so characters outside Latin-1 and common punctuation print as `?`, unless you pass `PdfExportOptions.font`. Tables with more than six columns use landscape. Column widths follow `ColumnDef.width`, clamped to 40 to 400. Numeric types are right aligned unless `align` is set. Group rows are bold and the first column is indented by depth.
+`exportToPdfBytes(rows, columns, options?: PdfExportOptions): Uint8Array`. `PdfExportOptions.title` is the heading and the document title. `PdfExportOptions.pageSize` is `'letter'` (default) or `'a4'`. `PdfExportOptions.pageLabel(page, pages)` and `truncatedLabel(shown, total)` replace the fixed strings `Page 1 of 3` and `Showing first 10000 of 12000 rows`. `pdfPageSizeForLocale(locale)` gives `'a4'` unless the locale's region is the US or Canada, or there is no locale. The React grid uses it with its `locale` and takes the two strings from `localeText`. `title` defaults to `'Cobalt Grid Export'`. `PdfExportOptions.maxRows` defaults to `10000`. A note on the last page says when rows were cut. Output is PDF 1.4 with Helvetica. Text is WinAnsi, so characters outside Latin-1 and common punctuation print as `?`, unless you pass `PdfExportOptions.font`. Tables with more than six columns use landscape unless `orientation` says otherwise. Column widths follow `ColumnDef.width`, clamped to 40 to 400. Numeric types are right aligned unless `align` is set, and `align: 'center'` centres. Group rows are bold and the first column is indented by depth. With no layout option the output is as it was before the options below were added.
 
-`PdfExportOptions.font` is a TrueType font as a `Uint8Array`. It must have `glyf` outlines. OpenType files with CFF outlines and `.ttc` collections throw an error. With it, all text is set in that font, embedded as a Type0 font with a CIDFontType2 descendant, Identity-H encoding and a ToUnicode map, so Greek, Cyrillic, CJK and other text prints and can be selected and searched. Core reads the `cmap`, `hmtx` and `head` tables itself to map characters to glyphs and to measure text for fitting and ellipsis. Only the glyphs used are embedded, and glyph indexes are kept. The font stream is not compressed, because the platform compression API is asynchronous and the writer is synchronous. Bold is simulated by stroking the glyphs. A character the font lacks prints as the font's `?` glyph, or its missing-glyph box if it has none. You are responsible for the font licence, and for checking that it allows embedding. Right-to-left shaping, ligatures, combining marks and other complex-script shaping are not supported. Text runs left to right, one glyph per code point. Without `font` the output is unchanged.
+Page and table layout:
+
+| Option | Type | Default | Description |
+| --- | --- | --- | --- |
+| `margins` | `number \| { top?, right?, bottom?, left? }` | `36` | Page margins in points. A number sets all four sides. |
+| `orientation` | `'auto' \| 'portrait' \| 'landscape'` | `'auto'` | `'auto'` uses landscape for more than six columns. |
+| `columnWidths` | `Record<string, number>` | none | Column widths in points, by column key. The other columns share the rest of the page in proportion to their `width`. When the fixed widths leave too little room, or are all there is and too wide, they are scaled to fit the page. |
+| `fontSize` | `number` | `9` | Font size of the table, from 4 to 48. Row height follows it. |
+| `wrapText` | `boolean` | by column | `true` wraps every column onto more lines in place of cutting it with an ellipsis, and `false` wraps none. Left out, a column wraps when its `wrapText` is `true`. Text breaks at spaces, and inside a word wider than the cell. A line break in the text starts a new line. A row takes the height of its tallest cell, and moves to the next page when it does not fit. |
+| `maxLines` | `number` | `8` | With wrapping: the most lines in a cell. The last line ends in an ellipsis when there is more. |
+| `onProgress` | `(done, total) => void` | none | Called after each page of the table with the rows laid out and the total. |
+
+Headings, headers, footers and the cover page:
+
+| Option | Type | Default | Description |
+| --- | --- | --- | --- |
+| `subtitle` | `string` | none | A line under the title on the first page. |
+| `header` | `string \| PdfBand` | none | A line at the top of every page. A string is centred. `PdfBand` is `{ left?, centre?, right? }`. |
+| `footer` | `string \| PdfBand` | page label | A line at the foot of every page. It replaces the page label, so use `{page}` and `{pages}` in it. |
+| `date` | `Date` | now | The date for `{date}`, written `2026-01-05`. |
+| `coverPage` | `boolean \| PdfCoverPage` | none | A first page with a large title, then `subtitle` and `lines`. `true` uses the export title. The cover has no header or footer and is not counted in `{page}` or `{pages}`. The title block is then left off the first table page. |
+
+The text of a header or footer may hold `{page}`, `{pages}`, `{title}` and `{date}`. `PdfCoverPage` is `{ title?: string; subtitle?: string; lines?: string[] }`.
+
+Colours, links, pictures and watermarks. A colour is `#rgb`, `#rrggbb`, `rgb(r, g, b)` or one of `black`, `white`, `red`, `green`, `blue`, `yellow`, `gray`, `grey`, `silver`, `orange`, `purple`, `navy`, `teal`, `maroon`, `lime`, `aqua` and `fuchsia`. Other values are ignored.
+
+| Option | Type | Default | Description |
+| --- | --- | --- | --- |
+| `headerBackground` | `string` | none | Fill of the header row. |
+| `headerColor` | `string` | black | Text colour of the header row. |
+| `stripeColor` | `string` | none | Fill of every second data row. |
+| `gridLineColor` | `string` | none | Colour of a thin line under each row. |
+| `cellStyle` | `(params: PdfCellStyleParams) => PdfCellStyle \| null \| undefined` | none | Gets `{ value, row, column, rowIndex }`. Returns `{ color?, background?, bold? }`. A callback that throws leaves the cell unstyled. |
+| `styles` | `boolean` | `false` | Read each column's own `cellStyle` for `color`, `backgroundColor` (or `background`) and `fontWeight`. `cellStyle` of the options wins. |
+| `hyperlinks` | `boolean \| (params) => string \| null \| undefined` | `false` | Make links of text that starts with `http://`, `https://` or `mailto:`, or of the address the function returns. Other schemes are never written. A link is blue and underlined and the text is a link annotation. |
+| `images` | `boolean \| (params) => string \| null \| undefined` | `false` | Draw a picture in a cell that holds a `data:image/png` or `data:image/jpeg` base64 URL, or the URL the function returns. It keeps its shape inside the cell and the cell holds no text. A JPEG is written as it is. A PNG is written without being decoded, so it must have no alpha channel and no interlacing, with 8 or 16 bits for grey and colour, or a palette. Other pictures, GIFs included, are left out and the cell shows its text. Pictures over 4 MB are left out, and a file holds at most 500. |
+| `imageHeight` | `number` | `28` | The height of a picture in points. A row with a picture is that high plus 4. |
+| `watermark` | `string \| PdfWatermark` | none | Text across every page. `PdfWatermark` is `{ text, size?, color?, opacity?, angle? }`, with a size of 64, colour `#808080`, opacity `0.18` and angle `45` degrees by default. |
+
+Right-to-left text. With `font`, Hebrew, Arabic and other right-to-left text is put in reading order for each cell, header and heading, following the Unicode bidirectional algorithm for one paragraph with no embedded controls (UAX #9 rules W1 to W7, N1, N2, I1, I2 and L2). Numbers stay left to right inside right-to-left text, and brackets are mirrored. A cell's direction is that of its first letter that has one. Arabic letters are joined into isolated, initial, medial and final forms, with the lam-alef ligature, by reading the Arabic presentation forms the platform lists. Joiners (U+200C and U+200D) are used, then dropped. Marks such as vowel signs do not break a join. The font must have the characters. When it has no glyph for a presentation form, the plain letter is drawn in its place, unjoined, and a ligature falls back to its two letters. Text copied from the file comes out as the plain letters. Without `font`, Hebrew and Arabic print as `?`, as all text beyond Latin-1 does. `rtl: true` lays the table out right to left: the first column is at the right, the title, subtitle and footer text start at the right, and text is aligned right unless a column's `align` says otherwise. The React grid sets it when its `dir` is `rtl`. Truncation with an ellipsis is done on the text before it is reordered, so a right-to-left cell loses its end. Not supported: Indic and other scripts that need glyph substitution or reordering, Arabic kashida justification, contextual alternates and mark positioning from the font's own tables, isolates and embeddings in the text, and bidirectional text in a column that is not wide enough for one word.
+
+`PdfExportOptions.font` is a TrueType font as a `Uint8Array`. It must have `glyf` outlines. OpenType files with CFF outlines and `.ttc` collections throw an error. With it, all text is set in that font, embedded as a Type0 font with a CIDFontType2 descendant, Identity-H encoding and a ToUnicode map, so Greek, Cyrillic, CJK and other text prints and can be selected and searched. Core reads the `cmap`, `hmtx` and `head` tables itself to map characters to glyphs and to measure text for fitting and ellipsis. Only the glyphs used are embedded, and glyph indexes are kept. The font stream is not compressed, because the platform compression API is asynchronous and the writer is synchronous. Bold is simulated by stroking the glyphs. A character the font lacks prints as the font's `?` glyph, or its missing-glyph box if it has none. You are responsible for the font licence, and for checking that it allows embedding. Ligatures other than Arabic lam-alef, combining marks and other complex-script shaping are not supported, so text is one glyph per code point apart from Arabic joining. Hebrew and Arabic are reordered, see right-to-left text above. Without `font` the output is unchanged.
 
 ## HistoryManager
 
@@ -2695,6 +2737,41 @@ const audit: CobaltGridPlugin = { name: 'audit', onStateChange: (s) => log(s.sor
 These make the grid behave more like a spreadsheet. None of them is on until you use its prop, and none loads code at first draw.
 
 `SheetToolProps` is the type of the notes, merge, conditional format and `namedRanges` props, for code that passes them on.
+
+
+### Arrow, Parquet and JSON Lines
+
+`exportToArrowBytes(rows, columns, options?: ArrowExportOptions): Uint8Array` writes an Arrow IPC file, the format that pyarrow, DuckDB, Polars and Arrow JS read. `exportToParquetBytes(rows, columns, options?: ParquetExportOptions): Uint8Array` writes a Parquet file. Both are in the part of the library that loads on first use, and both write the raw values, as `exportToJSON` does. A masked column is written as its masked text.
+
+A column is written with one type: `float64` (Parquet `DOUBLE`) for numbers, `int64` for big integers that fit, `bool` for booleans, `timestamp[ms, UTC]` (Parquet `TIMESTAMP(MILLIS, UTC)`) for `Date` values, and `utf8` (Parquet `STRING`) for text. A column that holds more than one kind of value, or objects, is written as text, with objects as JSON and dates as ISO strings. A missing value is null. A date column whose values are strings stays text. Column names are the column keys. Group rows, detail rows and rows still loading are left out, so the file holds data rows only.
+
+| Option | Type | Default | Description |
+| --- | --- | --- | --- |
+| `ArrowExportOptions.batchSize` | `number` | `65536` | Rows in each record batch. |
+| `ArrowExportOptions.onProgress` | `(done, total) => void` | none | Called after each batch. |
+| `ParquetExportOptions.rowGroupSize` | `number` | `65536` | Rows in each row group. |
+| `ParquetExportOptions.onProgress` | `(done, total) => void` | none | Called after each row group. |
+
+The Parquet file uses PLAIN encoding and no compression, with one data page for each column in a row group, and it holds no statistics, dictionaries or nested types. It is larger than a compressed file. A column with no missing values is `REQUIRED`, and any other is `OPTIONAL`. The Arrow file is the file format with the footer, version 5 metadata, no compression and no dictionaries. In the React grid, `exportAs('arrow')`, `exportAs('parquet')` and `exportAs('jsonl')` write `.arrow`, `.parquet` and `.jsonl` files. They have no menu entry. The custom element has no method for them: call the core functions with `getState().processedRows`.
+
+### Exporting in the background
+
+`exportInBackground(rows, columns, options: BackgroundExportOptions): Promise<BackgroundExportResult>` writes a file and reports progress, off the main thread when you give it a Web Worker.
+
+| Option | Type | Description |
+| --- | --- | --- |
+| `format` | `BackgroundExportFormat` | `'csv'`, `'json'`, `'jsonl'`, `'xlsx'`, `'pdf'`, `'arrow'` or `'parquet'`. |
+| `writer` | `Record<string, unknown>` | Options for the writer of the format: `CsvExportOptions`, `JsonExportOptions`, `XlsxExportOptions`, `PdfExportOptions`, `ArrowExportOptions` or `ParquetExportOptions`. |
+| `onProgress` | `(progress: ExportProgress) => void` | `ExportProgress` is `{ phase: 'prepare' \| 'write' \| 'done', done, total }`, in rows. |
+| `signal` | `AbortSignal` | Stops the export. The promise rejects with an error whose `name` is `'AbortError'`. A worker you made is stopped. |
+| `worker` | `Worker \| (() => Worker)` | A worker that runs `@cobalt-grid/core/export-worker`, or a function that makes one. A worker the function made is stopped when the export ends. Left out, the export runs on the main thread. |
+| `chunkSize` | `number` | Rows written before the main thread pauses. Default `5000`. |
+
+The result is `{ bytes, mimeType, extension, worker }`, where `worker` is `true` when a worker wrote the file. To start the worker with a bundler that understands `new URL`: `new Worker(new URL('@cobalt-grid/core/export-worker', import.meta.url), { type: 'module' })`.
+
+A worker gets rows and columns as plain data, because functions cannot be sent to it. The main thread first works out each cell, in chunks, so `valueGetter` and `valueFormatter` still apply. PDF and formatted CSV get the text the grid shows. The other formats get the raw values. Dates and big integers are sent as they are. What cannot go to a worker is lost: XLSX styles, notes, merges and formulas, and the options that are functions. An option that holds a function, such as `pageLabel`, makes the export run on the main thread, as does a worker that fails to start, a message that cannot be copied, or an error from the worker. Use `footer` text with `{page}` and `{pages}` in place of `pageLabel` to keep a PDF in the worker.
+
+On the main thread, CSV and JSON Lines are written chunk by chunk and XLSX through the streaming writer, with a pause between chunks so the page can draw, and `done` counts the rows written or read. JSON, PDF, Arrow and Parquet are written in one block, which blocks the page for its length, and report progress only from the writers that have `onProgress`, which are PDF, Arrow and Parquet. Use a worker for those. In the React grid, `exportAs(format, { background })` calls this, see [Choosing what to export](#choosing-what-to-export).
 
 ### Typing a formula
 
@@ -3237,6 +3314,7 @@ The element does not have these React grid features:
 - The headless parts (`@cobalt-grid/react/parts`) and the developer tools panel. `linkGrids` and `engine.refreshRows` work on its engine. Its option `trackDataMutations` is not read from an attribute.
 - Row drag (`enableRowDrag`).
 - Export options that pick what is written: `rows`, `columns`, `onBeforeExport`, `onAfterExport` and print. The element writes the processed rows and visible columns. `skipRow` and `processCell` shape the file, and the writer options of each format are passed through.
+- Methods for JSON Lines, Arrow, Parquet and background export. Call the core functions. `exportPDF` takes every PDF option, so the layout, colour and right-to-left options work, and `rtl` is not set from the page direction.
 - `readOnly`. Use `editable: false` on the columns. The engine accepts the option, but the element's own edit code does not read it.
 - `clipboardJson`.
 - Clear buttons in the search and filter boxes. The browser may show its own on a search box.
@@ -3302,6 +3380,9 @@ The element does not have these React grid features:
 | `onProgress` | `(progress: { loaded: number; total?: number }) => void` | none | With `allFromServer`: called after each block. |
 | `processCell` | `(params: ExportCellParams) => unknown` | none | Returns what to write in a cell, for every format. Gets `{ value, row, column, rowIndex, format }`. In the grid, `value` is what a formula computes. Text it changes is written as text, even when it starts with `=`. A cell it returns as it was given stays a formula in XLSX. A number, boolean or `Date` stays typed in XLSX. The grid's data does not change. |
 | `skipRow` | `(params: ExportRowParams) => boolean` | none | Return `true` to leave a row out. Gets `{ row, rowIndex, format }`. In the grid, skipped rows are removed before formula references are written, so a formula points at the rows that are in the file. |
+| `pdf` | `PdfExportOptions` | none | PDF: layout and style options, see [PDF](#pdf). They win over what the grid sets: `title`, `pageSize`, `pageLabel`, `truncatedLabel` and `rtl`. The grid sets `rtl` when its `dir` is `rtl`. |
+| `background` | `boolean \| { worker?: Worker \| (() => Worker); chunkSize?: number }` | `false` | Write the file with `exportInBackground`, so the page can draw while it is made. See [Exporting in the background](#exporting-in-the-background). An XLSX that asks for merges, notes, links, pictures, group headers, outline, frozen columns or extra rows is written in one piece, as before. `signal` stops it. |
+| `onWriteProgress` | `(progress: ExportProgress) => void` | none | With `background`: called as the file is made. |
 | `prependRows` | `ExportExtraCell[][]` | none | XLSX: lines of text above the header, one array per row. Text stays text. |
 | `appendRows` | `ExportExtraCell[][]` | none | XLSX: lines below the data. |
 | `groupHeaders` | `boolean` | `false` | CSV and XLSX: one header row for each level of `groupHeader`. In XLSX the cells of a group are merged. In CSV the name is in the first column of the group. |
@@ -3325,7 +3406,7 @@ Two props tell the app about an export. Both get the same object, and `printGrid
 | `ExportEventParams` | `{ format, filename, options, rowCount, columnCount }`. Rows are counted after `skipRow`, and group and total rows count. |
 | `ExportEvent<O>` | The same object in core, with `options` of type `O`. `startExport(format, options, rows, columns, filename, events, shape?)` runs `skipRow` and `processCell`, calls `onBeforeExport`, and returns `null` when it returned `false`, or `{ rows, columns, finish }`, taking `processCell` and `skipRow` from `shape` when it is given and from `options` when not, where `finish()` calls `onAfterExport`. |
 
-`ExportCellParams` is `{ value, row, column, rowIndex, format }`, `ExportRowParams` is `{ row, rowIndex, format }`, `ExportShape` is `{ processCell?, skipRow? }`, `ExportKind` is `'csv' | 'xlsx' | 'json' | 'pdf' | 'print' | 'markdown'`, where `'print'` only comes from `printGrid` and `'markdown'` from Copy as Markdown, and `ExportExtraCell` is `string | number | boolean | null | undefined`. `isLiteralColumn(column, row?)` is true for a column made by `shapeExport` with `processCell`. With a row, it is true only when `processCell` changed that row's cell. The XLSX writer never reads the text of such a cell as a formula.
+`ExportCellParams` is `{ value, row, column, rowIndex, format }`, `ExportRowParams` is `{ row, rowIndex, format }`, `ExportShape` is `{ processCell?, skipRow? }`, `ExportKind` is `'csv' | 'xlsx' | 'json' | 'jsonl' | 'arrow' | 'parquet' | 'pdf' | 'print' | 'markdown'`, where `'print'` only comes from `printGrid` and `'markdown'` from Copy as Markdown, and `ExportExtraCell` is `string | number | boolean | null | undefined`. `isLiteralColumn(column, row?)` is true for a column made by `shapeExport` with `processCell`. With a row, it is true only when `processCell` changed that row's cell. The XLSX writer never reads the text of such a cell as a formula.
 
 A column with `exportable: false` is never written, even when its key is in `columns`. This holds for CSV, JSON, XLSX, PDF and Copy as Markdown.
 

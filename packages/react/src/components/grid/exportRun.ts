@@ -34,6 +34,8 @@ export interface ExportHost<T> {
   streaming: { current: boolean };
   /** Server rows are being fetched for an export */
   fetching: { current: boolean };
+  /** The grid lays out right to left, which a PDF follows */
+  rtl: boolean;
 }
 
 /** An XLSX export with more rows than this is written in chunks, when it asks for nothing the chunked writer leaves out. */
@@ -93,8 +95,9 @@ function holdsFormula<T>(state: GridState<T>): boolean {
 export async function exportAs<T>(host: { current: ExportHost<T> }, format: ExportFormat, options: ExportOptions): Promise<void> {
   const { engine, showNotice, dismissNotice, t } = host.current;
   const loads: Promise<unknown>[] = [];
-  if ((format === 'xlsx' || format === 'pdf') && !exportPart.get()) loads.push(exportPart.load());
-  if ((format === 'csv' || format === 'json') && !textPart.get()) loads.push(textPart.load());
+  const columnar = format === 'arrow' || format === 'parquet';
+  if ((format === 'xlsx' || format === 'pdf' || columnar || options.background) && !exportPart.get()) loads.push(exportPart.load());
+  if ((format === 'csv' || format === 'json' || format === 'jsonl') && !textPart.get()) loads.push(textPart.load());
   // A CSV holds the results of formulas, so it needs them worked out. So does a processCell, which is given them.
   if ((format === 'csv' || options.processCell) && host.current.formulas && !host.current.formulaEngine && holdsFormula(host.current.state())) {
     loads.push(formulasPart.load());
@@ -159,7 +162,7 @@ function exportNow<T>(host: ExportHost<T>, format: ExportFormat, options: Export
     input = grandRow ? kept.filter((r) => r !== grandRow) : kept;
   }
   // A CSV holds values, so formulas go out as what they compute. They are read before they become A1 text.
-  const body = format === 'csv' ? valuesForExport(input, cols) : prepareRowsForExport(input, cols);
+  const body = format === 'csv' || format === 'arrow' || format === 'parquet' ? valuesForExport(input, cols) : prepareRowsForExport(input, cols);
   const withGrand: GridRow<T>[] =
     grandRow && keepGrand
       ? grand!.kind === 'pinned-top'
@@ -193,10 +196,59 @@ function exportNow<T>(host: ExportHost<T>, format: ExportFormat, options: Export
   } else if (s.serverSide.enabled && (options.rows ?? 'all') === 'all' && (rows.length < s.filteredRowCount || s.serverSide.moreRows)) {
     cut.push(t('exportLoadedOnly', { n: rows.length.toLocaleString(), total: s.filteredRowCount.toLocaleString() + (s.serverSide.moreRows ? '+' : '') }));
   }
+  const pdfOptions = () => ({
+    title: t('exportTitle'),
+    pageSize: writers().pdfPageSizeForLocale(engine.getFormat().locale),
+    pageLabel: (page: number, pages: number) => t('pdfPage', { page, pages }),
+    truncatedLabel: (shown: number, total: number) => t('pdfTruncated', { shown, total }),
+    rtl: host.rtl,
+    ...options.pdf,
+  });
+  if (options.background && !(format === 'xlsx' && needsOnePieceXlsx(options))) {
+    const bg = options.background === true ? {} : options.background;
+    const xlsxWriter = { sheetName: t('exportSheetName'), formulas: host.formulas ? ('safe' as const) : ('none' as const), ...options };
+    // A worker cannot be given functions, so the page labels become text with tokens and the XLSX report of cut cells is left out
+    const pdfWriter = bg.worker ? { ...pdfOptions(), pageLabel: undefined, truncatedLabel: undefined, footer: { centre: t('pdfPage', { page: '{page}', pages: '{pages}' }) }, ...options.pdf } : pdfOptions();
+    const writer: Record<string, unknown> =
+      format === 'csv' ? { formatted: true, bom: true, groupHeaders: options.groupHeaders }
+      : format === 'xlsx' ? { ...xlsxWriter, onTruncate: bg.worker ? undefined : (info: { rowsDropped: number; cellsTruncated: number }) => {
+          if (info.rowsDropped > 0) cut.push(t('exportCutRows', { n: info.rowsDropped.toLocaleString() }));
+          if (info.cellsTruncated > 0) cut.push(t('exportCutCells', { n: info.cellsTruncated.toLocaleString() }));
+        } }
+      : format === 'pdf' ? pdfWriter
+      : {};
+    streaming.current = true;
+    void (async () => {
+      const result = await writers().exportInBackground(sheetRows, cols, {
+        format: format as 'csv' | 'json' | 'jsonl' | 'xlsx' | 'pdf' | 'arrow' | 'parquet',
+        writer,
+        worker: bg.worker,
+        chunkSize: bg.chunkSize,
+        signal: options.signal,
+        onProgress: options.onWriteProgress,
+      });
+      downloadBlob(new Blob([result.bytes.buffer as ArrayBuffer], { type: result.mimeType }), `${base}.${result.extension}`);
+      started.finish();
+      if (cut.length > 0) showNotice(cut.join(' '));
+    })()
+      .catch((e: unknown) => {
+        if (!(e instanceof Error && e.name === 'AbortError')) showNotice(e instanceof Error ? e.message : String(e));
+      })
+      .finally(() => {
+        streaming.current = false;
+      });
+    return;
+  }
   if (format === 'csv') {
     downloadBlob(new Blob([texts().exportToCSV(sheetRows, cols, { formatted: true, bom: true, groupHeaders: options.groupHeaders })], { type: 'text/csv;charset=utf-8' }), `${base}.csv`);
   } else if (format === 'json') {
     downloadBlob(new Blob([texts().exportToJSON(sheetRows, cols)], { type: 'application/json' }), `${base}.json`);
+  } else if (format === 'jsonl') {
+    downloadBlob(new Blob([texts().exportToJSONL(sheetRows, cols)], { type: 'application/x-ndjson' }), `${base}.jsonl`);
+  } else if (format === 'arrow') {
+    downloadBlob(new Blob([writers().exportToArrowBytes(sheetRows, cols).buffer as ArrayBuffer], { type: 'application/vnd.apache.arrow.file' }), `${base}.arrow`);
+  } else if (format === 'parquet') {
+    downloadBlob(new Blob([writers().exportToParquetBytes(sheetRows, cols).buffer as ArrayBuffer], { type: 'application/vnd.apache.parquet' }), `${base}.parquet`);
   } else if (format === 'xlsx') {
     const xlsxOptions = {
       sheetName: t('exportSheetName'),
@@ -236,12 +288,7 @@ function exportNow<T>(host: ExportHost<T>, format: ExportFormat, options: Export
     const bytes = writers().exportToXlsxBytes(sheetRows, cols, xlsxOptions);
     downloadBlob(new Blob([bytes.buffer as ArrayBuffer], { type: xlsxType }), `${base}.xlsx`);
   } else {
-    const bytes = writers().exportToPdfBytes(sheetRows, cols, {
-      title: t('exportTitle'),
-      pageSize: writers().pdfPageSizeForLocale(engine.getFormat().locale),
-      pageLabel: (page, pages) => t('pdfPage', { page, pages }),
-      truncatedLabel: (shown, total) => t('pdfTruncated', { shown, total }),
-    });
+    const bytes = writers().exportToPdfBytes(sheetRows, cols, pdfOptions());
     downloadBlob(new Blob([bytes.buffer as ArrayBuffer], { type: 'application/pdf' }), `${base}.pdf`);
   }
   started.finish();

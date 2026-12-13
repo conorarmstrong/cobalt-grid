@@ -158,7 +158,7 @@ export type CobaltGridTheme =
   | 'midnight'
   | 'paper';
 
-export type ExportFormat = 'csv' | 'xlsx' | 'json' | 'pdf';
+export type ExportFormat = 'csv' | 'xlsx' | 'json' | 'jsonl' | 'arrow' | 'parquet' | 'pdf';
 
 /** Imperative handle passed to `onGridReady` and `apiRef`. Always reads live state. */
 export interface CobaltGridApi<T = Record<string, unknown>> extends UseCobaltGridResult<T>, PanelApi {
@@ -1618,6 +1618,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
     exportAllFromServer,
     streaming: exportStreamingRef,
     fetching: exportFetchingRef,
+    rtl,
   };
   const exportAlive = useRef(true);
   useEffect(() => {
