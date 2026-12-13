@@ -274,7 +274,6 @@ export function createGridView<T>(host: HTMLElement, input: GridViewInput<T>): G
   };
   /** Asks for a part the grid needs and has not got. The rows are written again when it is in. */
   const asked = new Set<LateName>();
-  const retries = new Map<LateName, number>();
   let poolCount = 0;
   /** The centre columns drawn, as `[start, end)` */
   let colWindow: [number, number] = [0, 0];
@@ -283,18 +282,8 @@ export function createGridView<T>(host: HTMLElement, input: GridViewInput<T>): G
     asked.add(name);
     void lateLoad(name).then((ok) => {
       if (!ok && !destroyed) {
-        // Asked again after a pause, which grows with each failure, so a part that is late does not leave the grid without it
-        const tries = (retries.get(name) ?? 0) + 1;
-        retries.set(name, tries);
-        if (tries <= 4) {
-          setTimeout(() => {
-            asked.delete(name);
-            if (destroyed) return;
-            mark(Dirty.DATA | Dirty.ROWS);
-            paintSoon();
-          }, 500 * 2 ** (tries - 1));
-        }
-        return;
+        // The part may be asked for again after a pause, so a grid that needs it is not left without it for good
+        setTimeout(() => (asked.delete(name), void (!destroyed && (mark(Dirty.DATA | Dirty.ROWS), paintSoon()))), 1000);
       }
       if (!ok || destroyed || (name !== 'slow' && name !== 'pinned' && name !== 'features' && name !== 'blocks' && name !== 'zoom')) return;
       mark(Dirty.DATA | Dirty.ROWS);
@@ -345,8 +334,8 @@ export function createGridView<T>(host: HTMLElement, input: GridViewInput<T>): G
     const extra = opts.hostAttrs;
     if (extra) for (const k of Object.keys(extra)) attrs[k] = extra[k] ?? null;
     const active = s.activeCell;
-    const lay = g.layout;
-    const drawn = active !== null && geoRowDrawn(active.rowIndex) && (active.colIndex < lay.leftCount || active.colIndex >= lay.centerEnd || (active.colIndex >= colWindow[0] && active.colIndex < colWindow[1]));
+    const ci = active?.colIndex ?? 0;
+    const drawn = active !== null && geoRowDrawn(active.rowIndex) && (ci < g.layout.leftCount || ci >= g.layout.centerEnd || (ci >= colWindow[0] && ci < colWindow[1]));
     const descendant = opts.activeDescendant || (drawn ? `${opts.gridId}-active` : null);
     attrs['aria-activedescendant'] = descendant || null;
     syncAttrs(host, attrs, hostPrev.attrs);

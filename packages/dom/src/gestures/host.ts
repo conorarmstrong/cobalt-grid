@@ -138,13 +138,6 @@ export function createGestureHost<T>(deps: GestureHostDeps<T>): GestureHost {
       s.cancel();
       deps.view().flush();
     };
-    // The element that holds the pointer may be taken out of the grid when its row is recycled, and then no release arrives
-    const lost = (ev: Event) => {
-      if ((ev as PointerEvent).pointerId !== id || session !== s) return;
-      end();
-      s.cancel();
-      deps.view().flush();
-    };
     const key = (ev: Event) => {
       if ((ev as KeyboardEvent).key !== 'Escape') return;
       end();
@@ -155,10 +148,11 @@ export function createGestureHost<T>(deps: GestureHostDeps<T>): GestureHost {
     listen.addEventListener('pointerup', up);
     listen.addEventListener('pointercancel', cancel);
     root.ownerDocument.addEventListener('keydown', key, true);
+    // The element that holds the pointer may be taken out of the grid when its row is recycled, and then no release arrives
     const watched = captured !== root ? captured : null;
-    watched?.addEventListener('lostpointercapture', lost);
+    watched?.addEventListener('lostpointercapture', cancel);
     stop = () => {
-      watched?.removeEventListener('lostpointercapture', lost);
+      watched?.removeEventListener('lostpointercapture', cancel);
       if (raf) deps.caf(raf);
       listen.removeEventListener('pointermove', move);
       listen.removeEventListener('pointerup', up);

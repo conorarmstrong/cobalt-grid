@@ -148,9 +148,9 @@ export function bindFastRow<T>(rec: RowRec<T>, row: GridRow<T>, ri: number, f: F
   const A = rec.attrs;
   if (rec.model !== null) {
     // The model path wrote this row last. What only it writes is taken off, and the fast path's records start again.
-    for (const k of Object.keys(A)) {
+    for (const k in A) {
       if (FAST_ATTRS.has(k)) continue;
-      if (A[k] !== null) el.removeAttribute(k);
+      el.removeAttribute(k);
       delete A[k];
     }
     syncStyle(el, {}, rec.style);

@@ -58,7 +58,7 @@ export function lateLoad(name: LateName): Promise<boolean> {
       (err: unknown) => {
         // A failed load is not kept, so the next ask tries again
         pending.delete(name);
-        console.error(`Cobalt Grid: the "${name}" part could not be loaded`, err);
+        console.error(`Cobalt Grid: could not load ${name}`, err);
         return false;
       }
     );
