@@ -12,7 +12,7 @@ import type {
   ViewportSnapshot,
 } from '@cobalt-grid/dom/internal';
 import { staticHooks as rowStaticHooks } from '@cobalt-grid/dom/row-features';
-import { buildRowModel, createModelEnv } from '@cobalt-grid/dom/models';
+import { buildRowModel, createModelEnv } from '@cobalt-grid/dom/body-models';
 import { computeCenterColumnRange, computeRowScale, type ColumnLayout } from '@cobalt-grid/dom/layout';
 import { useIsomorphicLayoutEffect } from '../../hooks/useIsomorphicLayoutEffect.js';
 import { attrProps, CellShell, renderWrap, styleProps, VNodeView } from './CellShell.js';

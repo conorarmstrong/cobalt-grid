@@ -30,6 +30,7 @@ export default defineConfig({
       '@cobalt-grid/dom/editors': pkg('dom/src/editors/index.ts'),
       '@cobalt-grid/dom/view': pkg('dom/src/view.ts'),
       '@cobalt-grid/dom/models': pkg('dom/src/models.ts'),
+      '@cobalt-grid/dom/body-models': pkg('dom/src/body-models.ts'),
       '@cobalt-grid/dom/row-features': pkg('dom/src/features/rows.ts'),
       '@cobalt-grid/dom/gestures': pkg('dom/src/gestures/index.ts'),
       '@cobalt-grid/dom/selection-marks': pkg('dom/src/features/selection-marks.ts'),

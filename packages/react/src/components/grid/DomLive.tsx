@@ -11,7 +11,8 @@ import '@cobalt-grid/dom/late-all';
 import { useIsomorphicLayoutEffect } from '../../hooks/useIsomorphicLayoutEffect.js';
 import { CellShell, VNodeView } from './CellShell.js';
 import { renderCellEditor, type CobaltGridColumn, type RowContext } from './GridRow.js';
-import { bodyFeatures, frameworkContent } from './dom-features/index.js';
+import { frameworkContent } from './dom-features/index.js';
+import { bodyFeatures } from './dom-features/late.js';
 import { UtilContent } from './UtilSlots.js';
 import { builtinContent, RowContent, userContent, wantsRowOf, type BodyBridge, type DomViewportProps } from './DomBody.js';
 

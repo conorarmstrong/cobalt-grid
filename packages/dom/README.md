@@ -56,6 +56,8 @@ The view keeps the active row and the editing row drawn when they leave the wind
 | `buildRowModel`, `buildRowModels`, `RowZone` | The model of one row, or of a run of rows, of the body or of a pinned zone. |
 | `buildCellModel`, `buildUtilityCells` | The model of one data cell, and the models of the drag, checkbox and row number cells of a row. |
 
+`@cobalt-grid/dom/body-models` holds the same builders as `models`, and only the feature modules that change the first markup of a row: `richContent`, `cellButtons`, `spans`, `cellDecor`, `wrapText`, `rowStyling` and `rowSpacing`. An adapter whose first load draws a static body imports from it, so a bundler leaves `flash`, `findHighlight` and `remoteCursors` out of that load.
+
 `@cobalt-grid/dom/row-features` holds the row features of the shared body. An adapter hands the view the ones its own body draws first, and loads the others by part.
 
 | Export | What it is |

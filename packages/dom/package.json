@@ -93,6 +93,10 @@
       "types": "./dist/models.d.ts",
       "import": "./dist/models.js"
     },
+    "./body-models": {
+      "types": "./dist/body-models.d.ts",
+      "import": "./dist/body-models.js"
+    },
     "./row-features": {
       "types": "./dist/features/rows.d.ts",
       "import": "./dist/features/rows.js"
