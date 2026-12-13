@@ -5,7 +5,7 @@ import { readdirSync } from 'node:fs';
 import path from 'node:path';
 
 // Dependency order: core first.
-export const PACKAGES = ['core', 'react', 'web-components', 'vue', 'svelte', 'solid', 'preact', 'lit', 'angular', 'sync', 'codemod'];
+export const PACKAGES = ['core', 'dom', 'react', 'web-components', 'vue', 'svelte', 'solid', 'preact', 'lit', 'angular', 'sync', 'codemod'];
 
 export function packAll(destination) {
   for (const name of PACKAGES) {

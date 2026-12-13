@@ -49,5 +49,13 @@
   "angular": {
     "minified": 11300,
     "gzip": 3500
+  },
+  "dom": {
+    "minified": 4200,
+    "gzip": 1950
+  },
+  "dom base css": {
+    "minified": 44000,
+    "gzip": 7600
   }
 }

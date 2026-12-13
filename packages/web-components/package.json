@@ -48,7 +48,8 @@
     "typecheck": "tsc -p tsconfig.json --noEmit"
   },
   "dependencies": {
-    "@cobalt-grid/core": "1.6.5"
+    "@cobalt-grid/core": "1.6.5",
+    "@cobalt-grid/dom": "1.6.5"
   },
   "publishConfig": {
     "access": "public"

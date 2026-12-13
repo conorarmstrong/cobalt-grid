@@ -5,7 +5,8 @@
 // It also fails when code that only lazy parts use lands in a first load beyond `maxLeak` in that file. That happens when
 // first-load code imports one name from a file, because the bundler chunks by file and everything else lazy parts use from that
 // file comes along. The fix is to split the file. The React stylesheet is reported, with no budget.
-import { build } from 'esbuild';
+// The base part of the stylesheet, which the element will adopt, has its own budget line.
+import { build, transform } from 'esbuild';
 import { compile } from 'svelte/compiler';
 import { gzipSync } from 'node:zlib';
 import { readFileSync, statSync } from 'node:fs';
@@ -29,6 +30,7 @@ const packages = {
   solid: { entry: 'packages/solid/src/index.ts' },
   preact: { entry: 'packages/preact/src/index.ts' },
   lit: { entry: 'packages/lit/src/index.ts' },
+  dom: { entry: 'packages/dom/src/index.ts' },
   // The partial Ivy build, as a consumer installs it: the source needs the Angular compiler
   angular: { entry: 'packages/angular/dist/index.js' },
 };
@@ -179,6 +181,15 @@ for (const r of rows) {
 const cssPath = path.join(root, 'packages/react/dist/styles/cobalt-grid.css');
 const css = readFileSync(cssPath);
 console.log(`\nreact stylesheet: ${statSync(cssPath).size} bytes, ${gzipSync(css).length} gzip (no budget)`);
+
+// The dom package's base stylesheet, minified the way the React build minifies it
+const base = await transform(readFileSync(path.join(root, 'packages/dom/src/css/base.css'), 'utf8'), { loader: 'css', minify: true, legalComments: 'none' });
+const baseGzip = gzipSync(base.code).length;
+const baseBudget = budgets['dom base css'];
+if (!baseBudget) throw new Error('No budget for dom base css in scripts/size-budget.json');
+const baseOver = base.code.length > baseBudget.minified || baseGzip > baseBudget.gzip;
+console.log(`dom base css: ${base.code.length} bytes, ${baseGzip} gzip (budget ${baseBudget.minified} bytes, ${baseBudget.gzip} gzip)${baseOver ? ', OVER' : ''}`);
+if (baseOver) failed = true;
 
 if (failed) {
   console.error('\nOne or more packages are over budget.');

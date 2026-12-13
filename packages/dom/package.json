@@ -1,0 +1,61 @@
+{
+  "name": "@cobalt-grid/dom",
+  "version": "1.6.5",
+  "description": "Shared DOM layer of Cobalt Grid: column layout, row scale maths, class names and the base stylesheet used by the React and Web Components packages.",
+  "keywords": [
+    "data-grid",
+    "datagrid",
+    "grid",
+    "table",
+    "virtualization",
+    "typescript"
+  ],
+  "author": "Conor Armstrong",
+  "license": "MIT",
+  "type": "module",
+  "sideEffects": false,
+  "main": "./dist/index.js",
+  "module": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./layout": {
+      "types": "./dist/layout.d.ts",
+      "import": "./dist/layout.js"
+    },
+    "./classes": {
+      "types": "./dist/classes.d.ts",
+      "import": "./dist/classes.js"
+    }
+  },
+  "files": [
+    "LICENSE",
+    "README.md",
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "dependencies": {
+    "@cobalt-grid/core": "1.6.5"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "engines": {
+    "node": ">=22.0.0"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/conorarmstrong/cobalt-grid.git",
+    "directory": "packages/dom"
+  },
+  "homepage": "https://github.com/conorarmstrong/cobalt-grid#readme",
+  "bugs": {
+    "url": "https://github.com/conorarmstrong/cobalt-grid/issues"
+  }
+}

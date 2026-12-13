@@ -9,6 +9,8 @@
     "paths": {
       "@cobalt-grid/core": ["../../packages/core/src/index.ts"],
       "@cobalt-grid/core/internal": ["../../packages/core/src/internal.ts"],
+      "@cobalt-grid/dom/layout": ["../../packages/dom/src/layout.ts"],
+      "@cobalt-grid/dom": ["../../packages/dom/src/index.ts"],
       "@cobalt-grid/react": ["../../packages/react/src/index.ts"],
       "@cobalt-grid/react/styles.css": ["./css.d.ts"]
     }

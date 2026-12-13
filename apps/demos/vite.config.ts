@@ -16,6 +16,9 @@ export default defineConfig({
       '@cobalt-grid/core/internal': path.resolve(__dirname, '../../packages/core/src/internal.ts'),
       '@cobalt-grid/core/link': path.resolve(__dirname, '../../packages/core/src/grid-link.ts'),
       '@cobalt-grid/core': path.resolve(__dirname, '../../packages/core/src/index.ts'),
+      '@cobalt-grid/dom/layout': path.resolve(__dirname, '../../packages/dom/src/layout.ts'),
+      '@cobalt-grid/dom/classes': path.resolve(__dirname, '../../packages/dom/src/classes.ts'),
+      '@cobalt-grid/dom': path.resolve(__dirname, '../../packages/dom/src/index.ts'),
       '@cobalt-grid/react/styles.css': path.resolve(
         __dirname,
         '../../packages/react/src/styles/cobalt-grid.css'
