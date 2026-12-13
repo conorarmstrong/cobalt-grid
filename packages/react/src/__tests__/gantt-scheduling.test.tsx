@@ -180,3 +180,45 @@ describe('Gantt resources', () => {
     expect(host.querySelector('[data-resource-load]')).toBeNull();
   });
 });
+
+describe('Gantt working hours', () => {
+  const hours = { workHours: { start: '09:00', end: '17:00', breaks: [{ start: '12:00', end: '13:00' }] } };
+  const px = (id: string) => {
+    const el = bar(id)!.querySelector<HTMLElement>('[title]')!;
+    return { left: parseFloat(el.style.left), width: parseFloat(el.style.width) };
+  };
+
+  it('keeps day behaviour without working hours', async () => {
+    const rows = rowsOf([task('a', '2026-12-07', '2026-12-08')]);
+    await mount(<GanttView {...base} rows={rows} />);
+    // The end date is the moment the task ends, as before
+    expect(px('a').width).toBe(34);
+  });
+
+  it('draws bars as wide as the working time they hold', async () => {
+    const rows = rowsOf([task('a', '2026-12-07T09:00', '2026-12-07T17:00'), task('b', '2026-12-07T09:00', '2026-12-07T15:00')]);
+    await mount(<GanttView {...base} calendar={hours} rows={rows} />);
+    expect(px('a').width).toBeCloseTo(34, 5);
+    // Six hours on the clock hold five worked, as the lunch hour is not
+    expect(px('b').width).toBeCloseTo((300 / 420) * 34, 5);
+  });
+
+  it('snaps a bar that starts out of hours to working time', async () => {
+    const rows = rowsOf([task('a', '2026-12-07T07:00', '2026-12-07T18:00'), task('b', '2026-12-07T09:00', '2026-12-07T17:00')]);
+    await mount(<GanttView {...base} calendar={hours} rows={rows} />);
+    expect(px('a')).toEqual(px('b'));
+  });
+
+  it('plans hour tasks across days and offers datetimes', async () => {
+    const onSchedule = vi.fn();
+    const rows = rowsOf([
+      task('a', '2026-12-11T13:00', '2026-12-11T17:00'),
+      task('b', '2026-12-11T09:00', '2026-12-11T11:00', { deps: 'a' }),
+    ]);
+    await mount(<GanttView {...base} calendar={hours} autoSchedule onSchedule={onSchedule} rows={rows} />);
+    const apply = [...host.querySelectorAll('button')].find((b) => /schedule/i.test(b.textContent ?? ''));
+    expect(apply).toBeTruthy();
+    await act(async () => apply!.click());
+    expect(onSchedule).toHaveBeenCalledWith([{ rowId: 'b', start: '2026-12-14T09:00', end: '2026-12-14T11:00' }]);
+  });
+});
