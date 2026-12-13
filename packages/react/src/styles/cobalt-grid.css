@@ -3383,6 +3383,17 @@
   display: none;
 }
 
+.cg-formula-preview {
+  font-weight: 600;
+  margin-inline-start: 8px;
+  overflow-wrap: anywhere;
+}
+
+.cg-formula-preview-error {
+  color: var(--cg-danger);
+  font-weight: 400;
+}
+
 .cg-formula-mirror {
   font-family: ui-monospace, monospace;
   white-space: pre-wrap;

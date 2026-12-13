@@ -76,7 +76,7 @@ import { useHeaderFocus } from './grid/headerFocus.js';
 import { formulaBarText, formulasPart, percentToRatio, textPart } from '@cobalt-grid/core/internal';
 import { useSheetTools, type SheetToolProps } from '../hooks/useSheetTools.js';
 import { SheetDialogHost } from './grid/sheetDialogHost.js';
-import { FormulaRefsHost, createFormulaDraft, type FormulaAssistContext, type FormulaPointHost } from './grid/formulaPoint.js';
+import { FormulaRefsHost, LazyFormulaPreview, createFormulaDraft, type FormulaAssistContext, type FormulaPointHost } from './grid/formulaPoint.js';
 import { useClipboardKeys } from './grid/clipboardKeys.js';
 import { selectedRowsText } from './grid/copyRows.js';
 import { fillDownExtent, fillFromEdge } from './grid/fillRules.js';
@@ -846,6 +846,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
     onUndo,
     onRedo,
     unreadableMessage: (col) => t(unreadableKey(col)),
+    formulaProblemMessage: (detail) => (detail ? t('formulaProblem', { detail }) : t('formulaRefused')),
   });
   const {
     engine,
@@ -903,6 +904,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
   const [dragOverRowId, setDragOverRowId] = useState<RowId | null>(null);
   const [groupPanelOver, setGroupPanelOver] = useState(false);
   const [formulaBarValue, setFormulaBarValue] = useState('');
+  const [formulaBarFocus, setFormulaBarFocus] = useState(false);
   const [searchText, setSearchText] = useState(state.quickSearch);
   const searchTyped = useRef(false);
   const [announcement, setAnnouncement] = useState('');
@@ -1916,6 +1918,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
     draft: createFormulaDraft(),
     functions: () => [],
     names: () => [],
+    preview: () => null,
     t,
   }).current;
   rowCtx.gridId = gridId;
@@ -1957,6 +1960,10 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
   rowCtx.getCellFormat = sheet.getCellFormat;
   assistCtx.t = t;
   assistCtx.names = () => Object.keys(props.namedRanges ?? {});
+  assistCtx.preview = (text) => {
+    const at = stateRef.current.editingCell;
+    return at ? hook.previewFormula(text, at.rowIndex, at.colIndex) : null;
+  };
   assistCtx.functions = () => {
     // Typing a formula is reason enough to load them
     formulasPart.request();
@@ -2957,6 +2964,8 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
             placeholder={t('formulaPlaceholder')}
             aria-label={t('formulaLabel')}
             onChange={(e) => setFormulaBarValue(e.target.value)}
+            onFocus={() => setFormulaBarFocus(true)}
+            onBlur={() => setFormulaBarFocus(false)}
             onKeyDown={(e) => {
               e.stopPropagation();
               const active = stateRef.current.activeCell;
@@ -2984,6 +2993,16 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
               }
             }}
           />
+          {formulaBarFocus && props.enableFormulas !== false && formulaBarValue.startsWith('=') && (
+            <LazyFormulaPreview
+              text={formulaBarValue}
+              run={(text) => {
+                const at = stateRef.current.activeCell;
+                return at ? hook.previewFormula(text, at.rowIndex, at.colIndex) : null;
+              }}
+              t={t}
+            />
+          )}
         </div>
       ))}
 

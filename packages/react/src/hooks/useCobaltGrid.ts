@@ -116,6 +116,17 @@ export interface CellEditsResult {
   requested?: boolean;
 }
 
+/** What `validateFormula` is asked about. */
+export interface ValidateFormulaParams<T = Record<string, unknown>> {
+  /** The typed text, starting with `=`, with references as typed (`A1`) */
+  formula: string;
+  row: GridRow<T>;
+  column: ColumnDef<T>;
+}
+
+/** What `previewFormula` gives. */
+export type FormulaPreview = { ok: true; value: unknown } | { ok: false; message: string };
+
 export interface UseCobaltGridResult<T = Record<string, unknown>> {
   engine: GridEngine<T>;
   state: GridState<T>;
@@ -128,6 +139,8 @@ export interface UseCobaltGridResult<T = Record<string, unknown>> {
   history: HistoryManager;
   audit: AuditGovernanceManager;
   getEvaluatedValue: (rowIndex: number, colIndex: number) => unknown;
+  /** Reads typed formula text and works it out as if the cell held it, storing nothing. Null until formulas have loaded or when the cell takes none. */
+  previewFormula: (text: string, rowIndex: number, colIndex: number) => FormulaPreview | null;
   getRawFormulaOrValue: (rowIndex: number, colIndex: number) => unknown;
   /** Writes formulas as A1 text for the layout of an export. Rows pass through in positional mode. */
   prepareRowsForExport: (rows: GridRow<T>[], columns: ColumnDef<T>[]) => GridRow<T>[];
@@ -240,6 +253,13 @@ export interface UseCobaltGridOptions<T = Record<string, unknown>> extends GridO
   onBeforeCellChange?: (params: BeforeCellChangeParams<T>) => BeforeCellChangeResult;
   /** What to do with typed or pasted values a validator or the unreadable-entry check rejects. Default `'keep'`. */
   invalidEdits?: InvalidEdits;
+  /**
+   * Asked about each typed or pasted formula, after the built-in check that it can be read. Return a
+   * message, or `false`, to refuse it. Anything else passes it. What a refusal does follows `invalidEdits`.
+   */
+  validateFormula?: (params: ValidateFormulaParams<T>) => string | false | null | void;
+  /** The text for a formula that cannot be read, given the reason, or for one `validateFormula` refused without a message, given an empty reason. English when omitted. */
+  formulaProblemMessage?: (detail: string) => string;
   /**
    * Fired after rows are added, removed, moved or re-keyed, including by undo and redo
    * (source `'undo'` or `'redo'`). Cell edits are not reported.
@@ -738,6 +758,59 @@ export function useCobaltGrid<T = Record<string, unknown>>(
    * the `invalidEdits` mode, and says which cells may be written, which were refused and which were
    * held back as invalid.
    */
+  const validateFormulaRef = useRef(options.validateFormula);
+  validateFormulaRef.current = options.validateFormula;
+  const formulaProblemRef = useRef(options.formulaProblemMessage);
+  formulaProblemRef.current = options.formulaProblemMessage;
+
+  const previewFormula = useCallback(
+    (text: string, rowIndex: number, colIndex: number): FormulaPreview | null => {
+      const row = state.visibleRows[rowIndex];
+      const col = state.visibleColumns[colIndex];
+      if (!formulaEngine || !row || !col || options.enableFormulas === false || col.formulas === false || !text.startsWith('=')) return null;
+      if (stable) {
+        const s = engine.getState();
+        sheet.setData(s.rawRows, s.columns);
+        sheet.setView(s.visibleRows, s.visibleColumns);
+        return sheet.probe(text, row, col);
+      }
+      return formulaEngine.probe(text, provider, { row: rowIndex, col: colIndex });
+    },
+    [engine, formulaEngine, options.enableFormulas, provider, sheet, stable, state.visibleRows, state.visibleColumns]
+  );
+
+  /** The reason typed formula text is invalid, or null. Reading it needs the formula code, so before that only `validateFormula` speaks. */
+  const formulaProblem = useCallback(
+    (text: string, row: GridRow<T>, col: ColumnDef<T>): string | null => {
+      if (options.enableFormulas === false || col.formulas === false) return null;
+      const say = (detail: string) => formulaProblemRef.current?.(detail) ?? createTranslator()(detail ? 'formulaProblem' : 'formulaRefused', { detail });
+      if (formulaEngine) {
+        let read: FormulaPreview;
+        if (stable) {
+          const s = engine.getState();
+          sheet.setData(s.rawRows, s.columns);
+          sheet.setView(s.visibleRows, s.visibleColumns);
+          read = sheet.probe(text, row, col, false);
+        } else {
+          read = formulaEngine.probe(text, provider, undefined, false);
+        }
+        if (!read.ok) return say(read.message);
+      }
+      const ask = validateFormulaRef.current;
+      if (!ask) return null;
+      let answer: string | false | null | void;
+      try {
+        answer = ask({ formula: text, row, column: col });
+      } catch {
+        // A check that throws cannot be trusted to have allowed this
+        answer = false;
+      }
+      if (answer === false || answer === '') return say('');
+      return typeof answer === 'string' ? answer : null;
+    },
+    [engine, formulaEngine, options.enableFormulas, provider, sheet, stable]
+  );
+
   const flowGate = flow.gate;
   const gateCellChanges = useCallback(
     <E extends PendingCellEdit<T>>(edits: E[], source: CellChangeSource, send = true) => {
@@ -748,6 +821,7 @@ export function useCobaltGrid<T = Record<string, unknown>>(
           mode: invalidEditsRef.current,
           readOnly: engine.getState().readOnly,
           unreadable: (col) => unreadableMessageRef.current?.(col) ?? createTranslator()(unreadableKey(col)),
+          formula: formulaProblem,
           shown,
         }),
         source,
@@ -756,7 +830,7 @@ export function useCobaltGrid<T = Record<string, unknown>>(
         send
       );
     },
-    [engine, flowGate, sheet, stable]
+    [engine, flowGate, formulaProblem, sheet, stable]
   );
 
   const commitCellEdit = useCallback(
@@ -1428,6 +1502,7 @@ export function useCobaltGrid<T = Record<string, unknown>>(
     history,
     audit,
     getEvaluatedValue,
+    previewFormula,
     getRawFormulaOrValue,
     prepareRowsForExport,
     valuesForExport,

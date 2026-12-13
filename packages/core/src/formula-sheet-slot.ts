@@ -23,6 +23,8 @@ export interface SheetEvaluator<T> {
   servable(r: number, c: number): boolean;
   value(r: number, c: number): unknown;
   evaluate(row: GridRow<T>, col: ColumnDef<T>, bound: string): unknown;
+  /** Reads and works out bound formula text as if `row` and `col` held it, storing nothing. See `FormulaEngine.probe`. */
+  probe(row: GridRow<T>, col: ColumnDef<T>, bound: string, evaluate: boolean): { ok: true; value: unknown } | { ok: false; message: string };
 }
 
 type Factory = <T>(host: SheetHost<T>, incremental: boolean) => SheetEvaluator<T>;

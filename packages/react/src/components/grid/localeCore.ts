@@ -109,6 +109,8 @@ export const CORE_LOCALE_TEXT = {
   descending: 'descending',
   toolbarLabel: 'Grid toolbar',
   formulaLabel: 'Formula',
+  formulaProblem: 'The formula cannot be read: {detail}',
+  formulaRefused: 'The formula is not allowed.',
   remoteCursorOn: '{name} is on this cell',
   remoteCursorsJoined: '{names} joined',
   remoteCursorsLeft: '{names} left',

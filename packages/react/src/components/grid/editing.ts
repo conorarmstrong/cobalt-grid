@@ -3,7 +3,7 @@ import type { CellMutation, ColumnDef, GridEngine, GridRow, GridState, RowId } f
 import { getCellValue, isCellEditable, isColumnFormulaEnabled } from '@cobalt-grid/core';
 import type { BeforeCellChangeParams, BeforeCellChangeResult, InvalidEdits } from '../../hooks/cellEditGate.js';
 import type { EditChange } from '../../hooks/editFlow.js';
-import type { PasteResult, UseCobaltGridResult } from '../../hooks/useCobaltGrid.js';
+import type { PasteResult, UseCobaltGridResult, ValidateFormulaParams } from '../../hooks/useCobaltGrid.js';
 import type { CellEditorParams, EditMove } from './GridRow.js';
 import { parseEntryText } from '../../hooks/cellEditGate.js';
 import type { Translate } from './locale.js';
@@ -68,6 +68,11 @@ export interface CobaltGridEditingProps<T = Record<string, unknown>> {
    * message. `'revert'` puts the old value back and shows a notice. Paste and fill skip such cells and count them.
    */
   invalidEdits?: InvalidEdits;
+  /**
+   * Asked about each typed or pasted formula, after the built-in check that it can be read. Return a
+   * message, or `false`, to refuse it. Anything else passes it. What a refusal does follows `invalidEdits`.
+   */
+  validateFormula?: (params: ValidateFormulaParams<T>) => string | false | null | void;
   /** `'cell'` (default) edits one cell. `'row'` opens an editor in every editable cell of the row and saves them together. */
   editMode?: 'cell' | 'row';
   /** Called before a row edit opens. Return `false` to stop it. */

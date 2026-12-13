@@ -1,5 +1,6 @@
 import React, { useEffect, useSyncExternalStore } from 'react';
 import { formulaAssistPart } from '../lazyParts.js';
+import type { FormulaPreview } from '../../hooks/useCobaltGrid.js';
 import type { Translate } from './locale.js';
 
 // The part of formula editing that is there from the first draw: a holder for the text being
@@ -42,6 +43,8 @@ export interface FormulaAssistContext {
   functions: () => string[];
   /** Named ranges */
   names: () => string[];
+  /** Reads and works out typed formula text for the cell being edited, storing nothing. Null when it cannot say yet. */
+  preview: (text: string) => FormulaPreview | null;
   t: Translate;
 }
 
@@ -75,4 +78,20 @@ export function LazyFormulaAssist(props: FormulaAssistProps) {
   }, []);
   const part = formulaAssistPart.get();
   return part ? <part.FormulaAssist {...props} /> : null;
+}
+
+export interface FormulaPreviewProps {
+  text: string;
+  run: (text: string) => FormulaPreview | null;
+  t: Translate;
+}
+
+/** The result of the formula being typed, or why it cannot be read. Shown by the cell editor and the formula bar. */
+export function LazyFormulaPreview(props: FormulaPreviewProps) {
+  useSyncExternalStore(formulaAssistPart.subscribe, formulaAssistPart.status, idle);
+  useEffect(() => {
+    formulaAssistPart.request();
+  }, []);
+  const part = formulaAssistPart.get();
+  return part ? <part.FormulaPreviewText {...props} /> : null;
 }

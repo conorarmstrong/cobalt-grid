@@ -60,9 +60,15 @@ export function invalidEntryMessage<T>(
   value: unknown,
   row: GridRow<T>,
   col: ColumnDef<T>,
-  unreadable: (col: ColumnDef<T>) => string
+  unreadable: (col: ColumnDef<T>) => string,
+  formula?: (text: string, row: GridRow<T>, col: ColumnDef<T>) => string | null
 ): string | null {
   if (isUnreadableEntry(value, col)) return unreadable(col);
+  // A formula that cannot be read, or that the app refuses, is invalid whatever the column's validators say
+  if (formula && typeof value === 'string' && value.startsWith('=')) {
+    const problem = formula(value, row, col);
+    if (problem !== null) return problem;
+  }
   const res = validateCellValue(value, row, col);
   return !res.valid && res.severity !== 'warning' ? (res.message ?? '') || unreadable(col) : null;
 }
@@ -83,6 +89,8 @@ export function applyChangeGate<T, E extends PendingCellEdit<T>>(
     /** Refuses every change but undo and redo */
     readOnly?: boolean;
     unreadable: (col: ColumnDef<T>) => string;
+    /** A message when typed formula text cannot be read or is refused, otherwise null */
+    formula?: (text: string, row: GridRow<T>, col: ColumnDef<T>) => string | null;
     shown: (row: GridRow<T>, col: ColumnDef<T>, stored: unknown) => unknown;
   }
 ): GateResult<E> {
@@ -129,7 +137,7 @@ export function applyChangeGate<T, E extends PendingCellEdit<T>>(
   }
   for (const e of passed) {
     const group = byRow.get(rowOf(e)) as E[];
-    const message = invalidEntryMessage(e.value, candidateRow(e.row, group), e.col, opts.unreadable);
+    const message = invalidEntryMessage(e.value, candidateRow(e.row, group), e.col, opts.unreadable, opts.formula);
     if (message === null) out.accepted.push(e);
     else out.invalid.push({ edit: e, message });
   }

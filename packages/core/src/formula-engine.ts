@@ -3444,6 +3444,25 @@ export class FormulaEngine {
     return res;
   }
 
+  /**
+   * Reads formula text and, unless `evaluate` is false, works it out, without storing anything.
+   * `ok: false` carries the reason the text cannot be read. A formula that reads but fails, such as
+   * `=1/0`, is `ok: true` with a `FormulaError` as `value`.
+   */
+  public probe(
+    formula: string,
+    provider: FormulaCellProvider,
+    origin?: { row: number; col: number },
+    evaluate = true
+  ): { ok: true; value: unknown } | { ok: false; message: string } {
+    try {
+      this.parse(formula);
+      return { ok: true, value: evaluate ? this.evaluate(formula, provider, origin) : undefined };
+    } catch (e) {
+      return { ok: false, message: e instanceof FormulaError ? (e.detail ?? e.code) : e instanceof Error ? e.message : String(e) };
+    }
+  }
+
   #evalFormula(formula: string, cx: EvalCtx, origin?: { row: number; col: number }): unknown {
     const originKey = origin ? visitKey(cx, origin.row, origin.col) : null;
     this.stats.evaluations++;
