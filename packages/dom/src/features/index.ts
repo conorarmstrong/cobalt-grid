@@ -2,3 +2,4 @@
 export { richContent, RICH_TYPES, safeSrc } from './rich-content.js';
 export { cellButtons } from './cell-buttons.js';
 export { spans } from './spans.js';
+export { cellDecor } from './cell-decor.js';

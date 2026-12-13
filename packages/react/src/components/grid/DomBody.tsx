@@ -79,7 +79,6 @@ function unsupported<T>(i: SupportInput<T>): string | null {
   if (f.flash) return 'flash: cell flash (step 5)';
   if (f.rowStyling) return 'rowStyling: getRowClass and getRowStyle (step 5)';
   if (f.caption) return 'captions: row captions (step 5)';
-  if (f.notes || f.cellFormat) return 'notes: notes and conditional formats (step 5)';
   if (f.find) return 'findHighlight: find marks (step 5)';
   if (f.remote) return 'remoteCursors: remote cursor marks (step 5)';
   if (f.cellMarks) return 'selectionTools: range tools marks (step 7)';
@@ -101,8 +100,6 @@ function unsupported<T>(i: SupportInput<T>): string | null {
   if (state.editingCell && f.rowEditing) return 'rowEditing: row edit mode (step 6)';
   for (const col of layout.columns) {
     const c = col as CobaltGridColumn<T>;
-    if (c.cellClass || c.cellStyle) return 'cellDecor: cellClass and cellStyle (step 5)';
-    if (c.tooltip) return 'tooltips: cell tooltips (step 5)';
     if (c.flashOnChange) return 'flash: flashOnChange (step 5)';
     if (c.wrapText ?? c.autoHeight) return 'wrapText: wrapped cells (step 5)';
     if (c.editorPlacement === 'popup' || c.editorPlacement === 'dialog') return 'editorPlacement: pop-up and dialog editors (step 6)';
@@ -122,6 +119,7 @@ export interface DomMemo {
   rowVersion?: unknown;
   cellButtons?: unknown;
   spans?: { map: unknown; value: NonNullable<ViewOptions<never>['spans']> };
+  sheetCells?: { note: unknown; format: unknown; value: unknown };
   hook?: unknown;
   rowCtx?: unknown;
   scroll?: (v: ViewportSnapshot, o: ScrollArgs<never>) => void;
@@ -167,7 +165,6 @@ export function plan<T>(memo: DomMemo, i: DomPlanInput<T>): { reason: string | n
       autoHeight: Boolean((props as { autoHeight?: boolean }).autoHeight),
       footers: state.visibleColumns.some((c) => c.footer !== undefined && c.footer !== null),
       flash: i.flash.size > 0,
-      notes: i.sheet.notes.length > 0 || i.sheet.formats.length > 0 || Boolean(props.colourScales?.length),
       find: Boolean(i.find.highlight),
       remote: i.remote.size > 0,
       cellMarks: (i.marks?.length ?? 0) > 0,
@@ -192,7 +189,7 @@ export function plan<T>(memo: DomMemo, i: DomPlanInput<T>): { reason: string | n
   // The marks of changes a server has not accepted. Without any, the view has none to ask about, and a grid with none draws the quick way.
   const pc = state.pendingChanges;
   const hasChanges = Object.keys(pc.cells).length > 0 || Object.keys(pc.rows).length > 0 || Object.keys(pc.rejections).length > 0 || Object.keys(pc.elsewhere).length > 0;
-  const m = memo as { hook: UseCobaltGridResult<T>; rowCtx: RowContext<T>; change?: NonNullable<ViewOptions<T>['change']>; rowVersion?: NonNullable<ViewOptions<T>['rowVersion']>; cellButtons?: NonNullable<ViewOptions<T>['cellButtons']>; spans?: DomMemo['spans'] };
+  const m = memo as { hook: UseCobaltGridResult<T>; rowCtx: RowContext<T>; change?: NonNullable<ViewOptions<T>['change']>; rowVersion?: NonNullable<ViewOptions<T>['rowVersion']>; cellButtons?: NonNullable<ViewOptions<T>['cellButtons']>; spans?: DomMemo['spans']; sheetCells?: DomMemo['sheetCells'] };
   m.hook = hook;
   m.rowCtx = rowCtx;
   // These keep their identity for the life of the grid and read the latest hook and context when asked
@@ -206,6 +203,16 @@ export function plan<T>(memo: DomMemo, i: DomPlanInput<T>): { reason: string | n
     let widest = 1;
     for (const v of spanMap.values()) if (v.colSpan > widest) widest = v.colSpan;
     m.spans = { map: spanMap, value: { get: (ri, ci) => spanMap.get(`${ri}:${ci}`), maxColSpan: widest } };
+  }
+  // The notes and conditional formats come from the sheet tools, whose functions change when the notes or the rules do
+  const hasSheetCells = i.sheet.notes.length > 0 || i.sheet.formats.length > 0 || Boolean(props.colourScales?.length);
+  if (hasSheetCells && (m.sheetCells?.note !== rowCtx.getNote || m.sheetCells?.format !== rowCtx.getCellFormat)) {
+    const { getNote, getCellFormat } = rowCtx;
+    m.sheetCells = {
+      note: getNote,
+      format: getCellFormat,
+      value: { note: (row: GridRow<T>, col: ColumnDef<T>) => getNote?.(row, col), format: (row: GridRow<T>, col: ColumnDef<T>) => getCellFormat?.(row, col) as Record<string, string | number> | undefined },
+    };
   }
   const attrs: Record<string, string | undefined> = {};
   for (const k of Object.keys(i.gridAttrs)) {
@@ -246,6 +253,7 @@ export function plan<T>(memo: DomMemo, i: DomPlanInput<T>): { reason: string | n
       change: hasChanges ? m.change : undefined,
       rowVersion: m.rowVersion,
       cellButtons: rowCtx.copyCell || rowCtx.openReader ? m.cellButtons : undefined,
+      sheetCells: hasSheetCells ? (m.sheetCells!.value as ViewOptions<T>['sheetCells']) : undefined,
       spans: spanMap ? (m.spans!.value as ViewOptions<T>['spans']) : undefined,
     },
   };

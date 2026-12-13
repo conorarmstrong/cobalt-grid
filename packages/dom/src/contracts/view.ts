@@ -88,6 +88,11 @@ export interface FeatureViewOptions<T> {
   cardView?: boolean | Record<string, unknown>;
   /** The handle at the corner of the last range: 'fill' drags a fill, 'range' grows the range. False for none. Drawn by the view, worked by the gestures. */
   fillHandle?: 'fill' | 'range' | false;
+  /** The notes and conditional formats of the sheet tools. `format` gives the style a rule puts on a cell. Absent: none. */
+  sheetCells?: {
+    note(row: GridRow<T>, col: ColumnDef<T>): string | undefined;
+    format(row: GridRow<T>, col: ColumnDef<T>): Record<string, string | number> | undefined;
+  };
   /** The spans of the cells as the adapter resolves them (column rules, auto merge, sheet merges), by body row and column index. Absent: no spans. */
   spans?: { get(ri: number, ci: number): { colSpan: number; rowSpan: number; covered: boolean } | undefined; maxColSpan: number };
   /** What the copy and read-more buttons of a cell do. Absent: the grid draws no such buttons. */

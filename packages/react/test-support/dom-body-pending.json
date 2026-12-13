@@ -152,15 +152,6 @@
         "selection-tools.test.tsx": 11
       }
     },
-    "notes": {
-      "step": 5,
-      "needs": "notes and conditional formats",
-      "tests": 10,
-      "files": {
-        "sheet-tools.test.tsx": 9,
-        "export-shaping.test.tsx": 1
-      }
-    },
     "columnFeatures": {
       "step": 5,
       "needs": "responsive columns and pinned area widths",
@@ -266,29 +257,12 @@
         "row-features.test.tsx": 2
       }
     },
-    "cellDecor": {
-      "step": 5,
-      "needs": "cellClass and cellStyle",
-      "tests": 2,
-      "files": {
-        "dom-contract.test.tsx": 1,
-        "calculated-columns.test.tsx": 1
-      }
-    },
     "rowPinning": {
       "step": 5,
       "needs": "the pinned row menu",
       "tests": 2,
       "files": {
         "row-pinning.test.tsx": 2
-      }
-    },
-    "tooltips": {
-      "step": 5,
-      "needs": "cell tooltips",
-      "tests": 1,
-      "files": {
-        "dom-contract.test.tsx": 1
       }
     },
     "autoHeight": {
