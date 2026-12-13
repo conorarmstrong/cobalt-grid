@@ -208,7 +208,7 @@ export function createGridView<T>(host: HTMLElement, input: GridViewInput<T>): G
   };
   /** Installs the features the options need, and the gestures. The code is a part, so a grid with none never holds it. */
   const settleFeatures = () => {
-    if (input.features.length === 0 && input.gestures.length === 0) return;
+    if (input.features.length === 0 && input.gestures.length === 0 && installed.size === 0) return;
     const F = late.features;
     if (!F) {
       askLate('features');
@@ -276,7 +276,8 @@ export function createGridView<T>(host: HTMLElement, input: GridViewInput<T>): G
   const asked = new Set<LateName>();
   let poolCount = 0;
   /** The centre columns drawn, as `[start, end)` */
-  let colWindow: [number, number] = [0, 0];
+  let colStart0 = 0;
+  let colEnd0 = 0;
   function askLate(name: LateName): void {
     if (asked.has(name)) return;
     asked.add(name);
@@ -335,7 +336,7 @@ export function createGridView<T>(host: HTMLElement, input: GridViewInput<T>): G
     if (extra) for (const k of Object.keys(extra)) attrs[k] = extra[k] ?? null;
     const active = s.activeCell;
     const ci = active?.colIndex ?? 0;
-    const drawn = active !== null && geoRowDrawn(active.rowIndex) && (ci < g.layout.leftCount || ci >= g.layout.centerEnd || (ci >= colWindow[0] && ci < colWindow[1]));
+    const drawn = active !== null && geoRowDrawn(active.rowIndex) && (ci < g.layout.leftCount || ci >= g.layout.centerEnd || (ci >= colStart0 && ci < colEnd0));
     const descendant = opts.activeDescendant || (drawn ? `${opts.gridId}-active` : null);
     attrs['aria-activedescendant'] = descendant || null;
     syncAttrs(host, attrs, hostPrev.attrs);
@@ -362,6 +363,8 @@ export function createGridView<T>(host: HTMLElement, input: GridViewInput<T>): G
   const waiting = (ri: number, serverSide: boolean): GridRow<T> | undefined => {
     if (!serverSide) return undefined;
     let row = placeholders.get(ri);
+    // Placeholders of rows far from the window are let go, so a long scroll does not keep them all
+    if (placeholders.size > 999) placeholders.clear();
     if (!row) placeholders.set(ri, (row = { id: `loading:${ri}`, data: {} as T, kind: 'loading' } as GridRow<T>));
     return row;
   };
@@ -421,7 +424,8 @@ export function createGridView<T>(host: HTMLElement, input: GridViewInput<T>): G
       } else lastVirtualTop = scale.virtualTop;
       const range = virt.computeViewport(scale.virtualTop, 0, bodyHeight || 1, size.width).rowRange;
       const [colStart, colEnd] = computeCenterColumnRange(layout, scrollLeft, size.width, opts.columnOverscan === Infinity ? Infinity : opts.columnOverscan);
-      colWindow = [colStart, colEnd];
+      colStart0 = colStart;
+      colEnd0 = colEnd;
       geo = { layout, scale, width: size.width, height: size.height, bodyHeight, headerHeight, bottomHeight, scrollTop, scrollLeft };
       const ariaBase = opts.hideHeader ? 1 : layout.bandRows + 2;
       if (wasDirty & Dirty.COLUMNS || wasDirty & Dirty.OPTIONS || wasDirty & Dirty.FEATURES) contentBuilders = new Map();
@@ -454,8 +458,6 @@ export function createGridView<T>(host: HTMLElement, input: GridViewInput<T>): G
         order.push(rec);
         used.add(rec);
       }
-      // A placeholder for a row that has left the window is not kept
-      if (placeholders.size > 0) for (const k of placeholders.keys()) if (k < range.startIndex || k > range.endIndex) placeholders.delete(k);
       // Rows held by the active cell, an editor or `keepAlive` stay drawn outside the window. A part does it, which a grid that needs no holds never loads.
       const keepers = late.keepAlive && opts.keepRows !== false ? late.keepAlive.keepers(state, rowCount, held) : null;
       let extra = false;
@@ -923,13 +925,6 @@ export function createGridView<T>(host: HTMLElement, input: GridViewInput<T>): G
       // A grid that came to need a feature has it added. The ones it needs are installed on the next frame.
       if (next.features && next.features !== input.features) {
         input.features = next.features;
-        // A feature that is no longer asked for is let go
-        for (const [id, h] of installed) {
-          if (next.features.some((f) => f.id === id)) continue;
-          h.dispose?.();
-          installed.delete(id);
-          featureState.loading.delete(id);
-        }
         rebuildHooks();
         mask |= Dirty.FEATURES | Dirty.DATA | Dirty.COLUMNS | Dirty.ROWS;
       }
@@ -1052,7 +1047,7 @@ export function createGridView<T>(host: HTMLElement, input: GridViewInput<T>): G
 
   rebuildHooks();
   // The parts a grid is likely to need are asked for once the first frame is drawn
-  if (!late.slow || !late.geometry || !late.events) latePreload('slow', 'geometry', 'events');
+  if (!late.slow || !late.geometry) latePreload('slow', 'geometry', 'events');
   // The first paint reads the chrome after it has been attached, so a second one may follow at once
   if (shell === 1) paint();
   else for (let i = 0; i < 3 && dirty && !destroyed; i++) paint();

@@ -39,19 +39,15 @@ export function slotRuns(rec: { slotHosts: Map<string, HTMLElement>; cellHost: M
      * and a plain cell that appears or goes between two runs does not remake the cells of the later one.
      */
     slot(list: HTMLElement[], cellKey: string): HTMLElement {
-      if (!now) rec.cellHost = now = new Map();
+      now ??= rec.cellHost = new Map();
       if (host && into === list) {
         now.set(cellKey, hostKey);
         return host;
       }
       let key = was.get(cellKey);
-      if (key === undefined || used.has(key) || !rec.slotHosts.has(key)) {
+      if (!key || used.has(key)) {
         key = undefined;
-        for (const k of rec.slotHosts.keys()) {
-          if (used.has(k)) continue;
-          key = k;
-          break;
-        }
+        for (const k of rec.slotHosts.keys()) if (!used.has(k)) key ??= k;
         key ??= `r:${cellKey}`;
       }
       let h = rec.slotHosts.get(key);

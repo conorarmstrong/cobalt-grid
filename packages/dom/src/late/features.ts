@@ -53,6 +53,14 @@ function settle<T>(e: FeatureEnv<T>, st: FeatureState): void {
     return f.install(context());
   };
   let changed = false;
+  // A feature that is no longer asked for is let go
+  for (const [id, h] of installed) {
+    if (e.features.some((f) => f.id === id)) continue;
+    h.dispose?.();
+    installed.delete(id);
+    st.loading.delete(id);
+    changed = true;
+  }
   for (const f of e.features) {
     if (installed.has(f.id)) continue;
     if (!f.needed(e.opts(), engine.getState())) continue;
