@@ -14,15 +14,21 @@ const outFeatures = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '
 const INCLUDE = /\.cg-(header|floating-filter|resize-handle|sort-|drop-(before|after)|pinned-(left|right)|center(?![-\w])|cell-center-zone|clearable|clear-btn|checkbox|cell-util|cell-rownum|rn-corner|icon)/;
 const EXCLUDE = /\.cg-(root|row|cell-active|body|col-hover|cell-in-range)|\.cg-cell(?![-\w])(?!\.cg-cell-center-zone)|cg-floating-operator/;
 
-/** Rules only the features use: floating filters, clear buttons, check-all boxes, summaries, rename boxes, wrapped and vertical titles, drop marks, the row number corner. */
+/** Rules only the features use, and the interactive ones: floating filters, clear buttons, check-all boxes, summaries, rename boxes, wrapped and vertical titles, drop marks, the row number corner. */
 const FEATURE = /\.cg-(floating-filter|clearable|clear-btn|header-(rename|summary|check|vertical|wrap|icon)|drop-(before|after)|rn-corner|cell-rownum|icon-custom)/;
+
+/** Rules that change how the header answers the pointer or the keys: hover, focus, touch, forced colours, state marks. The first draw does not need them. */
+const INTERACTIVE = /:hover|:focus|::after|-focused|\[data-col-key\]|cg-state-marks/;
+const INTERACTIVE_CONTEXT = /hover:none|forced-colors/;
+const INTERACTIVE_BODY = /touch-callout/;
 
 export function headerCss(features = false) {
   const split = (s) => s.split(',');
   const rules = [];
   for (const r of parseRules(concatCss())) {
     const parts = r.key.split(' > ');
-    const sels = split(parts[parts.length - 1]).filter((s) => INCLUDE.test(s) && !EXCLUDE.test(s) && FEATURE.test(s) === features);
+    const late = (s) => FEATURE.test(s) || INTERACTIVE.test(s) || INTERACTIVE_CONTEXT.test(parts.slice(0, -1).join(' ')) || INTERACTIVE_BODY.test(r.body);
+    const sels = split(parts[parts.length - 1]).filter((s) => INCLUDE.test(s) && !EXCLUDE.test(s) && late(s) === features);
     if (sels.length === 0 || parts[parts.length - 1].startsWith('@')) continue;
     let text = `${sels.join(',')}{${r.body}}`;
     for (const ctx of parts.slice(0, -1).reverse()) text = `${ctx}{${text}}`;

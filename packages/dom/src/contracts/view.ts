@@ -1,0 +1,259 @@
+import type { ColumnDef, ColumnKey, GridEngine, GridRow, RowId } from '@cobalt-grid/core';
+import type { ClipboardKeyHandlers, EditRules, EditSessionDeps, KeyContext as CoreKeyContext, KeyHandler as CoreKeyHandler } from '@cobalt-grid/core/internal';
+import type { RowScale } from '../layout.js';
+import type { EditorRef, EditorSpec } from './editor.js';
+import type { CssPartName, FeatureRef, RenderFeature } from './feature.js';
+import type { GestureRef, GestureSpec } from './gesture.js';
+import type { CellParams } from './model.js';
+import type { GridSlotHost } from './slots.js';
+
+/** Dirty bits. One frame clears all of them. */
+export const Dirty = {
+  /** Cell values changed (`state.dataVersion`) */
+  DATA: 1,
+  /** visibleRows, pinned rows, row heights, expansion */
+  ROWS: 2,
+  /** visibleColumns, widths, pins, order */
+  COLUMNS: 4,
+  /** activeCell, selectionRanges, selectedRowIds */
+  SELECTION: 8,
+  /** editingCell, validation, pending changes */
+  EDIT: 16,
+  SCROLL: 32,
+  SIZE: 64,
+  /** update() changed a view option */
+  OPTIONS: 128,
+  /** A feature asked for decor to be rebuilt (flash, find, remote cursors) */
+  DECOR: 256,
+  /** A feature loaded or was dropped */
+  FEATURES: 512,
+} as const;
+export type DirtyMask = number;
+
+export type Dir = 'ltr' | 'rtl';
+
+/** The key handler types of core, with the renderer's view filled in */
+export type KeyContext<T> = CoreKeyContext<T, GridView<T>>;
+export type KeyHandler<T> = CoreKeyHandler<T, GridView<T>>;
+
+/**
+ * View options. Names equal the React prop names, so the adapter maps one to one.
+ * Compared key by key with Object.is. A changed function identity counts as a change.
+ */
+export interface CoreViewOptions {
+  gridId: string;
+  rowHeight: number;
+  rowOverscan: number;
+  columnOverscan: number;
+  defaultColumnWidth: number;
+  zoom: number;
+  dir: Dir;
+  hideHeader: boolean;
+  testIds: boolean;
+  /** Locale lookup from the shared catalogue */
+  t: (key: string, vars?: Record<string, unknown>) => string;
+  /** Utility columns, as `computeColumnLayout` takes them */
+  rowDrag: boolean;
+  rowDragRight: boolean;
+  rowSelect: boolean;
+  rowSelectRight: boolean;
+  pinCaps?: { left?: number; right?: number };
+  readOnly: boolean;
+  context?: unknown;
+}
+
+/**
+ * Options that feature modules read. Declared here up front, so the adapters map them before the features exist.
+ * Append-only: a stream adds a key through a contract PR.
+ */
+export interface FeatureViewOptions<T> {
+  stripedRows?: boolean;
+  rowLines?: boolean;
+  columnLines?: boolean;
+  getRowClass?: (row: GridRow<T>, index: number) => string | string[] | undefined;
+  getRowStyle?: (row: GridRow<T>, index: number) => Record<string, string | number> | undefined;
+  density?: 'compact' | 'standard' | 'comfortable';
+  wrapText?: boolean;
+  autoHeight?: boolean;
+  highlightHoveredColumn?: boolean;
+  rowNumbers?: boolean | { width?: number };
+  frozenRows?: number;
+  stickyGroupRows?: boolean;
+  stickyTotals?: boolean;
+  isFullWidthRow?: (row: GridRow<T>) => boolean;
+  autoMergeColumns?: ColumnKey[] | boolean;
+  tooltips?: boolean;
+  find?: { query: string; current?: { rowId: RowId; colKey: ColumnKey } } | null;
+  remoteCursors?: ReadonlyArray<{ id: string; name: string; color: string; cell?: { rowId: RowId; colKey: ColumnKey } }>;
+  cardView?: boolean | Record<string, unknown>;
+  /** Anything a feature needs that has no typed key yet. Not for adapters to rely on. */
+  extra?: Readonly<Record<string, unknown>>;
+}
+
+export type ViewOptions<T> = CoreViewOptions & FeatureViewOptions<T>;
+
+export interface GridViewInput<T> {
+  engine: GridEngine<T>;
+  options: ViewOptions<T>;
+  /** Framework content. React: portals. Element: mountCell. */
+  slots?: GridSlotHost<T>;
+  /** DOM-level renderer, the element's contract: a string, a Node or null. Checked after `slots.wantsCell()`. */
+  renderCell?: (p: CellParams<T>) => string | Node | null;
+  /** Where popups and dialogs go. document.body by default. The element passes its shadow root. */
+  overlayRoot?: Node;
+  /** true: the view adds native listeners (element). false: the adapter calls `dispatch` (React). */
+  listen: boolean;
+  callbacks: GridViewCallbacks<T>;
+  /** Eager modules or lazy references. The order in the array is the hook order. */
+  features: ReadonlyArray<RenderFeature<T> | FeatureRef<T>>;
+  /** Editors and gestures register the same way */
+  editors: ReadonlyArray<EditorSpec<T> | EditorRef<T>>;
+  gestures: ReadonlyArray<GestureSpec<T> | GestureRef<T>>;
+  /** Ordered key handlers that run before the view's own (find, sheet tools, chrome shortcuts) */
+  keyHandlers: ReadonlyArray<KeyHandler<T>>;
+  /** Adopts a CSS part. Element: insert at the parts.json index. React: nothing, the full sheet is global. */
+  adoptCss: (part: CssPartName) => void;
+  /** Test seam only. Defaults: requestAnimationFrame, ResizeObserver, element.getBoundingClientRect. */
+  env?: Partial<ViewEnv>;
+}
+
+// `createGridView<T>(host: HTMLElement, input: GridViewInput<T>): GridView<T>` is step 4's. The rules of the contract:
+// - The host is `.cg-viewport`. The view writes role, aria-*, tabindex, aria-activedescendant and CSS variables in `style`, and
+//   every child except the adapter's own. It never sets `class` on the host. It toggles state classes on `.cg-body`.
+// - It paints once, synchronously, before it returns. `destroy()` removes every listener, observer, timer and owned node,
+//   detaches every live slot, then calls `flush()` on the slot host, and is idempotent.
+// - Engine emit and `update()` paint synchronously. Scroll and resize use one rAF. Inside `dispatch` the view marks only,
+//   then flushes once when the outermost `dispatch` returns. A paint never runs inside another paint.
+// - React code must not call the view during render.
+
+export interface ViewportSnapshot {
+  scrollTop: number;
+  /** Normalised: 0 at the start edge in both directions */
+  scrollLeft: number;
+  width: number;
+  height: number;
+  bodyHeight: number;
+  headerHeight: number;
+  /** Inclusive row range drawn, overscan included */
+  rowStart: number;
+  rowEnd: number;
+  /** Half-open centre column range drawn */
+  colStart: number;
+  colEnd: number;
+  scale: RowScale;
+  zoom: number;
+  dir: Dir;
+  /** Counts up on every frame that changed any field above */
+  frame: number;
+}
+
+export type HitPart =
+  | 'cell' | 'fillHandle' | 'expand' | 'rowDragHandle' | 'rowResizeEdge' | 'rowSelect' | 'rowNumber'
+  | 'copyButton' | 'editor' | 'slotContent' | 'detail' | 'fullWidth' | 'empty';
+
+export interface CellHit {
+  zone: 'body' | 'pinnedTop' | 'pinnedBottom' | 'band';
+  /** Index into visibleRows, or into pinnedTopRows or pinnedBottomRows for those zones */
+  ri: number;
+  /** Index into visibleColumns. -1 for a utility cell or a full-width row. */
+  ci: number;
+  rowId: RowId;
+  colKey: ColumnKey | null;
+  part: HitPart;
+  cellEl: HTMLElement | null;
+  rowEl: HTMLElement;
+}
+
+export interface PointOptions {
+  /** Clamp a point outside the body to the nearest edge cell, for drags. Default false. */
+  clamp?: boolean;
+  /** Include pinned top and bottom rows. Default true. */
+  pinnedRows?: boolean;
+}
+
+/** The events the view reads. React forwards them from its props, and the element listens for them. */
+export type DomEventType =
+  | 'keydown' | 'copy' | 'cut' | 'paste' | 'scroll'
+  | 'pointerdown' | 'mousedown' | 'mouseover' | 'mouseout' | 'click' | 'dblclick' | 'contextmenu'
+  | 'dragstart' | 'dragover' | 'drop' | 'focusin' | 'focusout' | 'wheel';
+
+export interface ViewDom {
+  /** The host */
+  viewport: HTMLElement;
+  /** .cg-header */
+  header: HTMLElement;
+  /** .cg-body */
+  body: HTMLElement;
+  /** .cg-body-rows */
+  rows: HTMLElement;
+  /** An absolutely positioned layer over the body that scrolls with it, for range edges, drop marks and handles */
+  bodyLayer: HTMLElement;
+  /** A fixed layer over the viewport that does not scroll, for overlays and sticky extras */
+  viewportLayer: HTMLElement;
+  /** Popups and dialogs. Inside overlayRoot. Created on first use. */
+  popupLayer(): HTMLElement;
+}
+
+export interface GridView<T> {
+  update(next: Partial<Omit<GridViewInput<T>, 'env'>>): void;
+  /** React mode entry. Returns true when the view handled the event, and has called preventDefault if needed. */
+  dispatch(type: DomEventType, e: Event): boolean;
+  flush(): void;
+  viewport(): ViewportSnapshot;
+  subscribeViewport(fn: (v: ViewportSnapshot) => void): () => void;
+
+  /** Hit test from an event target. A pure DOM walk over data-ri, data-ci and data-cg-part. No layout read. */
+  cellAt(target: EventTarget | null): CellHit | null;
+  /** Hit test from client coordinates, by layout maths. Works for points between cells and outside the body. */
+  pointToCell(clientX: number, clientY: number, opts?: PointOptions): CellHit | null;
+  /** Client rect of a cell from layout maths. Null when the row is not in the virtual space. */
+  cellRect(ri: number, ci: number): DOMRect | null;
+  getCellEl(ri: number, ci: number): HTMLElement | null;
+  getRowEl(ri: number): HTMLElement | null;
+
+  scrollToCell(ri: number, ci: number, align?: 'nearest' | 'start' | 'center' | 'end'): void;
+  /** For auto-scroll. Applies through the scaled scroll space. */
+  scrollBy(dx: number, dy: number): void;
+
+  /** Keeps a row drawn while it is out of range. The active and editing rows are kept by the view itself. */
+  keepAlive(rowId: RowId, reason: string): () => void;
+  /** Marks dirty from outside an engine change (a feature timer, a loaded part) */
+  invalidate(mask: DirtyMask, rows?: Iterable<RowId>): void;
+
+  /** Stable containers, for features and gestures that add layers */
+  readonly dom: ViewDom;
+  destroy(): void;
+}
+
+export interface ViewEnv {
+  raf: (cb: () => void) => number;
+  caf: (id: number) => void;
+  observeSize: (el: HTMLElement, cb: (w: number, h: number) => void) => () => void;
+  now: () => number;
+}
+
+export interface CellEventParams<T> {
+  row: GridRow<T>;
+  column: ColumnDef<T>;
+  rowIndex: number;
+  colIndex: number;
+  value: unknown;
+  event: Event;
+}
+
+/** The callbacks of the view. The shape is frozen and keys are append-only. */
+export interface GridViewCallbacks<T> {
+  onCellClicked?(p: CellEventParams<T>): void;
+  onCellDoubleClicked?(p: CellEventParams<T>): void;
+  onCellContextMenu?(p: CellEventParams<T>, e: MouseEvent): void;
+  onRowClicked?(p: { row: GridRow<T>; rowIndex: number; event: MouseEvent }): void;
+  onBodyScroll?(v: ViewportSnapshot): void;
+  onViewportChanged?(v: ViewportSnapshot): void;
+  onFirstDataRendered?(): void;
+  onRowHeightsMeasured?(changes: ReadonlyArray<{ rowId: RowId; height: number }>): void;
+  /** Edit hooks the controller needs as data */
+  editDeps(): Omit<EditSessionDeps<T>, 'engine'> & { rules: EditRules };
+  /** Clipboard handlers for the controller's `ClipboardKeys` */
+  clipboard(): ClipboardKeyHandlers;
+}
+

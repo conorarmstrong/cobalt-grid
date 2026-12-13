@@ -1,0 +1,248 @@
+import type { CellRange, ColumnDef, GridEngine, GridRow, GridState } from '@cobalt-grid/core';
+import { isNumericColumn } from '@cobalt-grid/core/internal';
+import type { ColumnLayout, RowScale } from '../layout.js';
+import type { FeatureHooks } from '../contracts/feature.js';
+import type { CellContent, CellModel, CellParams } from '../contracts/model.js';
+import type { BodySlotHost } from '../contracts/slots.js';
+import type { ViewOptions } from '../contracts/view.js';
+import type { VNode } from '../contracts/vnode.js';
+import { px, zoneOf } from './header-zone.js';
+
+interface Rect {
+  r0: number;
+  r1: number;
+  c0: number;
+  c1: number;
+}
+
+/**
+ * What the model builders read, prepared once per frame. The builders are pure: the same env and the same row give the same
+ * models, so a test needs no DOM and no view.
+ */
+export interface ModelEnv<T> {
+  engine: GridEngine<T>;
+  state: GridState<T>;
+  options: ViewOptions<T>;
+  layout: ColumnLayout<T>;
+  scale: RowScale;
+  /** Half-open range of centre columns to draw */
+  colStart: number;
+  colEnd: number;
+  /** Feature hooks, in feature order */
+  hooks: ReadonlyArray<FeatureHooks<T>>;
+  slots?: Pick<BodySlotHost<T>, 'wantsCell' | 'wantsEditor' | 'wantsRow'>;
+  /** The element's `renderCell`, which draws a cell as a string or a node */
+  renderCell?: (p: CellParams<T>) => string | Node | null;
+  /** The aria-rowindex of the first row of the zone being built, header rows included */
+  ariaBase: number;
+  /** Normalised selection ranges */
+  rects: Rect[];
+  selectedRowIds: ReadonlySet<string | number>;
+  /** Columns that feature `cellContent` hooks claimed, by column key. Rebuilt with the columns. */
+  contentBuilders: Map<string, ReturnType<NonNullable<FeatureHooks<T>['cellContent']>> | null>;
+}
+
+const rectOf = (r: CellRange): Rect => ({
+  r0: Math.min(r.start.rowIndex, r.end.rowIndex),
+  r1: Math.max(r.start.rowIndex, r.end.rowIndex),
+  c0: Math.min(r.start.colIndex, r.end.colIndex),
+  c1: Math.max(r.start.colIndex, r.end.colIndex),
+});
+
+export interface ModelEnvInput<T> {
+  engine: GridEngine<T>;
+  options: ViewOptions<T>;
+  layout: ColumnLayout<T>;
+  scale: RowScale;
+  colStart: number;
+  colEnd: number;
+  hooks?: ReadonlyArray<FeatureHooks<T>>;
+  slots?: ModelEnv<T>['slots'];
+  renderCell?: ModelEnv<T>['renderCell'];
+  ariaBase?: number;
+  /** The content builders of the last env, kept while the columns stay the same */
+  contentBuilders?: ModelEnv<T>['contentBuilders'];
+}
+
+export function createModelEnv<T>(input: ModelEnvInput<T>): ModelEnv<T> {
+  const state = input.engine.getState();
+  return {
+    engine: input.engine,
+    state,
+    options: input.options,
+    layout: input.layout,
+    scale: input.scale,
+    colStart: input.colStart,
+    colEnd: input.colEnd,
+    hooks: input.hooks ?? [],
+    slots: input.slots,
+    renderCell: input.renderCell,
+    ariaBase: input.ariaBase ?? input.layout.bandRows + 2,
+    rects: state.selectionRanges.map(rectOf),
+    selectedRowIds: state.selectedRowIds,
+    contentBuilders: input.contentBuilders ?? new Map(),
+  };
+}
+
+const UTILITY_ROLE = 'gridcell' as const;
+
+/** Where a zone's cells sit, as the header does, so the two line up */
+function zoneName<T>(layout: ColumnLayout<T>, ci: number): 'left' | 'center' | 'right' {
+  return ci < layout.leftCount ? 'left' : ci >= layout.centerEnd ? 'right' : 'center';
+}
+
+function alignOf<T>(col: ColumnDef<T>): 'left' | 'right' | 'center' {
+  return col.align ?? (isNumericColumn(col) || col.dataType === 'bigint' ? 'right' : col.dataType === 'boolean' ? 'center' : 'left');
+}
+
+const SEP = '\u0001';
+
+/** The key is built from the finished model, so a feature that changes the output changes the key even when it adds no part of its own. */
+function keyOf(m: CellModel, parts: string[]): string {
+  const attrs = Object.keys(m.attrs)
+    .map((k) => `${k}=${m.attrs[k] ?? ''}`)
+    .join(SEP);
+  const style = Object.keys(m.style)
+    .map((k) => `${k}:${m.style[k] ?? ''}`)
+    .join(SEP);
+  const c = m.content;
+  const content = c.kind === 'text' ? c.text : c.kind === 'slot' ? c.slotKind : c.kind === 'editor' ? c.placement : c.kind === 'nodes' ? String(c.nodes.length) : '';
+  return [m.zone, m.role, m.cls.join(' '), attrs, style, c.kind, content, m.span ? `${m.span.colSpan}x${m.span.rowSpan}` : '', ...parts].join(SEP);
+}
+
+/** The default content of a boolean cell: a disabled box, as the React grid draws it */
+function checkbox(col: ColumnDef<unknown>, value: unknown): VNode {
+  return { tag: 'input', cls: 'cg-checkbox', attrs: { type: 'checkbox', disabled: true, tabindex: -1, 'aria-label': col.title, checked: value === true } };
+}
+
+/**
+ * The model of one data cell. Feature hooks run in feature order after the core model is built: `cellContent` picks the content,
+ * then every `cellModel` hook decorates the cell and returns a key part.
+ */
+export function buildCellModel<T>(env: ModelEnv<T>, row: GridRow<T>, ri: number, ci: number, rowKind: 'data' | 'loading' | 'group' | 'total' = 'data'): CellModel {
+  const { layout, state, options } = env;
+  const col = layout.columns[ci];
+  const zone = zoneName(layout, ci);
+  const z = zoneOf(layout, ci);
+  const active = state.activeCell;
+  const isActive = active !== null && active.rowIndex === ri && active.colIndex === ci;
+  const editing = state.editingCell;
+  const isEditing = editing !== null && editing.rowIndex === ri && editing.colIndex === ci;
+
+  const cls = ['cg-cell', ...z.cls.trim().split(' ')];
+  for (const r of env.rects) {
+    if (ri < r.r0 || ri > r.r1 || ci < r.c0 || ci > r.c1) continue;
+    cls.push('cg-cell-in-range');
+    if (ri === r.r0) cls.push('cg-range-top');
+    if (ri === r.r1) cls.push('cg-range-bottom');
+    if (ci === r.c0) cls.push('cg-range-left');
+    if (ci === r.c1) cls.push('cg-range-right');
+  }
+  if (isActive) cls.push('cg-cell-active');
+  if (isEditing) cls.push('cg-cell-editing');
+  const align = alignOf(col);
+  if (align === 'right') cls.push('cg-cell-right');
+  else if (align === 'center') cls.push('cg-cell-center');
+
+  const value = env.engine.getCellValue(row, col.key);
+  const formatted = env.engine.formatCellValue(row, col.key);
+  const params: CellParams<T> = { value, formattedValue: formatted, row, column: col, rowIndex: ri, colIndex: ci, context: options.context };
+
+  const attrs: CellModel['attrs'] = {
+    'aria-colindex': String(ci + 1),
+    id: isActive ? `${options.gridId}-active` : undefined,
+    'aria-selected': isActive ? 'true' : undefined,
+    'data-ci': String(ci),
+    'data-col-key': options.testIds ? col.key : undefined,
+  };
+  const style: CellModel['style'] = { width: layout.widths[ci] };
+  for (const k of Object.keys(z.style)) if (k !== 'width') style[k] = z.style[k];
+
+  let content: CellContent;
+  if (rowKind === 'loading') content = { kind: 'skeleton' };
+  else if (isEditing) content = { kind: 'editor', placement: ((col as { editorPlacement?: 'cell' | 'popup' | 'dialog' }).editorPlacement ?? 'cell') };
+  else if (env.slots?.wantsCell(rowKind === 'group' ? 'groupCell' : 'cell', col)) content = { kind: 'slot', slotKind: rowKind === 'group' ? 'groupCell' : 'cell' };
+  else if (env.renderCell) content = { kind: 'dom', render: () => env.renderCell!(params) };
+  else {
+    let builder = env.contentBuilders.get(col.key);
+    if (builder === undefined) {
+      builder = null;
+      for (const h of env.hooks) {
+        builder = h.cellContent?.(col) ?? null;
+        if (builder) break;
+      }
+      env.contentBuilders.set(col.key, builder);
+    }
+    if (builder) content = builder.build(params, true);
+    else if (col.dataType === 'boolean') content = { kind: 'nodes', nodes: [checkbox(col as ColumnDef<unknown>, value)] };
+    else content = { kind: 'text', text: formatted };
+  }
+
+  // The framework draws what is inside a slot cell, so events from it are told apart from the grid's own by this mark
+  if (content.kind === 'slot') attrs['data-cg-slot'] = '';
+  const m: CellModel = {
+    ci,
+    colKey: col.key,
+    role: (col as { rowHeader?: boolean }).rowHeader ? 'rowheader' : UTILITY_ROLE,
+    zone,
+    cls,
+    attrs,
+    style,
+    before: [],
+    content,
+    after: [],
+    key: '',
+  };
+  const parts: string[] = [];
+  const builder = env.contentBuilders.get(col.key);
+  if (builder && content.kind === 'nodes') parts.push(builder.key(params));
+  for (const h of env.hooks) {
+    const part = h.cellModel?.(m, params, ri);
+    if (part) parts.push(part);
+  }
+  m.key = keyOf(m, parts);
+  return m;
+}
+
+const UTILITY_CLS: Record<'drag' | 'select' | 'rowNumber', string> = { drag: 'cg-cell-util cg-cell-drag', select: 'cg-cell-util', rowNumber: 'cg-cell-util cg-cell-rownum' };
+
+/** The cells before and after the columns of a row: drag handle, row checkbox, row number. */
+export function buildUtilityCells<T>(env: ModelEnv<T>, row: GridRow<T>, ri: number): CellModel[] {
+  const { layout, options } = env;
+  const out: CellModel[] = [];
+  const add = (util: 'drag' | 'select' | 'rowNumber', right: boolean, width: number, inset: number, node: VNode | null) => {
+    const m: CellModel = {
+      ci: -1,
+      colKey: null,
+      utility: util,
+      role: UTILITY_ROLE,
+      zone: right ? 'right' : 'left',
+      cls: ['cg-cell', ...UTILITY_CLS[util].split(' '), right ? 'cg-pinned-right' : 'cg-pinned-left'],
+      attrs: {},
+      style: { width, [right ? 'inset-inline-end' : 'inset-inline-start']: px(inset) },
+      before: [],
+      content: node ? { kind: 'nodes', nodes: [node] } : util === 'rowNumber' ? { kind: 'text', text: String(ri + 1) } : { kind: 'empty' },
+      after: [],
+      key: '',
+    };
+    m.key = keyOf(m, [util === 'select' ? String(env.selectedRowIds.has(row.id)) : '']);
+    out.push(m);
+  };
+  const leadingSelect = layout.hasRowSelect && !layout.selectRight;
+  if (layout.hasRowDrag && !layout.dragRight) add('drag', false, layout.dragWidth, 0, null);
+  if (leadingSelect) add('select', false, layout.selectWidth, layout.hasRowDrag && !layout.dragRight ? layout.dragWidth : 0, selectBox(env, row));
+  if (layout.rowNumberWidth > 0) add('rowNumber', false, layout.rowNumberWidth, layout.rowNumberStart, null);
+  if (layout.hasRowSelect && layout.selectRight) add('select', true, layout.selectWidth, layout.hasRowDrag && layout.dragRight ? layout.dragWidth : 0, selectBox(env, row));
+  if (layout.hasRowDrag && layout.dragRight) add('drag', true, layout.dragWidth, 0, null);
+  void options;
+  return out;
+}
+
+function selectBox<T>(env: ModelEnv<T>, row: GridRow<T>): VNode {
+  return {
+    tag: 'input',
+    cls: 'cg-checkbox',
+    attrs: { type: 'checkbox', 'aria-label': env.options.t('selectRow'), tabindex: -1, checked: env.selectedRowIds.has(row.id), 'data-cg-part': 'rowSelect' },
+    key: 'select',
+  };
+}

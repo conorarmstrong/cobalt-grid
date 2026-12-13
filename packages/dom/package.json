@@ -45,6 +45,14 @@
     "./header-features": {
       "types": "./dist/header-features.d.ts",
       "import": "./dist/header-features.js"
+    },
+    "./header-static": {
+      "types": "./dist/header-static.d.ts",
+      "import": "./dist/header-static.js"
+    },
+    "./internal": {
+      "types": "./dist/internal.d.ts",
+      "import": "./dist/internal.js"
     }
   },
   "files": [
@@ -54,7 +62,7 @@
   ],
   "scripts": {
     "build": "node scripts/header-css.mjs && tsc -p tsconfig.json",
-    "typecheck": "tsc -p tsconfig.json --noEmit"
+    "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.testing.json"
   },
   "dependencies": {
     "@cobalt-grid/core": "1.6.5"

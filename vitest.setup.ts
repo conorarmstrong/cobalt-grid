@@ -13,7 +13,7 @@ if (/packages\/(react|web-components|vue)\//.test(file)) {
   await preload();
 }
 if (/packages\/(web-components|dom|react|vue|lit|svelte|solid|preact|angular)\//.test(file)) {
-  // The header of the element is its own download. The tests draw and look at once, so it is in first.
+  // The interactive header of the element is its own download. The names draw without it, but the tests click and drag, so it is in first.
   const { headerPart } = await import('./packages/web-components/src/parts');
   await headerPart.load();
 }

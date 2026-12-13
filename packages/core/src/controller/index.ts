@@ -3,3 +3,4 @@ export * from './clipboard.js';
 export * from './edit-gate.js';
 export * from './edit-session.js';
 export * from './header-nav.js';
+export * from './keys.js';
