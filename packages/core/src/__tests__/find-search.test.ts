@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { findCellText } from '../find-search.js';
 import { FIND_MATCH_CAP, createFindSearch, findPattern } from '../find-search-run.js';
 import { formatCellValue } from '../data-pipeline.js';
@@ -52,18 +52,31 @@ describe('find search', () => {
     expect(Date.now() - start).toBeLessThan(2000);
   });
   it('a million rows with no match is searched in many slices, each short', () => {
-    const rows = mk(1_000_000);
-    const s = createFindSearch({ rows, columns: cols, pattern: findPattern('zzz') as RegExp, text });
-    let slices = 0;
-    let longest = 0;
-    while (!s.done) {
-      const t0 = performance.now();
-      s.step(8);
-      longest = Math.max(longest, performance.now() - t0);
-      slices++;
+    // A clock that moves only as cells are read, so a busy machine cannot stretch a slice
+    let clock = 0;
+    const clockSpy = vi.spyOn(performance, 'now').mockImplementation(() => clock);
+    const ticking: typeof text = (row, ri, col, ci) => {
+      clock += 0.001;
+      return text(row, ri, col, ci);
+    };
+    try {
+      const rows = mk(1_000_000);
+      const s = createFindSearch({ rows, columns: cols, pattern: findPattern('zzz') as RegExp, text: ticking });
+      let slices = 0;
+      let longest = 0;
+      while (!s.done) {
+        const t0 = clock;
+        s.step(8);
+        longest = Math.max(longest, clock - t0);
+        slices++;
+      }
+      expect(slices).toBeGreaterThan(1);
+      // The budget is 8 ms and it is checked every 256 rows, so a slice runs a little past it at most
+      expect(longest).toBeLessThan(100);
+      expect(longest).toBeGreaterThanOrEqual(8);
+      expect(s.matches).toEqual([]);
+    } finally {
+      clockSpy.mockRestore();
     }
-    expect(slices).toBeGreaterThan(1);
-    expect(longest).toBeLessThan(100);
-    expect(s.matches).toEqual([]);
   });
 });

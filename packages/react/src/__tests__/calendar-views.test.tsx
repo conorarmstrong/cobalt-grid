@@ -12,6 +12,16 @@ afterEach(() => {
   root = null;
   document.body.innerHTML = '';
 });
+// The time grid is a lazy part. Load it up front so a render does not wait on the module graph.
+await import('../components/CalendarTimeGrid.js');
+// Waits until something has rendered, however long a busy machine takes
+async function until(done: () => boolean, what: string) {
+  const end = Date.now() + 10_000;
+  while (!done()) {
+    if (Date.now() > end) throw new Error(`Timed out waiting for ${what}`);
+    await act(async () => new Promise((r) => setTimeout(r, 10)));
+  }
+}
 async function mount(node: React.ReactElement) {
   if (!root) {
     host = document.createElement('div');
@@ -53,8 +63,10 @@ describe('view switcher', () => {
   });
   it('opens in the view asked for and switches between them', async () => {
     await mount(<CalendarView {...base} view="week" views={['month', 'week', 'day']} />);
+    await until(() => host.querySelector('[data-time-grid="week"]') !== null, 'the week grid');
     expect(host.querySelector('[data-time-grid="week"]')).not.toBeNull();
     act(() => modeButton('day').click());
+    await until(() => host.querySelector('[data-time-grid="day"]') !== null, 'the day grid');
     expect(host.querySelector('[data-time-grid="day"]')).not.toBeNull();
     act(() => modeButton('month').click());
     expect(host.querySelector('[data-time-grid]')).toBeNull();

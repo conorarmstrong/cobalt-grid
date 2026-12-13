@@ -1,5 +1,5 @@
 import React, { act } from 'react';
-import { createRoot } from 'react-dom/client';
+import { createRoot as makeRoot, type Root } from 'react-dom/client';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
@@ -13,6 +13,19 @@ const codes = Object.keys(json('languages.json'));
 
 const columns = [{ key: 'a', title: 'A' }];
 const rows = [{ id: 1, a: 1 }];
+
+const roots: Root[] = [];
+const createRoot = (el: HTMLElement) => {
+  const r = makeRoot(el);
+  const unmount = r.unmount.bind(r);
+  let gone = false;
+  r.unmount = () => {
+    if (!gone) unmount();
+    gone = true;
+  };
+  roots.push(r);
+  return r;
+};
 
 // The strings are module state, so each test loads the modules again
 async function fresh() {
@@ -29,13 +42,24 @@ async function fresh() {
 }
 
 const german = (await import('../locales/lazy/de.js')).deLazy;
+// A pause, for the tests that check something did not happen
 const flush = () => act(async () => void (await new Promise((r) => setTimeout(r, 20))));
+// Waits until a lazy load has landed, however long a busy machine takes
+async function until(done: () => boolean, what: string) {
+  const end = Date.now() + 10_000;
+  while (!done()) {
+    if (Date.now() > end) throw new Error(`Timed out waiting for ${what}`);
+    await act(async () => void (await new Promise((r) => setTimeout(r, 10))));
+  }
+}
 let host: HTMLElement;
 beforeEach(() => {
   host = document.createElement('div');
   document.body.appendChild(host);
 });
 afterEach(() => {
+  // A test that failed part way must not leave its grid loading packs into the next test
+  for (const r of roots.splice(0)) act(() => r.unmount());
   document.body.innerHTML = '';
   vi.restoreAllMocks();
   vi.unstubAllEnvs();
@@ -86,7 +110,7 @@ describe('localeText as an object, the old way', () => {
     const root = createRoot(host);
     act(() => root.render(<CobaltGrid rows={rows} columns={columns} />));
     act(() => root.render(<CobaltGrid rows={rows} columns={columns} localeText={de} />));
-    await flush();
+    await until(() => createTranslator(de)('clearSort') === german.clearSort, 'the lazy half');
     expect(createTranslator(de)('clearSort')).toBe(german.clearSort);
     act(() => root.unmount());
   });
@@ -107,7 +131,7 @@ describe('localeText as a language code', () => {
     const root = createRoot(host);
     act(() => root.render(<CobaltGrid rows={rows} columns={columns} localeText="de" />));
     expect(host.innerHTML).toContain('Search all columns');
-    await flush();
+    await until(() => host.innerHTML.includes('Alle Spalten durchsuchen'), 'the German pack');
     expect(host.innerHTML).toContain('Alle Spalten durchsuchen');
     expect(host.innerHTML).not.toContain('Search all columns');
     act(() => root.unmount());
@@ -117,10 +141,11 @@ describe('localeText as a language code', () => {
     const { CobaltGrid } = await fresh();
     const root = createRoot(host);
     act(() => root.render(<CobaltGrid rows={rows} columns={columns} localeText="de" />));
-    await flush();
+    await until(() => host.innerHTML.includes('Alle Spalten durchsuchen'), 'the German pack');
     act(() => root.render(<CobaltGrid rows={rows} columns={columns} localeText="fr" />));
-    await flush();
-    expect(host.innerHTML).toContain((await import('../locales/fr.js')).fr.searchPlaceholder);
+    const french = (await import('../locales/fr.js')).fr.searchPlaceholder;
+    await until(() => host.innerHTML.includes(french), 'the French pack');
+    expect(host.innerHTML).toContain(french);
     expect(host.innerHTML).not.toContain('Alle Spalten');
     act(() => root.unmount());
   });
@@ -129,7 +154,7 @@ describe('localeText as a language code', () => {
     const { CobaltGrid, preload, createTranslator, packCore } = await fresh();
     const root = createRoot(host);
     act(() => root.render(<CobaltGrid rows={rows} columns={columns} localeText="de" />));
-    await flush();
+    await until(() => packCore.get('de') !== undefined, 'the German pack');
     await act(async () => void (await preload('menus')));
     expect(createTranslator(packCore.get('de'))('clearSort')).toBe(german.clearSort);
     act(() => root.unmount());
@@ -150,7 +175,7 @@ describe('localeText as a language code', () => {
     const { CobaltGrid, preloadLocale } = await fresh();
     const root = createRoot(host);
     act(() => root.render(<CobaltGrid rows={rows} columns={columns} localeText={'xx' as never} />));
-    await flush();
+    await until(() => warn.mock.calls.some((c) => String(c[0]).includes('Unknown localeText "xx"')), 'the warning');
     expect(host.innerHTML).toContain('Search all columns');
     expect(warn.mock.calls.some((c) => String(c[0]).includes('Unknown localeText "xx"'))).toBe(true);
     await expect(preloadLocale('yy' as never)).resolves.toBeUndefined();
