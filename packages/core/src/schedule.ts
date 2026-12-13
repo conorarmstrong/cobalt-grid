@@ -4,6 +4,7 @@
 // first and last day, both included, so a one day task starts and finishes on the same day.
 
 import { toWallClockMs } from './dates.js';
+import type { WorkHours } from './workHours.js';
 
 const DAY_MS = 86_400_000;
 
@@ -30,6 +31,11 @@ export interface WorkCalendar {
   holidays?: Array<string | Date | DayNumber>;
   /** Hours worked in a working day. Default 8. Used by the resource load. */
   hoursPerDay?: number;
+  /**
+   * The hours worked within a working day, as `{ start: '09:00', end: '17:00', breaks: [...] }`.
+   * Without it a day is whole and nothing here changes. See `scheduleTimedTasks`.
+   */
+  workHours?: WorkHours;
 }
 
 const DEFAULT_WEEK = [1, 2, 3, 4, 5];
@@ -68,6 +74,23 @@ function weekdayOf(day: DayNumber): number {
 export function isWorkingDay(day: DayNumber, calendar?: WorkCalendar): boolean {
   const r = resolve(calendar);
   return r.week[weekdayOf(day)] && !r.holidays.has(day);
+}
+
+/**
+ * How many working days there are from 1970-01-01 up to, not including, `day`. Negative before it.
+ * It does not loop over the years, so it is cheap for any date.
+ */
+export function workingDaysSinceEpoch(day: DayNumber, calendar?: WorkCalendar): number {
+  const r = resolve(calendar);
+  const weeks = Math.floor(day / 7);
+  let n = weeks * r.week.filter(Boolean).length;
+  for (let d = weeks * 7; d < day; d++) if (r.week[weekdayOf(d)]) n++;
+  for (const h of r.holidays) {
+    if (!r.week[weekdayOf(h)]) continue;
+    if (h >= 0 && h < day) n--;
+    else if (h < 0 && h >= day) n++;
+  }
+  return n;
 }
 
 /** The day itself when it is worked, else the next working day. */
