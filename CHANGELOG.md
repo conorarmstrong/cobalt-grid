@@ -4,6 +4,265 @@ All notable changes to Cobalt Grid are recorded here. The format follows [Keep a
 
 ## [Unreleased]
 
+## [1.7.0] - 2026-12-13
+
+The biggest release so far. It finishes roadmap Phase 3 (smaller source) and item 4.22 (workbook gaps), and builds all 141 items left in Phase 7: the "Later" and "If asked for" tables and the leftovers from "Next". It adds five framework packages (Svelte, Solid, Preact, Lit and Angular), the `@cobalt-grid/dom` package for the shared renderer, and the `@cobalt-grid/mcp` package for coding assistants. Language packs are split into a core half and a lazy half. Many fixes from reviews and gap checks are included. This release breaks some code written against 1.6. Nothing is on npm yet, so there are no deprecated aliases. Each break is listed below.
+
+### Breaking
+
+Locale packs:
+
+- A language pack is two halves. The core half is the pack you import. The lazy half holds the strings only lazy parts show, and loads with the first lazy part. A lazy key is no longer a property of an imported pack, so `de.someLazyKey` is `undefined`. Read a string from `DEFAULT_LOCALE_TEXT` or from the grid's text.
+- Lazy strings show English for a moment, until the lazy half arrives. This affects lazy parts, the chart, `KanbanView`, `GanttView`, `CalendarView`, `IntegratedChart` and `CobaltWorkbook`. Call `preloadLocale(code)` first to avoid it, and for server rendering.
+- `Object.keys(pack)` lists only the core keys. The loader is kept under a symbol. Spread a pack to override a few strings, and the spread keeps the lazy half.
+
+Behaviour:
+
+- `CobaltWorkbook` frozen rows are sticky body rows. They were stored per sheet and had no effect. Because they are body rows now, sorting changes which rows are frozen.
+- PDF export wraps `wrapText` columns onto more lines by default, where it cut them with an ellipsis. Set `wrapText: false` for the old look.
+- `cardView` ignores `pageSize`. The card list is virtualised.
+- References to another sheet in a workbook bind to that sheet's row and column keys, not to stored position. A reference now follows its record when rows are sorted or moved.
+
+Exports and signatures:
+
+- `AnchorResult` and `AutoRowHeightScale` are no longer exported. `DEFAULT_SHORTCUTS` is no longer exported from the React package.
+- The signature of the internal `pasteText` changed to take a paste mode and a target cell. It is not public API.
+
+### Added
+
+Columns:
+
+- `onColumnRenamed`, `renameable` and `ColumnDef.rename`: users rename a column by editing its header. A double click keeps the sort.
+- `headerValueGetter`, `headerStyle`, `headerClass`, `headerTooltip` and `headerTooltipRenderer`: header text from a function, header styles and custom tooltips.
+- `valueLabels`: codes mapped to labels on any column, for display, filters, sorting and export. Exports write the label as text.
+- `undoColumnChanges`, `getColumnEdits`, `setColumnEdits` and `onColumnsEdited`: undo for resizing, moving, pinning and hiding.
+- `columnDragImage` and `onColumnDragOutside`: a custom drag picture, and an event when a column is dropped outside the grid.
+- `columnResizeMode: 'onRelease'`: resize on release, with a guide line.
+- `headerIcon` and `headerButtons`: icons and tool buttons in column headers.
+- `longText` and `showFullText`: long text columns with a pop-up reader and editor.
+- `features` (`GridFeatures`): grid-wide switches that turn a feature off.
+- `userColumns`, `addColumn`, `duplicateColumn` and `removeColumn`: users add, duplicate and remove columns, with undo and saved state. `onAddColumn` and `api.setColumnTitle` are included.
+- `responsive` and `breakpoint`: columns that hide, collapse into row detail or change by width.
+- `groupHeaders` options: group headers with their own component, icons, menu and events, and user renaming.
+- `rowSelectColumn` and `rowDragColumn` options: width, position and drawing of the built-in checkbox and drag columns. Both can sit at the end edge. The select header can be custom.
+- `headerSummary`: calculated values in the header.
+- `setPinnedArea`, `getPinnedAreas`, `resizablePinnedAreas`, `pinnedMaxWidth` and `onPinnedAreaChange`: pinned areas that resize, collapse and scroll on their own. Widths are saved by `serializeState` and the areas work in right-to-left.
+- `dragToPin` and `dragToHide`: drag a header to the edge to pin it, or out of the grid to hide it.
+- `cacheValue`: keep the results of computed columns until their data changes.
+- Column virtualisation stays on with cell spans.
+
+Rows:
+
+- `frozenRows`, `freezeRows` and `pinRows`: frozen rows. `CobaltWorkbook` stores them per sheet and reads and writes frozen rows and columns in XLSX panes.
+- `rowCaption`, `rowCaptionHeight` and `rowCaptionPosition`: extra text above or below each row.
+- `loadMore`, `loadMoreThreshold`, `loadMoreButton`, `hasMoreRows` and `onLoadMore`: load more, by scrolling or a button.
+- `draftRow`, `draftRowDefaults`, `draftRowPlaceholder` and `onDraftRowCommit`: a blank last row for new records. A row is added when focus leaves it.
+- `indexBar`: an A to Z index bar.
+- `endPanel` and `endPanelWidth`: space past the last row, and a panel at the end of the columns.
+- `enableRowActions`, `moveRowUp`, `moveRowDown`, `cutRows` and paste above or below: copy, cut, paste and step rows.
+- `stickyGroupRows` and `stickyGroupTotals`: parent group rows and totals that stay in view.
+- `animateRows`, `animateColumns` and `animationDuration`: animated row and column moves.
+- `enableCellDrop` and `enableCellDragOut`: drop outside data on cells, and drag cells out.
+- `detailGrid`: nested grids with their own columns at each master-detail level. Detail grids keep their rows and state while the master row stays open.
+- `pageScroll`: the page scrolls the grid under a sticky header.
+- `alignedGrids`, `alignGrids`: aligned grids that scroll and resize together.
+- `cardView` and `renderCard`: a card view for small screens. The card list is virtualised.
+- `PropertyGrid`: a property grid of names and values.
+- `createTransposedView` and `TransposedView`: a live sideways grid with records as columns. Edits and undo act on the source.
+- `createGridView`: a second view of one dataset with its own sort, filter and grouping.
+
+Filtering:
+
+- `floatingFilterComponent` and `renderFloatingFilter`: your own floating filter.
+- AND and OR typed into a floating filter, loaded on demand.
+- `valuesFollowFilters` and `valueTree`: value lists that shrink to match the other filters, and value lists as a tree such as year, month and day. The tree list takes arrow keys.
+- `filterParams.multi`: a value list and a condition filter on one column.
+- `groupFilter` and `groupFilterFn`: filter groups by their totals.
+- `savedFilters`: saved filters that users name, rename and delete.
+- `filterExpression`: a filter typed as an expression, with suggestions, `NOT` and relative date words. The reader, printer and suggestions are exported.
+- `filterPills`: pills for filters, groups and columns. Column pills reorder by drag and Alt+Arrow.
+- `quickSearch` fuzzy matching and ranking by how well a result matches.
+- `core/filter-sql` entry: `createFilterModel`, `filterModelToAst`, `filterModelToSql`, `filterAstToSql` and `validateFilterModel` turn a filter into a parameterised SQL WHERE clause.
+- `naturalLanguageFilter` and `applyNaturalLanguageFilter`: filters written in plain language through your own model.
+
+Editing and selection:
+
+- `applyEdits` and `commitCellEdits`: bulk edits from code that are checked and can be undone. The edit hook gets `onEditCascade`.
+- `onEditCascade` and `EditCascadeParams`: one edit that changes other cells.
+- `spreadGroupEdit`: edit a group's total and spread it over its rows. `avg` totals and tree parent totals spread too. `count` is not editable.
+- `editInPlace`: edit ratings and progress bars in place.
+- `editorPlacement`: editors in a pop-up or dialog.
+- `tabBehavior`: choose how Tab works.
+- `renderFocusOutline` and `hideFocusOutline`: draw the focus outline yourself.
+- `stateMarks`: a theme variant that shows state without colour alone.
+- `rangeHandle`: a handle that grows or shrinks the selection.
+- `addRangeHighlight`, `removeRangeHighlight` and `clearRangeHighlights`: highlight chosen ranges in colour.
+- `copyOutline`: a moving outline around copied cells.
+- `pasteMode` with `pasteOverwrite`, `pasteUpdate` and `pasteInsert`: choose whether a paste replaces, updates or inserts. `pasteMatrixAt` and `addRows` are included.
+- `previewChanges`: see the result of a paste or fill before it is applied.
+- `bulkActions`: a select mode with bulk actions.
+
+Export and import:
+
+- PDF export options: `margins`, `orientation`, `columnWidths`, `wrapText`, headings, header and footer, `coverPage`, colours, links, `images`, `watermark` and right-to-left text.
+- XLSX export: `tables`, `pageSetup`, `protect` for sheet protection, and detail rows. CSV export writes detail rows too.
+- `exportToExcelXml` and `exportWorkbookToExcelXml`: the older Excel 2003 XML export, also `exportAs('xml2003')`.
+- `exportToJSONL`, Arrow IPC and Parquet writers, with `onProgress`, `batchSize` and `rowGroupSize`.
+- `exportInBackground` and the export worker: export without blocking the page, with progress.
+- `api.importFile` and `fileImport`: import a file into the grid by call or by dropping it, with column mapping, `onBeforeImport`, a throwing `valueParser` that falls back with a warning, and checks as data arrives.
+- `core/legacy-excel` entry: `importFromXls`, `importFromXlsb` and `importFromExcelFile`. Formulas are read as text. Cells are bounded to the sheet grid.
+- Pivot export as a native Excel pivot table (`pivotExportXlsx`).
+
+Pivot and charts:
+
+- Pivot layouts: compact, outline and tabular (`PivotLayoutMode`), grand total position, date parts (pivot by year, quarter, month and so on), report filters and a heat map (`PivotHeatMap`).
+- Saved pivot layouts: `savePivotLayout`, `loadPivotLayout`, `deletePivotLayout`, `getPivotLayout`, `setPivotLayout`, plus `onPivotChanged` and `PivotChangedEvent`. Pivot layouts and chart models are kept in the saved state.
+- Pivot panel: layout, grand totals, heat map, filter fields, saved layouts, Excel export, a records dialog to edit the rows behind a cell, and a tree map.
+- `pivotable`: a per-column switch for pivoting.
+- Charts: histogram (`bins`), bubble, radar, waterfall and tree map types, a time axis, `ChartTheme`, chart models (`getChartModels`, `setChartModels`, `onChartModelsChange`, `createChart`, `updateChart`, `removeChart`), `openChartBuilder`, a chart builder panel, charts from pivots, and `crossFilter` that filters the grid live.
+- More small charts in cells (`dataType: 'sparkline'` variants), and sparkline tooltips, axes and marked points. Every sparkline svg has `role="img"`.
+
+Server data and protocol:
+
+- New optional protocol features: `viewport`, `pivot`, `pivotGrandTotal`, `pivotFilters` and `pivotSubtotals`. The sync client sends a field only to a server that lists the feature. `requestId` is an optional field that matches WebSocket viewport replies to their requests.
+- Viewport row model (`ServerViewportSource`, `ViewportMessage`, `ViewportWindow`, `ViewportAck`): the server sends only the rows in view, with live updates for those rows.
+- Server-side pivot tables (`ServerPivotRequest`, `ServerPivotColumn`), with a grand total row, label filters, and `rowSubtotals` with `pivotSubtotalLevels` in the answer. Conformance checks cover them, with kit tests 116 to 119 for subtotals.
+- Server-side load ahead and request limits, `refreshServerBranch` to refresh one branch, pinned rows and detail rows under server groups, trees and pages, and automatic row height.
+- Node and PHP reference servers and the conformance kit implement the new features.
+
+Formulas:
+
+- Register your own functions and operators in expressions, and short expressions in place of functions: `cellClassRules` and `editableWhen` in column settings.
+- `formulaPreviewLabel` and `formulaProblem`: see a formula's result while typing, and check a formula before it is saved.
+- Colour scales with a legend (`colourScaleColour`, `compileColourScales`, `colourScaleGradient`).
+- Overlays fixed to cells, ranges and headers (`overlays`). They flip at the viewport edge.
+- References to another sheet bind to that sheet's row and column keys.
+
+Grouping and trees:
+
+- `groupOrder`, `groupComparator` and `GroupOrderEntry`: order groups by a manual list or a comparator.
+- `hideSingleRowGroups` and `allowUnbalancedGroups`: flatten groups that hold one row, and allow uneven groups.
+- `groupPanelShow` and `groupPanelPosition`: choose when and where the group panel shows.
+- Tree options: accordion, folders first, guide lines, and lazy children (`loadTreeChildren`, `refreshTreeChildren`, `getTreeChildrenState`) with a loading state, a cache, refresh and errors.
+- `renderGroupRow` and `renderExpandIcon`: replace group rows and the expand mark.
+- `renderFindBar` replaces the find bar.
+- Group row and group header menus, and a menu on empty space (`emptyAreaMenu`).
+- `getGroupRows` reads the group rows.
+
+Sorting and performance:
+
+- `sortTypes`, `sortType` and `postSort`: named sort types and a step after sorting.
+- `sortWorker`: sort, filter and group in a Web Worker, opt in, with rows kept there between jobs. A benchmark covers filter and group.
+- `scrollAxisLock`, `alwaysShowScrollbars`, `overscrollX`, `overscrollY`, `rowOverscan` and `columnOverscan`: scroll options.
+- `preload()` loads the AI, selection tools and import parts when called with no names.
+- Pay only for the features imported: each feature loads when first used, and a size check fails when lazy-only code reaches a first load.
+
+Theming:
+
+- `createTheme`, `iconSet`, `builtInThemes`, `builtInTokens`, `themeToDtcg`, `themesToDtcg`, `themesToTokensStudio` and `themeFromTokens` in `@cobalt-grid/react/theme`: themes built from typed settings, mixed theme parts, icon sets, and design token export and import.
+- `ThemeDesigner` in `@cobalt-grid/react/designer`: a visual designer for themes and grids, used in the theme builder demo.
+- Typed theme tokens for the React package, generated from the token table.
+
+Frameworks:
+
+- `@cobalt-grid/svelte`, `@cobalt-grid/solid`, `@cobalt-grid/preact`, `@cobalt-grid/lit` and `@cobalt-grid/angular`: components over the element, each with a README. They have `hideHeader` and `nonce`.
+- `litCell` and `litDetail` helpers for Lit.
+- `@cobalt-grid/vue` gains `hideHeader`, `nonce` and a `CellRendererParams` export.
+- A Dash component example over the grid element, for Python.
+
+Developer experience:
+
+- `@cobalt-grid/react/parts`: `useGridParts`, `GridPartsRoot` and the other headless pieces for building a grid on `useCobaltGrid`.
+- `@cobalt-grid/react/devtools`: `CobaltGridDevtools`, a development panel.
+- `@cobalt-grid/react/ui`: `Menu`, `Dialog`, `Tree`, `GridTheme` and `tidyEntries`, the grid's own parts for your app.
+- `@cobalt-grid/core/link`: `linkGrids` and `createGridChannel` link grids by messages. `alignGrids` and `createTransposedView` are in the same entry.
+- `refreshRows` and `trackDataMutations`: change the data in place and see it update.
+- A shadcn registry item, and starters for TanStack Query, router state, forms and parts.
+- `@cobalt-grid/mcp`: an MCP server that serves the docs and examples to coding assistants, with a `get_example` tool. It joins the lockstep release.
+- `llms.txt`, generated with a CI check.
+- `npm run bump -- <version>` bumps every package version together.
+
+Accessibility, touch and AI:
+
+- `swipeActions`, `pullToRefresh` and held row drag: touch gestures. Header pin or hide by touch.
+- `enableVoiceInput`: voice input.
+- `chat`: a chat panel driven by your own model. The history starts at a user message and survives tab switches.
+- Arrow-key navigation in the value tree filter list, and `aria-controls` and arrow keys in the theme designer tabs.
+
+Scheduling views:
+
+- Scheduling and recurrence engines in core: `scheduleTasks`, `scheduleTimedTasks`, working calendars (`isWorkingDay`, `addWorkingDays`, `workingDaysBetween`, `hasWorkHours`) and minute-based working hours.
+- `GanttView`: link types, automatic scheduling (`autoSchedule`), a working calendar, working hours within a day, baselines (`baselineVariance`) and resource load (`resourceLoad`).
+- `CalendarView`: week and day views with time slots, resource columns, repeating events, and changing or deleting one occurrence, this and following, or all (`occurrenceScope`).
+
+Packages:
+
+- `@cobalt-grid/dom`: the framework-free renderer package. It has the stylesheet parts, shared column layout and row scale maths, and the shared header renderer (model, DOM writer, gestures, slots and lazy features). It joins the lockstep release.
+
+### Changed
+
+- Themes, locales and server operator tables are generated from one source each. One token table writes the stylesheet theme blocks, the element's theme variables and the theme builder demo tokens. One locale catalogue writes the `LocaleText` type, the core and lazy English objects, the 15 packs and the element default. One JSON operator table is used by the Node server, the reference server and the PHP server. The published CSS is the same.
+- The stylesheet is built from ordered parts in `packages/dom/src/css`, with a rule-set diff that checks the result.
+- The 15 language packs are split into core and lazy halves, and `preloadLocale` and `localeText="de"` load a pack by code. A German app's first load carries about 2.8 KB gzip of German core strings, where the old whole pack added about 6.7 KB.
+- All untranslated locale strings are translated in the 15 languages. These are machine translations. No native speaker has checked them. See roadmap item 5.7.
+- First-load sizes are held by budgets in `scripts/size-budget.json`. Feature code loads on demand, and the size pass trimmed first-load code for the new features.
+- Shared controllers in core. The edit gate, edit commit, clipboard keys and header navigation moved out of `useCobaltGrid` and the element into framework-free controllers. `useCobaltGrid` and the element's edit code are thin adapters.
+- Merge walking, listener sets, pinned cell styles, `columnStepForKey` and `escapeHtml` are each written once. The starter configs have one master copy, and `check-starters` fails on drift.
+- The element draws its header with the shared renderer, as its own lazy part. It gains multi-level group headers, check-all, header summaries and floating filter clear buttons, and its edit commit gate matches the React grid.
+- An internal `__renderer` option mounts the shared header in the React grid. It is not public and not the default. The shared body and the default switch are planned for 2.0.0.
+- One-off test files (`review-*`, `*fixes*`, `grok-*`, `audit-*`, `stage*`) are folded into the feature test files, and every assertion is kept.
+- The demo code regions the website shows are marked.
+- `docs/DECISIONS.md` has current counts and sizes. Decision 6.1 is accepted.
+- Row label text for pivots comes from `localeText`.
+- Standalone components accept a language pack or a code in `localeText`.
+- The wall-clock time of a local `Date` reads its fields, so historic zones with offsets in seconds give whole days.
+
+### Fixed
+
+Core:
+
+- Filter queries bind at most a capped number of values.
+- Dates in a zone with a historic seconds offset give whole days.
+- `restoreState` validates new pivot settings, rolls back on failure, keeps column titles safe, and restores pivot date keys. Re-applying column edits works.
+- `sortWorker` is kept when `setSortOptions` runs, and its wrappers are stable. Stale worker filter results are not shown after the rows change. Plain row data goes to the worker when data mutations are tracked.
+- Lazy tree children take their ids from `getRowId`.
+- Work hours and the Parquet writer no longer spread large arrays. A range with no working day throws.
+- Legacy Excel readers bound cells to the sheet grid, and the OLE reader is hardened. The XLSX reader limits can be set so tests run fast.
+- The node server bounds pivot row and column tuples before reading cells.
+- The sync client sends no viewport window for pivots, and sends `clientId` only to viewport servers, including on SSE requests.
+- An export of value labels writes text, without the column formatter.
+- Alphanumeric sorts rank over distinct values and split once.
+
+React:
+
+- The `Tree` and `SavedFilters` components follow the controlled-prop rule.
+- `AiLayer` hosts follow rebuilt toolbars and recycled cells.
+- The newer grouping props apply after mount and are held with `onGroupingChange`.
+- Calendar drag handles handle `pointercancel` and unmount.
+- `api.setPinnedArea` loads its part and works without the handles, and `subscribe` is stable.
+- `IntegratedChart` marks interactive points with a group role and its type buttons as pressed.
+- `PropertyGrid` `collapsedCategories` follows its prop, has localised heads and a named checkbox. The `ChartStack` auto placeholder is localised.
+- Hover pop-ups stay while hovered and keep focus. They close apart from `api.showPopup`.
+- Title bar text renders in the server fallback.
+- `GridParts` takes `tabIndex` and uses an isomorphic layout effect.
+- Column edit events are not lost before the columns part loads.
+- `AnchoredOverlays` measure again when overlays, rows, columns, layout or the row range change.
+- Theme designer clipboard errors are caught, and its text stays readable over an app's own code styles.
+- Rename by double click keeps the sort. `onColumnRenamed` fires only for user and API renames.
+- Undo and redo in a grid showing a transposed view act on the source history.
+- A throwing import `valueParser` falls back to the typed value with a warning.
+
+Custom element and framework packages:
+
+- The Angular package has `cobaltMenuClose`, `hideHeader` and `nonce`, keeps unset numbers unset, and no longer needs zone.js.
+- Svelte, Solid and Preact take `hideHeader` and `nonce`, use the latest renderers in mounted cells, and clear the detail renderer.
+- The element's limits are documented, and the element shows the English text of the lazy half until a pack's lazy half arrives.
+
+Docs:
+
+- API fixes, architecture, package tables and the Svelte README.
+- The new locale keys are documented.
+
 ## [1.6.5] - 2026-12-13
 
 Fixes for 13 of 14 reported bugs, a smaller first load, and a minified stylesheet.
