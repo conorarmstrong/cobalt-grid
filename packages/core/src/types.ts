@@ -242,6 +242,21 @@ export interface ColumnDef<T = Record<string, unknown>> {
    * `undefined` is the blank group. Not used by pivot or server-side groups.
    */
   groupBy?: 'year' | 'quarter' | 'month' | ((value: unknown, row: GridRow<T>, context?: unknown) => unknown);
+  /**
+   * Called after an edit of this column's cell is checked and before it is written. Return the other
+   * cells that edit changes. They are written with the edit as one undo step and one
+   * `onCellValueChanged`. Each goes through `onBeforeCellChange` with source `'cascade'` and the
+   * `invalidEdits` check, and if one is refused or invalid the whole edit is. Runs for the editor, the
+   * formula bar, toggles and row edits. Cascaded changes do not cascade again.
+   */
+  onEditCascade?: (params: EditCascadeParams<T>) => EditCascadeChange[] | void | undefined;
+  /**
+   * Lets a user edit this column's total on a group row, and spreads the new total over the rows in
+   * the group. `'proportional'` keeps each row's share of the old total, or splits evenly when the old
+   * total is zero. `'even'` gives each row the same amount. Needs `aggFunc: 'sum'` and `editable`.
+   * Rows that cannot be edited keep their value and the rest take what is left.
+   */
+  spreadGroupEdit?: 'proportional' | 'even';
   /** Value setter for custom write-back */
   valueSetter?: (row: GridRow<T>, value: unknown, context?: unknown) => T;
   /** Display formatter */
@@ -1452,6 +1467,26 @@ export function isGridRow<T>(item: T | GridRow<T>): item is GridRow<T> {
   return true;
 }
 
+/** What `ColumnDef.onEditCascade` is given. */
+export interface EditCascadeParams<T = Record<string, unknown>> {
+  /** The row that was edited, as it is before the edit */
+  row: GridRow<T>;
+  column: ColumnDef<T>;
+  /** What the cell held */
+  before: unknown;
+  /** What the cell will hold */
+  after: unknown;
+  /** The grid's `context` */
+  context?: unknown;
+}
+
+/** One cell a cascade changes. `rowId` is the edited row when left out. */
+export interface EditCascadeChange {
+  rowId?: RowId;
+  colKey: ColumnKey;
+  value: unknown;
+}
+
 /** What made a cell change. The same names are given to `onBeforeCellChange`, `onCellValueChanged` and the element's `cobalt-cells-changed`. */
 export type CellChangeSource =
   | 'edit'
@@ -1465,4 +1500,7 @@ export type CellChangeSource =
   | 'redo'
   | 'rowEdit'
   | 'revert'
-  | 'drag';
+  | 'drag'
+  | 'api'
+  | 'cascade'
+  | 'spread';

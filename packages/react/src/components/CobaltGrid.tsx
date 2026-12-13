@@ -54,7 +54,7 @@ import { useResolvedColumns } from '../hooks/useColumnSettings.js';
 import { useInferredColumns } from '../hooks/useInferredColumns.js';
 import { useCalculatedColumns, type AddCalculatedColumnResult } from '../hooks/useCalculatedColumns.js';
 import type { ChartDatum, ChartSeries, ChartType } from './IntegratedChart.js';
-import { chartPart, exportRunPart, fillPart, findPart, remoteCursorsPart, menusPart, panelsPart, touchPart, expressionPart, columnsPart } from './lazyParts.js';
+import { chartPart, exportRunPart, fillPart, findPart, remoteCursorsPart, menusPart, panelsPart, touchPart, expressionPart, columnsPart, editorsPart } from './lazyParts.js';
 import type { ExportHost } from './grid/exportRun.js';
 import type { PopupHost } from './grid/popupMenus.js';
 import type { EditFlowOptions } from '../hooks/editFlow.js';
@@ -109,7 +109,7 @@ import {
 } from './grid/layout.js';
 import { useScrollAnchor } from './grid/useScrollAnchor.js';
 import { useCellEditing, type CellEditing, type CobaltGridEditingProps } from './grid/editing.js';
-import { isImeKey, remapMove } from './grid/editOptions.js';
+import { canSpreadGroup, isImeKey, remapMove } from './grid/editOptions.js';
 import { createTranslator, type LocaleText } from './grid/locale.js';
 import { themeClassFor, toAutoPair, useResolvedTheme, type CobaltGridThemeSetting } from './autoTheme.js';
 import { canGroupColumn, widestCell, ZOOM_MAX, ZOOM_MIN, clampZoom, drawnScale, wheelZoom } from '@cobalt-grid/core/internal';
@@ -1380,11 +1380,13 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
       const s = stateRef.current;
       const row = s.visibleRows[rowIndex];
       const col = s.visibleColumns[colIndex];
-      if (!row || !col || row.kind === 'group' || row.kind === 'detail') return false;
+      // A group row's total is edited only where the column spreads it over the rows
+      const spreads = !!row && !!col && props.editMode !== 'row' && canSpreadGroup(col, row, s.readOnly);
+      if (!row || !col || (row.kind === 'group' && !spreads) || row.kind === 'detail') return false;
       if (col.dataType === 'boolean' || col.dataType === 'sparkline') return false;
       // Server-side rows are owned by the server; only a data source with updateRows takes edits
       if (s.serverSide.enabled && !s.serverSide.editable) return false;
-      const editable = isCellEditable(col, row, stateRef.current.treeData, stateRef.current.readOnly);
+      const editable = spreads || isCellEditable(col, row, stateRef.current.treeData, stateRef.current.readOnly);
       if (!editable) return false;
       if (editingRef.current?.begin(rowIndex, colIndex, initialText) === 'refused') return false;
       editInitialText.current = initialText ?? null;
@@ -1392,7 +1394,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
       engine.setEditingCell({ rowIndex, colIndex, rowId: row.id, colKey: col.key });
       return true;
     },
-    [engine, scrollToCell]
+    [engine, props.editMode, scrollToCell]
   );
 
   const coerceInput = useCallback((col: ColumnDef<T>, value: unknown): unknown => {
@@ -2021,6 +2023,12 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
     if (text !== null) void copyText(text);
   };
   rowCtx.setCellValue = (row, col, value) => void commitCellEdit(row.id, col.key, value, 'Cell Edit', 'toggle');
+  rowCtx.setInPlace = (row, col, value) => {
+    const outcome = commitCellEdit(row.id, col.key, value, 'Cell Edit', 'edit');
+    if (outcome.status === 'blocked') showNotice(outcome.message);
+    else if (outcome.status === 'reverted') showNotice(t('editReverted', { message: outcome.message }));
+    return outcome.status;
+  };
   rowCtx.onRowDragStart = rowDrag.start;
   rowCtx.rowDraggable = rowDrag.canDrag;
   rowCtx.rowResizeStart = props.enableRowResize ? rowResize.start : undefined;
@@ -2356,6 +2364,8 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
     }
     const row = stateRef.current.visibleRows[hit.ri];
     if (row && onRowDoubleClicked) onRowDoubleClicked(row, hit.ri);
+    // A group total that spreads opens an editor in place of toggling the group
+    if (row?.kind === 'group' && (props.editTrigger ?? 'doubleClick') === 'doubleClick' && startEditing(hit.ri, hit.ci)) return;
     if (row && !row.total && (row.kind === 'group' || (row.hasChildren && hit.ci === 0))) {
       rowCtx.toggleExpand(row);
       return;
@@ -2643,6 +2653,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
     }
     if (act('startEdit', key === 'Enter' || key === 'F2')) {
       e.preventDefault();
+      if (row?.kind === 'group' && startEditing(active.rowIndex, active.colIndex)) return;
       if (row && !row.total && (row.kind === 'group' || (row.hasChildren && active.colIndex === 0 && key === 'Enter' && !col?.editable))) {
         rowCtx.toggleExpand(row);
       } else if (!startEditing(active.rowIndex, active.colIndex) && key === 'Enter') {
@@ -2702,6 +2713,13 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
         rowCtx.toggleExpand(row);
         return;
       }
+    }
+    // A rating or progress cell edited in place takes its own keys
+    const placed = row && col && !mod && !e.altKey && !row.total && row.kind !== 'group' ? editorsPart.get()?.inPlaceKeyValue(col, getCellValue(row, col), key) : undefined;
+    if (row && col && placed !== undefined && isCellEditable(col, row, stateRef.current.treeData, stateRef.current.readOnly)) {
+      e.preventDefault();
+      rowCtx.setInPlace(row, col, placed);
+      return;
     }
     // Typing replaces the cell content, like a spreadsheet
     if (key.length === 1 && !mod && !e.altKey) {

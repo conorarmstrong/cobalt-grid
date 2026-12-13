@@ -3457,6 +3457,16 @@ export class GridEngine<T = Record<string, unknown>> {
   }
 
   /**
+   * The data rows under a group row, however deep and whether the group is open or closed, in the
+   * order they sort in and after the filter. Empty for any other row and for server-side groups.
+   */
+  public getGroupRows(row: GridRow<T>): GridRow<T>[] {
+    if (row.kind !== 'group' || row.total || this.#ssrm || this.#state.treeData.enabled || row.groupKey === undefined) return [];
+    const run = this.#membersFor().runs.get(row.groupKey);
+    return run ? this.#membersFor().rows.slice(run[0], run[1]) : [];
+  }
+
+  /**
    * With `groupSelectsChildren`: whether the rows under a group, or a tree parent and its descendants,
    * are all selected, some, or none. Null for any other row, when the option is off, in single mode
    * and for server-side groups. A group with no row that may be selected reads as none.

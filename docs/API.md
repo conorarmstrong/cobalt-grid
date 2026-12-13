@@ -173,7 +173,7 @@ Formulas, Excel and PDF export, menus, charts and the searchable drop-down edito
 | `onViewportChanged` | `(params: ViewportChangedParams) => void` | none | The rows or columns in view changed. `params` is `{ firstRow, lastRow, firstColumn, lastColumn }`, indexes into `visibleRows` and `visibleColumns`. A row or column only partly in view counts. Columns pinned to an edge are always in view. Not called while there are no rows. |
 | `onFirstDataRendered` | `(params: { rowCount: number }) => void` | none | Called once, when rows are first drawn. With `serverSide` it waits for the first block. |
 | `apiRef` | `React.MutableRefObject<CobaltGridApi<T> \| null>` | none | Receives the API object. |
-| `onCellValueChanged` | `(changes: CellMutation[], source: CellChangeSource) => void` | none | After an edit, paste, fill, clear, undo or redo. `source` is a `CellChangeSource`: `'edit'`, `'formulaBar'`, `'toggle'`, `'paste'`, `'cut'`, `'clear'`, `'fill'`, `'undo'`, `'redo'`, `'rowEdit'`, `'revert'` or `'drag'`. It is the same value `onBeforeCellChange` was given. |
+| `onCellValueChanged` | `(changes: CellMutation[], source: CellChangeSource) => void` | none | After an edit, paste, fill, clear, undo or redo. `source` is a `CellChangeSource`: `'edit'`, `'formulaBar'`, `'toggle'`, `'paste'`, `'cut'`, `'clear'`, `'fill'`, `'undo'`, `'redo'`, `'rowEdit'`, `'revert'`, `'drag'`, `'api'`, `'cascade'` or `'spread'`. It is the same value `onBeforeCellChange` was given. |
 | `onSelectedRowIdsChange` | `(selectedRowIds: RowId[]) => void` | none | When the checkbox row selection changes. Not called on mount. Controlled with `selectedRowIds`. |
 | `onRowClicked` | `(row: GridRow<T>, rowIndex: number) => void` | none | On mouse down with the primary button on a body cell. |
 | `onRowDoubleClicked` | `(row: GridRow<T>, rowIndex: number) => void` | none | On double click of a body cell. |
@@ -319,6 +319,9 @@ While a selection, the fill handle, a row or a column is dragged, the sheet scro
 | `'rowEdit'` | Saving a row edit or a record form. |
 | `'revert'` | `revertEdits`. Like undo, it can be refused but not changed, and `invalidEdits` does not apply. |
 | `'drag'` | A row dropped into a group, which writes the grouped column. |
+| `'api'` | `applyEdits`. |
+| `'cascade'` | A cell another cell's `onEditCascade` changed. |
+| `'spread'` | A row that took its share of a group total edited on the group row. |
 
 Return `false` to refuse the cell. Return `{ value }` to store that value instead, which is then checked by `invalidEdits`. Anything else lets the change through. The callback must answer at once: a promise is not awaited and counts as no answer. A callback that throws refuses the cell. It is not called for a value that is the same as the cell's.
 
@@ -552,6 +555,8 @@ The hook behind this is `useControlledGridState(engine, props)`. The component c
 | `actions` | `(row: GridRow<T>) => RowAction<T>[]` | none | For `dataType: 'actions'`. The buttons and menu entries of one row. See [Row actions](#row-actions). |
 | `valueGetter` | `(row: GridRow<T>, context?) => unknown` | none | Computed value. Used for display, sorting, filtering, search, grouping and export. |
 | `valueSetter` | `(row: GridRow<T>, value: unknown, context?) => T` | writes `field ?? key` | Returns the new row data after an edit. |
+| `onEditCascade` | `(params: EditCascadeParams<T>) => EditCascadeChange[] \| void` | none | One edit that changes other cells. Called after an edit of this column's cell is checked, with `{ row, column, before, after, context }`. Return the other cells to change as `{ rowId?, colKey, value }`, where `rowId` is the edited row when left out. They are written with the edit as one undo step and one `onCellValueChanged`. Each goes through `onBeforeCellChange` with source `'cascade'` and the `invalidEdits` check. If one is refused or invalid, the whole edit is: nothing is written, and `invalidEdits="block"` keeps the editor open with the message. Runs for the cell editor, the formula bar, toggles, `commitCellEdit` and row edits. It does not run for paste, fill, clear, `applyEdits` or the cells it changes itself. The cells need not be `editable`. A callback that throws changes nothing extra. With `onCellEditRequest` the app is asked for the edit, then again with source `'cascade'`. |
+| `spreadGroupEdit` | `'proportional' \| 'even'` | none | Lets a user edit this column's total on a group row and spreads the new total over the rows in the group, however deep, as one undo step. `'proportional'` keeps each row's share of the old total, and splits evenly when the old total is zero or a row is negative. `'even'` gives each row the same amount. Needs `aggFunc: 'sum'` and `editable: true` on the column. Rows the user cannot edit keep their value and the others take what is left. Numbers keep as many decimal places as the old values and the new total, or `editDecimals`, and the last row takes the rounding so the parts add up. Every row goes through `onBeforeCellChange` with source `'spread'` and the `invalidEdits` check. If one is refused or invalid, nothing is written. Double click, F2 or Enter on the cell opens the editor. Not used in `editMode="row"`, on totals rows or in trees. |
 | `valueFormatter` | `(value: unknown, row: GridRow<T>, column: ColumnDef<T>, context?) => string` | by `dataType` | Display text. Also used by formatted CSV, Markdown, HTML and PDF export. |
 | `comparator` | `(a, b, rowA, rowB, context?) => number` | built-in | Custom sort. Blank values are placed before the comparator is called. |
 | `sortByAbs` | `boolean` | `false` | Sorts numbers by absolute value, so `-5` comes after `3`. The sign does not break ties between equal sizes, so row order decides. Ignored when `comparator` is set. Blank values are placed as usual. |
@@ -756,6 +761,8 @@ Validators return `ValidationResult \| boolean \| string`. `true`, `undefined` a
 | `cellEditor` | `(params: CellEditorParams<T>) => React.ReactNode` | Replaces the built-in editor. You must call `commit` or `cancel`. |
 | `headerRenderer` | `(column: ColumnDef<T>) => React.ReactNode` | Replaces the header label. Sorting, menu and resize still work. |
 | `editor` | `'largeText' \| 'slider' \| 'stepper' \| 'color' \| 'mask' \| 'multiSelect'` | A ready-made editor in place of the plain box. See [Ready-made editors](#ready-made-editors). Ignored when `cellEditor` is set or the column is `searchable`. |
+| `editInPlace` | `boolean` | For `rating` and `progress` columns. The stars or bar edit in place. A click on a star sets the rating. A click or drag on the bar sets the progress, and the value is written when the mouse is released, so a drag is one undo step. With the cell active, `0` to `5` set a rating, and `+` and `-` step a rating by 1 or a progress by `step` (default 10). A click does not move the active cell. It goes through `editable`, `valueSetter`, `onBeforeCellChange` (source `'edit'`) and `invalidEdits`, and is one undo step. F2, Enter and a double click still open the plain editor. Off by default. |
+| `editorPlacement` | `'cell' \| 'popup' \| 'dialog'` | Where this column's editor opens. `'cell'` is the default. `'popup'` floats the editor under the cell, or over it when there is no room. `'dialog'` shows it in a modal dialog named for the column. Any editor works, including `cellEditor` and the ready-made ones. Keys, checks and undo are the same. A click on the backdrop or outside the pop-up saves or cancels as `editBlur` says. Not used in `editMode="row"`. The code loads with the ready-made editors. |
 | `optionsFor` | `(row: GridRow<T>) => SelectOption[]` | Options that depend on the row. Used in place of `options` for that row: in the cell label, the drop-down, the searchable drop-down and the `'multiSelect'` editor. Called for each drawn cell, so keep it quick. It does not check that a pasted value is one of the row's options. |
 | `min` | `number` | The smallest number the column takes when edited. Typing, the arrow keys, the slider and the stepper all keep to it. A number outside is set to the limit. Applies to number, currency and percent columns. |
 | `max` | `number` | The largest number the column takes when edited. Works as `min`. |
@@ -1220,6 +1227,32 @@ A time of day already has an editor: use `dataType: 'time'`, which opens the bro
 
 **Several cells at once.** With `fillSelectionOnCtrlEnter`, Ctrl or Cmd + Enter in any built-in or ready-made editor saves the value into every editable cell of the selection, as one undo step and one `onCellValueChanged`. Each cell is parsed by its own column and goes through `onBeforeCellChange` with source `'edit'`. Cells that cannot be edited, boolean cells and sparkline cells are skipped. With `invalidEdits="block"` a value that fails keeps the editor open. It does nothing different with one cell selected. In row editing it is the same as Enter. Without the prop it is the same as Enter in every editor.
 
+### Bulk edits from code
+
+`api.applyEdits(changes, options?)` writes many cells at once, checked as a user edit would be and as one undo step. Each change is `{ rowId, colKey, value }`. A value is parsed as typed text is, so a formula can be given as A1 text. A change that holds the value already, or names a row or column the grid does not have, is left out.
+
+```ts
+const result = api.applyEdits(
+  [
+    { rowId: 1, colKey: 'qty', value: 5 },
+    { rowId: 2, colKey: 'qty', value: -1 },
+  ],
+  { undoLabel: 'Import stock' }
+);
+// result.invalid: [{ rowId: 2, colKey: 'qty', message: '...' }]
+```
+
+`ApplyEditsOptions`:
+
+| Field | Type | Description |
+| --- | --- | --- |
+| `validate` | `boolean` | Default `true`. Each change goes through `onBeforeCellChange` with source `'api'`, then the column validators and the unreadable-entry check, whatever `invalidEdits` says. A read-only grid refuses every change. With `false` the changes are written as they are, still as one undo step. |
+| `undoLabel` | `string` | The name of the undo step. Default `'Bulk Edit'`. |
+
+The result is a `CellEditsResult`: `{ ok, mutations, invalid, refused, requested }`.
+
+Changes that are refused or invalid are left out and the rest are written. `ok` is true when none was refused or invalid. `mutations` lists the cells written. `refused` counts the cells `onBeforeCellChange` refused. `invalid` lists the cells that failed a check, each with `rowId`, `colKey` and `message`. One `onCellValueChanged` and one audit entry cover the whole call. With `onCellEditRequest` the app gets one request and nothing is written, and `requested` is true. With `holdEdits` the cells are held. Column `onEditCascade` does not run.
+
 ### ContextMenuParams
 
 | Field | Type | Description |
@@ -1616,7 +1649,8 @@ With `enableFind`, Ctrl or Cmd+F while the grid has focus opens a small bar over
 | `getEvaluatedValue` | `(rowIndex: number, colIndex: number) => unknown` | Display value. Formula results are computed, and read `'…'` while formulas load. Errors come back as their code, such as `'#DIV/0!'`. |
 | `getRawFormulaOrValue` | `(rowIndex: number, colIndex: number) => unknown` | The stored value, or the formula text. |
 | `commitCellEdit` | `(rowId: RowId, colKey: ColumnKey, nextValue: unknown, label?: string, source?: CellChangeSource) => EditOutcome` | Writes one cell, records history and an audit entry, runs validation and fires `onCellValueChanged` with the same `source`. Asks `onBeforeCellChange` with `source`, default `'edit'`, and applies `invalidEdits` for sources that are typed. Does nothing when the value is unchanged or the row is not in the client-side row array. Returns `{ status }`: `'applied'`, `'unchanged'`, `'refused'`, or `'blocked'` or `'reverted'` with a `message`. |
-| `commitCellEdits` | `(edits: { rowId: RowId; colKey: ColumnKey; value: unknown }[], label: string, confirm?: (mutations: CellMutation[]) => boolean, source?: 'rowEdit' \| 'revert') => CellEditsResult` | Writes several cells as one undo step and one `onCellValueChanged`, with source `'rowEdit'` for `onBeforeCellChange`. `confirm` sees the cells that will be written and can stop the write by returning `false`. Returns `{ ok, mutations, invalid, refused }`. With `invalidEdits="block"` nothing is written when a cell is invalid. The row editor uses it. |
+| `commitCellEdits` | `(edits: { rowId: RowId; colKey: ColumnKey; value: unknown }[], label: string, confirm?: (mutations: CellMutation[]) => boolean, source?: 'rowEdit' \| 'revert') => CellEditsResult` | Writes several cells as one undo step and one `onCellValueChanged`, with source `'rowEdit'` for `onBeforeCellChange`. `confirm` sees the cells that will be written and can stop the write by returning `false`. Returns `{ ok, mutations, invalid, refused }`, where each `invalid` entry has `rowId`, `colKey` and `message`. With `invalidEdits="block"` nothing is written when a cell is invalid. The row editor uses it. |
+| `applyEdits` | `(changes: { rowId: RowId; colKey: ColumnKey; value: unknown }[], options?: ApplyEditsOptions) => CellEditsResult` | Writes cells from code as one undo step, one audit entry and one `onCellValueChanged` with source `'api'`. See [Bulk edits from code](#bulk-edits-from-code). |
 | `heldEdits` | `HeldEditsState` | `{ count, saving, failed }` for `holdEdits`. |
 | `getHeldEdits` | `() => HeldEdit<T>[]` | The cells changed and not saved, each with what it held before its first change. |
 | `isEditHeld` | `(rowId: RowId, colKey: ColumnKey) => boolean` | True when the cell is held. |
@@ -1995,6 +2029,7 @@ Undo history and the audit log live outside the engine. In React, `useCobaltGrid
 | `isRowSelectable` | `(row: GridRow<T> \| undefined) => boolean` | True when the row may be selected. |
 | `getSelectionMode` | `() => 'single' \| 'multiple'` | The current selection mode. |
 | `getGroupSelection` | `(row: GridRow<T>) => 'none' \| 'some' \| 'all' \| null` | With `groupSelectsChildren`, how many rows under a group row, or a tree parent and its descendants, are selected. `null` for any other row. Rows `isRowSelectable` refuses are not counted. |
+| `getGroupRows` | `(row: GridRow<T>) => GridRow<T>[]` | The data rows under a group row, however deep and whether the group is open or closed, after the filter. Empty for any other row, in a tree and for server-side groups. |
 | `toggleGroupSelection` | `(row: GridRow<T>, selected?: boolean) => boolean` | With `groupSelectsChildren`, selects the rows under a group or tree parent, or clears them when all are selected. `selected` forces one. Returns false when the row is not such a parent. One change of the selection. |
 | `getSelectAllScope` | `() => SelectAllScope` | What select-all covers. |
 | `getSelectAllRows` | `() => GridRow<T>[]` | The rows select-all covers, before `isRowSelectable` is applied. |
@@ -3420,6 +3455,7 @@ The element does not have these React grid features:
 
 - The headless parts (`@cobalt-grid/react/parts`) and the developer tools panel. `linkGrids` and `engine.refreshRows` work on its engine. Its option `trackDataMutations` is not read from an attribute.
 - Row drag (`enableRowDrag`).
+- The column options `editInPlace` and `editorPlacement`.
 - Export options that pick what is written: `rows`, `columns`, `onBeforeExport`, `onAfterExport` and print. The element writes the processed rows and visible columns. `skipRow` and `processCell` shape the file, and the writer options of each format are passed through.
 - Methods for JSON Lines, Arrow, Parquet and background export. Call the core functions. `exportPDF` takes every PDF option, so the layout, colour and right-to-left options work, and `rtl` is not set from the page direction.
 - `readOnly`. Use `editable: false` on the columns. The engine accepts the option, but the element's own edit code does not read it.
@@ -4030,7 +4066,9 @@ Types exported from `@cobalt-grid/core` that appear in the signatures above.
 | --- | --- | --- |
 | `CellValue` | `unknown` | An alias for a cell's raw value. |
 | `SortDirection` | `'asc' \| 'desc'` | `SortModelItem`. |
-| `CellChangeSource` | `'edit' \| 'formulaBar' \| 'toggle' \| 'paste' \| 'cut' \| 'clear' \| 'fill' \| 'undo' \| 'redo' \| 'rowEdit' \| 'revert' \| 'drag'` | What made a cell change. `'drag'` is a row dropped into a group. |
+| `CellChangeSource` | `'edit' \| 'formulaBar' \| 'toggle' \| 'paste' \| 'cut' \| 'clear' \| 'fill' \| 'undo' \| 'redo' \| 'rowEdit' \| 'revert' \| 'drag' \| 'api' \| 'cascade' \| 'spread'` | What made a cell change. `'drag'` is a row dropped into a group. `'api'` is `applyEdits`. `'cascade'` is a cell changed by another cell's `onEditCascade`. `'spread'` is a row that took its share of an edited group total. |
+| `EditCascadeParams` | `{ row, column, before, after, context? }` | What `onEditCascade` is given. |
+| `EditCascadeChange` | `{ rowId?: RowId; colKey: ColumnKey; value: unknown }` | One cell a cascade changes. |
 | `SerializedPivotConfig` | `Omit<PivotConfig, 'processColumn'>` | The `pivot` of a `SerializedGridState`. |
 | `GridRowKind` | `'data' \| 'group' \| 'detail' \| 'pinned-top' \| 'pinned-bottom' \| 'loading'` | The `kind` of a `GridRow`. |
 | `RowKeyErrorCode` | `'missing-key' \| 'duplicate-key'` | The `code` of `RowKeyError`. |

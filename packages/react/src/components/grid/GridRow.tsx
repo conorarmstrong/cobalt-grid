@@ -1,4 +1,4 @@
-import React, { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import React, { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import {
   findCellText,
   formatCellValue,
@@ -32,6 +32,7 @@ import type { MenuEntry } from './Menus.js';
 import { LazyFormulaAssist, type FormulaAssistContext } from './formulaPoint.js';
 import { percentEditText } from '@cobalt-grid/core/internal';
 import { LazyEditor } from './LazyEditor.js';
+import type { InPlaceSet } from './inPlaceEdit.js';
 import { editorsPart, searchPart } from '../lazyParts.js';
 import { rowColumn, stepEditText } from './editOptions.js';
 import {
@@ -162,6 +163,21 @@ export type CobaltGridColumn<T = Record<string, unknown>> = ColumnDef<T> & {
    */
   editor?: 'largeText' | 'slider' | 'stepper' | 'color' | 'mask' | 'multiSelect';
   /**
+   * For `rating` and `progress` columns: the stars or bar edit in place. A click on a star sets the
+   * rating, and a click or drag on the bar sets the progress, written on release. With the cell
+   * active, `0` to `5` set a rating, and `+` and `-` step a rating by 1 or a progress by `step`
+   * (default 10). It goes through `editable`, `valueSetter`, `onBeforeCellChange` and `invalidEdits`
+   * like any edit, and is one undo step. F2, Enter and a double click still open the plain editor.
+   */
+  editInPlace?: boolean;
+  /**
+   * Where this column's editor opens. `'cell'` (default) draws it in the cell. `'popup'` floats it
+   * under the cell, or over it when there is no room. `'dialog'` shows it in a modal dialog over the
+   * grid, which suits a long form control. The editor, its keys and its checks are the same, and
+   * a click outside the editor saves or cancels it as `editBlur` says. Not used in `editMode="row"`.
+   */
+  editorPlacement?: 'cell' | 'popup' | 'dialog';
+  /**
    * Options that depend on the row, for `select` and `badge` columns, the searchable drop-down and the
    * `'multiSelect'` editor. When set it is used in place of `options` for that row, in the cell and in the editor.
    */
@@ -239,6 +255,8 @@ export interface RowContext<T = Record<string, unknown>> {
   setCellValue: (row: GridRowModel<T>, col: ColumnDef<T>, value: unknown) => void;
   /** Opens the pop-up that shows a long text cell in full, for a column with `longText` */
   openReader?: (rowIndex: number, colIndex: number, anchor: HTMLElement) => void;
+  /** Writes a rating or progress value set in place, as a user edit. Says what became of it. */
+  setInPlace: (row: GridRowModel<T>, col: ColumnDef<T>, value: number) => ReturnType<InPlaceSet>;
   /** Copies one cell to the clipboard, for a column with `copyButton` */
   copyCell?: (rowIndex: number, colIndex: number) => void;
   /** True when the cell shows an editor because its row is being edited */
@@ -334,6 +352,17 @@ interface DefaultEditorProps<T> {
 
 const pickSearchEditor = (m: typeof import('./SearchSelectEditor.js')) => m.SearchSelectEditor;
 const pickExtraEditor = (m: typeof import('./ExtraEditors.js')) => m.ExtraEditor;
+const pickPlacedEditor = (m: typeof import('./ExtraEditors.js')) => m.PlacedEditor;
+
+/** A rating or progress cell that edits in place. It shows as plain until the code for editing it has loaded. */
+function InPlace({ fallback, render }: { fallback: React.ReactNode; render: (m: typeof import('./ExtraEditors.js')) => React.ReactNode }) {
+  useSyncExternalStore(editorsPart.subscribe, editorsPart.status, () => 'idle' as const);
+  useEffect(() => {
+    editorsPart.request();
+  }, []);
+  const part = editorsPart.get();
+  return <>{part ? render(part) : fallback}</>;
+}
 
 function toEditText(value: unknown, col: ColumnDef<unknown>): string {
   if (value === null || value === undefined) return '';
@@ -599,7 +628,7 @@ function renderBuiltIn<T>(
     case 'progress': {
       if (value === null || value === undefined || value === '') return null;
       const pct = Math.max(0, Math.min(100, Number(value) || 0));
-      return (
+      const plain = (
         <span className="cg-progress" role="img" aria-label={`${pct}%`}>
           <span className="cg-progress-track">
             <span className="cg-progress-fill" style={{ width: `${pct}%` }} />
@@ -607,15 +636,25 @@ function renderBuiltIn<T>(
           <span className="cg-progress-label">{pct}%</span>
         </span>
       );
+      return interactive && (col as CobaltGridColumn<T>).editInPlace && isCellEditable(col, row, { enabled: ctx.treeEnabled, aggregate: ctx.treeAggregate }, ctx.readOnly) ? (
+        <InPlace fallback={plain} render={(m) => <m.ProgressEdit pct={pct} label={col.title} onSet={(v) => ctx.setInPlace(row, col, v)} />} />
+      ) : (
+        plain
+      );
     }
     case 'rating': {
       if (value === null || value === undefined || value === '') return null;
       const stars = Math.max(0, Math.min(5, Math.round(Number(value) || 0)));
-      return (
+      const plain = (
         <span className="cg-rating" role="img" aria-label={ctx.t('ratingLabel', { n: stars })}>
           <span className="cg-rating-on">{'★'.repeat(stars)}</span>
           <span className="cg-rating-off">{'★'.repeat(5 - stars)}</span>
         </span>
+      );
+      return interactive && (col as CobaltGridColumn<T>).editInPlace && isCellEditable(col, row, { enabled: ctx.treeEnabled, aggregate: ctx.treeAggregate }, ctx.readOnly) ? (
+        <InPlace fallback={plain} render={(m) => <m.RatingEdit stars={stars} label={col.title} onSet={(v) => ctx.setInPlace(row, col, v)} />} />
+      ) : (
+        plain
       );
     }
     case 'boolean': {
@@ -900,7 +939,7 @@ function GridRowInner<T>(props: GridRowProps<T>) {
         context: ctx.context,
         ...ctx.editorExtras?.(row, col),
       };
-      content = reactCol.cellEditor ? (
+      const editorNode = reactCol.cellEditor ? (
         reactCol.cellEditor(params)
       ) : col.searchable || col.loadOptions ? (
         <LazyEditor part={searchPart} pick={pickSearchEditor} params={params as CellEditorParams<unknown>} t={ctx.t} />
@@ -909,6 +948,15 @@ function GridRowInner<T>(props: GridRowProps<T>) {
       ) : (
         <DefaultCellEditor params={params} />
       );
+      // A pop-up or dialog holds the editor outside the cell. Row editing keeps every editor in its cell.
+      content =
+        (reactCol.editorPlacement === 'popup' || reactCol.editorPlacement === 'dialog') && !params.rowMode ? (
+          <LazyEditor part={editorsPart} pick={pickPlacedEditor} params={params as CellEditorParams<unknown>} t={ctx.t}>
+            {editorNode}
+          </LazyEditor>
+        ) : (
+          editorNode
+        );
     } else {
       const formatted = loading ? FORMULA_LOADING : formatCellValue(value, row, col);
       const reactCol = col as CobaltGridColumn<T>;
