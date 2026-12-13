@@ -1639,6 +1639,7 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
         changed: () => this.#paint(),
         idOf: (level, ci) => `${this.#uid}-hdr-${level}-${ci}`,
         byId: (id) => this.#shadow.getElementById(id),
+        isGrid: (target) => target === this.#viewportEl,
       };
       this.#headerNav = new m.HeaderNav<T>(this.#ctx, navHooks);
       this.#groupPanel = new m.GroupPanel<T>(this.#ctx, this.#dragState);

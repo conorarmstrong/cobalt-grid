@@ -454,6 +454,14 @@ describe('header keyboard', () => {
     press(el, 'Enter');
     expect(el.shadowRoot!.activeElement?.tagName).toBe('INPUT');
   });
+
+  it('goes into the header from the viewport, which has the focus while the body does', async () => {
+    const el = setup({ 'floating-filters': '' });
+    await loaded(el, 1);
+    el.gridEngine.setActiveCell({ rowIndex: 0, colIndex: 2 });
+    q(el, S.viewport).dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowUp', bubbles: true, cancelable: true }));
+    expect(q(el, `${S.filterCell}${S.focused}`)).not.toBeNull();
+  });
 });
 
 describe('server-side data', () => {

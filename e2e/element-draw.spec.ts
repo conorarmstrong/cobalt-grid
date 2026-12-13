@@ -18,7 +18,7 @@ async function open(page: Page): Promise<void> {
   await page.waitForFunction(() => (window as unknown as { __ready?: boolean }).__ready === true);
   await page.locator(`cobalt-grid ${S.body} ${S.row}[data-ri]`).first().waitFor();
   // The renderers and the header extras load on demand
-  await page.locator('cobalt-grid .badge').first().waitFor();
+  await page.locator('cobalt-grid .cg-badge').first().waitFor();
   await page.locator(`cobalt-grid ${S.headerCell}${S.band}`).first().waitFor();
 }
 
@@ -41,8 +41,9 @@ test.describe('element drawing features', () => {
     const top = (await page.locator(`cobalt-grid ${S.pinnedBody}${S.top} ${S.row}`).boundingBox())!;
     const bottom = (await page.locator(`cobalt-grid ${S.pinnedBody}${S.bottom} ${S.row}`).boundingBox())!;
     const head = (await page.locator(`cobalt-grid ${S.header}`).boundingBox())!;
-    expect(top.y).toBeGreaterThanOrEqual(head.y + head.height - 1);
-    expect(top.y + top.height).toBeLessThan(vp.y + vp.height);
+    // The pinned top rows are the end of the header, which stays under the top of the grid
+    expect(top.y).toBeGreaterThanOrEqual(head.y);
+    expect(top.y + top.height).toBeLessThanOrEqual(head.y + head.height + 1);
     expect(bottom.y + bottom.height).toBeLessThanOrEqual(vp.y + vp.height + 1);
     expect(bottom.y).toBeGreaterThan(vp.y + vp.height / 2);
     await expect(page.locator(`cobalt-grid ${S.pinnedBody}${S.top} ${S.row}`)).toContainText('Top row');

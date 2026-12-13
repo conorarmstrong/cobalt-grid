@@ -4697,10 +4697,10 @@ The grid is built from `div` elements with ARIA roles, not a `<table>`. Code tha
 
 | Part | Role and class |
 | --- | --- |
-| Grid | `role="grid"` on `.grid`, with `aria-rowcount`, `aria-colcount` and `aria-multiselectable` |
-| Header | `role="rowgroup"` on `.header`, with `role="row"` rows and `role="columnheader"` cells that carry `aria-colindex` and `aria-sort` |
-| Body | `role="rowgroup"` on `.body`, with `role="row"` rows (`aria-rowindex` starts at 2) and `role="gridcell"` cells |
-| Active cell | `aria-selected="true"` and the `active` class |
+| Grid | `role="grid"` on `.cg-viewport` (`treegrid` when rows are grouped), with `aria-rowcount`, `aria-colcount` and `aria-multiselectable` |
+| Header | `.cg-header`, with `role="row"` rows and `role="columnheader"` cells that carry `aria-colindex` and `aria-sort` |
+| Body | `.cg-body`, with `role="row"` rows (`aria-rowindex` starts at 2) and `role="gridcell"` cells |
+| Active cell | `aria-selected="true"` and the `cg-cell-active` class |
 | Editor | `input.cell-input` |
 
 ### Not in the element
