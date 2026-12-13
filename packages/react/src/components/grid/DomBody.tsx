@@ -37,7 +37,7 @@ export interface SupportInput<T> {
 }
 
 /** Columns whose cells need more than the formatted text the shared body draws */
-const RICH = new Set(['badge', 'progress', 'rating', 'sparkline', 'tags', 'link', 'image', 'avatar', 'button', 'markdown', 'actions']);
+const RICH = new Set(['select', 'badge', 'progress', 'rating', 'sparkline', 'tags', 'link', 'image', 'avatar', 'button', 'markdown', 'actions']);
 
 /**
  * Why the shared body cannot draw this grid yet, or null when it can. Each answer names the step of the renderer plan that ports the
@@ -82,12 +82,11 @@ function unsupported<T>(i: SupportInput<T>): string | null {
   if (f.rowSpacing) return 'rowSpacing: gaps between rows (step 5)';
   if (f.draft) return 'draftRow: the draft row (step 5)';
   if (rowCtx.renderFullWidthRow || rowCtx.isFullWidthRow || rowCtx.renderGroupRowFull || rowCtx.renderDetailRow) return 'fullWidth: full-width rows and detail panels (step 5)';
+  if (f.columnFeatures) return 'columnFeatures: responsive columns and pinned area widths (step 5)';
+  if (f.pinnedSelect) return 'pinnedSelect: checkboxes in pinned rows (step 5)';
   if (f.customSelect) return 'rowSelect: custom checkbox cells (step 5)';
   if (f.selectable) return 'rowSelect: isRowSelectable (step 5)';
-  const pc = state.pendingChanges;
-  if (pc && (Object.keys(pc.cells).length > 0 || Object.keys(pc.rows).length > 0 || Object.keys(pc.rejections).length > 0 || Object.keys(pc.elsewhere).length > 0)) return 'pendingChanges: change marks (step 5)';
   if (state.totals.groupTotals || state.totals.grandTotal) return 'totals: totals rows (step 5)';
-  if (Object.keys(state.validationErrors).length > 0) return 'validation: invalid cell marks (step 5)';
   if (rowCtx.renderLoadingCell) return 'loadingRows: loading cells (step 5)';
   if (state.editingCell && f.rowEditing) return 'rowEditing: row edit mode (step 6)';
   for (const col of layout.columns) {
@@ -98,7 +97,6 @@ function unsupported<T>(i: SupportInput<T>): string | null {
     if (c.flashOnChange) return 'flash: flashOnChange (step 5)';
     if (c.wrapText ?? c.autoHeight) return 'wrapText: wrapped cells (step 5)';
     if (c.dataType && RICH.has(c.dataType)) return `richContent: ${c.dataType} cells (step 5)`;
-    if (c.dataType === 'boolean' && c.editable) return 'booleanEdit: a box that edits the value (step 6)';
     if (c.editorPlacement === 'popup' || c.editorPlacement === 'dialog') return 'editorPlacement: pop-up and dialog editors (step 6)';
     if (c.groupCellRenderer) return 'groupCells: groupCellRenderer (step 5)';
     if (c.editInPlace) return 'inPlaceEdit: rating and progress edits (step 7)';
@@ -187,26 +185,34 @@ export class BodySlotStore<T> implements BodySlotHost<T> {
 }
 
 /** What a column's cell draws when the framework owns it: the column's own renderer, or the grid's `renderCell` */
-function userContent<T>(params: CellParams<T>, b: BodyBridge<T>): React.ReactNode {
+function userContent<T>(params: CellParams<T>, renderCell: BodyBridge<T>['renderCell']): React.ReactNode {
   const col = params.column as CobaltGridColumn<T>;
   const p = params as CellRendererParams<T>;
   if (col.cellRenderer) return col.cellRenderer(p);
-  return b.renderCell ? b.renderCell(p) : null;
+  return renderCell ? renderCell(p) : null;
+}
+
+interface UserCellProps<T> {
+  params: CellParams<T>;
+  renderCell: BodyBridge<T>['renderCell'];
+  /** Counts up when the params changed. Only these props make the renderer run again, so a selection change does not. */
+  rev: number;
+  bridgeRev: number;
 }
 
 /** The user's renderer, run in this component's own render so hooks in it work. It draws again only when its params or renderer change. */
-const UserCell = memo(function UserCell<T>({ params }: { params: CellParams<T>; rev: number; bridgeRev: number }) {
-  const b = useContext(BridgeContext) as unknown as BodyBridge<T>;
-  return <>{userContent(params, b)}</>;
-}) as <T>(p: { params: CellParams<T>; rev: number; bridgeRev: number }) => React.ReactElement;
+const UserCell = memo(function UserCell<T>({ params, renderCell }: UserCellProps<T>) {
+  return <>{userContent(params, renderCell)}</>;
+}) as <T>(p: UserCellProps<T>) => React.ReactElement;
 
-function EditorBody<T>({ params }: { params: CellParams<T>; tick: number }) {
-  const b = useContext(BridgeContext) as unknown as BodyBridge<T>;
-  return <>{renderCellEditor(b.rowCtx, params.row, params.column, params.rowIndex, params.colIndex)}</>;
+function EditorBody<T>({ params, rowCtx }: { params: CellParams<T>; rowCtx: RowContext<T>; tick: number }) {
+  return <>{renderCellEditor(rowCtx, params.row, params.column, params.rowIndex, params.colIndex)}</>;
 }
 
 interface CellViewProps<T> {
   slot: CellSlot<T>;
+  rowCtx: RowContext<T>;
+  renderCell: BodyBridge<T>['renderCell'];
   mrev: number;
   prev: number;
   bridgeRev: number;
@@ -214,8 +220,8 @@ interface CellViewProps<T> {
 }
 
 /** One cell the framework draws: its element from the model, and its content from the user's renderer or editor. */
-const CellSlotView = memo(function CellSlotView<T>({ slot, bridgeRev, tick }: CellViewProps<T>) {
-  const content = slot.kind === 'editor' ? <EditorBody params={slot.params} tick={tick} /> : <UserCell params={slot.params} rev={slot.paramsRev} bridgeRev={bridgeRev} />;
+const CellSlotView = memo(function CellSlotView<T>({ slot, rowCtx, renderCell, bridgeRev, tick }: CellViewProps<T>) {
+  const content = slot.kind === 'editor' ? <EditorBody params={slot.params} rowCtx={rowCtx} tick={tick} /> : <UserCell params={slot.params} renderCell={renderCell} rev={slot.paramsRev} bridgeRev={bridgeRev} />;
   return <CellShell model={slot.model}>{content}</CellShell>;
 }) as <T>(p: CellViewProps<T>) => React.ReactElement;
 
@@ -232,7 +238,9 @@ const RowSlot = memo(function RowSlot({ id }: { id: string }) {
   const centre: React.ReactNode[] = [];
   const pinned: React.ReactNode[] = [];
   for (const s of sr.cells.values()) {
-    const node = <CellSlotView<Record<string, unknown>> key={s.key} slot={s} mrev={s.modelRev} prev={s.paramsRev} bridgeRev={bridge.rev} tick={s.kind === 'editor' ? bridge.editTick : 0} />;
+    const node = (
+      <CellSlotView<Record<string, unknown>> key={s.key} slot={s} rowCtx={bridge.rowCtx} renderCell={bridge.renderCell} mrev={s.modelRev} prev={s.paramsRev} bridgeRev={bridge.rev} tick={s.kind === 'editor' ? bridge.editTick : 0} />
+    );
     (s.model.zone === 'center' ? centre : pinned).push(node);
   }
   return (
@@ -265,6 +273,8 @@ export interface DomViewportProps<T> {
   options: ViewOptions<T>;
   /** The header, drawn into the container the view makes for it */
   header: React.ReactNode;
+  /** Drawn inside the body after the rows: the outlines of the cells a formula names */
+  bodyExtras?: React.ReactNode;
   rowCtx: RowContext<T>;
   renderCell?: (params: CellRendererParams<T>) => React.ReactNode;
   editTick: number;
@@ -376,8 +386,7 @@ function LiveViewport<T>(p: DomViewportProps<T>) {
   };
   const onMouseDown = (e: React.MouseEvent) => {
     // A box the grid drew in a cell works on its own, and starts no selection
-    const mark = markOf(e);
-    if (mark && inBody(e)) return;
+    if (markOf(e)?.getAttribute('data-cg-part') === 'rowSelect' && inBody(e)) return;
     body(h.onMouseDown)(e);
   };
   const onClick = (e: React.MouseEvent) => {
@@ -387,6 +396,15 @@ function LiveViewport<T>(p: DomViewportProps<T>) {
       const ri = rowEl ? Number(rowEl.dataset.ri) : -1;
       const row = latest.current.state.visibleRows[ri];
       if (row) p.rowCtx.toggleRowSelected(row, ri, e.shiftKey);
+      return;
+    }
+    // A box in a boolean cell sets the value, as its change did
+    if (mark?.getAttribute('data-cg-part') === 'cellCheckbox' && mark instanceof HTMLInputElement && inBody(e)) {
+      const ri = Number(mark.closest<HTMLElement>('[data-ri]')?.dataset.ri ?? -1);
+      const ci = Number(mark.closest<HTMLElement>('[data-ci]')?.dataset.ci ?? -1);
+      const row = latest.current.state.visibleRows[ri];
+      const col = latest.current.state.visibleColumns[ci];
+      if (row && col) p.rowCtx.setCellValue(row, col, mark.checked);
       return;
     }
     if (h.onClick) body(h.onClick)(e);
@@ -408,6 +426,7 @@ function LiveViewport<T>(p: DomViewportProps<T>) {
     >
       <SlotLayer store={store} bridge={bridge} />
       {view && p.header ? createPortal(p.header, view.dom.headerHost) : null}
+      {view && p.bodyExtras ? createPortal(p.bodyExtras, view.dom.body) : null}
     </div>
   );
 }
@@ -420,7 +439,7 @@ function StaticRow<T>({ m, row, bridge, paramsOf }: { m: RowModel; row: GridRow<
     const framework = c.content.kind === 'slot';
     return (
       <CellShell key={key} model={c}>
-        {framework ? userContent(paramsOf(c.ci), bridge) : null}
+        {framework ? userContent(paramsOf(c.ci), bridge.renderCell) : null}
       </CellShell>
     );
   };

@@ -805,7 +805,7 @@ export function createGridView<T>(host: HTMLElement, input: GridViewInput<T>): G
       if (ci >= lay.leftCount && ci < lay.centerEnd) {
         const x0 = lay.centerOffsets[ci];
         const x1 = x0 + lay.widths[ci];
-        const visible = Math.max(0, host.clientWidth - lay.leading - lay.leftWidth - lay.rightWidth - lay.trailing);
+        const visible = Math.max(0, g.width - lay.leading - lay.leftWidth - lay.rightWidth - lay.trailing);
         const current = toLogicalScrollLeft(host.scrollLeft, rtl(), host);
         let next: number | null = null;
         if (align === 'start') next = x0;

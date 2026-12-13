@@ -106,8 +106,18 @@ export interface HostViewOptions<T> {
   activeDescendant?: string | null;
   /** The value a cell shows, when the adapter evaluates more than the row holds (formulas). It gets the row and column index. */
   cellValue?: (ri: number, ci: number) => unknown;
+  /** Optimistic changes not yet accepted by a server, and the reasons for rejected ones. Given a row only, it answers for the row. */
+  change?: (row: GridRow<T>, col?: ColumnDef<T>) => CellChange | undefined;
   /** Inline custom properties for .cg-header: the header row heights */
   headerStyle?: Readonly<Record<string, string>>;
+}
+
+/** What the view draws of a change: the pending marks, a rejection and a change made elsewhere */
+export interface CellChange {
+  pending: boolean;
+  held?: boolean;
+  rejection?: { message: string };
+  elsewhere?: boolean;
 }
 
 export type ViewOptions<T> = CoreViewOptions & FeatureViewOptions<T> & HostViewOptions<T>;
@@ -171,7 +181,7 @@ export interface ViewportSnapshot {
 
 export type HitPart =
   | 'cell' | 'fillHandle' | 'expand' | 'rowDragHandle' | 'rowResizeEdge' | 'rowSelect' | 'rowNumber'
-  | 'copyButton' | 'editor' | 'slotContent' | 'detail' | 'fullWidth' | 'empty';
+  | 'copyButton' | 'editor' | 'slotContent' | 'detail' | 'fullWidth' | 'empty' | 'cellCheckbox';
 
 export interface CellHit {
   zone: 'body' | 'pinnedTop' | 'pinnedBottom' | 'band';

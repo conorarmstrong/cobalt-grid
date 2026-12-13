@@ -1,0 +1,351 @@
+{
+  "about": "Work queue for renderer steps 5 to 7. `skip` lists tests that do not run under `npm run test:dom-body`. `fallback` lists what the shared body does not draw yet: a grid that uses one of these keeps the React body, so the tests that use it pass on the React body and do not test the shared one. Counts come from `CG_BODY_PROBE`, see vitest.setup.ts.",
+  "skip": [
+    {
+      "file": "__tests__/small-ui.test.tsx",
+      "test": "panels, keys, tooltips and drag select aria-activedescendant only points at a cell that is drawn",
+      "feature": "keepAlive",
+      "step": 5,
+      "why": "The shared body keeps the active row drawn when it scrolls out of the window (contract section 4.4, allowed difference 3), so the active cell stays in the DOM and aria-activedescendant keeps pointing at it. The test asserts the React body's behaviour, where the row unmounts."
+    }
+  ],
+  "fallback": {
+    "grouping": {
+      "step": 5,
+      "needs": "group and total rows",
+      "tests": 87,
+      "files": {
+        "controlled-props.test.tsx": 19,
+        "edit-extras.test.tsx": 9,
+        "cobalt-grid.interaction.test.tsx": 7,
+        "cobalt-grid.interaction.strict.test.tsx": 7,
+        "grouping-ui.test.tsx": 5,
+        "events-menus-pager.test.tsx": 4,
+        "row-drag.test.tsx": 4,
+        "grouping-prop-fields.test.tsx": 4,
+        "totals.test.tsx": 4,
+        "pivot-panel.test.tsx": 3,
+        "sticky-groups.test.tsx": 3,
+        "column-totals-menu.test.tsx": 3,
+        "group-row-renderer.test.tsx": 3,
+        "dom-contract.test.tsx": 2,
+        "select-all-scope.test.tsx": 2,
+        "row-features.test.tsx": 1,
+        "clipboard-hooks.test.tsx": 1,
+        "selection-tools.test.tsx": 1,
+        "p16-charts.test.tsx": 1,
+        "p18-menus.test.tsx": 1,
+        "panels.test.tsx": 1,
+        "pivot-changed-prop.test.tsx": 1,
+        "ssr.test.tsx": 1
+      }
+    },
+    "rowParts": {
+      "step": 5,
+      "needs": "the pieces around the rows",
+      "tests": 71,
+      "files": {
+        "row-extras.test.tsx": 30,
+        "row-drag.test.tsx": 17,
+        "cell-dnd.test.tsx": 9,
+        "animate-moves.test.tsx": 6,
+        "p7-columns-a.test.tsx": 5,
+        "touch-gestures.test.tsx": 2,
+        "small-ui.test.tsx": 1,
+        "dom-contract.test.tsx": 1
+      }
+    },
+    "richContent": {
+      "step": 5,
+      "needs": "actions cells",
+      "tests": 32,
+      "files": {
+        "theme-designer.test.tsx": 9,
+        "edit-extras.test.tsx": 6,
+        "content-cells.test.tsx": 6,
+        "features-together.test.tsx": 5,
+        "column-features.test.tsx": 3,
+        "edit-options.test.tsx": 1,
+        "ui-locale.test.tsx": 1,
+        "dom-contract.test.tsx": 1
+      }
+    },
+    "serverSide": {
+      "step": 5,
+      "needs": "loading rows",
+      "tests": 22,
+      "files": {
+        "server-export-all.test.tsx": 6,
+        "server-edits.test.tsx": 5,
+        "row-extras.test.tsx": 1,
+        "features-together.test.tsx": 1,
+        "events-menus-pager.test.tsx": 1,
+        "dom-contract.test.tsx": 1,
+        "auto-row-height.test.tsx": 1,
+        "render-parts.test.tsx": 1,
+        "detail-rows.test.tsx": 1,
+        "live-settings.test.tsx": 1,
+        "server-tree.test.tsx": 1,
+        "server-paging.test.tsx": 1,
+        "ssr.test.tsx": 1
+      }
+    },
+    "cellButtons": {
+      "step": 5,
+      "needs": "copy and read-more buttons",
+      "tests": 18,
+      "files": {
+        "small-ui.test.tsx": 14,
+        "p7-columns-a.test.tsx": 4
+      }
+    },
+    "tree": {
+      "step": 5,
+      "needs": "tree cells",
+      "tests": 16,
+      "files": {
+        "tree-aggregate-readonly.test.tsx": 6,
+        "grouping-ui.test.tsx": 3,
+        "live-settings.test.tsx": 2,
+        "edit-extras.test.tsx": 1,
+        "selection-tools.test.tsx": 1,
+        "row-drag.test.tsx": 1,
+        "dom-contract.test.tsx": 1,
+        "grouping-prop-fields.test.tsx": 1
+      }
+    },
+    "rowEditing": {
+      "step": 6,
+      "needs": "row edit mode",
+      "tests": 15,
+      "files": {
+        "cell-editing.test.tsx": 11,
+        "edit-extras.test.tsx": 2,
+        "row-features.test.tsx": 2
+      }
+    },
+    "fullWidth": {
+      "step": 5,
+      "needs": "full-width rows and detail panels",
+      "tests": 15,
+      "files": {
+        "property-grid.test.tsx": 10,
+        "row-look.test.tsx": 2,
+        "events-menus-pager.test.tsx": 1,
+        "dom-contract.test.tsx": 1,
+        "api-stable.test.tsx": 1
+      }
+    },
+    "rowNumbers": {
+      "step": 5,
+      "needs": "the row numbers column",
+      "tests": 14,
+      "files": {
+        "row-resize.test.tsx": 6,
+        "row-features.test.tsx": 5,
+        "features-together.test.tsx": 2,
+        "dom-contract.test.tsx": 1
+      }
+    },
+    "masterDetail": {
+      "step": 5,
+      "needs": "detail rows",
+      "tests": 13,
+      "files": {
+        "detail-rows.test.tsx": 4,
+        "detail-grid.test.tsx": 3,
+        "p3-columns-c.test.tsx": 2,
+        "dom-contract.test.tsx": 2,
+        "grouping-ui.test.tsx": 1,
+        "live-settings.test.tsx": 1
+      }
+    },
+    "cardView": {
+      "step": 5,
+      "needs": "page scroll, cards and aligned grids",
+      "tests": 12,
+      "files": {
+        "view-modes.test.tsx": 12
+      }
+    },
+    "overlays": {
+      "step": 5,
+      "needs": "anchored overlays",
+      "tests": 12,
+      "files": {
+        "overlays.test.tsx": 12
+      }
+    },
+    "selectionTools": {
+      "step": 7,
+      "needs": "range tools marks",
+      "tests": 11,
+      "files": {
+        "selection-tools.test.tsx": 11
+      }
+    },
+    "spans": {
+      "step": 5,
+      "needs": "cell spans and merges",
+      "tests": 11,
+      "files": {
+        "sheet-tools.test.tsx": 5,
+        "dom-contract.test.tsx": 3,
+        "p3-columns-c.test.tsx": 2,
+        "export-shaping.test.tsx": 1
+      }
+    },
+    "notes": {
+      "step": 5,
+      "needs": "notes and conditional formats",
+      "tests": 10,
+      "files": {
+        "sheet-tools.test.tsx": 9,
+        "export-shaping.test.tsx": 1
+      }
+    },
+    "columnFeatures": {
+      "step": 5,
+      "needs": "responsive columns and pinned area widths",
+      "tests": 10,
+      "files": {
+        "p3-columns-c.test.tsx": 10
+      }
+    },
+    "wrapText": {
+      "step": 5,
+      "needs": "wrapped cells",
+      "tests": 8,
+      "files": {
+        "auto-row-height.test.tsx": 6,
+        "row-features.test.tsx": 1,
+        "dom-contract.test.tsx": 1
+      }
+    },
+    "touch": {
+      "step": 7,
+      "needs": "touch handles",
+      "tests": 8,
+      "files": {
+        "touch-gestures.test.tsx": 7,
+        "touch-and-names.test.tsx": 1
+      }
+    },
+    "frozenRows": {
+      "step": 5,
+      "needs": "frozen rows and sticky group blocks",
+      "tests": 7,
+      "files": {
+        "cobalt-workbook.test.tsx": 4,
+        "row-extras.test.tsx": 3
+      }
+    },
+    "remoteCursors": {
+      "step": 5,
+      "needs": "remote cursor marks",
+      "tests": 7,
+      "files": {
+        "remote-cursors.test.tsx": 7
+      }
+    },
+    "findHighlight": {
+      "step": 5,
+      "needs": "find marks",
+      "tests": 6,
+      "files": {
+        "find.test.tsx": 5,
+        "grouping-ui.test.tsx": 1
+      }
+    },
+    "editorPlacement": {
+      "step": 6,
+      "needs": "pop-up and dialog editors",
+      "tests": 5,
+      "files": {
+        "edit-extras.test.tsx": 5
+      }
+    },
+    "pinnedSelect": {
+      "step": 5,
+      "needs": "checkboxes in pinned rows",
+      "tests": 4,
+      "files": {
+        "totals.test.tsx": 2,
+        "features-together.test.tsx": 1,
+        "row-pinning.test.tsx": 1
+      }
+    },
+    "footerRow": {
+      "step": 5,
+      "needs": "column footers",
+      "tests": 4,
+      "files": {
+        "column-footer.test.tsx": 3,
+        "dom-contract.test.tsx": 1
+      }
+    },
+    "rowStyling": {
+      "step": 5,
+      "needs": "getRowClass and getRowStyle",
+      "tests": 3,
+      "files": {
+        "row-features.test.tsx": 2,
+        "dom-contract.test.tsx": 1
+      }
+    },
+    "flash": {
+      "step": 5,
+      "needs": "cell flash",
+      "tests": 3,
+      "files": {
+        "flash-cells.test.tsx": 3
+      }
+    },
+    "rowSpacing": {
+      "step": 5,
+      "needs": "gaps between rows",
+      "tests": 2,
+      "files": {
+        "row-features.test.tsx": 2
+      }
+    },
+    "cellDecor": {
+      "step": 5,
+      "needs": "cellClass and cellStyle",
+      "tests": 2,
+      "files": {
+        "dom-contract.test.tsx": 1,
+        "calculated-columns.test.tsx": 1
+      }
+    },
+    "rowPinning": {
+      "step": 5,
+      "needs": "the pinned row menu",
+      "tests": 2,
+      "files": {
+        "row-pinning.test.tsx": 2
+      }
+    },
+    "tooltips": {
+      "step": 5,
+      "needs": "cell tooltips",
+      "tests": 1,
+      "files": {
+        "dom-contract.test.tsx": 1
+      }
+    },
+    "autoHeight": {
+      "step": 5,
+      "needs": "auto row height and the scroll anchor",
+      "tests": 1,
+      "files": {
+        "auto-row-height.test.tsx": 1
+      }
+    }
+  },
+  "totals": {
+    "testsWithAGrid": 1538,
+    "testsDrawnByTheSharedBodyOnly": 1111,
+    "testsThatKeptTheReactBody": 427
+  }
+}

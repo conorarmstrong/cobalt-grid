@@ -77,6 +77,9 @@ export function buildRowModel<T>(env: ModelEnv<T>, row: GridRow<T>, ri: number, 
   if (selected) cls.push('cg-row-selected');
   if (kind === 'group') cls.push('cg-row-group');
   if (kind === 'total') cls.push('cg-row-total', `cg-row-total-${row.total}`);
+  const change = pinnedZone || kind !== 'data' ? undefined : options.change?.(row);
+  if (change?.pending) cls.push('cg-row-pending');
+  if (change?.rejection) cls.push('cg-row-rejected');
 
   // As the React grid numbers them: the body rows follow the header, and the pinned rows have no number of their own
   const aria = env.ariaBase + ri;
@@ -94,6 +97,8 @@ export function buildRowModel<T>(env: ModelEnv<T>, row: GridRow<T>, ri: number, 
       'data-ri': String(ri),
       'data-row-id': options.testIds ? String(row.id) : undefined,
       'aria-selected': layout.selectsRows && !pinnedZone ? String(selected) : undefined,
+      'aria-busy': change?.pending ? 'true' : undefined,
+      title: change?.rejection?.message,
     },
     style: { height, top, width: layout.totalWidth },
     top,

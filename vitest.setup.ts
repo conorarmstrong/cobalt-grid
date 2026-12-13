@@ -34,3 +34,34 @@ if (process.env.CG_RENDERER_HEADER === 'dom' || process.env.CG_RENDERER_BODY ===
     ...(process.env.CG_RENDERER_BODY === 'dom' ? { body: 'dom' } : null),
   };
 }
+
+// `CG_BODY_PROBE=<file>` with `CG_RENDERER_BODY=dom` appends, for every test, the reasons its grids kept the React body. It is how
+// `packages/react/test-support/dom-body-pending.json` is made.
+if (process.env.CG_RENDERER_BODY === 'dom' && process.env.CG_BODY_PROBE && /packages\/react\//.test(file)) {
+  const { appendFileSync } = await import('node:fs');
+  const { probe } = await import('./packages/react/src/components/grid/DomBody');
+  const { afterEach } = await import('vitest');
+  const seen = new Set<string>();
+  probe.report = (r) => {
+    seen.add(r ?? 'dom');
+  };
+  afterEach(() => {
+    const test = expect.getState().currentTestName ?? '';
+    if (seen.size > 0) appendFileSync(process.env.CG_BODY_PROBE!, JSON.stringify({ file: file.split('/packages/react/src/')[1], test, reasons: [...seen] }) + '\n');
+    seen.clear();
+  });
+}
+
+// Under `CG_RENDERER_BODY=dom` the tests in `packages/react/test-support/dom-body-pending.json` `skip` do not run: they assert something the
+// shared body does differently on purpose, or needs a feature a later renderer step brings.
+if (process.env.CG_RENDERER_BODY === 'dom' && /packages\/react\//.test(file)) {
+  const { readFileSync } = await import('node:fs');
+  const { beforeEach } = await import('vitest');
+  const list = JSON.parse(readFileSync('./packages/react/test-support/dom-body-pending.json', 'utf8')) as { skip: Array<{ file: string; test: string }> };
+  const skipped = new Set(list.skip.map((s) => `${s.file}::${s.test}`));
+  beforeEach((ctx) => {
+    const names = [ctx.task.name];
+    for (let s = ctx.task.suite; s; s = s.suite) if (s.name) names.unshift(s.name);
+    if (skipped.has(`${file.split('/packages/react/src/')[1]}::${names.join(' ')}`)) ctx.skip();
+  });
+}

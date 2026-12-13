@@ -15,14 +15,15 @@ function writeProps(el: Element, prev: VNode | null, next: VNode): void {
   if (na) {
     for (const k of Object.keys(na)) {
       const v = attrValue(na[k]);
-      if (pa && attrValue(pa[k]) === v) continue;
-      // The state of a box is its property. The attribute only sets the first state, as React does, because a box the user has
+      // The state of a box is its property, which is written even when the model did not change: a click on the box may have moved it
+      // and the grid has refused the change. The attribute only sets the first state, as React does, because a box the user has
       // pressed ignores it.
       if (k === 'checked' && el.localName === 'input') {
-        (el as HTMLInputElement).checked = v !== null;
+        if ((el as HTMLInputElement).checked !== (v !== null)) (el as HTMLInputElement).checked = v !== null;
         if (!prev && v !== null) el.setAttribute(k, v);
         continue;
       }
+      if (pa && attrValue(pa[k]) === v) continue;
       if (v === null) el.removeAttribute(k);
       else el.setAttribute(k, v);
     }

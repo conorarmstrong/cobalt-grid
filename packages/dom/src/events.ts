@@ -3,7 +3,7 @@ import { runKeyChain, toKeyDesc, type KeyDesc, type KeyStage } from '@cobalt-gri
 import type { FeatureHooks } from './contracts/feature.js';
 import type { CellEventParams, CellHit, DomEventType, GridView, GridViewCallbacks, HitPart, KeyHandler } from './contracts/view.js';
 
-const PARTS = new Set<HitPart>(['cell', 'fillHandle', 'expand', 'rowDragHandle', 'rowResizeEdge', 'rowSelect', 'rowNumber', 'copyButton', 'editor', 'slotContent', 'detail', 'fullWidth', 'empty']);
+const PARTS = new Set<HitPart>(['cell', 'fillHandle', 'expand', 'rowDragHandle', 'rowResizeEdge', 'rowSelect', 'rowNumber', 'copyButton', 'editor', 'slotContent', 'detail', 'fullWidth', 'empty', 'cellCheckbox']);
 
 /** How the view maps what a node says to what the engine knows */
 export interface HitResolver {

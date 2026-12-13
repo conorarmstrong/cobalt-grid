@@ -1,4 +1,4 @@
-import { formatCellValue, getCellValue, validationCellKey, type CellRange, type ColumnDef, type GridEngine, type GridRow, type GridState } from '@cobalt-grid/core';
+import { formatCellValue, getCellValue, isCellEditable, validationCellKey, type CellRange, type ColumnDef, type GridEngine, type GridRow, type GridState } from '@cobalt-grid/core';
 import { isNumericColumn } from '@cobalt-grid/core/internal';
 import type { ColumnLayout, RowScale } from '../layout.js';
 import type { FeatureHooks } from '../contracts/feature.js';
@@ -111,9 +111,9 @@ function keyOf(m: CellModel, parts: string[]): string {
   return [m.zone, m.role, m.cls.join(' '), attrs, style, c.kind, content, m.span ? `${m.span.colSpan}x${m.span.rowSpan}` : '', m.before.map(mark).join(','), m.after.map(mark).join(','), ...parts].join(SEP);
 }
 
-/** The default content of a boolean cell: a disabled box, as the React grid draws it */
-function checkbox(col: ColumnDef<unknown>, value: unknown): VNode {
-  return { tag: 'input', cls: 'cg-checkbox', attrs: { type: 'checkbox', disabled: true, tabindex: -1, 'aria-label': col.title, checked: value === true } };
+/** The default content of a boolean cell: a box that sets the value when the column can be edited, and is disabled when it cannot */
+function checkbox(col: ColumnDef<unknown>, value: unknown, editable: boolean): VNode {
+  return { tag: 'input', cls: 'cg-checkbox', attrs: { type: 'checkbox', disabled: !editable, tabindex: -1, 'aria-label': col.title, checked: value === true, 'data-cg-part': editable ? 'cellCheckbox' : undefined } };
 }
 
 /**
@@ -176,7 +176,7 @@ export function buildCellModel<T>(env: ModelEnv<T>, row: GridRow<T>, ri: number,
       env.contentBuilders.set(col.key, builder);
     }
     if (builder) content = builder.build(params, true);
-    else if (col.dataType === 'boolean') content = pinned ? { kind: 'text', text: value ? '\u2713' : '' } : { kind: 'nodes', nodes: [checkbox(col as ColumnDef<unknown>, value)] };
+    else if (col.dataType === 'boolean') content = pinned ? { kind: 'text', text: value ? '\u2713' : '' } : { kind: 'nodes', nodes: [checkbox(col as ColumnDef<unknown>, value, isCellEditable(col, row, { enabled: state.treeData.enabled, aggregate: state.treeData.aggregate }, state.readOnly))] };
     else content = { kind: 'text', text: formatted };
   }
 
@@ -187,9 +187,22 @@ export function buildCellModel<T>(env: ModelEnv<T>, row: GridRow<T>, ri: number,
     if (validation.severity !== 'warning') attrs['aria-invalid'] = 'true';
     if (validation.message) attrs.title = validation.message;
   }
+  // Changes a server has not accepted, or has refused
+  const change = pinned || rowKind !== 'data' ? undefined : options.change?.(row, col);
+  if (change?.pending) cls.push('cg-cell-pending', ...(change.held ? ['cg-cell-held'] : []));
+  if (change?.rejection) cls.push('cg-cell-rejected');
+  if (change?.elsewhere) cls.push('cg-cell-elsewhere');
+  if (change?.pending && !change.held) attrs['aria-busy'] = 'true';
+  if (!attrs.title) {
+    const title = change?.rejection?.message ?? (change?.elsewhere ? options.t('changedElsewhere') : undefined);
+    if (title) attrs.title = title;
+  }
   // The framework draws what is inside a slot cell, so events from it are told apart from the grid's own by this mark
   if (content.kind === 'slot') attrs['data-cg-slot'] = '';
   const after: VNode[] = [];
+  if (change?.pending) after.push({ tag: 'span', cls: 'cg-sr-only', text: options.t(change.held ? 'changeUnsaved' : 'changePending'), key: 'pending' });
+  if (change?.rejection) after.push({ tag: 'span', cls: 'cg-reject-marker', attrs: { role: 'img', 'aria-label': options.t('changeRejected', { message: change.rejection.message }) }, key: 'rejected' });
+  if (change?.elsewhere) after.push({ tag: 'span', cls: 'cg-elsewhere-marker', attrs: { role: 'img', 'aria-label': options.t('changedElsewhere') }, key: 'elsewhere' });
   const last = env.rects[env.rects.length - 1];
   if (options.fillHandle && !isEditing && rowKind === 'data' && last && ri === last.r1 && ci === last.c1) {
     after.push({ tag: 'span', cls: options.fillHandle === 'range' ? 'cg-fill-handle cg-range-handle' : 'cg-fill-handle', attrs: { 'data-fill': '1', 'data-cg-part': 'fillHandle', title: options.t(options.fillHandle === 'range' ? 'rangeHandle' : 'fillHandle') } });

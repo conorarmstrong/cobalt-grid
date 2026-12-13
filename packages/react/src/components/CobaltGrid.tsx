@@ -1508,7 +1508,10 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
     () => computeCenterColumnRange(layout, scroll.left, viewport.width, props.columnOverscan === 'all' ? Infinity : props.columnOverscan),
     [layout, scroll.left, viewport.width, props.columnOverscan]
   );
-  const [colStart, colEnd] = domCols ?? [reactColStart, reactColEnd];
+  // The header follows the columns the shared body draws, held to the columns that are there now
+  const [colStart, colEnd] = domCols
+    ? [Math.max(layout.leftCount, Math.min(domCols[0], layout.centerEnd)), Math.max(layout.leftCount, Math.min(domCols[1], layout.centerEnd))]
+    : [reactColStart, reactColEnd];
 
   // ---------- Vertical virtualization (with scaling for very tall grids) ----------
   const virtualizer = engine.getVirtualizer();
@@ -1873,7 +1876,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
   };
   const store = tools && (toolsStore.current ??= tools.createStore<T>(redraw));
   // Works out the boxes for this draw. The rows ask the store for theirs.
-  store?.marks(state, rangeHighlights);
+  const toolMarks = store?.marks(state, rangeHighlights);
   // Read when a paste runs, so a new function each render does not remake the callback
   const toolsRef = useRef({ withTools, pasteMode, pasteKey, previewChanges });
   toolsRef.current = { withTools, pasteMode, pasteKey, previewChanges };
@@ -2646,7 +2649,6 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
     getValue: getEvaluatedValue,
     headerFocused: () => headerNav.activeId != null,
     headerMounted: !hideHeader || state.pinnedTopRows.length > 0,
-    viewportKey: domView,
   });
 
   const { touch } = useTouchInput<T>({
@@ -3293,10 +3295,12 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
           flash: flashRows.size > 0,
           rowStyling: Boolean(getRowClass || getRowStyle),
           caption: Boolean(props.rowCaption),
-          notes: sheet.notes.length > 0 || sheet.formats.length > 0,
+          notes: sheet.notes.length > 0 || sheet.formats.length > 0 || Boolean(props.colourScales?.length),
           find: Boolean(find.highlight),
           remote: remoteByRow.size > 0,
-          cellMarks: Boolean(rangeHighlights?.length || copyOutline || previewChanges || bulkActions),
+          cellMarks: (toolMarks?.length ?? 0) > 0,
+          columnFeatures: usesFeatures,
+          pinnedSelect: layout.hasRowSelect && (state.pinnedTopRows.length > 0 || state.pinnedBottomRows.length > 0),
           overlays: Boolean(props.overlays?.length),
           viewModes: wantsModes,
           rowDrag: enableRowDrag,
@@ -3377,6 +3381,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
     headerStyle: headerStyle as Record<string, string> | undefined,
     fillHandle,
     cellValue: getEvaluatedValue,
+    change: (row, col) => rowCtx.getChange(row, col),
   };
 
   // ---------- Render rows ----------
@@ -3777,6 +3782,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
             state={state}
             options={domOptions}
             header={headerNode}
+            bodyExtras={state.editingCell ? <FormulaRefsHost draft={assistCtx.draft} /> : null}
             rowCtx={rowCtx}
             renderCell={renderCell}
             editTick={cellEditing.tick}
