@@ -3,6 +3,7 @@ import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 're
 import { createPortal } from 'react-dom';
 import {
   formatCellValue,
+  toISODate,
   type ColumnDef,
   type GridEngine,
   type GridRow,
@@ -19,6 +20,8 @@ import { ConditionEditor, type ConditionApi } from './ConditionEditor.js';
 import { FilterControl } from './FilterControls.js';
 import { toggleSetValue, type SetState } from './filterValuesLogic.js';
 import { useFilterValues } from './useFilterValues.js';
+import { FilterValueTree } from './FilterValueTree.js';
+import { buildValueTree, datePath, searchValueTree } from './valueTreeLogic.js';
 import type { CobaltGridColumn } from './GridRow.js';
 import { columnFilterForMenu, operatorChoices } from './filterOps.js';
 import { canGroupColumn, canHideColumn, canPinColumn, DATE_OPS, NUMBER_OPS, TEXT_OPS } from '@cobalt-grid/core/internal';
@@ -211,10 +214,11 @@ export function FilterPanel<T>({ column, engine, state, t, locale, onClose }: Fi
     // dataVersion keeps the list fresh while the panel is open
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [engine, column, serverSide, hasOwn, state.dataVersion, state.filterOptions?.isBlank]);
-  const distinct = own.values ?? columnValues;
+  const allValues = own.values ?? columnValues;
 
   // Rows per value among the rows this column's own filter is not hiding. The key leaves its own filter out, so ticking a box does not count again.
-  const wantFacets = params?.valueCounts === true || params?.control === 'slider';
+  const shrink = params?.valuesFollowFilters === true && !serverSide && !own.remote;
+  const wantFacets = params?.valueCounts === true || params?.control === 'slider' || shrink;
   // Only worked out when counts are shown. A filter value may be a bigint, which plain JSON cannot hold.
   const othersKey = wantFacets ? querySignature([state.filters.filter((f) => f.colKey !== column.key), state.compoundFilter, state.quickSearch]) : '';
   const facets = useMemo(
@@ -222,6 +226,22 @@ export function FilterPanel<T>({ column, engine, state, t, locale, onClose }: Fi
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [engine, column, wantFacets, serverSide, state.dataVersion, othersKey, state.filterOptions?.isBlank]
   );
+
+  // Values no remaining row holds drop out, but the ones the column's own filter names stay so they can be changed
+  const distinct = useMemo(() => {
+    if (!shrink || !facets) return allValues;
+    const named = new Set<unknown>();
+    if (existing && (existing.operator === 'in' || existing.operator === 'notIn')) {
+      for (const v of Array.isArray(existing.value) ? existing.value : [existing.value]) named.add(filterValueKey(v, column));
+    }
+    const customBlank = column.isBlank ?? column.filterParams?.isBlank ?? state.filterOptions?.isBlank;
+    return allValues.filter((v) => {
+      const blank = customBlank ? customBlank(v) : v === null || v === undefined || v === '';
+      const key = blank ? null : filterValueKey(v, column);
+      return (facets.counts.get(key) ?? 0) > 0 || named.has(key);
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [allValues, shrink, facets, existing, column, state.filterOptions?.isBlank]);
 
   const canUseValues = (hasOwn || distinct.length > 0) && column.dataType !== 'sparkline' && !params?.control;
   const existingIsSet = existing?.operator === 'in' || existing?.operator === 'notIn';
@@ -278,13 +298,29 @@ export function FilterPanel<T>({ column, engine, state, t, locale, onClose }: Fi
   };
 
   const needle = search.trim().toLowerCase();
+
+  // The list as a tree: a date column by year, month and day, or by the path a function gives
+  const treeSpec = params?.valueTree;
+  const treeOn = Boolean(treeSpec) && !own.remote && (typeof treeSpec === 'function' || type === 'date');
+  const fullTree = useMemo(() => {
+    if (!treeOn) return null;
+    const isBlankValue = (v: unknown) => v === null || v === undefined || v === '';
+    const path = typeof treeSpec === 'function' ? (v: unknown) => (isBlankValue(v) ? null : treeSpec(v)) : (v: unknown) => datePath(v, locale);
+    const list = typeof treeSpec === 'function' ? distinct : [...distinct].sort((a, b) => (toISODate(a) ?? '\uffff').localeCompare(toISODate(b) ?? '\uffff'));
+    return buildValueTree(list, path, labelOf);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [treeOn, treeSpec, distinct, locale, column, t, own.labels]);
+  const treeNodes = useMemo(() => (fullTree ? searchValueTree(fullTree, needle) : null), [fullTree, needle]);
+
   const matching = useMemo(
     () =>
-      needle && !own.remote
-        ? distinct.filter((v) => labelOf(v).toLowerCase().includes(needle))
-        : distinct,
+      treeNodes
+        ? treeNodes.flatMap((n) => n.values)
+        : needle && !own.remote
+          ? distinct.filter((v) => labelOf(v).toLowerCase().includes(needle))
+          : distinct,
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [distinct, needle, column, t, own.labels, own.remote]
+    [distinct, needle, column, t, own.labels, own.remote, treeNodes]
   );
   const shown = matching.length > MAX_SET_VALUES ? matching.slice(0, MAX_SET_VALUES) : matching;
   const allChecked = matching.every(isChecked);
@@ -408,7 +444,25 @@ export function FilterPanel<T>({ column, engine, state, t, locale, onClose }: Fi
             </span>
           </label>
           <div className="cg-check-list">
-            {shown.map((v) => (
+            {treeNodes ? (
+              <FilterValueTree
+                nodes={treeNodes}
+                isChecked={isChecked}
+                openAll={needle !== ''}
+                locale={locale}
+                t={t}
+                countOf={facets && params?.valueCounts ? (vs) => vs.reduce<number>((n, v) => n + countOf(v), 0) : undefined}
+                onToggle={(vs, checked) => {
+                  const next = new Set(selected ?? distinct);
+                  for (const v of vs) {
+                    if (checked) next.add(v);
+                    else next.delete(v);
+                  }
+                  applySet(next);
+                }}
+              />
+            ) : null}
+            {(treeNodes ? [] : shown).map((v) => (
               <label key={`${typeof v}:${String(filterValueKey(v, column))}`} className="cg-check-row">
                 <input
                   type="checkbox"

@@ -586,6 +586,17 @@ export interface FilterParams<T = Record<string, unknown>> {
   values?: Array<unknown | FilterValueOption> | ((params: FilterValuesParams<T>) => Promise<Array<unknown | FilterValueOption>>);
   /** Show how many rows hold each value, among rows the column's own filter is not hiding. */
   valueCounts?: boolean;
+  /**
+   * List only values that some row passing the other filters and quick search still holds. Values the
+   * column's own filter names stay listed. Default false. Not for server-side grids or a list from a function.
+   */
+  valuesFollowFilters?: boolean;
+  /**
+   * Show the value list as a tree. `true` groups a date column as year, month and day. A function gives the
+   * path of a value, from the top down, such as `['Europe', 'Ireland']`. Ticking a node ticks every value under it.
+   * The filter is the same set filter. Not for a list from a function.
+   */
+  valueTree?: boolean | ((value: unknown) => string[] | null);
 }
 
 /** How quick search reads its text. See `GridOptions.searchOptions`. */

@@ -1,6 +1,6 @@
 import { normalizeNumberText } from '../number-format.js';
 import { readBigInt } from '../rich-types.js';
-import type { ColumnDef, ColumnFilter, FilterOperator } from '../types.js';
+import type { ColumnDef, ColumnFilter, FilterCondition, FilterOperator } from '../types.js';
 import { percentBoxText, percentFilterValue } from './percent.js';
 
 export function isNumericColumn<T>(col: ColumnDef<T>): boolean {
@@ -91,6 +91,33 @@ export function floatingReader<T>(col: ColumnDef<T>, type: 'number' | 'date' | '
  * `<=5`, `=5`, `!=5` and `5..10`. Text accepts `=exact`, `!not containing`, `^prefix` and `suffix$`.
  */
 export function parseFloatingFilter<T>(text: string, col: ColumnDef<T>): ColumnFilter | null {
+  // A trailing AND or OR is a word still being typed
+  const raw = text.trim().replace(/\s+(AND|OR)$/, '');
+  const pieces = raw.split(JOINER);
+  // `a AND b OR c` has no single reading on one column, so it is left as text
+  if (pieces.length > 1 && new Set(pieces.filter((_, i) => i % 2 === 1)).size === 1) {
+    const parts: ColumnFilter[] = [];
+    for (let i = 0; i < pieces.length; i += 2) {
+      const one = parseOne(pieces[i], col);
+      if (one) parts.push(one);
+    }
+    if (parts.length > 1) {
+      const [first, ...more] = parts;
+      return {
+        ...first,
+        extraConditions: more.map(({ operator, value, valueTo }) => (valueTo === undefined ? { operator, value } : { operator, value, valueTo })),
+        extraLogic: pieces[1] as 'AND' | 'OR',
+      };
+    }
+    if (parts.length === 1) return parts[0];
+  }
+  return parseOne(raw, col);
+}
+
+/** Words that join conditions typed in one box. Capitals only, so `Tom and Jerry` stays one text. */
+const JOINER = /\s+(AND|OR)\s+/;
+
+function parseOne<T>(text: string, col: ColumnDef<T>): ColumnFilter | null {
   const raw = text.trim();
   if (!raw) return null;
   const type = resolveFilterType(col);
@@ -119,8 +146,22 @@ export function parseFloatingFilter<T>(text: string, col: ColumnDef<T>): ColumnF
   return { colKey, operator: 'contains', value: raw };
 }
 
+/** True when `filterToText` can say every condition of the filter, so the floating box can show and edit it. */
+export function filterFitsText(filter: ColumnFilter): boolean {
+  return [filter, ...(filter.extraConditions ?? [])].every((c) => TEXT_FORM.has(String(c.operator)));
+}
+
+const TEXT_FORM = new Set(['contains', 'equals', 'notEquals', 'notContains', 'startsWith', 'endsWith', 'gt', 'gte', 'lt', 'lte', 'between']);
+
 export function filterToText<T>(filter: ColumnFilter | undefined, col?: ColumnDef<T>): string {
   if (!filter) return '';
+  const extra = filter.extraConditions ?? [];
+  if (extra.length === 0) return conditionText(filter, col);
+  // Several conditions are written the way they are typed: `>10 AND <20`
+  return [filter, ...extra].map((c) => conditionText(c, col)).join(` ${filter.extraLogic ?? 'AND'} `);
+}
+
+function conditionText<T>(filter: FilterCondition, col?: ColumnDef<T>): string {
   // A percent filter stores a ratio and is shown as a percentage
   const show = (x: unknown) => (x == null ? '' : col?.dataType === 'percent' && typeof x === 'number' ? percentBoxText(x, col.locale) : String(x));
   const v = show(filter.value);
