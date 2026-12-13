@@ -706,7 +706,11 @@
       "announceColumnMoved",
       "announceColumnResized",
       "announceGroupCollapsed",
-      "announceGroupExpanded"
+      "announceGroupExpanded",
+      "swipeActionsLabel",
+      "pullToRefresh",
+      "releaseToRefresh",
+      "refreshing"
     ],
     "overrides": {
       "exportCsv": "CSV",

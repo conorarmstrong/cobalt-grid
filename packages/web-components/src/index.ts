@@ -42,6 +42,7 @@ import { cellsNeeded, rowsNeeded } from './feature-needs.js';
 import { buildEditor, coerceEditValue, editText, toBoolean, type EditExit } from './editor.js';
 import { columnsInGroup } from '@cobalt-grid/core';
 import type { HeaderHooks, HeaderTranslate, HeaderView } from '@cobalt-grid/dom/header';
+import type { SwipeActions } from '@cobalt-grid/dom/touch';
 import { drawStaticHeader } from '@cobalt-grid/dom/header-static';
 import { BODY_CSS } from '@cobalt-grid/dom/body-css';
 import { HEADER_CSS } from '@cobalt-grid/dom/header-css';
@@ -140,7 +141,7 @@ const ElementBase = (typeof HTMLElement === 'undefined' ? class {} : HTMLElement
  */
 export class CobaltGridElement<T extends Record<string, unknown> = Record<string, unknown>> extends ElementBase {
   public static get observedAttributes(): string[] {
-    return ['theme', 'height', 'quick-search', 'pagination', 'page-size', 'editable', 'src', 'floating-filters', 'hide-header', 'row-height', 'locale', 'currency', 'dir', 'zoom', 'zoom-control', 'row-selection', 'formula-bar', 'export-menu', 'undo-buttons', 'context-menu', 'no-fill-handle', 'group-panel'];
+    return ['theme', 'height', 'quick-search', 'pagination', 'page-size', 'editable', 'src', 'floating-filters', 'hide-header', 'row-height', 'locale', 'currency', 'dir', 'zoom', 'zoom-control', 'row-selection', 'formula-bar', 'export-menu', 'undo-buttons', 'context-menu', 'no-fill-handle', 'group-panel', 'pull-to-refresh'];
   }
 
   public get hideHeader(): boolean {
@@ -168,6 +169,30 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
   #tr: Translate = createTranslator();
   #localeOverrides: Partial<LocaleText> | undefined;
   readonly #uid = `cg${nextUid++}`;
+
+  readonly #touchOpts: { swipeActions?: SwipeActions<T>; onRefresh?: () => void | Promise<unknown> } = {};
+  /** Buttons a row shows when a finger or pen swipes it sideways. Setting it loads the touch code. */
+  declare public swipeActions: SwipeActions<T> | undefined;
+  /** Called when a finger pulls the grid down at the top and lets go. Setting it loads the touch code. */
+  declare public onRefresh: (() => void | Promise<unknown>) | undefined;
+  static {
+    for (const k of ['swipeActions', 'onRefresh'] as const) {
+      Object.defineProperty(this.prototype, k, {
+        get(this: CobaltGridElement) {
+          return this.#touchOpts[k];
+        },
+        set(this: CobaltGridElement, v: never) {
+          this.#touchOpts[k] = v;
+          this.#touchAsk();
+        },
+      });
+    }
+  }
+
+  /** Tells the touch gate, which starts the code when this device or these options want it */
+  #touchAsk(): void {
+    if (this.#view) this.#withSelection((s) => s.touch.ask({ ctx: this.#ctx, hooks: this.#headerHooks, viewport: this.#viewportEl, root: this.#wrapEl, layout: () => this.#colLayout, opts: this.#touchOpts, attr: (n) => this.hasAttribute(n), addCss: (css) => this.#addCss(css) }));
+  }
 
   #wrapEl!: HTMLDivElement;
   #searchInputEl!: HTMLInputElement;
@@ -377,6 +402,7 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
     this.#resizeObserver = null;
     this.#dirObserver?.disconnect();
     this.#dirObserver = null;
+    this.#selection?.touch.stop();
     if (this.#shellMounted) {
       this.#dropView();
       this.#menu?.close(false);
@@ -1949,6 +1975,7 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
     this.#header = null;
     this.#headerEl = view.dom.headerHost as HTMLDivElement;
     this.#startHeader();
+    this.#touchAsk();
     return view;
   }
 

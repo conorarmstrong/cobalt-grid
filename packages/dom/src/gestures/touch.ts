@@ -1,5 +1,5 @@
-import type { CellRange, GridEngine, GridRow, GridState, RowId } from '@cobalt-grid/core';
-import { canGroupColumn, canHideColumn, canPinColumn, drawnScale } from '@cobalt-grid/core/internal';
+import type { CellRange, ColumnDef, GridEngine, GridRow, GridState, RowId } from '@cobalt-grid/core';
+import { drawnScale } from '@cobalt-grid/core/internal';
 import { createAutoScroller, type AutoScroller, type Insets } from './auto-scroll.js';
 
 type Ref<V> = { current: V };
@@ -65,8 +65,14 @@ export interface TouchInputOptions<T> {
     onSwipeAction?: (key: string, params: SwipeActionParams<T>) => void;
   };
 
-  viewportRef: Ref<HTMLDivElement | null>;
-  rootRef: Ref<HTMLDivElement | null>;
+  /**
+   * Which columns a header drag may pin, hide or group. The rules live in core. The adapter that offers those drags passes them, so an
+   * adapter that does not leaves them out of its download. Without it a header drag only moves the column.
+   */
+  locks?: { canPin(col: ColumnDef<T>): boolean; canHide(col: ColumnDef<T>): boolean; canGroup(col: ColumnDef<T>): boolean };
+
+  viewportRef: Ref<HTMLElement | null>;
+  rootRef: Ref<HTMLElement | null>;
   engine: GridEngine<T>;
   stateRef: Ref<GridState<T>>;
   layoutRef: Ref<{ leading: number; leftWidth: number; rightWidth: number; trailing: number }>;
@@ -121,9 +127,12 @@ function fireMouse(type: string, target: Element, x: number, y: number, button =
   );
 }
 
+/** What finds the elements under a point: the document, or the shadow root a grid is drawn in, which the document cannot see into */
+type Under = Pick<Document, 'elementsFromPoint'>;
+
 /** The body cell under a point, skipping the touch handles and anything that is not a cell */
-function cellAt(x: number, y: number): { el: HTMLElement; ri: number; ci: number } | null {
-  for (const el of document.elementsFromPoint(x, y)) {
+function cellAt(from: Under, x: number, y: number): { el: HTMLElement; ri: number; ci: number } | null {
+  for (const el of from.elementsFromPoint(x, y)) {
     const cellEl = el.closest<HTMLElement>('[data-ci]');
     const rowEl = el.closest<HTMLElement>('[data-ri]');
     if (cellEl && rowEl && !el.closest('[data-touch-handle]')) {
@@ -137,8 +146,8 @@ function cellAt(x: number, y: number): { el: HTMLElement; ri: number; ci: number
  * The cell under a point, or the one in that column in the nearest row drawn. In a fast scroll the rows at the
  * edge may not be drawn yet, and a drag that found nothing there would leave the selection behind.
  */
-function cellNear(body: Element, x: number, y: number): { el: HTMLElement; ri: number; ci: number } | null {
-  const hit = cellAt(x, y);
+function cellNear(from: Under, body: Element, x: number, y: number): { el: HTMLElement; ri: number; ci: number } | null {
+  const hit = cellAt(from, x, y);
   if (hit) return hit;
   let row: Element | null = null;
   let gap = Infinity;
@@ -169,6 +178,11 @@ function cellNear(body: Element, x: number, y: number): { el: HTMLElement; ri: n
  * Calls `setTouch` with true once the last pointer to press was a finger or a pen. Returns a function that detaches it.
  */
 export function attachTouchInput<T>(viewport: HTMLElement, o: () => TouchInputOptions<T>, setTouch: (touch: boolean) => void): () => void {
+    /** The document, or the shadow root the grid is in */
+    const under = (): Under => {
+      const root = viewport.getRootNode();
+      return 'elementsFromPoint' in root ? (root as Document | ShadowRoot) : document;
+    };
     let lastType = 'mouse';
     let gesture: Gesture | null = null;
     // Events the browser sends after a long press or a lift are held back until this time
@@ -206,7 +220,7 @@ export function attachTouchInput<T>(viewport: HTMLElement, o: () => TouchInputOp
       });
 
     // Rows keep horizontal drags for themselves while swipe actions are on
-    viewport.closest('.cg-root')?.classList.toggle('cg-swipe-on', !!o().grid.swipeActions);
+    o().rootRef.current?.classList.toggle('cg-swipe-on', !!o().grid.swipeActions);
 
     // ---------- Pointer type ----------
     const onAnyDown = (e: PointerEvent) => {
@@ -440,7 +454,9 @@ export function attachTouchInput<T>(viewport: HTMLElement, o: () => TouchInputOp
       openSwipe = null;
     };
     const onAnyPress = (e: Event) => {
-      if (openSwipe && !(e.target instanceof Element && openSwipe.el.contains(e.target))) closeSwipe();
+      // The target is the shadow host for a press inside a shadow root, so the path says what was pressed
+      const pressed = e.composedPath()[0];
+      if (openSwipe && !(pressed instanceof Node && openSwipe.el.contains(pressed))) closeSwipe();
     };
     document.addEventListener('pointerdown', onAnyPress, { capture: true, passive: true });
     viewport.addEventListener('scroll', closeSwipe, { passive: true });
@@ -592,7 +608,7 @@ export function attachTouchInput<T>(viewport: HTMLElement, o: () => TouchInputOp
       let px = e.clientX;
       let py = e.clientY;
       const apply = (x: number, y: number) => {
-        const hit = cellAt(x - gx, y - gy);
+        const hit = cellAt(under(), x - gx, y - gy);
         if (!hit) return;
         const state = o().stateRef.current;
         const prior = state.selectionRanges.slice(0, -1);
@@ -627,7 +643,7 @@ export function attachTouchInput<T>(viewport: HTMLElement, o: () => TouchInputOp
       let px = e.clientX;
       let py = e.clientY;
       const over = (x: number, y: number) => {
-        const hit = cellNear(viewport, x, y);
+        const hit = cellNear(under(), viewport, x, y);
         if (hit) fireMouse('mouseover', hit.el, x, y);
       };
       const auto = scroller('both', (x, y, scrolled) => {
@@ -666,7 +682,7 @@ export function attachTouchInput<T>(viewport: HTMLElement, o: () => TouchInputOp
       let travelled = false;
       const hover = (x: number, y: number) => {
         let id: RowId | null = null;
-        for (const el of document.elementsFromPoint(x, y)) {
+        for (const el of under().elementsFromPoint(x, y)) {
           const r = el.closest<HTMLElement>('[data-ri]');
           if (!r) continue;
           const target = o().stateRef.current.visibleRows[Number(r.dataset.ri)];
@@ -723,7 +739,7 @@ export function attachTouchInput<T>(viewport: HTMLElement, o: () => TouchInputOp
     const startHeader = (e: PointerEvent, head: HTMLElement) => {
       const key = head.dataset.colKey ?? '';
       const ci = Number(head.getAttribute('aria-colindex')) - 1;
-      const { stateRef, headerCtx, rtl } = o();
+      const { stateRef, headerCtx, rtl, locks } = o();
       const col = stateRef.current.visibleColumns[ci];
       if (!col) return;
       const rect = head.getBoundingClientRect();
@@ -784,9 +800,9 @@ export function attachTouchInput<T>(viewport: HTMLElement, o: () => TouchInputOp
         const vr = viewport.getBoundingClientRect();
         const { grid: { dragToPin, dragToHide }, rtl: dir } = o();
         away = !!dragToHide && !!r && (x < r.left || x > r.right || y < r.top || y > r.bottom);
-        ghost?.fade(away && canHideColumn(col));
+        ghost?.fade(away && !!locks?.canHide(col));
         edge = null;
-        if (!dragToPin || !canPinColumn(col) || y < vr.top - 80 || y > vr.bottom || x < vr.left || x > vr.right) return;
+        if (!dragToPin || !locks?.canPin(col) || y < vr.top - 80 || y > vr.bottom || x < vr.left || x > vr.right) return;
         const reach = PIN_EDGE * drawnScale(viewport);
         const fromStart = dir ? vr.right - x : x - vr.left;
         const fromEnd = dir ? x - vr.left : vr.right - x;
@@ -801,7 +817,7 @@ export function attachTouchInput<T>(viewport: HTMLElement, o: () => TouchInputOp
           o().rootRef.current?.classList.add(edge === 'start' ? 'cg-drag-pin-start' : 'cg-drag-pin-end');
           return;
         }
-        for (const el of document.elementsFromPoint(x, y)) {
+        for (const el of under().elementsFromPoint(x, y)) {
           const panel = el.closest('.cg-group-panel');
           if (panel) {
             toPanel = true;
@@ -878,13 +894,13 @@ export function attachTouchInput<T>(viewport: HTMLElement, o: () => TouchInputOp
           if (!travelled) {
             // Held and let go: the column menu, as a right click would give
             fireMouse('contextmenu', head, x, y, 2);
-          } else if (pinAt && canPinColumn(col)) {
+          } else if (pinAt && locks?.canPin(col)) {
             engine.setColumnPinned(key, pinAt === 'start' ? 'left' : 'right');
-          } else if (hideIt && canHideColumn(col) && sr.current.visibleColumns.length > 1 && !sr.current.hiddenColumns.has(key)) {
+          } else if (hideIt && locks?.canHide(col) && sr.current.visibleColumns.length > 1 && !sr.current.hiddenColumns.has(key)) {
             engine.setColumnHidden(key, true);
           } else if (movable && panel) {
             const grouped = sr.current.grouping.columns;
-            if (!grouped.includes(key) && canGroupColumn(col)) engine.setGrouping({ columns: [...grouped, key] });
+            if (!grouped.includes(key) && locks?.canGroup(col)) engine.setGrouping({ columns: [...grouped, key] });
           } else if (movable && hit) {
             if (engine.canMoveColumn(key, hit.key, hit.side)) engine.moveColumn(key, hit.key, hit.side);
           }
@@ -909,7 +925,7 @@ export function attachTouchInput<T>(viewport: HTMLElement, o: () => TouchInputOp
       if (scrolled || x !== mx || y !== my) overCell(x, y);
     });
     const overCell = (x: number, y: number) => {
-      const hit = cellNear(viewport, x, y);
+      const hit = cellNear(under(), viewport, x, y);
       if (hit) fireMouse('mouseover', hit.el, x, y);
     };
     const mouseMove = (e: PointerEvent) => {
@@ -1005,7 +1021,7 @@ export function attachTouchInput<T>(viewport: HTMLElement, o: () => TouchInputOp
     cleanups.push(() => viewport.removeEventListener('pointerdown', onDown, true));
 
     return () => {
-      viewport.closest('.cg-root')?.classList.remove('cg-swipe-on');
+      o().rootRef.current?.classList.remove('cg-swipe-on');
       for (const fn of cleanups) fn();
     };
 }
@@ -1045,11 +1061,11 @@ export function placeTouchHandles(host: HTMLElement, start: HTMLElement | null, 
 }
 
 /**
- * Draws the selection handles in a body, for a grid that is not drawn by a framework. They show while `setTouch(true)` holds and
+ * Draws the selection handles in the body that `bodyOf` gives, for a grid that is not drawn by a framework. They show while `setTouch(true)` holds and
  * a range is selected and no cell is being edited, and follow the range and the scroll. `destroy` takes them out.
  */
-export function mountTouchHandles<T>(body: HTMLElement, viewport: HTMLElement, engine: GridEngine<T>, rtl: () => boolean): { setTouch(on: boolean): void; destroy(): void } {
-  const doc = body.ownerDocument;
+export function mountTouchHandles<T>(bodyOf: () => HTMLElement | null, viewport: HTMLElement, engine: GridEngine<T>, rtl: () => boolean): { setTouch(on: boolean): void; destroy(): void } {
+  const doc = viewport.ownerDocument;
   const box = doc.createElement('div');
   box.className = 'cg-touch-handles';
   box.setAttribute('aria-hidden', 'true');
@@ -1064,7 +1080,8 @@ export function mountTouchHandles<T>(body: HTMLElement, viewport: HTMLElement, e
   const draw = () => {
     const s = engine.getState();
     const range = s.selectionRanges[s.selectionRanges.length - 1];
-    if (!on || !range || s.editingCell) {
+    const body = bodyOf();
+    if (!on || !range || s.editingCell || !body) {
       box.remove();
       return;
     }
