@@ -43,7 +43,9 @@ export function useAutoHeaderHeight(
   enabled: boolean,
   headerRef: React.RefObject<HTMLElement | null>,
   columns: ReadonlyArray<Measurable>,
-  widths: ReadonlyArray<number>
+  widths: ReadonlyArray<number>,
+  /** Changes when the live view replaces the static markup, which is a new header element */
+  live?: unknown
 ): number | undefined {
   const [height, setHeight] = useState<number | undefined>(undefined);
   useIsomorphicLayoutEffect(() => {
@@ -67,6 +69,6 @@ export function useAutoHeaderHeight(
     return () => {
       live = false;
     };
-  }, [enabled, headerRef, columns, widths]);
+  }, [enabled, headerRef, columns, widths, live]);
   return height;
 }

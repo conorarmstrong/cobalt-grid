@@ -39,7 +39,9 @@ export function useScrollAnchor<T>(
   viewportRef: RefObject<HTMLElement | null>,
   virt: GridVirtualizer<T>,
   state: GridState<T>,
-  scaled: boolean
+  scaled: boolean,
+  /** Changes when the live view replaces the static markup, which is a new scrolling element */
+  live?: unknown
 ): void {
   const anchorRef = useRef<Anchor | null>(null);
   const { visibleRows: rows, sortModel, filters, compoundFilter, quickSearch, pagination } = state;
@@ -92,5 +94,5 @@ export function useScrollAnchor<T>(
 
     el.addEventListener('scroll', record, { passive: true });
     return () => el.removeEventListener('scroll', record);
-  }, [viewportRef, virt, rows, sortModel, filters, compoundFilter, quickSearch, pagination, scaled]);
+  }, [viewportRef, virt, rows, sortModel, filters, compoundFilter, quickSearch, pagination, scaled, live]);
 }

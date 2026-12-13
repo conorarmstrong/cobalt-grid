@@ -172,6 +172,22 @@ describe('the gesture host', () => {
     expect(release).toHaveBeenCalledWith(1);
   });
 
+  it('captures the pointer on the element that was pressed, so the click that follows reaches it', () => {
+    const t = setup([rangeDragGesture<Rec>({ press: true })]);
+    const edge = document.createElement('span');
+    t.root.appendChild(edge);
+    const set = vi.fn();
+    const onRoot = vi.fn();
+    edge.setPointerCapture = set;
+    t.root.setPointerCapture = onRoot;
+    const ev = pointer('pointerdown', 50, 60);
+    Object.defineProperty(ev, 'target', { value: edge });
+    t.host.press(ev, t.hitOf(0, 0));
+    expect(set).toHaveBeenCalledWith(1);
+    expect(onRoot).not.toHaveBeenCalled();
+    t.fire(pointer('pointerup', 50, 60));
+  });
+
   it('does not capture the pointer for a press the page handles too, so the click that follows reaches the cell', () => {
     const t = setup([rangeDragGesture<Rec>({ press: false })]);
     const set = vi.fn();

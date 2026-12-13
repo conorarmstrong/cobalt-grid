@@ -1401,7 +1401,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
     };
     el.addEventListener('wheel', onWheel, { passive: false });
     return () => el.removeEventListener('wheel', onWheel);
-  }, [enableZoom, setZoom]);
+  }, [enableZoom, setZoom, domView]);
 
   const hasFooters = state.visibleColumns.some((c) => c.footer !== undefined && c.footer !== null);
 
@@ -1503,6 +1503,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
   bodyHeightRef.current = bodyViewHeight;
   usePagerSize(engine, state, autoPageSize, bodyViewHeight, effectiveRowHeight);
   const autoRowHeight = useAutoRowHeight<T>({
+    live: domView,
     engine,
     rows: state.visibleRows,
     columns: layout.columns,
@@ -1580,7 +1581,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
   const frozenHeight = frozen?.height ?? 0;
   const sticky = extras?.stickyOf(props, state, virtualizer as never, virtualTop, bodyViewHeight, frozenHeight);
 
-  useScrollAnchor(viewportRef, virtualizer, state, scaled);
+  useScrollAnchor(viewportRef, virtualizer, state, scaled, domView);
   // Grouping, tree, pivot or master-detail still loading its code: no rows to show yet, and a loading overlay
   const partsLoading = engine.isLoadingParts();
   useScrollEvents<T>({
@@ -1606,7 +1607,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
   }
   const layoutRef = useRef(layout);
   layoutRef.current = layout;
-  const autoHeaderHeight = useAutoHeaderHeight(!hideHeader && headerHeight === 'auto', headerRef, layout.columns as CobaltGridColumn<T>[], layout.widths);
+  const autoHeaderHeight = useAutoHeaderHeight(!hideHeader && headerHeight === 'auto', headerRef, layout.columns as CobaltGridColumn<T>[], layout.widths, domView);
   const chromeRef = useRef(chrome);
   chromeRef.current = chrome;
 
@@ -1633,12 +1634,12 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
   const serverSide = state.serverSide.enabled;
   useEffect(() => {
     if (!serverSide) return;
-    const handle = setTimeout(
-      () => engine.ensureRowsLoaded(rowRange.startIndex, Math.max(rowRange.startIndex, rowRange.endIndex)),
-      50
-    );
+    // The view keeps the scroll position, so the rows it draws say which blocks are wanted
+    const first = domRows ? domRows[0] : rowRange.startIndex;
+    const last = domRows ? domRows[1] : rowRange.endIndex;
+    const handle = setTimeout(() => engine.ensureRowsLoaded(first, Math.max(first, last)), 50);
     return () => clearTimeout(handle);
-  }, [engine, serverSide, rowRange.startIndex, rowRange.endIndex, state.sortModel, state.filters, state.compoundFilter, state.quickSearch]);
+  }, [engine, serverSide, rowRange.startIndex, rowRange.endIndex, domRows, state.sortModel, state.filters, state.compoundFilter, state.quickSearch]);
 
   // ---------- Scroll ----------
   const scrollToCell = useCallback(
@@ -2635,7 +2636,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
     dropRow: rowDrag.dropRow,
     t,
     grid: props,
-  });
+  }, domView);
 
   // ---------- Pointer interaction (delegated from the body) ----------
   const dragMode = useRef<'select' | 'fill' | null>(null);
@@ -3300,7 +3301,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
     setViewport((prev) => (prev.width === v.width && prev.height === v.height ? prev : { width: v.width, height: v.height }));
     setChrome((prev) => (prev.header === v.headerHeight && prev.bottom === v.bottomHeight ? prev : { header: v.headerHeight, bottom: v.bottomHeight }));
     setDomCols((prev) => domColsOf(prev, v, props.onLoadMore));
-    if (propsRef.current.overlays?.length || autoRowHeight.enabled) setDomRows((prev) => (prev && prev[0] === v.rowStart && prev[1] === v.rowEnd ? prev : [v.rowStart, v.rowEnd]));
+    if (propsRef.current.overlays?.length || autoRowHeight.enabled || stateRef.current.serverSide.enabled) setDomRows((prev) => (prev && prev[0] === v.rowStart && prev[1] === v.rowEnd ? prev : [v.rowStart, v.rowEnd]));
     domScrollEvents(domMemo, v, { virtualizer, layout: layoutRef.current, rowCount: stateRef.current.visibleRows.length, handlers: { onBodyScroll, onViewportChanged } });
   };
 

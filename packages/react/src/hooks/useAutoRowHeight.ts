@@ -57,6 +57,8 @@ export interface UseAutoRowHeightOptions<T> {
   gridAutoHeight: boolean;
   defaultRowHeight: number;
   viewportRef: React.RefObject<HTMLDivElement | null>;
+  /** Changes when the live view replaces the static markup, which is a new scrolling element */
+  live?: unknown;
   measure?: RowMeasurer<T>;
   /** The tallest the scrolling canvas may be */
   maxCanvas: number;
@@ -128,7 +130,7 @@ export function useAutoRowHeight<T>(opts: UseAutoRowHeightOptions<T>): AutoRowHe
       engine.setRowHeightResolver(null);
       if (scroller) scroller.style.overflowAnchor = '';
     };
-  }, [engine, enabled, cache, viewportRef]);
+  }, [engine, enabled, cache, viewportRef, opts.live]);
 
   // Font changes make every measurement stale
   useEffect(() => {
@@ -140,7 +142,7 @@ export function useAutoRowHeight<T>(opts: UseAutoRowHeightOptions<T>): AutoRowHe
     const bump = () => setFontTick((n) => n + 1);
     fonts.addEventListener('loadingdone', bump);
     return () => fonts.removeEventListener('loadingdone', bump);
-  }, [enabled, viewportRef]);
+  }, [enabled, viewportRef, opts.live]);
 
   passRef.current = () => {
     const o = latest.current;

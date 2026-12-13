@@ -46,6 +46,17 @@ describe('the row and cell models of a plain grid', () => {
     expect(r.cells[3].cls).toContain('cg-pinned-right-first');
   });
 
+  it('leaves the active cell and the selected range out of a pinned row, which is not among the rows', () => {
+    const e = fakeEngine(ROWS, COLS, { pinnedTopRows: [ROWS[0]] } as never);
+    e.setActiveCell({ rowIndex: 0, colIndex: 1 });
+    e.setSelectionRanges([{ start: { rowIndex: 0, colIndex: 0 }, end: { rowIndex: 0, colIndex: 3 } }]);
+    const env = modelEnv(e);
+    const pinned = buildRowModel(env, e.getState().pinnedTopRows[0], 0, 'pinnedTop');
+    const body = buildRowModel(env, e.getState().visibleRows[0], 0);
+    expect(pinned.cells.some((c) => c.cls.includes('cg-cell-in-range') || c.cls.includes('cg-cell-active'))).toBe(false);
+    expect(body.cells.every((c) => c.cls.includes('cg-cell-in-range'))).toBe(true);
+  });
+
   it('draws a boolean as a disabled box', () => {
     const [, r1] = buildModels(engine());
     const done = r1.cells[3];

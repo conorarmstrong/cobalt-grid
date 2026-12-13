@@ -64,6 +64,23 @@ describe('the body drawn by the shared renderer', () => {
     }
   });
 
+  it('asks a server-side grid for the blocks under the rows it scrolled to', async () => {
+    const requested: number[] = [];
+    const getRows = vi.fn((req: { startRow: number; endRow: number }) => {
+      requested.push(req.startRow);
+      return Promise.resolve({ rows: Array.from({ length: req.endRow - req.startRow }, (_, i) => ({ id: req.startRow + i + 1, name: `S${req.startRow + i}`, qty: 1 })), totalRows: 400 });
+    });
+    const m = mount({ rows: undefined, serverSide: { blockSize: 20, getRows: getRows as never } });
+    await act(async () => void (await new Promise((r) => setTimeout(r, 150))));
+    const vp = m.container.querySelector<HTMLElement>('.cg-viewport')!;
+    vp.scrollTop = 36 * 300;
+    act(() => void vp.dispatchEvent(new Event('scroll')));
+    // The view draws on a frame, and the grid asks for the blocks after that
+    await act(async () => void (await new Promise((r) => setTimeout(r, 80))));
+    await act(async () => void (await new Promise((r) => setTimeout(r, 150))));
+    expect(Math.max(...requested)).toBeGreaterThanOrEqual(260);
+  });
+
   it('selects a cell on a click and moves with the keys', () => {
     const m = mount();
     const cell = m.container.querySelector<HTMLElement>('[data-ri="2"] [data-ci="1"]')!;

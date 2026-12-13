@@ -81,15 +81,17 @@ export function createGestureHost<T>(deps: GestureHostDeps<T>): GestureHost {
     let raf = 0;
     let at = deps.now();
     const hitAt = () => deps.view().pointToCell(last.x, last.y, { clamp: true });
-    // A press the page handles too (a drag that grows a selection) is not captured: the capture would send the click that follows to
-    // the viewport and not to the cell. Such a gesture follows the pointer on the document instead.
-    const shared = s.passThrough === true;
-    const listen: EventTarget = shared ? root.ownerDocument : root;
-    if (!shared) {
+    // The pointer is captured by the element that was pressed, not by the viewport: a capture on the viewport would send the click and
+    // the double click that follow to the viewport, and not to the edge, the handle or the cell. A press the page handles too is not
+    // captured at all, so it follows the pointer on the document.
+    const pressed = e.target instanceof Element ? e.target : null;
+    const captured = s.passThrough === true ? null : (pressed ?? root);
+    const listen: EventTarget = captured ? root : root.ownerDocument;
+    if (captured) {
       try {
-        root.setPointerCapture?.(id);
+        captured.setPointerCapture?.(id);
       } catch {
-        // A pointer that is gone cannot be captured. The gesture still follows the viewport's events.
+        // A pointer that is gone cannot be captured. The gesture still follows the pointer on the document.
       }
     }
     const area = (): ScrollArea => {
@@ -153,7 +155,7 @@ export function createGestureHost<T>(deps: GestureHostDeps<T>): GestureHost {
       listen.removeEventListener('pointercancel', cancel);
       root.ownerDocument.removeEventListener('keydown', key, true);
       try {
-        if (root.hasPointerCapture?.(id)) root.releasePointerCapture(id);
+        if (captured?.hasPointerCapture?.(id)) captured.releasePointerCapture(id);
       } catch {
         // Already released
       }

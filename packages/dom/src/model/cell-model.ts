@@ -46,12 +46,13 @@ export function buildCellModel<T>(env: ModelEnv<T>, row: GridRow<T>, ri: number,
   const zone = zoneName(layout, ci);
   const z = zoneOf(layout, ci);
   const active = state.activeCell;
-  const isActive = active !== null && active.rowIndex === ri && active.colIndex === ci;
+  // A pinned row is not among the rows, so the active cell, the edit and the ranges, which count rows, are not in it
+  const isActive = !pinned && active !== null && active.rowIndex === ri && active.colIndex === ci;
   const editing = state.editingCell;
-  const isEditing = editing !== null && editing.rowIndex === ri && (editing.colIndex === ci || (!pinned && options.rowEdit?.(row, col) === true));
+  const isEditing = !pinned && editing !== null && editing.rowIndex === ri && (editing.colIndex === ci || (!pinned && options.rowEdit?.(row, col) === true));
 
   const cls = ['cg-cell', ...z.cls.trim().split(' ')];
-  for (const r of env.rects) {
+  for (const r of pinned ? [] : env.rects) {
     if (ri < r.r0 || ri > r.r1 || ci < r.c0 || ci > r.c1) continue;
     cls.push('cg-cell-in-range');
     if (ri === r.r0) cls.push('cg-range-top');

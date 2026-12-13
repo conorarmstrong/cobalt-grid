@@ -6,7 +6,7 @@ import type { TouchInputOptions } from './touchInput.js';
  * Touch and pen input, and edge scrolling. It downloads once the page is quiet, or at once when the first
  * finger lands, so the grid itself can appear sooner.
  */
-export function useTouchInput<T>(opts: TouchInputOptions<T>): { touch: boolean } {
+export function useTouchInput<T>(opts: TouchInputOptions<T>, live?: unknown): { touch: boolean } {
   const [touch, setTouch] = useState(false);
   const optsRef = useRef(opts);
   optsRef.current = opts;
@@ -36,7 +36,7 @@ export function useTouchInput<T>(opts: TouchInputOptions<T>): { touch: boolean }
       viewport.removeEventListener('pointerdown', load);
       detach?.();
     };
-  }, []);
+  }, [live]);
 
   return { touch };
 }
