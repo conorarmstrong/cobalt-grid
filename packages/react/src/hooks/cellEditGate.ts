@@ -21,7 +21,7 @@ export type BeforeCellChangeResult = false | { value: unknown } | true | void | 
 export type InvalidEdits = 'keep' | 'block' | 'revert';
 
 /** Sources the invalid-edit modes apply to: what a person types, pastes or fills in. */
-const CHECKED_SOURCES: ReadonlySet<CellChangeSource> = new Set(['edit', 'formulaBar', 'paste', 'fill', 'rowEdit']);
+const CHECKED_SOURCES: ReadonlySet<CellChangeSource> = new Set(['edit', 'formulaBar', 'paste', 'fill', 'rowEdit', 'api', 'cascade', 'spread']);
 
 /** One change waiting to be written. `value` is the typed value, before formulas are bound. */
 export interface PendingCellEdit<T = Record<string, unknown>> {
