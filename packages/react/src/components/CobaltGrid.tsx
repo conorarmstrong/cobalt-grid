@@ -123,7 +123,6 @@ import { useRowStyling } from './grid/rowStyling.js';
 import { useRowDrag, type CobaltGridRowDragProps } from './grid/rowDrag.js';
 import { useValueState } from '../hooks/useValueState.js';
 import { densityRowHeight, useDensity, type CobaltGridDensityProps } from './grid/density.js';
-import { useResponsiveColumns } from './grid/responsiveColumns.js';
 import { useDetailRows, type CobaltGridDetailRowProps } from './grid/detailRows.js';
 import { useRowOverscan } from './grid/rowOverscan.js';
 import { useRowPinning, type CobaltGridRowPinningProps } from './grid/rowPinning.js';
@@ -1027,6 +1026,11 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
   useSyncExternalStore(menusPart.subscribe, menusPart.status, loadStatus);
   useSyncExternalStore(chartPart.subscribe, chartPart.status, loadStatus);
   const menus = menusPart.get();
+  // Columns with a `responsive` rule give way to the grid's own width. The rules are in a part that loads for them.
+  useSyncExternalStore(columnsPart.subscribe, columnsPart.status, loadStatus);
+  const usesResponsive = state.columns.some((c) => c.responsive);
+  const responsivePart = usesResponsive ? columnsPart.get() : undefined;
+  if (usesResponsive && !responsivePart) columnsPart.request();
   const chartRuntime = chartPart.get();
   const IntegratedChart = chartRuntime?.IntegratedChart;
   // Touch input has loaded by the time `touch` is true, and brings the handles with it
@@ -1150,7 +1154,6 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
   useEffect(() => {
     engine.setViewportWidth(viewport.width - layout.leading);
   }, [engine, viewport.width, layout.leading]);
-  const responsive = useResponsiveColumns(engine, state, viewport.width, layout.leading, defaultColW);
 
   const { applyMerges: applySheetMerges, merges: sheetMerges } = sheet;
   const spanMap = useMemo(() => {
@@ -1857,9 +1860,9 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
         });
         if (!parts || parts.includes('visibility')) setCollapsedGroups({});
       },
-      addColumn: async (options?: AddColumnOptions) => (await columnsPart.load()).addColumn(engine, options),
-      duplicateColumn: async (colKey: ColumnKey, options?: DuplicateColumnOptions) => (await columnsPart.load()).duplicateColumn(engine, colKey, options),
-      removeColumn: async (colKey: ColumnKey) => (await columnsPart.load()).removeColumn(engine, colKey),
+      addColumn: (options?: AddColumnOptions) => columnsPart.load().then((m) => m.addColumn(engine, options)),
+      duplicateColumn: (colKey: ColumnKey, options?: DuplicateColumnOptions) => columnsPart.load().then((m) => m.duplicateColumn(engine, colKey, options)),
+      removeColumn: (colKey: ColumnKey) => columnsPart.load().then((m) => m.removeColumn(engine, colKey)),
       fitColumns: (mode?: 'width' | 'content') => {
         if ((mode ?? engine.getFitColumns() ?? 'width') === 'width') engine.fitColumnsToWidth();
         else autoSizeColumns(undefined, true);
@@ -2059,14 +2062,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
   rowCtx.getColumnTitle = (key) => state.columns.find((c) => c.key === key)?.title ?? key;
   rowCtx.renderCell = renderCell;
   rowCtx.renderGroupRow = groupRowRenderer;
-  const responsivePart = responsive.collapsed.length > 0 ? columnsPart.get() : undefined;
-  rowCtx.renderDetailRow = responsivePart
-    ? (row) => (
-        <responsivePart.ResponsiveDetail engine={engine} row={row} keys={responsive.collapsed}>
-          {renderDetailRow ? renderDetailRow(row) : responsive.ownsDetail ? null : <pre className="cg-detail-json">{JSON.stringify(row.data, null, 2)}</pre>}
-        </responsivePart.ResponsiveDetail>
-      )
-    : renderDetailRow;
+  rowCtx.renderDetailRow = (responsivePart && responsivePart.responsiveDetail(engine, state.columns, renderDetailRow, Boolean(gridOptions.masterDetail?.enabled))) || renderDetailRow;
   rowCtx.renderLoadingCell = renderLoadingCell;
   rowCtx.context = context;
   rowCtx.treeEnabled = state.treeData.enabled;
@@ -3209,6 +3205,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
         </div>
       )}
 
+      {responsivePart && <responsivePart.ResponsiveColumns engine={engine} state={state} gridWidth={viewport.width} leading={layout.leading} defaultWidth={defaultColW} />}
       <div className="cg-main" style={autoHeightStyle}>
         {sideBarStart}
         <div

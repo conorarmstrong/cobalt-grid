@@ -43,7 +43,8 @@ import {
 import type { ServerSideRowModel } from './enterprise-engine.js';
 import type { ServerHost } from './server-engine.js';
 import { querySignature } from './server-total.js';
-import { enterprisePart } from './internal/lazy-parts.js';
+import { columnEditsPart, enterprisePart } from './internal/lazy-parts.js';
+
 import type { ServerFetchOptions, ServerFetchResult } from './server-export.js';
 import { PIVOT_GROUP_PREFIX } from './pivot-prefix.js';
 import type { ServerEdits, ServerEditHost } from './server-edits.js';
@@ -106,7 +107,8 @@ import {
   type StaleCheck,
 } from './history.js';
 import { ListenerSet } from './internal/listener-set.js';
-import { cleanColumnEdits, NO_COLUMN_EDITS, withColumnEdits, type ColumnEdits } from './internal/column-edits.js';
+import type { ColumnEdits } from './internal/column-edits.js';
+
 
 // This repo's own bundles set `__COBALT_DEV__` through `define`, so esbuild drops the development code at build time.
 // Anywhere else it is not declared and `isDevelopment()` decides.
@@ -323,8 +325,7 @@ export class GridEngine<T = Record<string, unknown>> {
   #bindContext = false;
   #baseColumns: ColumnDef<T>[] = [];
   #propColumns: ColumnDef<T>[] = [];
-  #responsiveHidden: ReadonlySet<ColumnKey> = new Set();
-  #columnEdits: ColumnEdits = NO_COLUMN_EDITS;
+  #columnEdits: ColumnEdits | null = null;
   /** True when columns were omitted or empty, so they are inferred from incoming rows */
   #autoColumns = false;
   #ssrmInflight = 0;
@@ -1346,7 +1347,7 @@ export class GridEngine<T = Record<string, unknown>> {
       if (!seen.has(col.key) && !s.hiddenColumns.has(col.key)) ordered.push(col);
     }
 
-    let visibleColumns = this.#responsiveHidden.size > 0 ? ordered.filter((c) => !this.#responsiveHidden.has(c.key)) : ordered;
+    let visibleColumns = ordered;
     if (this.#isServerPivot()) {
       visibleColumns = this.#serverPivotColumns();
     } else {
@@ -3210,17 +3211,17 @@ export class GridEngine<T = Record<string, unknown>> {
     this.#refreshColumns();
   }
 
-  /** The columns users added, duplicated and removed. The same object until they change. */
-  public getColumnEdits(): ColumnEdits {
+  /** The columns users added, duplicated and removed, or null while there are none. The same object until they change. */
+  public getColumnEdits(): ColumnEdits | null {
     return this.#columnEdits;
   }
 
   /**
    * Sets the columns users added and removed over the columns of the app, and keeps them when the columns are set
-   * again. `addColumn`, `duplicateColumn` and `removeColumn` use it, with undo.
+   * again. `null` is none. `addColumn`, `duplicateColumn` and `removeColumn` use it, with undo.
    */
-  public setColumnEdits(edits: ColumnEdits): void {
-    this.#columnEdits = edits.added.length === 0 && edits.removed.length === 0 ? NO_COLUMN_EDITS : edits;
+  public setColumnEdits(edits: ColumnEdits | null): void {
+    this.#columnEdits = edits;
     this.#applyColumnsInternal(this.#propColumns);
     this.recompute(true);
   }
@@ -3233,7 +3234,12 @@ export class GridEngine<T = Record<string, unknown>> {
   #applyColumnsInternal(given: ColumnDef<T>[], fromProps = true): boolean {
     const s = this.#state;
     if (fromProps) this.#propColumns = given;
-    const columns = fromProps ? withColumnEdits(given, this.#columnEdits) : given;
+    let columns = given;
+    if (fromProps && this.#columnEdits) {
+      const part = columnEditsPart.get();
+      if (part) columns = part.withColumnEdits(given, this.#columnEdits);
+      else void columnEditsPart.load().then(() => this.setColumnEdits(this.#columnEdits));
+    }
     this.#baseColumns = columns;
     s.columns = this.#withFormat(columns);
     // Keep the user's ordering for columns that still exist; append new ones
@@ -3863,23 +3869,6 @@ export class GridEngine<T = Record<string, unknown>> {
     this.#appliedPins = pins ? pins.ids : new Set();
   }
 
-  /** The columns left out for now because the grid is narrow. See `setResponsiveHidden`. The same set until it changes. */
-  public getResponsiveHidden(): ReadonlySet<ColumnKey> {
-    return this.#responsiveHidden;
-  }
-
-  /**
-   * Leaves columns out of the grid, as hiding does, without touching what the user chose to hide or what
-   * `serializeState` saves. The React grid sets it from the columns' `responsive` rules. Pass none to show them all.
-   */
-  public setResponsiveHidden(colKeys: Iterable<ColumnKey>): void {
-    const next = new Set(colKeys);
-    const now = this.#responsiveHidden;
-    if (next.size === now.size && [...next].every((k) => now.has(k))) return;
-    this.#responsiveHidden = next;
-    this.recompute(true, 'columns');
-  }
-
   /** Show or hide several columns with one layout pass. */
   public setColumnsHidden(colKeys: ColumnKey[], hidden: boolean): void {
     const next = new Set(this.#state.hiddenColumns);
@@ -4248,7 +4237,7 @@ export class GridEngine<T = Record<string, unknown>> {
       }))(this.#state.pivot),
       columnTotals: Object.fromEntries(this.#aggOverrides),
       columnTitles: Object.fromEntries(this.#titles),
-      ...(this.#columnEdits !== NO_COLUMN_EDITS ? { columnEdits: cloneValue(this.#columnEdits) } : {}),
+      ...(this.#columnEdits && { columnEdits: cloneValue(this.#columnEdits) }),
       ...(this.#state.hiddenRowIds.size > 0 ? { hiddenRowIds: Array.from(this.#state.hiddenRowIds) } : {}),
     };
   }
@@ -4302,7 +4291,13 @@ export class GridEngine<T = Record<string, unknown>> {
     }
     // What a throw while recomputing puts back. Every part of the state is replaced, not changed, so a shallow copy is enough.
     const backup = { state: { ...this.#state }, userSized: this.#userSizedColumns, aggOverrides: this.#aggOverrides };
-    if (snapshot.columnEdits !== undefined || (whole && !options?.only && this.#columnEdits !== NO_COLUMN_EDITS)) this.setColumnEdits(snapshot.columnEdits === undefined ? NO_COLUMN_EDITS : cleanColumnEdits(snapshot.columnEdits, drop));
+    if (snapshot.columnEdits !== undefined || (whole && !options?.only && this.#columnEdits)) {
+      // Reading saved edits needs a part that loads on demand. A grid that has not loaded it applies them once it has.
+      const edits = snapshot.columnEdits;
+      const part = columnEditsPart.get();
+      if (!edits || part) this.setColumnEdits(edits && part ? part.cleanColumnEdits(edits, drop) : null);
+      else void columnEditsPart.load().then((m) => this.setColumnEdits(m.cleanColumnEdits(edits, () => undefined)));
+    }
     const known = new Set(this.#state.columns.map((c) => c.key));
     const keyList = (path: string, v: unknown): ColumnKey[] | undefined => {
       if (!Array.isArray(v)) {

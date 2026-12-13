@@ -11,5 +11,5 @@ export { groupBandProps } from './groupBandProps.js';
 export { HeaderSummary, RenameBox } from './headerExtras.js';
 export { trackColumnHistory } from '@cobalt-grid/core';
 export { addColumn, duplicateColumn, removeColumn } from '@cobalt-grid/core';
-export { responsiveColumns } from '@cobalt-grid/core';
-export { ResponsiveDetail } from './responsiveDetail.js';
+export { columnEditEvents } from '@cobalt-grid/core/internal/lazy';
+export { ResponsiveColumns, responsiveDetail } from './responsiveDetail.js';

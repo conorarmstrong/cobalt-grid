@@ -1,4 +1,5 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, beforeAll } from 'vitest';
+import { columnEditsPart } from '../internal/lazy-parts.js';
 import { GridEngine, addColumn, duplicateColumn, removeColumn, type ColumnDef } from '../index.js';
 
 type Row = { id: number; name: string; qty: number };
@@ -10,13 +11,14 @@ const columns: ColumnDef<Row>[] = [
   { key: 'name', title: 'Name' },
   { key: 'qty', title: 'Qty', dataType: 'number' },
 ];
+beforeAll(() => columnEditsPart.preload());
 const make = () => new GridEngine<Row>({ rows, columns, getRowId: (r) => r.id });
 const keys = (e: GridEngine<Row>) => e.getState().visibleColumns.map((c) => c.key);
 
 describe('addColumn', () => {
-  it('adds an editable, typed, empty column after another', () => {
+  it('adds an editable, typed, empty column after another', async () => {
     const e = make();
-    const key = addColumn(e, { title: 'Note', dataType: 'number', after: 'name' });
+    const key = await addColumn(e, { title: 'Note', dataType: 'number', after: 'name' });
     expect(key).toBe('column1');
     expect(keys(e)).toEqual(['name', 'column1', 'qty']);
     const col = e.getState().columns.find((c) => c.key === key)!;
@@ -26,16 +28,16 @@ describe('addColumn', () => {
     expect(e.getCellValue(e.getRowById(1)!, key)).toBe(9);
   });
 
-  it('fills rows with an initial value and makes up a new key when one is taken', () => {
+  it('fills rows with an initial value and makes up a new key when one is taken', async () => {
     const e = make();
-    expect(addColumn(e, { key: 'name' })).toBe('column1');
-    const k = addColumn(e, { key: 'flag', initialValue: 'x' });
+    expect(await addColumn(e, { key: 'name' })).toBe('column1');
+    const k = await addColumn(e, { key: 'flag', initialValue: 'x' });
     expect(e.getCellValue(e.getRowById(2)!, k)).toBe('x');
   });
 
-  it('is one undo step, and redo brings it back in place', () => {
+  it('is one undo step, and redo brings it back in place', async () => {
     const e = make();
-    addColumn(e, { key: 'n', after: 'name' });
+    await addColumn(e, { key: 'n', after: 'name' });
     e.undo();
     expect(keys(e)).toEqual(['name', 'qty']);
     e.redo();
@@ -44,9 +46,9 @@ describe('addColumn', () => {
 });
 
 describe('duplicateColumn', () => {
-  it('copies the definition and the values, next to the source', () => {
+  it('copies the definition and the values, next to the source', async () => {
     const e = make();
-    const key = duplicateColumn(e, 'qty')!;
+    const key = (await duplicateColumn(e, 'qty'))!;
     expect(keys(e)).toEqual(['name', 'qty', key]);
     const col = e.getState().columns.find((c) => c.key === key)!;
     expect(col.title).toBe('Qty copy');
@@ -57,61 +59,60 @@ describe('duplicateColumn', () => {
     expect(e.getCellValue(e.getRowById(2)!, 'qty')).toBe(7);
   });
 
-  it('keeps a computed column computed', () => {
+  it('keeps a computed column computed', async () => {
     const e = new GridEngine<Row>({ rows, columns: [...columns, { key: 'dbl', title: 'Dbl', valueGetter: (r) => (r.data as Row).qty * 2 }], getRowId: (r) => r.id });
-    const key = duplicateColumn(e, 'dbl', { title: 'Twice' })!;
+    const key = (await duplicateColumn(e, 'dbl', { title: 'Twice' }))!;
     expect(e.getState().columns.find((c) => c.key === key)!.title).toBe('Twice');
     expect(e.getCellValue(e.getRowById(1)!, key)).toBe(10);
   });
 
-  it('returns null for an unknown column, and undoes', () => {
+  it('returns null for an unknown column, and undoes', async () => {
     const e = make();
-    expect(duplicateColumn(e, 'nope')).toBeNull();
-    duplicateColumn(e, 'name');
+    expect(await duplicateColumn(e, 'nope')).toBeNull();
+    await duplicateColumn(e, 'name');
     e.undo();
     expect(keys(e)).toEqual(['name', 'qty']);
   });
 });
 
 describe('removeColumn', () => {
-  it('removes a column of the app, drops its sort, and undo brings it back in its place', () => {
+  it('removes a column of the app, drops its sort, and undo brings it back in its place', async () => {
     const e = make();
     e.setSortModel([{ colKey: 'name', direction: 'asc' }]);
-    expect(removeColumn(e, 'name')).toBe(true);
+    expect(await removeColumn(e, 'name')).toBe(true);
     expect(keys(e)).toEqual(['qty']);
     expect(e.getState().sortModel).toEqual([]);
     e.undo();
     expect(keys(e)).toEqual(['name', 'qty']);
     e.redo();
     expect(keys(e)).toEqual(['qty']);
-    expect(removeColumn(e, 'name')).toBe(false);
+    expect(await removeColumn(e, 'name')).toBe(false);
   });
 
-  it('removes a user column and its copies completely', () => {
+  it('removes a user column and its copies completely', async () => {
     const e = make();
-    const a = addColumn(e, { key: 'a' });
-    duplicateColumn(e, a);
-    removeColumn(e, a);
+    const a = await addColumn(e, { key: 'a' });
+    await duplicateColumn(e, a);
+    await removeColumn(e, a);
     expect(keys(e)).toEqual(['name', 'qty']);
-    expect(e.getColumnEdits().added).toEqual([]);
-    expect(e.getColumnEdits().removed).toEqual([]);
+    expect(e.getColumnEdits()).toBeNull();
   });
 });
 
 describe('persistence', () => {
-  it('keeps edits when the columns are set again', () => {
+  it('keeps edits when the columns are set again', async () => {
     const e = make();
-    addColumn(e, { key: 'n' });
-    removeColumn(e, 'qty');
+    await addColumn(e, { key: 'n' });
+    await removeColumn(e, 'qty');
     e.setColumns([...columns]);
     expect(keys(e)).toEqual(['name', 'n']);
   });
 
-  it('round trips through serializeState and restoreState', () => {
+  it('round trips through serializeState and restoreState', async () => {
     const e = make();
-    const copy = duplicateColumn(e, 'name', { title: 'Name 2' })!;
-    addColumn(e, { key: 'n', dataType: 'number', width: 90 });
-    removeColumn(e, 'qty');
+    const copy = (await duplicateColumn(e, 'name', { title: 'Name 2' }))!;
+    await addColumn(e, { key: 'n', dataType: 'number', width: 90 });
+    await removeColumn(e, 'qty');
     const saved = JSON.parse(JSON.stringify(e.serializeState()));
     expect(saved.columnEdits.removed).toEqual(['qty']);
     const f = make();
@@ -122,16 +123,16 @@ describe('persistence', () => {
     expect(f.getState().columns.find((c) => c.key === 'n')!.dataType).toBe('number');
   });
 
-  it('saves nothing without edits and clears edits when restoring a state with none', () => {
+  it('saves nothing without edits and clears edits when restoring a state with none', async () => {
     const e = make();
     expect(e.serializeState().columnEdits).toBeUndefined();
     const plain = e.serializeState();
-    addColumn(e, { key: 'n' });
+    await addColumn(e, { key: 'n' });
     e.restoreState(plain);
     expect(keys(e)).toEqual(['name', 'qty']);
   });
 
-  it('leaves out saved columns that are not valid', () => {
+  it('leaves out saved columns that are not valid', async () => {
     const e = make();
     const report = e.restoreState({ columnEdits: { added: [{ key: '' }, { key: 'ok' }], removed: ['qty'] } as never });
     expect(report.dropped.length).toBe(1);

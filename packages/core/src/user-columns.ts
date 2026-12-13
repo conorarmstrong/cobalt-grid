@@ -1,8 +1,19 @@
 import type { GridEngine } from './grid-engine.js';
-import { NO_COLUMN_EDITS, type ColumnEdits, type UserColumnSpec } from './internal/column-edits.js';
+import type { ColumnEdits, UserColumnSpec } from './internal/column-edits.js';
 import type { CellDataType, ColumnKey } from './types.js';
 
+export { cleanColumnEdits, withColumnEdits } from './internal/column-edits.js';
 export type { ColumnEdits, UserColumnSpec } from './internal/column-edits.js';
+
+/** A user added, duplicated or removed a column. See `onColumnsEdited`. */
+export interface ColumnsEditedEvent {
+  kind: 'added' | 'duplicated' | 'removed';
+  colKey: ColumnKey;
+  /** For `'duplicated'`, the column that was copied */
+  copyOf?: ColumnKey;
+}
+
+const NONE: ColumnEdits = { added: [], removed: [] };
 
 /** What `addColumn` takes. */
 export interface AddColumnOptions {
@@ -26,7 +37,7 @@ export interface DuplicateColumnOptions {
 }
 
 function freeKey<T>(engine: GridEngine<T>, wanted: string | undefined, stem: string): string {
-  const taken = new Set([...engine.getState().columns.map((c) => c.key), ...engine.getColumnEdits().removed]);
+  const taken = new Set([...engine.getState().columns.map((c) => c.key), ...(engine.getColumnEdits() ?? NONE).removed]);
   if (wanted && !taken.has(wanted)) return wanted;
   for (let n = 1; ; n++) if (!taken.has(`${stem}${n}`)) return `${stem}${n}`;
 }
@@ -34,7 +45,7 @@ function freeKey<T>(engine: GridEngine<T>, wanted: string | undefined, stem: str
 /** Applies `edits`, puts the column order back as it was, and says what changed. */
 function apply<T>(engine: GridEngine<T>, edits: ColumnEdits, order: ColumnKey[] | null): void {
   engine.batch(() => {
-    engine.setColumnEdits(edits);
+    engine.setColumnEdits(edits.added.length > 0 || edits.removed.length > 0 ? edits : null);
     if (order) {
       const have = new Set(engine.getState().columnOrder);
       const placed = order.filter((k) => have.has(k));
@@ -67,7 +78,7 @@ function record<T>(engine: GridEngine<T>, label: string, before: ColumnEdits, or
  */
 export function addColumn<T>(engine: GridEngine<T>, options: AddColumnOptions = {}): ColumnKey {
   const key = freeKey(engine, options.key, 'column');
-  const before = engine.getColumnEdits();
+  const before = engine.getColumnEdits() ?? NONE;
   const orderBefore = engine.getState().columnOrder;
   const spec: UserColumnSpec = { key };
   if (options.title !== undefined) spec.title = options.title;
@@ -91,7 +102,7 @@ export function duplicateColumn<T>(engine: GridEngine<T>, colKey: ColumnKey, opt
   const src = engine.getState().columns.find((c) => c.key === colKey);
   if (!src) return null;
   const key = freeKey(engine, options.key, `${colKey}_copy`);
-  const before = engine.getColumnEdits();
+  const before = engine.getColumnEdits() ?? NONE;
   const orderBefore = engine.getState().columnOrder;
   const spec: UserColumnSpec = { key, copyOf: colKey };
   if (options.title !== undefined) spec.title = options.title;
@@ -113,7 +124,7 @@ export function duplicateColumn<T>(engine: GridEngine<T>, colKey: ColumnKey, opt
  */
 export function removeColumn<T>(engine: GridEngine<T>, colKey: ColumnKey): boolean {
   if (!engine.getState().columns.some((c) => c.key === colKey)) return false;
-  const before = engine.getColumnEdits();
+  const before = engine.getColumnEdits() ?? NONE;
   const orderBefore = engine.getState().columnOrder;
   const wasAdded = before.added.some((s) => s.key === colKey);
   // A user column takes its copies with it, because they are defined by it
@@ -126,8 +137,21 @@ export function removeColumn<T>(engine: GridEngine<T>, colKey: ColumnKey): boole
     if (s.sortModel.some((m) => gone.has(m.colKey))) engine.setSortModel(s.sortModel.filter((m) => !gone.has(m.colKey)));
     if (s.filters.some((f) => gone.has(f.colKey))) engine.setFilters(s.filters.filter((f) => !gone.has(f.colKey)));
     if (s.grouping.columns.some((k) => gone.has(k))) engine.setGrouping({ columns: s.grouping.columns.filter((k) => !gone.has(k)) });
-    apply(engine, after.added.length === 0 && after.removed.length === 0 ? NO_COLUMN_EDITS : after, null);
+    apply(engine, after, null);
   });
   record(engine, 'Remove column', before, orderBefore, after, engine.getState().columnOrder);
   return true;
+}
+
+/** What happened to the user columns between two `getColumnEdits` results. For the grid's `onColumnsEdited`. */
+export function columnEditEvents(wasEdits: ColumnEdits | null, nowEdits: ColumnEdits | null): ColumnsEditedEvent[] {
+  const was = wasEdits ?? NONE;
+  const now = nowEdits ?? NONE;
+  const out: ColumnsEditedEvent[] = [];
+  for (const c of now.added) {
+    if (!was.added.some((w) => w.key === c.key)) out.push(c.copyOf !== undefined ? { kind: 'duplicated', colKey: c.key, copyOf: c.copyOf } : { kind: 'added', colKey: c.key });
+  }
+  for (const w of was.added) if (!now.added.some((c) => c.key === w.key)) out.push({ kind: 'removed', colKey: w.key });
+  for (const k of now.removed) if (!was.removed.includes(k)) out.push({ kind: 'removed', colKey: k });
+  return out;
 }

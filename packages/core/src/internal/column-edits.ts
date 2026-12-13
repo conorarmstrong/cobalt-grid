@@ -17,8 +17,6 @@ export interface ColumnEdits {
   removed: ColumnKey[];
 }
 
-export const NO_COLUMN_EDITS: ColumnEdits = { added: [], removed: [] };
-
 /** The definition a user column stands for, or null while the column it copies is missing. */
 function userColumnDef<T>(spec: UserColumnSpec, from: ReadonlyArray<ColumnDef<T>>): ColumnDef<T> | null {
   const title = spec.title ?? spec.key;
@@ -35,7 +33,7 @@ function userColumnDef<T>(spec: UserColumnSpec, from: ReadonlyArray<ColumnDef<T>
 
 /** The columns the app gave, less the ones users removed, plus the ones users added. */
 export function withColumnEdits<T>(columns: ColumnDef<T>[], edits: ColumnEdits): ColumnDef<T>[] {
-  if (edits === NO_COLUMN_EDITS || (edits.added.length === 0 && edits.removed.length === 0)) return columns;
+  if (edits.added.length === 0 && edits.removed.length === 0) return columns;
   // A copy is made from its source even when that was removed
   const all = columns.slice();
   const taken = new Set(columns.map((c) => c.key));
@@ -51,11 +49,11 @@ export function withColumnEdits<T>(columns: ColumnDef<T>[], edits: ColumnEdits):
 }
 
 /** A saved `ColumnEdits`, with what is not valid left out. */
-export function cleanColumnEdits(v: unknown, drop: (path: string, reason: string) => void): ColumnEdits {
+export function cleanColumnEdits(v: unknown, drop: (path: string, reason: string) => void): ColumnEdits | null {
   const rec = (x: unknown): x is Record<string, unknown> => typeof x === 'object' && x !== null && !Array.isArray(x);
   if (!rec(v)) {
     drop('columnEdits', 'not an object');
-    return NO_COLUMN_EDITS;
+    return null;
   }
   const added: UserColumnSpec[] = [];
   const keys = new Set<string>();
@@ -73,5 +71,5 @@ export function cleanColumnEdits(v: unknown, drop: (path: string, reason: string
   } else if (v.added !== undefined) drop('columnEdits.added', 'not a list');
   const removed = Array.isArray(v.removed) ? [...new Set(v.removed.filter((k): k is string => typeof k === 'string'))] : [];
   if (v.removed !== undefined && !Array.isArray(v.removed)) drop('columnEdits.removed', 'not a list');
-  return { added, removed };
+  return added.length > 0 || removed.length > 0 ? { added, removed } : null;
 }

@@ -87,3 +87,6 @@ export const enterprisePart = createLazyPart('enterprise', () => import('../ente
 
 /** The CSV, JSON and Markdown writers. */
 export const textPart = createLazyPart('text', () => import('../text-part.js'));
+
+/** Adding, duplicating and removing columns, and reading back the columns users changed. */
+export const columnEditsPart = createLazyPart('columnEdits', () => import('../user-columns.js'));

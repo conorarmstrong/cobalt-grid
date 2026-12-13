@@ -1,7 +1,8 @@
 'use client';
 
 import { useCallback, useEffect, useRef } from 'react';
-import type { ColumnKey, GridEngine, GridState, PinPosition } from '@cobalt-grid/core';
+import type { ColumnKey, ColumnsEditedEvent, GridEngine, GridState, PinPosition } from '@cobalt-grid/core';
+import { columnsPart } from '../components/lazyParts.js';
 
 export interface ColumnMovedEvent {
   colKey: ColumnKey;
@@ -35,13 +36,7 @@ export interface ColumnRenamedEvent {
   previousTitle: string;
 }
 
-/** A user added, duplicated or removed a column: from the column menu, `api.addColumn` and the like, or by undo and redo. */
-export interface ColumnsEditedEvent {
-  kind: 'added' | 'duplicated' | 'removed';
-  colKey: ColumnKey;
-  /** For `'duplicated'`, the column that was copied */
-  copyOf?: ColumnKey;
-}
+export type { ColumnsEditedEvent };
 
 export interface ColumnEventHandlers {
   onColumnsEdited?: (event: ColumnsEditedEvent) => void;
@@ -128,13 +123,8 @@ export function useColumnEvents<T>(engine: GridEngine<T>, handlers: ColumnEventH
       if (nowEdits !== edits) {
         const was = edits;
         edits = nowEdits;
-        if (h.onColumnsEdited) {
-          for (const c of nowEdits.added) {
-            if (!was.added.some((w) => w.key === c.key)) h.onColumnsEdited(c.copyOf !== undefined ? { kind: 'duplicated', colKey: c.key, copyOf: c.copyOf } : { kind: 'added', colKey: c.key });
-          }
-          for (const w of was.added) if (!nowEdits.added.some((c) => c.key === w.key)) h.onColumnsEdited({ kind: 'removed', colKey: w.key });
-          for (const k of nowEdits.removed) if (!was.removed.includes(k)) h.onColumnsEdited({ kind: 'removed', colKey: k });
-        }
+        // The part that works out the events has loaded, since a change made it load
+        if (h.onColumnsEdited) columnsPart.get()?.columnEditEvents(was, nowEdits).forEach(h.onColumnsEdited);
       }
       const prev = last;
       const next = snapshot(s);

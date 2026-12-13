@@ -6,3 +6,4 @@
 export * from './column-group-show.js';
 export * from './floating-operator.js';
 export * from './row-id.js';
+export { columnEditEvents } from '../user-columns.js';

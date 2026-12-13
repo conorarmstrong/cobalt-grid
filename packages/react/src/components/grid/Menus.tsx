@@ -2,10 +2,7 @@ import { LongTextReader } from './LongTextReader.js';
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
-  addColumn,
-  duplicateColumn,
   formatCellValue,
-  removeColumn,
   type ColumnDef,
   type GridEngine,
   type GridRow,
@@ -14,6 +11,7 @@ import {
 } from '@cobalt-grid/core';
 import { COMPONENT_FILTER_OPERATOR, filterValueKey, querySignature } from '@cobalt-grid/core/internal';
 import { totalMenuEntries } from './totalMenu.js';
+import { columnsPart } from '../lazyParts.js';
 import { Icon, type IconName } from './icons.js';
 import { ClearButton } from './ClearButton.js';
 import { SearchBox, ShowHideAll, useColumnSearch } from './columnPanelParts.js';
@@ -635,9 +633,9 @@ export function ColumnMenu<T>({
   if (userColumns) {
     items.push(
       { kind: 'separator', key: 'separatorColumns' },
-      { key: 'addColumn', label: t('addColumn'), onSelect: () => addColumn(engine, { after: column.key }) },
-      { key: 'duplicateColumn', label: t('duplicateColumn'), onSelect: () => duplicateColumn(engine, column.key) },
-      { key: 'removeColumn', label: t('removeColumn'), danger: true, disabled: state.visibleColumns.length <= 1, onSelect: () => removeColumn(engine, column.key) }
+      { key: 'addColumn', label: t('addColumn'), onSelect: () => void columnsPart.load().then((m) => m.addColumn(engine, { after: column.key })) },
+      { key: 'duplicateColumn', label: t('duplicateColumn'), onSelect: () => void columnsPart.load().then((m) => m.duplicateColumn(engine, column.key)) },
+      { key: 'removeColumn', label: t('removeColumn'), danger: true, disabled: state.visibleColumns.length <= 1, onSelect: () => void columnsPart.load().then((m) => m.removeColumn(engine, column.key)) }
     );
   }
   if (canGroup && canGroupColumn(column)) {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { GridEngine, responsiveColumns, type ColumnDef } from '../index.js';
+import { responsiveColumns, type ColumnDef } from '../index.js';
 
 const cols: ColumnDef[] = [
   { key: 'a', title: 'A' },
@@ -28,20 +28,5 @@ describe('responsiveColumns', () => {
     const r = responsiveColumns(cols, 500, 250, w);
     expect(r.collapsed).toEqual(['b', 'd', 'e']);
     expect(responsiveColumns(cols, 500, 10000, w, new Set(['b'])).left.size).toBe(0);
-  });
-});
-
-describe('setResponsiveHidden', () => {
-  it('leaves columns out of visibleColumns without touching hiddenColumns or saved state', () => {
-    const e = new GridEngine({ rows: [{ id: 1 }], columns: cols, getRowId: (r) => r.id as number });
-    e.setResponsiveHidden(['b', 'c']);
-    expect(e.getState().visibleColumns.map((c) => c.key)).toEqual(['a', 'd', 'e']);
-    expect(e.getState().hiddenColumns.size).toBe(0);
-    expect(e.serializeState().hiddenColumns).toEqual([]);
-    const same = e.getResponsiveHidden();
-    e.setResponsiveHidden(['c', 'b']);
-    expect(e.getResponsiveHidden()).toBe(same);
-    e.setResponsiveHidden([]);
-    expect(e.getState().visibleColumns).toHaveLength(5);
   });
 });
