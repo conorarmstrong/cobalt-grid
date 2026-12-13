@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { ColumnDef } from '@cobalt-grid/core';
 import { createGridView } from '../view.js';
 import type { GridViewInput } from '../contracts/view.js';
+import type { SlotRow } from '../contracts/slots.js';
 import { defaultViewOptions, fakeEngine, recordingSlots, testEnv } from '../testing/index.js';
 
 type Rec = Record<string, unknown>;
@@ -152,6 +153,50 @@ describe('createGridView', () => {
     expect(row.querySelectorAll('.cg-center > .cg-cell').length).toBe(2);
     expect(slots.log.filter((l) => l[0] === 'attachRow').length).toBe(rowEls(host).length);
     expect(slots.log.filter((l) => l[0] === 'flush').length).toBeGreaterThan(0);
+  });
+
+  it('draws the containers at once and the rows in the next frame when the first paint is deferred', () => {
+    const first = vi.fn();
+    const frames = vi.fn();
+    const m = mount({ input: { deferFirstPaint: true, callbacks: { editDeps: () => ({}) as never, clipboard: () => ({}) as never, onFirstDataRendered: first } } });
+    m.view.subscribeViewport(frames);
+    expect(m.host.getAttribute('role')).toBe('grid');
+    expect(m.host.querySelector('.cg-header [data-cg-header-slot]')).not.toBeNull();
+    expect(m.host.querySelector<HTMLElement>('.cg-body')!.style.height).toBe('3600px');
+    expect(rowEls(m.host)).toHaveLength(0);
+    // an update before the frame does not draw the rows early
+    m.view.update({ options: defaultViewOptions<Rec>({ initialSize: { width: 300, height: 108 } }) });
+    expect(rowEls(m.host)).toHaveLength(0);
+    expect(first).not.toHaveBeenCalled();
+    m.env.tick();
+    expect(rowEls(m.host).length).toBeGreaterThanOrEqual(3);
+    expect(text(rowEls(m.host)[1].querySelector('[data-ci="0"]'))).toContain('n1');
+    expect(first).toHaveBeenCalledTimes(1);
+    expect(frames).toHaveBeenCalledTimes(1);
+    expect(m.view.viewport().rowEnd).toBeGreaterThanOrEqual(2);
+  });
+
+  it('draws the rows at once when a flush asks, even if the first paint was deferred', () => {
+    const m = mount({ input: { deferFirstPaint: true } });
+    expect(rowEls(m.host)).toHaveLength(0);
+    m.view.flush();
+    expect(rowEls(m.host).length).toBeGreaterThanOrEqual(3);
+  });
+
+  it('shares one model of a framework cell between rows, and gives the active cell its own', () => {
+    const base = recordingSlots<Rec>({ cell: (c) => c.key === 'qty' });
+    const attached: Array<SlotRow<Rec>> = [];
+    const slots = { ...base, attachRow: (r: SlotRow<Rec>) => void attached.push(r) };
+    const { engine } = mount({ input: { slots: slots as never } });
+    const modelOf = (i: number) => attached[i].cells.get('c1')!.model;
+    expect(attached.length).toBeGreaterThan(3);
+    expect(modelOf(1)).toBe(modelOf(0));
+    expect(modelOf(2)).toBe(modelOf(0));
+    expect(modelOf(0).attrs['aria-selected']).toBeUndefined();
+    engine.setActiveCell({ rowIndex: 1, colIndex: 1 });
+    const active = attached.find((r) => r.cells.get('c1')!.model.attrs['aria-selected'] === 'true')!;
+    expect(active).toBeDefined();
+    expect(active.cells.get('c1')!.model).not.toBe(modelOf(0));
   });
 
   it('puts a second host in the row for a pinned column with framework content, and orders the flex children', () => {

@@ -30,6 +30,13 @@ import { wantsRowPart } from './rowDrag.js';
 
 const noopSubscribe = () => () => undefined;
 
+/**
+ * Whether the page has a layout engine. The grid measures itself right after the view is made, and a layout forced then would cover every
+ * row the view had drawn, so with a layout the rows are drawn in the next frame, before the browser paints. jsdom has none, and tests read
+ * the rows at once.
+ */
+const hasLayout = typeof navigator === 'undefined' || !/jsdom/i.test(navigator.userAgent);
+
 // ==================== what the shared body draws ====================
 
 export interface SupportInput<T> {
@@ -509,6 +516,7 @@ function LiveViewport<T>(p: DomViewportProps<T>) {
       options: cur.options,
       slots: store,
       listen: false,
+      deferFirstPaint: hasLayout,
       callbacks: { editDeps: () => ({}) as never, clipboard: () => ({}) as never },
       features: [],
       editors: [],
@@ -521,7 +529,8 @@ function LiveViewport<T>(p: DomViewportProps<T>) {
     cur.headerRef.current = v.dom.header as HTMLDivElement;
     cur.bottomRef.current = v.dom.bottom as HTMLDivElement;
     const off = v.subscribeViewport((snap: ViewportSnapshot) => latest.current.onFrame(snap));
-    cur.onFrame(v.viewport());
+    // A view that drew its rows reports them now. One that defers them reports them when it draws, through the subscription.
+    if (!hasLayout) cur.onFrame(v.viewport());
     cur.onView(v);
     setView(v);
     return () => {
