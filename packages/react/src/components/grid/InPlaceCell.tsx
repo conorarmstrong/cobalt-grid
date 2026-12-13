@@ -1,5 +1,5 @@
 import React, { useEffect, useSyncExternalStore } from 'react';
-import { isCellEditable, type GridRow } from '@cobalt-grid/core';
+import { isCellEditable } from '@cobalt-grid/core';
 import type { CellParams } from '@cobalt-grid/dom/internal';
 import { editorsPart } from '../lazyParts.js';
 import type { CobaltGridColumn, RowContext } from './GridRow.js';

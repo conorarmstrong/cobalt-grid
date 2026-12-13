@@ -41,6 +41,10 @@
       "types": "./dist/header.d.ts",
       "import": "./dist/header.js"
     },
+    "./header-model": {
+      "types": "./dist/model/header-model.d.ts",
+      "import": "./dist/model/header-model.js"
+    },
     "./body-css": {
       "types": "./dist/body-css.d.ts",
       "import": "./dist/body-css.js"
@@ -60,6 +64,10 @@
     "./header-features": {
       "types": "./dist/header-features.d.ts",
       "import": "./dist/header-features.js"
+    },
+    "./header-features-model": {
+      "types": "./dist/header-features-model.d.ts",
+      "import": "./dist/header-features-model.js"
     },
     "./header-static": {
       "types": "./dist/header-static.d.ts",

@@ -1,28 +1,34 @@
-import React, { useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import React, { useRef, useSyncExternalStore } from 'react';
 import type { ColumnDef } from '@cobalt-grid/core';
-import { headerFeatures } from '@cobalt-grid/dom/header-features';
-import { buildHeaderModel, createHeaderView, type BandCellModel, type HeaderCell, type HeaderHooks, type HeaderTranslate, type HeaderView } from '@cobalt-grid/dom/header';
+import { headerModelFeatures } from '@cobalt-grid/dom/header-features-model';
+import { buildHeaderModel, type HeaderCell, type HeaderTranslate } from '@cobalt-grid/dom/header-model';
 import { filterToText, parseFloatingFilter } from '@cobalt-grid/core/internal';
-import { useIsomorphicLayoutEffect } from '../../hooks/useIsomorphicLayoutEffect.js';
 import { Icon } from './icons.js';
 import { checkTally, type HeaderProps } from './Header.js';
 import { filterProblemText } from './filterProblem.js';
-import { HeaderSlotLayer, HeaderSlotStore, SlottedCell, cellProps, useHeaderIconsReplaced, type HeaderBridge } from './DomHeaderSlots.js';
+import { HeaderSlotStore, SlottedCell, cellProps, type HeaderBridge } from './DomHeaderSlots.js';
 import { selectionSummary } from './rowSelection.js';
-import { columnsPart } from '../lazyParts.js';
+import { domHeaderLivePart } from '../lazyParts.js';
 import type { CobaltGridColumn } from './GridRow.js';
 
-const hostStyle: React.CSSProperties = { display: 'contents' };
+export const hostStyle: React.CSSProperties = { display: 'contents' };
 const noopSubscribe = () => () => undefined;
+const idle = () => 'idle' as const;
 
-/** The header drawn by the shared renderer. The server and a hydrating client get the static markup, then the live view takes over. */
+/**
+ * The header drawn by the shared renderer. The server, a hydrating client and a client that has not loaded the live part yet get the static
+ * markup, then the live view takes over. A page that has the part loaded draws the live view at once.
+ */
 export function DomHeader<T>(props: HeaderProps<T>) {
   const fresh = useSyncExternalStore(noopSubscribe, () => true, () => false);
-  return fresh ? <LiveHeader key="live" {...props} /> : <StaticHeader key="static" {...props} />;
+  useSyncExternalStore(domHeaderLivePart.subscribe, domHeaderLivePart.status, idle);
+  if (fresh) domHeaderLivePart.request();
+  const live = fresh ? domHeaderLivePart.get() : undefined;
+  return live ? <live.LiveHeader<T> key="live" {...props} /> : <StaticHeader key="static" {...props} />;
 }
 
 /** What the slot store is asked: which header content the framework draws. */
-function configure<T>(store: HeaderSlotStore<T>, p: HeaderProps<T>, icons: boolean): void {
+export function configure<T>(store: HeaderSlotStore<T>, p: HeaderProps<T>, icons: boolean): void {
   store.icons = icons;
   store.wanted = (kind, col) => {
     switch (kind) {
@@ -40,7 +46,7 @@ function configure<T>(store: HeaderSlotStore<T>, p: HeaderProps<T>, icons: boole
   };
 }
 
-function modelInput<T>(p: HeaderProps<T>, store: HeaderSlotStore<T>) {
+export function modelInput<T>(p: HeaderProps<T>, store: HeaderSlotStore<T>) {
   const { ctx } = p;
   const picked = p.layout.hasRowSelect ? selectionSummary(ctx.engine, p.state) : null;
   return {
@@ -62,132 +68,9 @@ function modelInput<T>(p: HeaderProps<T>, store: HeaderSlotStore<T>) {
     select: picked ? { checked: picked.allSelected, indeterminate: picked.anySelected && !picked.allSelected, single: ctx.engine.getSelectionMode() === 'single' } : null,
     slots: store,
     drop: null,
-    features: headerFeatures as never,
+    features: headerModelFeatures as never,
     text: { filterToText, parseFloatingFilter },
   };
-}
-
-function LiveHeader<T>(p: HeaderProps<T>) {
-  const hostRef = useRef<HTMLDivElement | null>(null);
-  const [store] = useState(() => new HeaderSlotStore<T>());
-  const viewRef = useRef<HeaderView<T> | null>(null);
-  const latest = useRef(p);
-  latest.current = p;
-  const lastEvent = useRef<React.SyntheticEvent | null>(null);
-  const [renamingGroup, setRenamingGroup] = useState<string | null>(null);
-  const icons = useHeaderIconsReplaced();
-  configure(store, p, icons);
-
-  // The group headers' own content, events and renaming load with the header parts
-  useEffect(() => {
-    const { ctx, groupHeaders } = p;
-    if (!groupHeaders) return;
-    columnsPart.request();
-    ctx.beginGroupRename = (key) => groupHeaders.rename && setRenamingGroup(key);
-    return () => {
-      ctx.beginGroupRename = undefined;
-    };
-  }, [p.ctx, p.groupHeaders]); // eslint-disable-line react-hooks/exhaustive-deps
-
-  const [hooks] = useState<HeaderHooks<T>>(() => ({
-    openMenu: (col, anchor, tab) => latest.current.ctx.openMenu(col, anchor, tab),
-    startResize: (_e, ci) => latest.current.ctx.startResize(lastEvent.current as React.MouseEvent, ci),
-    autoSize: (key) => latest.current.ctx.autoSize(key),
-    toggleGroupBand: (key, keys) => latest.current.ctx.toggleGroupBand(key, keys),
-    selectAllCells: () => latest.current.ctx.selectAllCells?.(),
-    selectColumn: (ci, mods) => latest.current.ctx.selectColumn?.(ci, mods) ?? false,
-    checkAll: (col, checked) => latest.current.ctx.checkAll?.(col, checked),
-    startRename: (key) => latest.current.ctx.startRename?.(key),
-    bandEvent: (type, band: BandCellModel, e, cell) => {
-      const cur = latest.current;
-      const more = cur.groupHeaders && columnsPart.get()?.groupBandProps({
-        options: cur.groupHeaders,
-        names: cur.groupNames,
-        band: { name: band.name, key: band.groupKey },
-        level: band.level,
-        keys: band.keys,
-        collapsed: band.collapsed,
-        ctx: cur.ctx,
-        renaming: renamingRef.current,
-        setRenaming: setRenamingRef.current,
-      });
-      const handler = more && (type === 'click' ? more.props.onClick : type === 'dblclick' ? more.props.onDoubleClick : more.props.onContextMenu);
-      if (!more) return false;
-      if (!handler) return type === 'click' ? false : false;
-      // The handlers read `currentTarget`, which here is the cell and not the host of the header
-      const synthetic = lastEvent.current as React.MouseEvent;
-      const proxy = new Proxy(synthetic, {
-        get(target, key) {
-          if (key === 'currentTarget') return cell;
-          const v = Reflect.get(target, key, target);
-          return typeof v === 'function' ? v.bind(target) : v;
-        },
-      });
-      handler(proxy);
-      return type === 'click' ? !band.collapsible && !p.groupHeaders?.onClick : true;
-    },
-    draggingColumn: latest.current.ctx.draggingColumn,
-  }));
-  const renamingRef = useRef(renamingGroup);
-  renamingRef.current = renamingGroup;
-  const setRenamingRef = useRef(setRenamingGroup);
-
-  useIsomorphicLayoutEffect(() => {
-    const host = hostRef.current;
-    if (!host) return;
-    const view = createHeaderView<T>(host, false);
-    viewRef.current = view;
-    return () => {
-      view.destroy();
-      viewRef.current = null;
-    };
-  }, [store]);
-
-  // After every commit: the view compares its options and draws only when they changed
-  useIsomorphicLayoutEffect(() => {
-    viewRef.current?.update({
-      ...modelInput(p, store),
-      engine: p.ctx.engine,
-      rtl: p.ctx.rtl,
-      hooks,
-      features: headerFeatures as never,
-    });
-  });
-
-  const bridge: HeaderBridge<T> = {
-    ctx: p.ctx,
-    state: p.state,
-    columns: p.layout.columns,
-    groupHeaders: p.groupHeaders,
-    groupNames: p.groupNames,
-    renamingGroup,
-    setRenamingGroup,
-    rev: 0,
-  };
-  const fwd = (type: Parameters<HeaderView<T>['dispatch']>[0]) => (e: React.SyntheticEvent) => {
-    lastEvent.current = e;
-    viewRef.current?.dispatch(type, e.nativeEvent);
-  };
-  return (
-    <div
-      ref={hostRef}
-      data-cg-header-host=""
-      style={hostStyle}
-      onClick={fwd('click')}
-      onDoubleClick={fwd('dblclick')}
-      onMouseDown={fwd('mousedown')}
-      onContextMenu={fwd('contextmenu')}
-      onDragStart={fwd('dragstart')}
-      onDragEnd={fwd('dragend')}
-      onDragOver={fwd('dragover')}
-      onDragLeave={fwd('dragleave')}
-      onDrop={fwd('drop')}
-      onInput={fwd('input')}
-      onChange={fwd('change')}
-    >
-      <HeaderSlotLayer store={store} bridge={bridge} />
-    </div>
-  );
 }
 
 // ---------- static markup, for the server and the first client render ----------

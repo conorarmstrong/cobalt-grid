@@ -75,7 +75,6 @@ import { useRecordForm } from './grid/useRecordForm.js';
 import { useFind } from './grid/useFind.js';
 import { jsonToMatrix, rangeToJson } from './grid/clipboardJson.js';
 import {
-  GridRowView,
   type CellRendererParams,
   type GroupRowRendererParams,
   type ExpandIconParams,
@@ -88,7 +87,7 @@ import { focusRowActions } from './grid/cellControls.js';
 import { hasCellControls } from './grid/cellControls.js';
 import { unreadableKey } from './grid/richColumns.js';
 import { columnsToToggle } from './grid/groupCollapse.js';
-import { COLUMN_DRAG_MIME, Header, type HeaderContext } from './grid/Header.js';
+import { COLUMN_DRAG_MIME, type HeaderContext } from './grid/Header.js';
 import { internalFlags } from './grid/internalFlags.js';
 import type { GridView, ViewOptions, ViewportSnapshot } from '@cobalt-grid/dom/internal';
 import { useHeaderFocus } from './grid/headerFocus.js';
@@ -117,7 +116,6 @@ import {
   computeColumnLayout,
   isNumericColumn,
   normalizeRect,
-  rowRangeKey,
   scrollOffsetToReveal,
   toLogicalScrollLeft,
   toNativeScrollLeft,
@@ -132,7 +130,6 @@ import { editStartFor, isImeKey, remapEditMove } from '@cobalt-grid/core/interna
 import { canGroupColumn, widestCell, ZOOM_MAX, ZOOM_MIN, clampZoom, drawnScale, wheelZoom } from '@cobalt-grid/core/internal';
 import { useRemoteCursors, type RemoteCursor } from './grid/remoteCursors.js';
 import type { GridOverlay } from './grid/overlayTypes.js';
-import { useRowStyling } from './grid/rowStyling.js';
 import { useRowDrag, useRowPart, type CobaltGridRowDragProps } from './grid/rowDrag.js';
 import { useValueState } from '../hooks/useValueState.js';
 import { densityRowHeight, useDensity, type CobaltGridDensityProps } from './grid/density.js';
@@ -144,7 +141,7 @@ import type { CobaltGridRowExtrasProps } from './grid/rowExtrasProps.js';
 
 import { useRowResize, type CobaltGridRowResizeProps } from './grid/rowResize.js';
 import { useRowSelection } from './grid/rowSelection.js';
-import { headerSizeStyle, useAutoHeaderHeight } from './grid/headerSizing.js';
+import { useAutoHeaderHeight } from './grid/headerSizing.js';
 import { resetGroupShow, toggleGroupShow, useColumnDragActions, useColumnSelect, useColumnUndo, useGroupShowStart } from './grid/useColumnParts.js';
 import type { DragHooks } from './grid/columnDragActions.js';
 import { buildRowNumber, rowNumberColumnWidth, useRowNumbers, type RowNumbersOption } from './grid/rowNumbers.js';
@@ -1101,8 +1098,6 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
     onPasteResult,
     minHeight,
     maxHeight,
-    getRowClass,
-    getRowStyle,
     selectRowOnClick = false,
     rowNumbers,
     testIds,
@@ -1144,8 +1139,6 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
     selectColumnOnHeaderClick = false,
     hideHeader = false,
     headerHeight,
-    groupHeaderHeight,
-    floatingFilterHeight,
     autoSizeOptions,
     dragToPin = false,
     dragToHide = false,
@@ -1237,7 +1230,6 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
     undo,
     redo,
     formulaSeen,
-    rowDataTick,
   } = hook;
 
   useControlledGridState(engine, props);
@@ -1572,7 +1564,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
     zoom,
     viewportRef,
   });
-  const { scaled, canvasHeight, ratio: scaleRatio, virtualTop, rebase, shift: canvasShift } = computeRowScale(totalRowsHeight, bodyViewHeight, scroll.top, zoom);
+  const { scaled, canvasHeight, ratio: scaleRatio, virtualTop, rebase } = computeRowScale(totalRowsHeight, bodyViewHeight, scroll.top, zoom);
 
   const rowRange = useMemo(
     () => virtualizer.computeViewport(virtualTop, 0, bodyViewHeight || 1, viewport.width).rowRange,
@@ -1584,7 +1576,6 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
   const frozen = extras?.frozenRows(props.frozenRows, rowCount, virtualizer as never, rowRange, rebase);
   const frozenCount = frozen?.count ?? 0;
   const frozenHeight = frozen?.height ?? 0;
-  const rowItems = frozen?.items ?? rowRange.items;
   const sticky = extras?.stickyOf(props, state, virtualizer as never, virtualTop, bodyViewHeight, frozenHeight);
 
   useScrollAnchor(viewportRef, virtualizer, state, scaled);
@@ -1648,18 +1639,6 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
   }, [engine, serverSide, rowRange.startIndex, rowRange.endIndex, state.sortModel, state.filters, state.compoundFilter, state.quickSearch]);
 
   // ---------- Scroll ----------
-  const scrollFrame = useRef(0);
-  const onScroll = useCallback((e: React.UIEvent<HTMLDivElement>) => {
-    const el = e.currentTarget;
-    if (scrollFrame.current) return;
-    scrollFrame.current = requestAnimationFrame(() => {
-      scrollFrame.current = 0;
-      const left = toLogicalScrollLeft(el.scrollLeft, rtl, el);
-      setScroll((prev) => (prev.top === el.scrollTop && prev.left === left ? prev : { top: el.scrollTop, left }));
-    });
-  }, [rtl]);
-  useEffect(() => () => cancelAnimationFrame(scrollFrame.current), []);
-
   const scrollToCell = useCallback(
     (rowIndex: number, colIndex: number) => {
       const el = viewportRef.current;
@@ -2377,7 +2356,6 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
   const scrollToColOnly = useCallback((colIndex: number) => scrollToCell(-1, colIndex), [scrollToCell]);
   const rowNumbersApi = useRowNumbers({ engine, stateRef, enabled: rowNumberWidth > 0, scrollToRow: scrollToRowOnly, focus: focusGrid, settle: (ri) => cellEditing.settle(ri) });
   const columnSelectApi = useColumnSelect({ engine, stateRef, enabled: selectColumnOnHeaderClick, scrollToColumn: scrollToColOnly, focus: focusGrid });
-  const rowStyling = useRowStyling(getRowClass, getRowStyle);
   const beforeActionRef = useRef<BeforeActionHandler | undefined>(onBeforeAction);
   beforeActionRef.current = onBeforeAction;
   const dragRowId = useRef<RowId | null>(null);
@@ -2902,9 +2880,6 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
     menusPart.load().then(open, () => showNotice(tRef.current('loadFailed')));
   };
 
-  const onBodyDragOver = rowDrag.over;
-  const onBodyDrop = rowDrag.drop;
-
   // ---------- Keyboard ----------
   /** The text to copy or cut, or null when `onBeforeCopy` or `onBeforeCut` stopped it */
   const clipboardText = (range: CellRange, kind: 'copy' | 'cut', withHeaders = false): string | null => {
@@ -3327,8 +3302,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
     domScrollEvents(domMemo, v, { virtualizer, layout: layoutRef.current, rowCount: stateRef.current.visibleRows.length, handlers: { onBodyScroll, onViewportChanged } });
   };
 
-  const ex = extras?.shape({ props, engine, state, layout, colStart, colEnd, rowRange: domCols?.[2] ? { endIndex: domCols[2] - 1 } : rowRange, rowHeight: effectiveRowHeight, chrome, hideHeader, rows: [], frozenCount, tools: ROW_TOOLS, api, t });
-  const contentWidth = ex?.width ?? layout.totalWidth;
+  const ex = extras?.shape({ props, engine, state, layout, colStart, colEnd, rowRange: domCols?.[2] ? { endIndex: domCols[2] - 1 } : rowRange, rowHeight: effectiveRowHeight, chrome, hideHeader, tools: ROW_TOOLS, api, t });
 
   const footerNode = hasFooters ? (
     <FooterSlot<T>
@@ -3652,7 +3626,14 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
             syncFirstPaint={internalFlags().syncFirstPaint}
             options={domOptions}
             header={headerNode}
-            bodyExtras={state.editingCell ? <FormulaRefsHost draft={assistCtx.draft} /> : null}
+            bodyExtras={
+              state.editingCell || (touch && TouchHandles) ? (
+                <>
+                  {state.editingCell && <FormulaRefsHost draft={assistCtx.draft} />}
+                  {touch && !state.editingCell && TouchHandles && <TouchHandles ranges={state.selectionRanges} rtl={rtl} />}
+                </>
+              ) : null
+            }
             footer={footerNode}
             pieces={ex}
             viewportExtras={sheet.lib && props.overlays?.length ? <sheet.lib.AnchoredOverlays<T> overlays={props.overlays} rows={state.visibleRows} columns={state.visibleColumns} layout={layout} rowRange={domRows} /> : null}

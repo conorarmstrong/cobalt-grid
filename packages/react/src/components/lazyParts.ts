@@ -96,5 +96,15 @@ const loaders: Record<GridPart | 'fill' | 'remoteCursors' | 'extras' | 'ai' | 's
  */
 export async function preload(...parts: GridPart[]): Promise<void> {
   const names = parts.length > 0 ? parts : (Object.keys(loaders) as (keyof typeof loaders)[]);
-  await Promise.all(names.map((name) => loaders[name]()));
+  // The live views of the body and the header have no name to give, and load with the rest
+  await Promise.all([...names.map((name) => loaders[name]()), ...(parts.length === 0 ? [domLivePart.preload(), domHeaderLivePart.preload()] : [])]);
 }
+
+/**
+ * The live view of the body: the view that draws the rows in the viewport, and what draws the app's cells in them. It loads after the
+ * first render, which is drawn as static markup, the same markup a server writes. Not a `GridPart`: `preload()` with no names loads it.
+ */
+export const domLivePart = createLazyPart('domLive', () => import('./grid/DomLive.js'));
+
+/** The live view of the header, as `domLivePart` is the body's. */
+export const domHeaderLivePart = createLazyPart('domHeaderLive', () => import('./grid/DomHeaderLive.js'));

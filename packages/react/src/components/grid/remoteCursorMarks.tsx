@@ -6,33 +6,6 @@ import type { RemoteCursor } from './remoteCursors.js';
 
 const ANNOUNCE_DELAY_MS = 1000;
 
-/** Other users choose their colour, so anything that could load a file, such as url(), is dropped. */
-function safeColor(color: string): string | undefined {
-  return /^(?:#[\da-f]{3,8}|[a-z]+|(?:rgb|hsl|oklch|oklab|lab|lch)a?\([\d\s.,%/a-z-]+\))$/i.test(color.trim()) ? color : undefined;
-}
-
-/** Outline and name labels for the users on a cell. Put it inside the cell. */
-export function RemoteCursorMarks({ cursors: all, t }: { cursors: readonly RemoteCursor[]; t: Translate }) {
-  // One user in two tabs on the same cell is shown once.
-  const cursors = all.filter((c, i) => all.findIndex((o) => o.userName === c.userName) === i);
-  return (
-    <span
-      className="cg-remote-cursor"
-      style={{ '--cg-remote-color': safeColor(cursors[0].color) } as React.CSSProperties}
-      data-remote-cursor=""
-    >
-      <span className="cg-remote-cursor-labels" aria-hidden="true">
-        {cursors.map((c) => (
-          <span key={c.userName} className="cg-remote-cursor-label" style={{ '--cg-remote-color': safeColor(c.color) } as React.CSSProperties}>
-            {c.userName}
-          </span>
-        ))}
-      </span>
-      <span className="cg-sr-only">{cursors.map((c) => t('remoteCursorOn', { name: c.userName })).join('. ')}</span>
-    </span>
-  );
-}
-
 const joinNames = (names: string[]) => names.join(', ');
 
 /**

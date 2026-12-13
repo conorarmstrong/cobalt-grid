@@ -67,10 +67,6 @@ function pointer(el: Element, type: string, x: number, y: number, init: Record<s
 }
 
 describe('the gestures of the shared body', () => {
-  it('draws the grids that use them, with no fall back to the React body', async () => {
-    const m = await mount({ enableRowDrag: true, enableRowResize: true, rangeHighlights: [{ id: 'a', range: { start: { rowIndex: 0, colIndex: 0 }, end: { rowIndex: 1, colIndex: 1 } }, color: '#f00' }] });
-  });
-
   describe('row resize', () => {
     it('sets the height from a pointer drag on the edge, and tells the app', async () => {
       const onRowResized = vi.fn();

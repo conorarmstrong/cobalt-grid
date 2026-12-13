@@ -19,6 +19,8 @@ export default defineConfig({
       '@cobalt-grid/core/link': path.resolve(__dirname, 'packages/core/src/grid-link.ts'),
       '@cobalt-grid/core': path.resolve(__dirname, 'packages/core/src/index.ts'),
       '@cobalt-grid/dom/header-features': path.resolve(__dirname, 'packages/dom/src/header-features.ts'),
+      '@cobalt-grid/dom/header-model': path.resolve(__dirname, 'packages/dom/src/model/header-model.ts'),
+      '@cobalt-grid/dom/header-features-model': path.resolve(__dirname, 'packages/dom/src/header-features-model.ts'),
       '@cobalt-grid/dom/header-static': path.resolve(__dirname, 'packages/dom/src/header-static.ts'),
       '@cobalt-grid/dom/late': path.resolve(__dirname, 'packages/dom/src/late.ts'),
       '@cobalt-grid/dom/late-all': path.resolve(__dirname, 'packages/dom/src/late-all.ts'),

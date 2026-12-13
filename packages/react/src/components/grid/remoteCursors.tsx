@@ -47,10 +47,3 @@ export function useRemoteCursors(cursors: readonly RemoteCursor[] | undefined): 
     return out;
   }, [cursors]);
 }
-
-/** The cursors of one row that sit on one column. */
-export function cursorsForColumn(row: readonly RemoteCursor[] | undefined, columnKey: string): RemoteCursor[] | null {
-  if (!row) return null;
-  const hit = row.filter((c) => c.columnKey === columnKey);
-  return hit.length > 0 ? hit : null;
-}

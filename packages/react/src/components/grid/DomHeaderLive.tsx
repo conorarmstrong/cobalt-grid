@@ -1,0 +1,134 @@
+import React, { useEffect, useRef, useState } from 'react';
+import { headerFeatures } from '@cobalt-grid/dom/header-features';
+import { createHeaderView, type BandCellModel, type HeaderHooks, type HeaderView } from '@cobalt-grid/dom/header';
+import { useIsomorphicLayoutEffect } from '../../hooks/useIsomorphicLayoutEffect.js';
+import type { HeaderProps } from './Header.js';
+import { HeaderSlotLayer, HeaderSlotStore, useHeaderIconsReplaced, type HeaderBridge } from './DomHeaderSlots.js';
+import { columnsPart } from '../lazyParts.js';
+import { configure, hostStyle, modelInput } from './DomHeader.js';
+
+// The live part of the header drawn by the shared renderer: the view that draws the header cells, and the layer that draws what the app
+// brings into them. It loads after the first render, which `DomHeader` draws as static markup.
+
+export function LiveHeader<T>(p: HeaderProps<T>) {
+  const hostRef = useRef<HTMLDivElement | null>(null);
+  const [store] = useState(() => new HeaderSlotStore<T>());
+  const viewRef = useRef<HeaderView<T> | null>(null);
+  const latest = useRef(p);
+  latest.current = p;
+  const lastEvent = useRef<React.SyntheticEvent | null>(null);
+  const [renamingGroup, setRenamingGroup] = useState<string | null>(null);
+  const icons = useHeaderIconsReplaced();
+  configure(store, p, icons);
+
+  // The group headers' own content, events and renaming load with the header parts
+  useEffect(() => {
+    const { ctx, groupHeaders } = p;
+    if (!groupHeaders) return;
+    columnsPart.request();
+    ctx.beginGroupRename = (key) => groupHeaders.rename && setRenamingGroup(key);
+    return () => {
+      ctx.beginGroupRename = undefined;
+    };
+  }, [p.ctx, p.groupHeaders]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const [hooks] = useState<HeaderHooks<T>>(() => ({
+    openMenu: (col, anchor, tab) => latest.current.ctx.openMenu(col, anchor, tab),
+    startResize: (_e, ci) => latest.current.ctx.startResize(lastEvent.current as React.MouseEvent, ci),
+    autoSize: (key) => latest.current.ctx.autoSize(key),
+    toggleGroupBand: (key, keys) => latest.current.ctx.toggleGroupBand(key, keys),
+    selectAllCells: () => latest.current.ctx.selectAllCells?.(),
+    selectColumn: (ci, mods) => latest.current.ctx.selectColumn?.(ci, mods) ?? false,
+    checkAll: (col, checked) => latest.current.ctx.checkAll?.(col, checked),
+    startRename: (key) => latest.current.ctx.startRename?.(key),
+    bandEvent: (type, band: BandCellModel, e, cell) => {
+      const cur = latest.current;
+      const more = cur.groupHeaders && columnsPart.get()?.groupBandProps({
+        options: cur.groupHeaders,
+        names: cur.groupNames,
+        band: { name: band.name, key: band.groupKey },
+        level: band.level,
+        keys: band.keys,
+        collapsed: band.collapsed,
+        ctx: cur.ctx,
+        renaming: renamingRef.current,
+        setRenaming: setRenamingRef.current,
+      });
+      const handler = more && (type === 'click' ? more.props.onClick : type === 'dblclick' ? more.props.onDoubleClick : more.props.onContextMenu);
+      if (!more) return false;
+      if (!handler) return type === 'click' ? false : false;
+      // The handlers read `currentTarget`, which here is the cell and not the host of the header
+      const synthetic = lastEvent.current as React.MouseEvent;
+      const proxy = new Proxy(synthetic, {
+        get(target, key) {
+          if (key === 'currentTarget') return cell;
+          const v = Reflect.get(target, key, target);
+          return typeof v === 'function' ? v.bind(target) : v;
+        },
+      });
+      handler(proxy);
+      return type === 'click' ? !band.collapsible && !p.groupHeaders?.onClick : true;
+    },
+    draggingColumn: latest.current.ctx.draggingColumn,
+  }));
+  const renamingRef = useRef(renamingGroup);
+  renamingRef.current = renamingGroup;
+  const setRenamingRef = useRef(setRenamingGroup);
+
+  useIsomorphicLayoutEffect(() => {
+    const host = hostRef.current;
+    if (!host) return;
+    const view = createHeaderView<T>(host, false);
+    viewRef.current = view;
+    return () => {
+      view.destroy();
+      viewRef.current = null;
+    };
+  }, [store]);
+
+  // After every commit: the view compares its options and draws only when they changed
+  useIsomorphicLayoutEffect(() => {
+    viewRef.current?.update({
+      ...modelInput(p, store),
+      engine: p.ctx.engine,
+      rtl: p.ctx.rtl,
+      hooks,
+      features: headerFeatures as never,
+    });
+  });
+
+  const bridge: HeaderBridge<T> = {
+    ctx: p.ctx,
+    state: p.state,
+    columns: p.layout.columns,
+    groupHeaders: p.groupHeaders,
+    groupNames: p.groupNames,
+    renamingGroup,
+    setRenamingGroup,
+    rev: 0,
+  };
+  const fwd = (type: Parameters<HeaderView<T>['dispatch']>[0]) => (e: React.SyntheticEvent) => {
+    lastEvent.current = e;
+    viewRef.current?.dispatch(type, e.nativeEvent);
+  };
+  return (
+    <div
+      ref={hostRef}
+      data-cg-header-host=""
+      style={hostStyle}
+      onClick={fwd('click')}
+      onDoubleClick={fwd('dblclick')}
+      onMouseDown={fwd('mousedown')}
+      onContextMenu={fwd('contextmenu')}
+      onDragStart={fwd('dragstart')}
+      onDragEnd={fwd('dragend')}
+      onDragOver={fwd('dragover')}
+      onDragLeave={fwd('dragleave')}
+      onDrop={fwd('drop')}
+      onInput={fwd('input')}
+      onChange={fwd('change')}
+    >
+      <HeaderSlotLayer store={store} bridge={bridge} />
+    </div>
+  );
+}

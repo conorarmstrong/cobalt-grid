@@ -70,61 +70,6 @@ export function buildMarks<T>(
   return marks;
 }
 
-/** What one row draws: `c0|c1|edges|kind|colour|label` for each box that crosses it, joined by `;`. Empty when none does. */
-export function rowMarks(marks: readonly Mark[], rowIndex: number): string {
-  let key = '';
-  for (const m of marks) {
-    if (rowIndex < m.r0 || rowIndex > m.r1) continue;
-    if (key) key += ';';
-    key += `${m.c0}|${m.c1}|${rowIndex === m.r0 ? 1 : 0}${rowIndex === m.r1 ? 1 : 0}|${m.kind}|${encodeURIComponent(m.color)}|${encodeURIComponent(m.label)}`;
-  }
-  return key;
-}
-
-interface Piece {
-  c0: number;
-  c1: number;
-  top: boolean;
-  bottom: boolean;
-  kind: string;
-  color: string;
-  label: string;
-}
-const parsed = new Map<string, Piece[]>();
-
-function parse(key: string): Piece[] {
-  let pieces = parsed.get(key);
-  if (!pieces) {
-    pieces = key.split(';').map((part) => {
-      const [c0, c1, edges, kind, color, label] = part.split('|');
-      return { c0: Number(c0), c1: Number(c1), top: edges[0] === '1', bottom: edges[1] === '1', kind, color: decodeURIComponent(color), label: decodeURIComponent(label) };
-    });
-    if (parsed.size > 400) parsed.clear();
-    parsed.set(key, pieces);
-  }
-  return pieces;
-}
-
-/** The boxes that sit in one cell. Put it inside the cell. */
-export function markAt(key: string, colIndex: number): React.ReactNode {
-  const out: React.ReactNode[] = [];
-  for (const p of parse(key)) {
-    if (colIndex < p.c0 || colIndex > p.c1) continue;
-    const start = colIndex === p.c0;
-    let cls = `cg-mark cg-mark-${p.kind}`;
-    if (p.top) cls += ' cg-mark-top';
-    if (p.bottom) cls += ' cg-mark-bottom';
-    if (start) cls += ' cg-mark-start';
-    if (colIndex === p.c1) cls += ' cg-mark-end';
-    out.push(
-      <span key={out.length} className={cls} style={p.color ? ({ '--cg-mark-color': p.color } as React.CSSProperties) : undefined} data-mark={p.kind}>
-        {p.label && p.top && start && <span className="cg-sr-only">{p.label}</span>}
-      </span>
-    );
-  }
-  return out.length > 0 ? <>{out}</> : null;
-}
-
 /**
  * The row on show for each pasted row, for the `update` paste mode: the row whose key column holds what the
  * paste has in that column. -1 for a pasted row that has no match, or none when the paste does not reach the key column.
@@ -200,8 +145,6 @@ export function createStore<T>(tick: () => void) {
       }
       return marks;
     },
-    /** What one row draws, for the boxes of the last call to `marks` */
-    rowMarks: (rowIndex: number) => (marks.length > 0 ? rowMarks(marks, rowIndex) : undefined),
     /** Pastes `matrix` at the start of `rect` in a mode, and asks first when `preview` is on */
     paste(h: PasteHost<T>, rect: { r0: number; c0: number }, matrix: string[][], mode?: PasteMode) {
       const options: PasteOptions = {};

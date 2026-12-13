@@ -10,6 +10,9 @@ async function fresh() {
   const core = { ...(await import('@cobalt-grid/core')), ...(await import('@cobalt-grid/core/internal')) };
   const lib = await import('../index');
   const parts = await import('../components/lazyParts');
+  // The live views of the body and the header are what the tests click on. They load after the first render, so they are in first.
+  await parts.domLivePart.load();
+  await parts.domHeaderLivePart.load();
   const host = document.createElement('div');
   document.body.appendChild(host);
   const root = createRoot(host);

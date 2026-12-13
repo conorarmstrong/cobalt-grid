@@ -349,9 +349,6 @@ export interface ExtrasContext<T> {
   /** The heights of the header and bottom blocks */
   chrome: { header: number; bottom: number };
   hideHeader: boolean;
-  /** The rows drawn in the body, frozen ones first, and how many are frozen */
-  rows: React.ReactNode[];
-  frozenCount: number;
   tools: RowTools<T>;
   api: { scrollToRow: (rowIndex: number, align?: 'start' | 'nearest') => void };
   t: Translate;
@@ -500,37 +497,6 @@ export function stickyOf<T>(
     : null;
 }
 
-/**
- * The blocks the sticky rows are drawn in. The group rows go under the header and the frozen rows. The totals
- * go above the foot, and a spacer puts them at the end of the rows, where they hold to the view.
- */
-export function stickyBlocks(
-  sticky: StickyView | null | undefined,
-  draw: (e: StickyEntry, key: string, top: number) => React.ReactNode,
-  headerHeight: number,
-  footHeight: number,
-  canvasHeight: number
-): React.ReactNode {
-  if (!sticky || (sticky.top.length === 0 && sticky.bottom.length === 0)) return null;
-  return (
-    <>
-      {sticky.top.length > 0 && (
-        <div className="cg-sticky-groups" style={{ top: headerHeight }} aria-hidden="true">
-          {sticky.top.map((e) => draw(e, `sg${e.index}`, e.offset))}
-        </div>
-      )}
-      {sticky.bottom.length > 0 && (
-        <>
-          <div style={{ height: canvasHeight }} aria-hidden="true" />
-          <div className="cg-sticky-totals" style={{ bottom: footHeight }} aria-hidden="true">
-            {sticky.bottom.map((e) => draw(e, `st${e.index}`, e.offset - sticky.bottomHeight))}
-          </div>
-        </>
-      )}
-    </>
-  );
-}
-
 const noCaption = (cap: React.ReactNode) => cap === null || cap === undefined || cap === false || cap === '';
 
 /** The height of a row with a caption line, or the height it had. */
@@ -564,13 +530,6 @@ export function captionOf<T>(props: CobaltGridRowExtrasProps<T>) {
         };
   };
 }
-
-/** The block the frozen rows are drawn in, under the header. */
-export const frozenBlock = (rows: React.ReactNode, top: number): React.ReactNode => (
-  <div className="cg-frozen-rows" style={{ top }}>
-    {rows}
-  </div>
-);
 
 /** What goes in the header: the top draft row and the add column button. */
 export function headerPieces<T>(c: ExtrasContext<T>): React.ReactNode {
@@ -664,14 +623,10 @@ export function shape<T>(c: ExtrasContext<T>) {
   const draft = draftAt(c);
   return {
     draft,
-    width: contentWidth(c.props, c.layout.totalWidth),
     header: headerPieces(c),
     body: bodyPieces(c),
     after: afterPieces(c),
     bottom: bottomPieces(c),
     main: mainPieces(c),
-    // Frozen rows are the first ones drawn. They sit in a block of their own, under the header.
-    frozen: c.frozenCount > 0 ? frozenBlock(c.rows.slice(0, c.frozenCount), c.chrome.header) : null,
-    rest: c.rows.slice(c.frozenCount),
   };
 }

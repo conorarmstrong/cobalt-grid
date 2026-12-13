@@ -5,7 +5,7 @@ import type { GridRow } from '@cobalt-grid/core';
 import { CobaltGrid, type CobaltGridApi, type CobaltGridProps } from '../components/CobaltGrid.js';
 import type { CobaltGridColumn } from '../components/grid/GridRow.js';
 import { selectionToolsPart, fillPart } from '../components/lazyParts.js';
-import { buildMarks, rowMarks, matchRows } from '../components/grid/selectionTools.js';
+import { buildMarks, matchRows } from '../components/grid/selectionTools.js';
 import { useCobaltGrid, type PreviewChange, type UseCobaltGridResult } from '../hooks/useCobaltGrid.js';
 
 type Rec = Record<string, unknown>;
@@ -160,8 +160,6 @@ describe('range highlights (7.202)', () => {
     const s = { visibleRows: [{ id: 1 }], visibleColumns: [{ key: 'a' }] } as never;
     const marks = buildMarks(s, [{ id: 'x', range: { start: { rowIndex: 0, colIndex: 0 }, end: { rowIndex: 0, colIndex: 0 } }, color: 'url(http://x/y)' }], null, undefined);
     expect(marks[0].color).toBe('');
-    expect(rowMarks(marks, 0)).toBe('0|0|11|h||');
-    expect(rowMarks(marks, 1)).toBe('');
   });
 });
 
