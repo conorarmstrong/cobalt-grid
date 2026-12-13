@@ -7,7 +7,7 @@ import { px } from '../model/header-zone.js';
 import { make, syncOrdered } from './dom-util.js';
 import { late } from '../late.js';
 import type { PatchContext } from './row-patch.js';
-import { MAX_FREE_CELLS, type RowRec } from './row-rec.js';
+import { MAX_FREE_CELLS, slotHost, type RowRec } from './row-rec.js';
 
 /**
  * A text cell written without a model. A grid that scrolls draws a window of rows again on every frame, and for a plain cell
@@ -202,16 +202,21 @@ export function bindFastRow<T>(rec: RowRec<T>, row: GridRow<T>, ri: number, f: F
   const centre: HTMLElement[] = [];
   const right: HTMLElement[] = [];
   const trail: HTMLElement[] = [];
-  const wanted = cx.slots ? new Map<string, { model: CellModel; kind: CellSlot<T>['kind'] }>() : new Map<string, { model: CellModel; kind: CellSlot<T>['kind'] }>();
+  const wanted = cx.slots ? new Map<string, { model: CellModel; kind: CellSlot<T>['kind']; host: HTMLElement }>() : new Map<string, { model: CellModel; kind: CellSlot<T>['kind']; host: HTMLElement }>();
 
   const model = (m: CellModel, utility: boolean) => {
     const key = utility ? `u${m.utility}` : `c${m.ci}`;
+    const into = m.zone === 'left' ? (utility ? lead : left) : m.zone === 'right' ? (utility ? trail : right) : centre;
     if (m.content.kind === 'slot') {
-      wanted.set(key, { model: m, kind: 'cell' });
+      const host = slotHost(rec, key, cx.doc);
+      wanted.set(key, { model: m, kind: 'cell', host });
+      into.push(host);
       return;
     }
     if (m.content.kind === 'editor' && cx.editorSlot(m.ci)) {
-      wanted.set(`editor:${m.colKey}`, { model: m, kind: 'editor' });
+      const host = slotHost(rec, `editor:${m.colKey}`, cx.doc);
+      wanted.set(`editor:${m.colKey}`, { model: m, kind: 'editor', host });
+      into.push(host);
       return;
     }
     let cr = rec.cells.get(key);
@@ -222,7 +227,7 @@ export function bindFastRow<T>(rec: RowRec<T>, row: GridRow<T>, ri: number, f: F
     }
     cr.gen = gen;
     late.slow!.patchCell(cr, m);
-    (m.zone === 'left' ? (utility ? lead : left) : m.zone === 'right' ? (utility ? trail : right) : centre).push(cr.el);
+    into.push(cr.el);
   };
 
   const rects = f.rects;
@@ -321,9 +326,7 @@ export function bindFastRow<T>(rec: RowRec<T>, row: GridRow<T>, ri: number, f: F
     if (rec.freeFast.length < MAX_FREE_CELLS) rec.freeFast.push(c);
   }
   late.slow?.syncSlotRow(rec, wanted, row, cx);
-  if (rec.slotRow) centre.push(rec.slotRow.host);
   const rowKids: HTMLElement[] = lead.length + trail.length + left.length + right.length === 0 ? [rec.center] : [...lead, ...left, rec.center, ...right, ...trail];
-  if (rec.slotRow?.pinnedHost) rowKids.push(rec.slotRow.pinnedHost);
   syncOrdered(rec.center, centre);
   syncOrdered(rec.el, rowKids);
   rec.model = null as never;

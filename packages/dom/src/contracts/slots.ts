@@ -10,6 +10,11 @@ export interface CellSlot<T> {
   /** Unique within its SlotRow and stable while the cell lives: the column key, or "editor:<colKey>" */
   readonly key: string;
   readonly kind: 'cell' | 'groupCell' | 'loadingCell' | 'editor';
+  /**
+   * Where the framework draws this cell. A div with `display: contents` that the view puts among the row's other cells in column order,
+   * so the reading order of the row is the order of its columns. The adapter draws the whole `.cg-cell` element into it.
+   */
+  readonly host: HTMLElement;
   /** The cell's model, with content.kind of 'slot' or 'editor'. The framework renders cls, attrs, style, before, wrap and after from it. */
   model: CellModel;
   params: CellParams<T>;

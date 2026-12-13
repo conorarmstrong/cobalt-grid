@@ -869,7 +869,8 @@ export function createGridView<T>(host: HTMLElement, input: GridViewInput<T>): G
     if (own) return own.el;
     const sr = rec.slotRow;
     if (!sr) return null;
-    return (sr.host.querySelector(`[data-ci="${ci}"]`) ?? sr.pinnedHost?.querySelector(`[data-ci="${ci}"]`) ?? null) as HTMLElement | null;
+    for (const slot of sr.cells.values()) if (slot.model.ci === ci) return slot.host.querySelector<HTMLElement>(`[data-ci="${ci}"]`);
+    return null;
   }
 
   // ---------- the view ----------

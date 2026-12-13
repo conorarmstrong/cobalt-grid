@@ -195,6 +195,20 @@ describe('the marks the app draws with cells it draws itself', () => {
     expect(qa(tree.container, '[data-ci="0"] .cg-expand-btn .mark')).toHaveLength(2);
   });
 
+  it('keeps the cells the app draws between the plain cells in column order, so a screen reader reads the row in order', () => {
+    const own = ({ value }: { value: unknown }) => <em className="own">{String(value)}</em>;
+    const cols: CobaltGridColumn<Rec>[] = [
+      { key: 'name', title: 'Name', width: 100 },
+      { key: 'team', title: 'Team', width: 100, cellRenderer: own },
+      { key: 'qty', title: 'Qty', width: 100 },
+      { key: 'id', title: 'Id', width: 100, cellRenderer: own, pinned: 'right' },
+    ];
+    const m = mount({ columns: cols });
+    for (const row of qa(m.container, '.cg-body-rows > .cg-row')) {
+      expect(qa(row, '[data-ci]').map((c) => c.getAttribute('data-ci'))).toEqual(['0', '1', '2', '3']);
+    }
+  });
+
   it('does the same for the cell renderer of the whole grid and for detail rows', () => {
     const detail = mount({ masterDetail: { enabled: true }, renderCell: ({ value }) => <em className="own">{String(value)}</em>, renderExpandIcon: mark });
     expect(qa(detail.container, '[data-ci="0"] .cg-expand-btn .mark').map((n) => n.getAttribute('data-kind'))).toEqual(['detail', 'detail', 'detail', 'detail']);

@@ -124,9 +124,8 @@ export class ElementSlots<T> implements BodySlotHost<T> {
         m.params = p as unknown as CellSlot<never>['params'];
         this.#draw(m, p);
       }
-      // Pinned cells sit in the row's second host, the others in the centre one
-      const host = slot.model.zone === 'center' ? row.host : (row.pinnedHost ?? row.host);
-      if (m.rec.el.parentNode !== host) host.appendChild(m.rec.el);
+      // The view keeps the cell's host among the row's cells in column order
+      if (m.rec.el.parentNode !== slot.host) slot.host.appendChild(m.rec.el);
     }
   }
 

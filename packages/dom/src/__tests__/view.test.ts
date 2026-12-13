@@ -200,14 +200,28 @@ describe('createGridView', () => {
     expect(active.cells.get('c1')!.model).not.toBe(modelOf(0));
   });
 
-  it('puts a second host in the row for a pinned column with framework content, and orders the flex children', () => {
-    const cols: ColumnDef<Rec>[] = [{ ...COLS[0], pinned: 'left' }, COLS[1], COLS[2]];
-    const slots = recordingSlots<Rec>({ cell: (c) => c.key === 'name' });
+  it('keeps the cells a framework draws among the plain ones in column order, in the centre and in the pinned zones', () => {
+    const cols: ColumnDef<Rec>[] = [{ ...COLS[0], pinned: 'left' }, COLS[1], COLS[2], { key: 'x', title: 'X', width: 60, pinned: 'right' }];
+    const base = recordingSlots<Rec>({ cell: (c) => c.key === 'qty' || c.key === 'name' || c.key === 'x' });
+    // The framework draws the whole cell element into the host the view gives it
+    const slots = {
+      ...base,
+      attachRow(row: SlotRow<Rec>) {
+        for (const s of row.cells.values()) {
+          const el = row.host.ownerDocument.createElement('div');
+          el.className = 'cg-cell';
+          el.setAttribute('data-ci', String(s.model.ci));
+          s.host.appendChild(el);
+        }
+      },
+    };
     const { host } = mount({ columns: cols, input: { slots: slots as never } });
-    const row = rowEls(host)[0];
-    expect(row.querySelector(':scope > .cg-row-slots-pinned')).not.toBeNull();
-    const centre = row.querySelector<HTMLElement>(':scope > .cg-center')!;
-    expect(centre.style.order).toBe('1');
+    for (const row of rowEls(host)) {
+      const order = Array.from(row.querySelectorAll('[data-ci]')).map((e) => e.getAttribute('data-ci'));
+      expect(order).toEqual(['0', '1', '2', '3']);
+      // Hosts take no box, so the cells are still the flex children of the row
+      expect(row.querySelector('.cg-row-slots-pinned')).toBeNull();
+    }
   });
 
   it('installs a feature added with update, and not before', () => {

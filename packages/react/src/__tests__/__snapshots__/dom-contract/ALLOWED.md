@@ -16,22 +16,21 @@ Classes, `role` and `aria-*` attributes of the header, rows and cells are the sa
 
 These hosts have `display: contents`, so layout and CSS selectors that use child combinators between a row and its cells are the only thing to check.
 
-6. `div.cg-row-slots` holds the cells your code draws, after the plain cells in `.cg-center`. Select cells by `data-ci`, `aria-colindex` or `data-col-key`, never by position. The tests read the centre in column order.
-7. A row with a pinned column that has content your code draws has `div.cg-row-slots-pinned`, and `style.order` on its flex children. Neither changes how the row looks.
-8. Whole-row content your code draws (a group label, a detail panel, a full-width row, a row caption) sits in `div.cg-row-slots`, where the default content would be. For a caption it is a child of the row.
-9. `div[data-cg-header-host]` (called `data-cg-header-slot` in the snapshots) holds the header inside `.cg-header`. `div[data-cg-bottom-slot]` holds what is drawn after the pinned bottom rows, after the pinned top rows in the header, and after the body: column footers, the draft row, the add column button, load more.
-10. The checkbox cell and the handle cell that `rowSelectColumn.render` and `rowDragColumn.render` draw hold `span.cg-util-slot[data-cg-util]` around your content. It has `display: contents` and names its row in `data-cg-row`.
+6. Each cell your code draws (a column with `cellRenderer`, or the grid's `renderCell`) sits in its own `div.cg-row-slots`, a host with `display: contents`, among the plain cells of its row in column order, so the reading order of a row is its column order. Select cells by `data-ci`, `aria-colindex` or `data-col-key`, as before.
+7. Whole-row content your code draws (a group label, a detail panel, a full-width row, a row caption) sits in `div.cg-row-slots`, where the default content would be. For a caption it is a child of the row.
+8. `div[data-cg-header-host]` (called `data-cg-header-slot` in the snapshots) holds the header inside `.cg-header`. `div[data-cg-bottom-slot]` holds what is drawn after the pinned bottom rows, after the pinned top rows in the header, and after the body: column footers, the draft row, the add column button, load more.
+9. The checkbox cell and the handle cell that `rowSelectColumn.render` and `rowDragColumn.render` draw hold `span.cg-util-slot[data-cg-util]` around your content. It has `display: contents` and names its row in `data-cg-row`.
 
 ## Rows
 
-11. Row elements are recycled as you scroll. A `.cg-row` that showed row 5 can show row 85 a moment later. Keep state in your cell components, not in the DOM nodes, and do not hold a reference to a row element.
-12. The active row and the editing row stay drawn when they scroll out of range, so the `id` the viewport names in `aria-activedescendant` is always in the document.
+10. Row elements are recycled as you scroll. A `.cg-row` that showed row 5 can show row 85 a moment later. Keep state in your cell components, not in the DOM nodes, and do not hold a reference to a row element.
+11. The active row and the editing row stay drawn when they scroll out of range, so the `id` the viewport names in `aria-activedescendant` is always in the document.
 
 ## First render
 
-13. The first render of a grid, and a server render, is static markup of the header and rows. The live view takes over when its code has loaded, and replaces those nodes. `preload()` loads it ahead of time, so a client render draws the live view at once. Do not keep a reference to a node from the first render.
-14. The live view draws its first rows in the next frame, before the browser paints, in jsdom too. A test that calls `preload()` and renders waits a frame before it reads the rows. A test that does not preload reads the static rows at once.
+12. The first render of a grid, and a server render, is static markup of the header and rows. The live view takes over when its code has loaded, and replaces those nodes. `preload()` loads it ahead of time, so a client render draws the live view at once. Do not keep a reference to a node from the first render.
+13. The live view draws its first rows in the next frame, before the browser paints, in jsdom too. A test that calls `preload()` and renders waits a frame before it reads the rows. A test that does not preload reads the static rows at once.
 
 ## Removed
 
-15. The internal option `__renderer` and the environment variables `CG_RENDERER_BODY` and `CG_RENDERER_HEADER` are gone. The shared renderer is the only one.
+14. The internal option `__renderer` and the environment variables `CG_RENDERER_BODY` and `CG_RENDERER_HEADER` are gone. The shared renderer is the only one.

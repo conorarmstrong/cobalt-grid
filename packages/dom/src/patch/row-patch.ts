@@ -4,7 +4,7 @@ import type { BodySlotHost, CellSlot } from '../contracts/slots.js';
 import { cssValue } from '../model/css-value.js';
 import { createCellRec, patchCell } from './cell-patch.js';
 import { make, syncAttrs, syncOrdered, syncStyle } from './dom-util.js';
-import { MAX_FREE_CELLS, RowRec } from './row-rec.js';
+import { dropSlotHosts, MAX_FREE_CELLS, RowRec, slotHost } from './row-rec.js';
 import { SlotRowImpl } from './slot-row.js';
 
 // The row record and its framework slots live in row-rec.ts, which the first load holds. This file is the slow path.
@@ -46,16 +46,21 @@ export function patchRowRec<T>(rec: RowRec<T>, m: RowModel, row: GridRow<T>, cx:
   const right: HTMLElement[] = [];
   const trail: HTMLElement[] = [];
   const live = new Set<string>();
-  const wanted = new Map<string, { model: CellModel; kind: CellSlot<T>['kind'] }>();
+  const wanted = new Map<string, { model: CellModel; kind: CellSlot<T>['kind']; host: HTMLElement }>();
 
   const place = (c: CellModel, utility: boolean) => {
     const key = utility ? `u${c.utility}` : `c${c.ci}`;
+    const into = c.zone === 'left' ? (utility ? lead : left) : c.zone === 'right' ? (utility ? trail : right) : centre;
     if (c.content.kind === 'slot') {
-      wanted.set(key, { model: c, kind: c.content.slotKind === 'groupCell' ? 'groupCell' : c.content.slotKind === 'loadingCell' ? 'loadingCell' : 'cell' });
+      const host = slotHost(rec, key, cx.doc);
+      wanted.set(key, { model: c, kind: c.content.slotKind === 'groupCell' ? 'groupCell' : c.content.slotKind === 'loadingCell' ? 'loadingCell' : 'cell', host });
+      into.push(host);
       return;
     }
     if (c.content.kind === 'editor' && cx.editorSlot(c.ci)) {
-      wanted.set(`editor:${c.colKey}`, { model: c, kind: 'editor' });
+      const host = slotHost(rec, `editor:${c.colKey}`, cx.doc);
+      wanted.set(`editor:${c.colKey}`, { model: c, kind: 'editor', host });
+      into.push(host);
       return;
     }
     let cr = rec.cells.get(key);
@@ -66,8 +71,7 @@ export function patchRowRec<T>(rec: RowRec<T>, m: RowModel, row: GridRow<T>, cx:
     }
     patchCell(cr, c);
     live.add(key);
-    const list = c.zone === 'left' ? (utility ? lead : left) : c.zone === 'right' ? (utility ? trail : right) : centre;
-    list.push(cr.el);
+    into.push(cr.el);
   };
   for (const c of m.utility) place(c, true);
   for (const c of m.cells) place(c, false);
@@ -86,10 +90,8 @@ export function patchRowRec<T>(rec: RowRec<T>, m: RowModel, row: GridRow<T>, cx:
   syncSlotRow(rec, wanted, row, cx);
   syncRowSlot(rec, m, cx);
   syncIconSlot(rec, m, cx);
-  if (rec.slotRow && rec.slotRow.cells.size > 0) centre.push(rec.slotRow.host);
   const anchor = syncAnchor(rec, m, cx.doc);
   const rowKids: Node[] = m.bare ? [...rec.leadNodes] : [...rec.leadNodes, ...lead, ...(anchor ? [anchor] : []), ...left, rec.center, ...right, ...trail];
-  if (rec.slotRow?.pinnedHost) rowKids.push(rec.slotRow.pinnedHost);
   if (m.body?.slot && !m.body.slot.into && rec.slotRow?.rowHost) rowKids.push(rec.slotRow.rowHost);
   syncOrdered(rec.center, centre);
   syncOrdered(rec.el, rowKids);
@@ -141,7 +143,7 @@ function writeShell<T>(rec: RowRec<T>, m: RowModel, cx: PatchContext<T>): void {
 }
 
 /** Keeps the row's `SlotRow` in step with the framework cells of the model, and tells the slot host what changed */
-export function syncSlotRow<T>(rec: RowRec<T>, wanted: Map<string, { model: CellModel; kind: CellSlot<T>['kind'] }>, row: GridRow<T>, cx: PatchContext<T>): void {
+export function syncSlotRow<T>(rec: RowRec<T>, wanted: Map<string, { model: CellModel; kind: CellSlot<T>['kind']; host: HTMLElement }>, row: GridRow<T>, cx: PatchContext<T>): void {
   const slots = cx.slots;
   if (!slots) return;
   if (wanted.size === 0 && !rec.slotRow) return;
@@ -154,17 +156,12 @@ export function syncSlotRow<T>(rec: RowRec<T>, wanted: Map<string, { model: Cell
     rec.slotRow = sr;
     fresh = true;
   }
-  for (const [key, { model, kind }] of wanted) {
+  for (const [key, { model, kind, host }] of wanted) {
     const params = cx.paramsOf(row, rec.ri, model.ci);
     const have = sr.cells.get(key);
     if (!have) {
-      sr.cells.set(key, { key, kind, model, params, paramsRev: 1, modelRev: 1 });
+      sr.cells.set(key, { key, kind, model, params, host, paramsRev: 1, modelRev: 1 });
       changed.add(key);
-      if (model.zone !== 'center' && !sr.pinnedHost) {
-        sr.pinnedHost = make(cx.doc, 'div', 'cg-row-slots-pinned');
-        sr.pinnedHost.style.display = 'contents';
-        rec.el.appendChild(sr.pinnedHost);
-      }
       continue;
     }
     let touched = false;
@@ -186,6 +183,7 @@ export function syncSlotRow<T>(rec: RowRec<T>, wanted: Map<string, { model: Cell
     sr.cells.delete(key);
     changed.add(key);
   }
+  dropSlotHosts(rec, wanted);
   if (cx.slotEpoch !== sr.epoch) {
     sr.epoch = cx.slotEpoch;
     for (const s of sr.cells.values()) {
@@ -313,7 +311,7 @@ export function releaseSlots<T>(rec: RowRec<T>, slots: BodySlotHost<T> | undefin
   rec.slotRow = null;
   slots?.detachRow(sr);
   sr.host.remove();
-  sr.pinnedHost?.remove();
+  dropSlotHosts(rec, new Map());
   sr.rowHost?.remove();
   sr.iconHost?.remove();
 }

@@ -160,8 +160,7 @@ const RowSlot = memo(function RowSlot({ id }: { id: string }) {
   );
   const sr = store.row(id);
   if (!sr || !bridge) return null;
-  const centre: React.ReactNode[] = [];
-  const pinned: React.ReactNode[] = [];
+  const cells: React.ReactNode[] = [];
   // A tree or detail mark goes in the button of the first cell. When the app draws that cell, React draws the button too, so the mark goes in it here, where the app's renderer cannot overwrite it.
   const inCell = sr.icon !== undefined && (sr.icon.params as { kind: string }).kind !== 'group' && [...sr.cells.values()].some((c) => c.model.ci === 0 && c.model.wrap !== undefined);
   for (const s of sr.cells.values()) {
@@ -178,12 +177,12 @@ const RowSlot = memo(function RowSlot({ id }: { id: string }) {
         icon={inCell && s.model.ci === 0 && sr.icon ? <ExpandIcon icon={sr.icon} rowCtx={bridge.rowCtx} /> : undefined}
       />
     );
-    (s.model.zone === 'center' ? centre : pinned).push(node);
+    // Each cell has its own host, which the view keeps among the row's cells in column order
+    cells.push(createPortal(node, s.host, s.key));
   }
   return (
     <>
-      {createPortal(centre, sr.host)}
-      {sr.pinnedHost ? createPortal(pinned, sr.pinnedHost) : null}
+      {cells}
       {sr.icon && sr.iconHost && !inCell ? createPortal(<ExpandIcon icon={sr.icon} rowCtx={bridge.rowCtx} />, sr.iconHost) : null}
       {sr.row && sr.rowHost ? createPortal(<RowContent row={sr.row} rowCtx={bridge.rowCtx} />, sr.rowHost) : null}
     </>

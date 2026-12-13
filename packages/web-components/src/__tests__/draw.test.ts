@@ -138,6 +138,20 @@ describe('custom renderers', () => {
     expect(cell(el, 0, 2).textContent).toBe('');
   });
 
+  it('keeps the cells your code draws between the plain cells in column order, for a screen reader', async () => {
+    const el = mount();
+    el.columns = [
+      { key: 'a', title: 'A' },
+      { key: 'b', title: 'B', renderCell: (p) => String(p.value) },
+      { key: 'c', title: 'C' },
+      { key: 'd', title: 'D', renderCell: (p) => String(p.value) },
+    ] as ElementColumn<Row>[];
+    el.rows = [{ id: 1, a: '1', b: '2', c: '3', d: '4' }];
+    await flush();
+    const order = qa(el, `${S.body} ${S.row}[data-ri="0"] ${S.cell}[data-ci]`).map((c) => c.getAttribute('data-ci'));
+    expect(order).toEqual(['0', '1', '2', '3']);
+  });
+
   it('mountCell and unmountCell hand the cell to a framework and take it back', async () => {
     const el = mount();
     const mounts: string[] = [];

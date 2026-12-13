@@ -18,6 +18,26 @@ export type SlotRowState<T> = Omit<SlotRow<T>, 'cells' | 'pinnedHost' | 'version
   row: { kind: 'groupRow' | 'detail' | 'fullWidth' | 'caption'; params: unknown; rev: number } | undefined;
 };
 
+/** The host a framework cell is drawn in, made when the cell first asks for one */
+export function slotHost(rec: { slotHosts: Map<string, HTMLElement> }, key: string, doc: Document): HTMLElement {
+  let h = rec.slotHosts.get(key);
+  if (!h) {
+    h = make(doc, 'div', 'cg-row-slots');
+    h.style.display = 'contents';
+    rec.slotHosts.set(key, h);
+  }
+  return h;
+}
+
+/** Takes away the hosts of the cells a framework no longer draws */
+export function dropSlotHosts(rec: { slotHosts: Map<string, HTMLElement> }, keep: ReadonlyMap<string, unknown>): void {
+  for (const [key, h] of rec.slotHosts) {
+    if (keep.has(key)) continue;
+    h.remove();
+    rec.slotHosts.delete(key);
+  }
+}
+
 /** Most idle cell elements a row keeps for reuse */
 export const MAX_FREE_CELLS = 24;
 
@@ -52,6 +72,8 @@ export class RowRec<T> implements PoolRow {
   t = Number.NaN;
   w = -1;
   slotRow: SlotRowState<T> | null = null;
+  /** The host of each cell a framework draws, by cell key. They sit among the row's cells in column order. */
+  readonly slotHosts = new Map<string, HTMLElement>();
   /** The index and row this element shows, and the frame stamp it was written at. `bound` is false while it is out of the window. */
   ri = -1;
   row: GridRow<T> | null = null;
