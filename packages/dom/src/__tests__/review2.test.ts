@@ -134,4 +134,22 @@ describe('review 2: dom', () => {
     m.view.invalidate(Dirty.DATA | Dirty.ROWS);
     expect(label()).toBe('selectRow-two');
   });
+
+  it('7: a feature that failed to load is reported and asked for again', async () => {
+    const err = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    let tries = 0;
+    const ref = {
+      id: 'late',
+      part: 'late',
+      cssParts: [],
+      needed: () => true,
+      load: () => (++tries === 1 ? Promise.reject(new Error('offline')) : Promise.resolve({ id: 'late', part: 'late', cssParts: [], needed: () => true, deps: 0 as never, install: () => ({ cellModel: (cm: { cls: string[] }) => (cm.cls.push('came'), 'k') }) })),
+    };
+    const m = mount({ input: { features: [ref as never] } });
+    await vi.waitFor(() => expect(err).toHaveBeenCalled());
+    m.view.invalidate(Dirty.DATA);
+    await vi.waitFor(() => expect(m.host.querySelector('.came')).not.toBeNull());
+    expect(tries).toBe(2);
+    err.mockRestore();
+  });
 });
