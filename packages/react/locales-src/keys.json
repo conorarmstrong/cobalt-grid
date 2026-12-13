@@ -514,6 +514,7 @@
     "chartAggMin",
     "chartAggMax",
     "chartTimeAxis",
+    "chartBins",
     "chartCrossFilter",
     "chartApply",
     "chartAdd",

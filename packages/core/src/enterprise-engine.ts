@@ -10,6 +10,7 @@ import {
   rememberPivotRow,
   type OutlineLeaf,
 } from './pivot-view.js';
+import { warnOnce } from './internal/dev.js';
 import { withPivotDateColumns } from './pivot-dates.js';
 import { applyHeatMap, effectiveRowSubtotals, layoutColumns, layoutRows } from './pivot-extras.js';
 import type { RowPipelineHook } from './grid-engine.js';
@@ -1187,6 +1188,25 @@ export function buildPivotTable<T = Record<string, unknown>>(
   sortModel?: SortModelItem[]
 ): PivotResult<T> {
   return buildPivot(rows, sourceColumns, pivot, labels, sortModel);
+}
+
+/** The pivot without the columns that have `pivotable: false`, which are left out with a warning in development. */
+export function withoutUnpivotable<T>(pivot: PivotConfig, columns: ColumnDef<T>[]): PivotConfig {
+  const barred = new Set(columns.filter((c) => c.pivotable === false).map((c) => c.key));
+  if (barred.size === 0) return pivot;
+  const left: string[] = [];
+  const ok = (k: string): boolean => !barred.has(k.split('::')[0]) || !left.push(k);
+  const next = {
+    ...pivot,
+    rowGroupColumns: pivot.rowGroupColumns.filter(ok),
+    pivotColumns: pivot.pivotColumns.filter(ok),
+    valueColumns: pivot.valueColumns.filter((v) => ok(v.colKey)),
+    ...(pivot.filterColumns && { filterColumns: pivot.filterColumns.filter(ok) }),
+    ...(pivot.filters && { filters: pivot.filters.filter((f) => ok(f.colKey)) }),
+  };
+  if (left.length === 0) return pivot;
+  warnOnce(`pivotable:${left}`, `The pivot left out ${left.map((k) => `"${k}"`).join(', ')}: the column has pivotable: false.`);
+  return next;
 }
 
 function buildPivot<T>(

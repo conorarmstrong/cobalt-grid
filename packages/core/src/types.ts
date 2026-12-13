@@ -1420,7 +1420,14 @@ export interface SerializedGridState {
   columnEdits?: ColumnEdits;
   /** Row ids hidden without a filter. Absent when none are hidden. */
   hiddenRowIds?: RowId[];
+  /** The named pivot layouts. Absent when there are none. See `savePivotLayout`. */
+  pivotLayouts?: Record<string, SerializedPivotConfig>;
+  /** The charts made from models, as `CobaltGrid` keeps them. Absent when there are none. */
+  chartModels?: Array<Record<string, unknown>>;
 }
+
+/** The data of parts outside the engine that `serializeState` includes. See `getStateExtra`. */
+export type StateExtraKey = 'pivotLayouts' | 'chartModels';
 
 export interface GridState<T = Record<string, unknown>> {
   rawRows: GridRow<T>[];

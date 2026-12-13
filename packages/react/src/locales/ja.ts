@@ -518,6 +518,7 @@ export const ja: LocaleText = {
   chartAggMin: 'Minimum',
   chartAggMax: 'Maximum',
   chartTimeAxis: 'Time axis',
+  chartBins: 'Bins',
   chartCrossFilter: 'Click to filter the grid',
   chartApply: 'Apply',
   chartAdd: 'Add chart',

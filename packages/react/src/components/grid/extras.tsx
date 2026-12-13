@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { getCellValue, type ColumnDef, type GridRow } from '@cobalt-grid/core';
+import { getCellValue, onPivotChanged, type ColumnDef, type GridRow, type PivotChangedEvent } from '@cobalt-grid/core';
 import type { CobaltGridApi } from '../CobaltGrid.js';
 import { Icon } from './icons.js';
 import { MenuList, Popover, type MenuEntry } from './Menus.js';
@@ -16,6 +16,7 @@ export interface ExtrasProps<T> {
     emptyAreaMenu?: EmptyAreaMenu<T>;
     scrollAxisLock?: boolean;
     alwaysShowScrollbars?: boolean;
+    onPivotChanged?: (event: PivotChangedEvent) => void;
   };
   api: CobaltGridApi<T>;
   viewportRef: React.RefObject<HTMLDivElement | null>;
@@ -105,7 +106,11 @@ interface Shown {
 
 export function GridExtras<T>(props: ExtrasProps<T>) {
   const { api, viewportRef, request, onRequestDone, themeClass, themeStyle, dir, t } = props;
-  const { titleBar, popups, emptyAreaMenu, scrollAxisLock, alwaysShowScrollbars } = props.grid;
+  const { titleBar, popups, emptyAreaMenu, scrollAxisLock, alwaysShowScrollbars, onPivotChanged: pivotListener } = props.grid;
+  const pivotRef = useRef(pivotListener);
+  pivotRef.current = pivotListener;
+  const listensToPivot = pivotListener !== undefined;
+  useEffect(() => (listensToPivot ? onPivotChanged(api.engine, (e) => pivotRef.current?.(e)) : undefined), [api.engine, listensToPivot]);
   const [menu, setMenu] = useState<{ x: number; y: number; items: MenuEntry[] } | null>(null);
   const [shown, setShown] = useState<Shown | null>(null);
   const live = useRef({ popups, emptyAreaMenu, api, t, dir });

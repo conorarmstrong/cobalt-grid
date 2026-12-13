@@ -45,6 +45,7 @@ import {
   type ColumnKey,
   type RowId,
   type RowsChangedEvent,
+  type PivotChangedEvent,
 } from '@cobalt-grid/core';
 import { FORMULA_LOADING, useCobaltGrid, type PasteResult, type UseCobaltGridOptions, type UseCobaltGridResult } from '../hooks/useCobaltGrid.js';
 import { useIsomorphicLayoutEffect } from '../hooks/useIsomorphicLayoutEffect.js';
@@ -745,6 +746,11 @@ export interface CobaltGridProps<T = Record<string, unknown>> extends GridEventH
   enablePivotSwitch?: boolean;
   /** Adds "Show records" to the menu of a pivot cell. Gets the records the cell was made from. */
   onPivotDrillDown?: (params: PivotDrillParams<T>) => void;
+  /**
+   * The pivot settings changed, or a saved pivot layout was saved or deleted. Gets the settings, without
+   * `processColumn`, and the names of the saved layouts. It fires after the pivot has been built again.
+   */
+  onPivotChanged?: (event: PivotChangedEvent) => void;
 }
 
 // Notes, merged cells and conditional formats
@@ -1270,7 +1276,8 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
       showNotice(tRef.current('loadFailed'));
     });
   }, [menuOpen, showNotice]);
-  const chartOpen = chartState.open || charts.active;
+  // Charts in a saved state open the stack, which takes them over
+  const chartOpen = chartState.open || charts.active || engine.getStateExtra('chartModels') !== undefined;
   useEffect(() => {
     if (!chartOpen || chartPart.get()) return;
     chartPart.load().catch(() => {
@@ -3393,7 +3400,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
       dir={direction}
       data-theme={toAutoPair(theme) ? 'auto' : (theme as string)}
     >
-      {(props.titleBar || props.popups || props.emptyAreaMenu || props.scrollAxisLock || props.alwaysShowScrollbars || popupRequest) && (
+      {(props.titleBar || props.popups || props.emptyAreaMenu || props.scrollAxisLock || props.alwaysShowScrollbars || props.onPivotChanged || popupRequest) && (
         <Suspense fallback={props.titleBar ? <div className="cg-titlebar" aria-hidden="true" /> : null}>
           <LazyExtras
             grid={props as ExtrasProps<unknown>['grid']}

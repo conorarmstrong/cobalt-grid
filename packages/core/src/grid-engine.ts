@@ -85,6 +85,7 @@ import {
   RowTransaction,
   RowTransactionResult,
   SerializedGridState,
+  StateExtraKey,
   AggregationFnName,
   ServerBlockRequest,
   SelectAllScope,
@@ -4231,7 +4232,11 @@ export class GridEngine<T = Record<string, unknown>> {
   }
 
   public setPivot(pivot: Partial<GridState<T>['pivot']>): void {
-    this.#state.pivot = { ...this.#state.pivot, ...pivot };
+    const merged = { ...this.#state.pivot, ...pivot };
+    // A column with pivotable: false is left out. The code is in the part that loads with the pivot, so until it has loaded the settings wait for it.
+    const part = enterprisePart.get();
+    if (!part && this.#baseColumns.some((c) => c.pivotable === false)) enterprisePart.load().then(() => this.setPivot({}), () => undefined);
+    this.#state.pivot = part ? part.withoutUnpivotable(merged, this.#baseColumns) : merged;
     this.recompute(true);
   }
 
@@ -4289,6 +4294,24 @@ export class GridEngine<T = Record<string, unknown>> {
 
   // ==================== STATE PERSISTENCE ====================
 
+  #extras: Partial<Pick<SerializedGridState, StateExtraKey>> = {};
+
+  /**
+   * The saved data of a part that lives outside the engine, such as the pivot layouts or the chart
+   * models. `serializeState` includes it and `restoreState` sets it, unchecked: the part that owns
+   * it checks it when it reads it.
+   */
+  public getStateExtra<K extends StateExtraKey>(key: K): SerializedGridState[K] {
+    return this.#extras[key] as SerializedGridState[K];
+  }
+
+  /** Sets what `getStateExtra` gives, and tells subscribers, so `persistState` saves it. `undefined` takes it away. */
+  public setStateExtra<K extends StateExtraKey>(key: K, value: SerializedGridState[K]): void {
+    if (value === undefined) delete this.#extras[key];
+    else this.#extras[key] = value;
+    this.#emit();
+  }
+
   public serializeState(): SerializedGridState {
     return {
       version: STATE_SCHEMA_VERSION,
@@ -4325,6 +4348,7 @@ export class GridEngine<T = Record<string, unknown>> {
       columnTitles: Object.fromEntries(this.#titles),
       ...(this.#columnEdits && { columnEdits: cloneValue(this.#columnEdits) }),
       ...(this.#state.hiddenRowIds.size > 0 ? { hiddenRowIds: Array.from(this.#state.hiddenRowIds) } : {}),
+      ...this.#extras,
     };
   }
 
@@ -4396,7 +4420,7 @@ export class GridEngine<T = Record<string, unknown>> {
     };
     const isFlag = (v: unknown): v is boolean => typeof v === 'boolean';
     // A field of a pivot is a column, or a part of a date column
-    const field = (k: string): boolean => known.has(k) || known.has(k.split('::')[0]);
+    const field = (k: string): boolean => (known.has(k) || known.has(k.split('::')[0])) && this.#baseColumns.find((c) => c.key === k.split('::')[0])?.pivotable !== false;
 
     const order = snapshot.columnOrder !== undefined ? keyList('columnOrder', snapshot.columnOrder) : undefined;
     // A column the saved order does not name, such as one added since, goes last so it can still be moved
@@ -4634,7 +4658,7 @@ export class GridEngine<T = Record<string, unknown>> {
             next.valueColumns = values;
           }
         }
-        const choice = <K extends 'sortColumns' | 'rowSubtotals' | 'columnSubtotals'>(key: K, allowed: ReadonlyArray<NonNullable<PivotConfig[K]>>) => {
+        const choice = <K extends 'sortColumns' | 'rowSubtotals' | 'columnSubtotals' | 'layout' | 'grandTotalRow' | 'grandTotalColumn'>(key: K, allowed: ReadonlyArray<NonNullable<PivotConfig[K]>>) => {
           const v = pv[key];
           if (v === undefined || v === null) {
             if (whole || v === null) delete next[key];
@@ -4644,11 +4668,20 @@ export class GridEngine<T = Record<string, unknown>> {
         choice('sortColumns', ['asc', 'desc']);
         choice('rowSubtotals', ['top', 'bottom']);
         choice('columnSubtotals', ['start', 'end']);
-        // These are copied as they are, so a saved pivot keeps them: the layout, the grand total places, the report filter fields and the heat map
-        for (const k of 'layout grandTotalRow grandTotalColumn filterColumns heatMap'.split(' ') as Array<'heatMap'>) {
-          if (pv[k] != null) next[k] = cloneValue(pv[k]) as never;
-          else if (whole || pv[k] === null) delete next[k];
-        }
+        choice('layout', ['compact', 'outline', 'tabular']);
+        choice('grandTotalRow', ['top', 'bottom']);
+        choice('grandTotalColumn', ['left', 'right']);
+        if (pv.filterColumns != null) {
+          const kept = keyList('pivot.filterColumns', pv.filterColumns, field);
+          if (kept) next.filterColumns = kept;
+        } else if (whole || pv.filterColumns === null) delete next.filterColumns;
+        const heat = pv.heatMap;
+        const hc = isRecord(heat) ? heat.colours : undefined;
+        if (heat == null) {
+          if (whole || heat === null) delete next.heatMap;
+        } else if (isFlag(heat) || (isRecord(heat) && (hc === undefined || (Array.isArray(hc) && hc.length > 1 && hc.length < 4 && hc.every((c) => typeof c === 'string'))) && [undefined, 'table', 'column'].includes(heat.scope as string))) {
+          next.heatMap = cloneValue(heat) as PivotConfig['heatMap'];
+        } else drop('pivot.heatMap', 'not true, false or an object with two or three colours and a scope');
         if (pv.defaultExpanded !== undefined) {
           if (isFlag(pv.defaultExpanded)) next.defaultExpanded = pv.defaultExpanded;
           else drop('pivot.defaultExpanded', 'not true or false');
@@ -4683,10 +4716,14 @@ export class GridEngine<T = Record<string, unknown>> {
       }
     }
 
+    const extras = this.#extras;
+    this.#extras = { ...extras };
+    for (const key of ['pivotLayouts', 'chartModels'] as const) if (snapshot[key] !== undefined) this.#extras[key] = snapshot[key] as never;
     try {
       this.recompute(true);
     } catch (err) {
       // A saved view that cannot be shown leaves the grid as it was
+      this.#extras = extras;
       Object.assign(this.#state, backup.state);
       this.#userSizedColumns = backup.userSized;
       this.#aggOverrides = backup.aggOverrides;

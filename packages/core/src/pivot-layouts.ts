@@ -5,20 +5,19 @@ import type { ColumnKey, PivotChangedEvent, SerializedPivotConfig } from './type
 // Saved pivot layouts and the event for a changing pivot. They are functions of an engine, kept in
 // their own file, so a grid that does not use them does not carry them.
 
-interface Slot {
-  layouts: Map<string, SerializedPivotConfig>;
-  listeners: Set<() => void>;
-}
-
-const slots = new WeakMap<object, Slot>();
-
-function slotOf(engine: object): Slot {
-  let slot = slots.get(engine);
-  if (!slot) slots.set(engine, (slot = { layouts: new Map(), listeners: new Set() }));
-  return slot;
-}
-
 const copy = <V>(v: V): V => JSON.parse(JSON.stringify(v)) as V;
+
+const isLayout = (v: unknown): v is SerializedPivotConfig => Boolean(v) && typeof v === 'object' && !Array.isArray(v);
+
+/** The saved layouts, which the engine keeps so `serializeState` has them. A saved value that is not an object is not a layout. */
+function layoutsOf<T>(engine: GridEngine<T>): Map<string, SerializedPivotConfig> {
+  const saved = engine.getStateExtra('pivotLayouts');
+  return new Map(saved && typeof saved === 'object' && !Array.isArray(saved) ? Object.entries(saved).filter(([, v]) => isLayout(v)) : []);
+}
+
+function keepLayouts<T>(engine: GridEngine<T>, layouts: Map<string, SerializedPivotConfig>): void {
+  engine.setStateExtra('pivotLayouts', layouts.size > 0 ? Object.fromEntries(layouts) : undefined);
+}
 
 /** The pivot settings as saved: without `processColumn`, safe to store as JSON. */
 export function getPivotLayout<T>(engine: GridEngine<T>): SerializedPivotConfig {
@@ -82,48 +81,45 @@ function tell(listeners: Iterable<() => void>): void {
 
 /** The names of the saved layouts, in the order they were first saved. */
 export function getPivotLayoutNames<T>(engine: GridEngine<T>): string[] {
-  return Array.from(slotOf(engine).layouts.keys());
+  return Array.from(layoutsOf(engine).keys());
 }
 
 /** Copies of the saved layouts, by name. Store them, and give them back with `setPivotLayouts`. */
 export function getPivotLayouts<T>(engine: GridEngine<T>): Record<string, SerializedPivotConfig> {
   const out = Object.create(null) as Record<string, SerializedPivotConfig>;
-  for (const [name, layout] of slotOf(engine).layouts) out[name] = copy(layout);
+  for (const [name, layout] of layoutsOf(engine)) out[name] = copy(layout);
   return { ...out };
 }
 
 /** Replaces the saved layouts with these. Something that is not an object of layouts is left out and reported. */
 export function setPivotLayouts<T>(engine: GridEngine<T>, layouts: Record<string, SerializedPivotConfig>): RestoreReport {
-  const slot = slotOf(engine);
   const dropped: RestoreReport['dropped'] = [];
-  slot.layouts = new Map();
+  const kept = new Map<string, SerializedPivotConfig>();
   for (const [name, layout] of Object.entries(layouts ?? {})) {
-    if (layout && typeof layout === 'object' && !Array.isArray(layout)) slot.layouts.set(name, copy(layout));
+    if (isLayout(layout)) kept.set(name, copy(layout));
     else dropped.push({ path: `pivotLayouts.${name}`, reason: 'not an object' });
   }
-  tell(slot.listeners);
+  keepLayouts(engine, kept);
   return { dropped };
 }
 
 /** Saves the pivot settings under a name, replacing a layout of that name. */
 export function savePivotLayout<T>(engine: GridEngine<T>, name: string): void {
   if (typeof name !== 'string' || name === '') throw new Error('savePivotLayout needs a name');
-  const slot = slotOf(engine);
-  slot.layouts.set(name, copy(getPivotLayout(engine)));
-  tell(slot.listeners);
+  keepLayouts(engine, layoutsOf(engine).set(name, copy(getPivotLayout(engine))));
 }
 
 /** Applies a saved layout. Returns null when there is none of that name. */
 export function loadPivotLayout<T>(engine: GridEngine<T>, name: string): RestoreReport | null {
-  const layout = slotOf(engine).layouts.get(name);
+  const layout = layoutsOf(engine).get(name);
   return layout ? setPivotLayout(engine, copy(layout)) : null;
 }
 
 /** Forgets a saved layout. Returns whether there was one. */
 export function deletePivotLayout<T>(engine: GridEngine<T>, name: string): boolean {
-  const slot = slotOf(engine);
-  const had = slot.layouts.delete(name);
-  if (had) tell(slot.listeners);
+  const layouts = layoutsOf(engine);
+  const had = layouts.delete(name);
+  if (had) keepLayouts(engine, layouts);
   return had;
 }
 
@@ -132,19 +128,14 @@ export function deletePivotLayout<T>(engine: GridEngine<T>, name: string): boole
  * saved layouts. Returns a function that stops listening.
  */
 export function onPivotChanged<T>(engine: GridEngine<T>, listener: (event: PivotChangedEvent) => void): () => void {
-  const slot = slotOf(engine);
   let last = engine.getState().pivot;
+  let lastLayouts = engine.getStateExtra('pivotLayouts');
   const send = (type: PivotChangedEvent['type']) => () => listener({ type, pivot: getPivotLayout(engine), layouts: getPivotLayoutNames(engine) });
-  const onLayouts = send('layouts');
-  const onConfig = send('config');
-  slot.listeners.add(onLayouts);
-  const off = engine.subscribe((state) => {
-    if (state.pivot === last) return;
+  return engine.subscribe((state) => {
+    // A change to the layouts comes with the pivot settings when a saved state is applied, and is told once
+    if (state.pivot !== last) tell([send('config')]);
+    else if (engine.getStateExtra('pivotLayouts') !== lastLayouts) tell([send('layouts')]);
     last = state.pivot;
-    tell([onConfig]);
+    lastLayouts = engine.getStateExtra('pivotLayouts');
   });
-  return () => {
-    slot.listeners.delete(onLayouts);
-    off();
-  };
 }
