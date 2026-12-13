@@ -71,7 +71,7 @@ export function unsupportedBy<T>(i: SupportInput<T>): string | null {
 export const probe: { report?: (reason: string | null) => void } = {};
 
 function unsupported<T>(i: SupportInput<T>): string | null {
-  const { engine, state, layout, rowCtx } = i;
+  const { engine, layout, rowCtx } = i;
   const f = i.facts;
   // The app's mark goes in the button of the first column's cell, which the app's own cell renderer would draw over
   if (rowCtx.renderExpandIcon && (rowCtx.renderCell || (layout.columns[0] as CobaltGridColumn<T> | undefined)?.cellRenderer)) return 'grouping: renderExpandIcon in a cell the app draws (step 5)';
