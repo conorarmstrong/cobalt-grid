@@ -5,6 +5,7 @@
  */
 
 import type { PendingChangesState } from './pending-changes.js';
+import type { ColumnEdits } from './internal/column-edits.js';
 
 export type RowId = string | number;
 export type ColumnKey = string;
@@ -211,9 +212,24 @@ export interface SortCollationOptions {
   numeric?: boolean;
 }
 
+/** What a column does when the grid is narrow. See `ColumnDef.responsive`. */
+export interface ColumnResponsive {
+  /** The column leaves the grid while the grid is narrower than this many pixels. */
+  minWidth?: number;
+  /** Hides the column for good while it is left out. Otherwise its value shows in the row's detail, behind a toggle. */
+  hide?: boolean;
+  /**
+   * Leaves columns out, highest number first, until the rest fit the grid. 0 or missing: never left out for lack of room.
+   * When numbers repeat, the column further along goes first.
+   */
+  priority?: number;
+}
+
 export interface ColumnDef<T = Record<string, unknown>> {
   key: ColumnKey;
   title: string;
+  /** How the column gives way when the grid is narrow, by a width it needs or by priority. React grid only. */
+  responsive?: ColumnResponsive;
   field?: (keyof T & string) | (string & {});
   dataType?: CellDataType;
   /**
@@ -1373,6 +1389,8 @@ export interface SerializedGridState {
   columnTotals?: Record<ColumnKey, AggregationFnName | null>;
   /** Titles the user typed for `renameable` columns, by column. See `setColumnTitle`. */
   columnTitles?: Record<ColumnKey, string>;
+  /** Columns users added, duplicated and removed. Absent when there are none. See `addColumn`. */
+  columnEdits?: ColumnEdits;
   /** Row ids hidden without a filter. Absent when none are hidden. */
   hiddenRowIds?: RowId[];
 }

@@ -520,5 +520,8 @@
   "collapseAllGroups": "Collapse all groups",
   "hideGroupColumns": "Hide group columns",
   "autosizeGroupColumns": "Autosize group columns",
-  "sortBy": "Сортировать по"
+  "sortBy": "Сортировать по",
+  "duplicateColumn": "Duplicate column",
+  "removeColumn": "Remove column",
+  "pinnedAreaSplitter": "Resize pinned columns"
 }

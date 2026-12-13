@@ -364,4 +364,7 @@ export const LAZY_LOCALE_TEXT = {
   collapseAllGroups: 'Collapse all groups',
   hideGroupColumns: 'Hide group columns',
   autosizeGroupColumns: 'Autosize group columns',
+  duplicateColumn: 'Duplicate column',
+  removeColumn: 'Remove column',
+  pinnedAreaSplitter: 'Resize pinned columns',
 } as const;

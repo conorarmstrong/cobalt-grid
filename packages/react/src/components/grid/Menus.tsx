@@ -13,6 +13,7 @@ import {
 import { COMPONENT_FILTER_OPERATOR, filterValueKey, querySignature } from '@cobalt-grid/core/internal';
 import { installCompoundText } from '@cobalt-grid/core/internal/filter-compound';
 import { totalMenuEntries } from './totalMenu.js';
+import { columnsPart } from '../lazyParts.js';
 import { Icon, type IconName } from './icons.js';
 import { ClearButton } from './ClearButton.js';
 import { SearchBox, ShowHideAll, useColumnSearch } from './columnPanelParts.js';
@@ -606,6 +607,8 @@ export interface ColumnMenuProps<T> {
   onAutoSizeAll: () => void;
   /** Adds Rename to the menu of a `renameable` column */
   onRename?: (colKey: string) => void;
+  /** Adds Add column, Duplicate column and Remove column to the menu */
+  userColumns?: boolean;
   onClose: () => void;
   /** Adds the Total entry, for the totals the user chooses for the column */
   chooseTotal?: boolean;
@@ -625,6 +628,7 @@ export function ColumnMenu<T>({
   onAutoSize,
   onAutoSizeAll,
   onRename,
+  userColumns,
   onClose,
   transformItems,
   chooseTotal,
@@ -683,6 +687,14 @@ export function ColumnMenu<T>({
     { key: 'autosizeAll', label: t('autosizeAll'), onSelect: onAutoSizeAll }
   );
   if (onRename && column.renameable) items.push({ key: 'renameColumn', label: t('renameColumn'), onSelect: () => onRename(column.key) });
+  if (userColumns) {
+    items.push(
+      { kind: 'separator', key: 'separatorColumns' },
+      { key: 'addColumn', label: t('addColumn'), onSelect: () => void columnsPart.load().then((m) => m.addColumn(engine, { after: column.key })) },
+      { key: 'duplicateColumn', label: t('duplicateColumn'), onSelect: () => void columnsPart.load().then((m) => m.duplicateColumn(engine, column.key)) },
+      { key: 'removeColumn', label: t('removeColumn'), danger: true, disabled: state.visibleColumns.length <= 1, onSelect: () => void columnsPart.load().then((m) => m.removeColumn(engine, column.key)) }
+    );
+  }
   if (canGroup && canGroupColumn(column)) {
     items.push(
       { kind: 'separator', key: 'separatorGroup' },

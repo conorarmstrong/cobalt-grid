@@ -40,6 +40,7 @@ import {
   isNumericColumn,
   parseRowRangeKey,
   pinnedCellStyle,
+  spanAwareStart,
   utilityCellStyle,
   type ColumnLayout,
 } from './layout.js';
@@ -273,6 +274,8 @@ export interface RowContext<T = Record<string, unknown>> {
     col?: ColumnDef<T>
   ) => { pending: boolean; rejection?: ChangeRejection; elsewhere?: boolean; held?: boolean };
   getSpan: (rowIndex: number, colIndex: number) => CellSpanInfo | undefined;
+  /** The widest column span in the grid, 1 when there are none */
+  maxColSpan: number;
   getColumnTitle: (colKey: string) => string;
   renderCell?: (params: CellRendererParams<T>) => React.ReactNode;
   renderGroupRow?: (params: GroupRowRendererParams<T>) => React.ReactNode;
@@ -1220,7 +1223,8 @@ function GridRowInner<T>(props: GridRowProps<T>) {
   const left: React.ReactNode[] = [];
   for (let ci = 0; ci < layout.leftCount; ci++) left.push(renderCell(ci, 'left'));
   const center: React.ReactNode[] = [];
-  for (let ci = colStart; ci < colEnd; ci++) center.push(renderCell(ci, 'center'));
+  const centerFrom = interactive && ctx.maxColSpan > 1 ? spanAwareStart(colStart, layout.leftCount, rowIndex, ctx.maxColSpan, ctx.getSpan) : colStart;
+  for (let ci = centerFrom; ci < colEnd; ci++) center.push(renderCell(ci, 'center'));
   const right: React.ReactNode[] = [];
   for (let ci = layout.centerEnd; ci < layout.columns.length; ci++) right.push(renderCell(ci, 'right'));
 

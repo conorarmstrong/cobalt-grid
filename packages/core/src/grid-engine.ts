@@ -43,7 +43,8 @@ import {
 import type { ServerSideRowModel } from './enterprise-engine.js';
 import type { ServerHost } from './server-engine.js';
 import { querySignature } from './server-total.js';
-import { enterprisePart } from './internal/lazy-parts.js';
+import { columnEditsPart, enterprisePart } from './internal/lazy-parts.js';
+
 import type { ServerFetchOptions, ServerFetchResult } from './server-export.js';
 import { PIVOT_GROUP_PREFIX } from './pivot-prefix.js';
 import type { ServerEdits, ServerEditHost } from './server-edits.js';
@@ -106,6 +107,8 @@ import {
   type StaleCheck,
 } from './history.js';
 import { ListenerSet } from './internal/listener-set.js';
+import type { ColumnEdits } from './internal/column-edits.js';
+
 
 // This repo's own bundles set `__COBALT_DEV__` through `define`, so esbuild drops the development code at build time.
 // Anywhere else it is not declared and `isDevelopment()` decides.
@@ -349,6 +352,8 @@ export class GridEngine<T = Record<string, unknown>> {
   /** Set once a context is given, so the column callbacks are wrapped to receive it */
   #bindContext = false;
   #baseColumns: ColumnDef<T>[] = [];
+  #propColumns: ColumnDef<T>[] = [];
+  #columnEdits: ColumnEdits | null = null;
   /** True when columns were omitted or empty, so they are inferred from incoming rows */
   #autoColumns = false;
   #ssrmInflight = 0;
@@ -419,6 +424,7 @@ export class GridEngine<T = Record<string, unknown>> {
         ? inferColumnsFromRows<T>(rawRows)
         : [];
     this.#baseColumns = initialColumns;
+    this.#propColumns = initialColumns;
 
     const columnOrder = initialColumns.map((c) => c.key);
     const columnWidths: Record<ColumnKey, number> = {};
@@ -3260,13 +3266,35 @@ export class GridEngine<T = Record<string, unknown>> {
     this.#refreshColumns();
   }
 
-  #refreshColumns(): void {
-    this.#applyColumnsInternal(this.#baseColumns);
+  /** The columns users added, duplicated and removed, or null while there are none. The same object until they change. */
+  public getColumnEdits(): ColumnEdits | null {
+    return this.#columnEdits;
+  }
+
+  /**
+   * Sets the columns users added and removed over the columns of the app, and keeps them when the columns are set
+   * again. `null` is none. `addColumn`, `duplicateColumn` and `removeColumn` use it, with undo.
+   */
+  public setColumnEdits(edits: ColumnEdits | null): void {
+    this.#columnEdits = edits;
+    this.#applyColumnsInternal(this.#propColumns);
     this.recompute(true);
   }
 
-  #applyColumnsInternal(columns: ColumnDef<T>[]): boolean {
+  #refreshColumns(): void {
+    this.#applyColumnsInternal(this.#baseColumns, false);
+    this.recompute(true);
+  }
+
+  #applyColumnsInternal(given: ColumnDef<T>[], fromProps = true): boolean {
     const s = this.#state;
+    if (fromProps) this.#propColumns = given;
+    let columns = given;
+    if (fromProps && this.#columnEdits) {
+      const part = columnEditsPart.get();
+      if (part) columns = part.withColumnEdits(given, this.#columnEdits);
+      else void columnEditsPart.load().then(() => this.setColumnEdits(this.#columnEdits));
+    }
     this.#baseColumns = columns;
     s.columns = this.#withFormat(columns);
     // Keep the user's ordering for columns that still exist; append new ones
@@ -4293,6 +4321,7 @@ export class GridEngine<T = Record<string, unknown>> {
       }))(this.#state.pivot),
       columnTotals: Object.fromEntries(this.#aggOverrides),
       columnTitles: Object.fromEntries(this.#titles),
+      ...(this.#columnEdits && { columnEdits: cloneValue(this.#columnEdits) }),
       ...(this.#state.hiddenRowIds.size > 0 ? { hiddenRowIds: Array.from(this.#state.hiddenRowIds) } : {}),
     };
   }
@@ -4346,6 +4375,13 @@ export class GridEngine<T = Record<string, unknown>> {
     }
     // What a throw while recomputing puts back. Every part of the state is replaced, not changed, so a shallow copy is enough.
     const backup = { state: { ...this.#state }, userSized: this.#userSizedColumns, aggOverrides: this.#aggOverrides };
+    if (snapshot.columnEdits !== undefined || (whole && !options?.only && this.#columnEdits)) {
+      // Reading saved edits needs a part that loads on demand. A grid that has not loaded it applies them once it has.
+      const edits = snapshot.columnEdits;
+      const part = columnEditsPart.get();
+      if (!edits || part) this.setColumnEdits(edits && part ? part.cleanColumnEdits(edits, drop) : null);
+      else void columnEditsPart.load().then((m) => this.setColumnEdits(m.cleanColumnEdits(edits, () => undefined)));
+    }
     const known = new Set(this.#state.columns.map((c) => c.key));
     const keyList = (path: string, v: unknown, ok: (k: string) => boolean = (k) => known.has(k)): ColumnKey[] | undefined => {
       if (!Array.isArray(v)) {
@@ -4554,7 +4590,7 @@ export class GridEngine<T = Record<string, unknown>> {
         }
         this.#aggOverrides = totals;
         const auto = this.#autoColumns;
-        this.setColumns(this.#baseColumns);
+        this.setColumns(this.#propColumns);
         this.#autoColumns = auto;
       }
     }

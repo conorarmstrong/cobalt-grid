@@ -10,3 +10,7 @@ export { createResizeGuide } from './resizeGuide.js';
 export { groupBandProps } from './groupBandProps.js';
 export { HeaderSummary, RenameBox } from './headerExtras.js';
 export { trackColumnHistory } from '@cobalt-grid/core';
+export { addColumn, duplicateColumn, removeColumn } from '@cobalt-grid/core';
+export { columnEditEvents } from '@cobalt-grid/core/internal/lazy';
+export { ColumnFeatures } from './columnFeatures.js';
+export { setPinnedArea } from './pinnedAreas.js';

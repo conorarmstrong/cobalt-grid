@@ -36,8 +36,10 @@ export interface ColumnLayout<T = Record<string, unknown>> {
   /** Offset inside the center container for center columns */
   centerOffsets: number[];
   leading: number;
+  /** The width the left pinned area takes. Less than its columns come to when `pinCaps` held it back. */
   leftWidth: number;
   centerWidth: number;
+  /** The width the right pinned area takes. Less than its columns come to when `pinCaps` held it back. */
   rightWidth: number;
   totalWidth: number;
   hasRowDrag: boolean;
@@ -91,7 +93,8 @@ export function computeColumnLayout<T>(
   rowNumberWidth = 0,
   selectsRows = hasRowSelect,
   dragWidth = ROW_DRAG_WIDTH,
-  selectWidth = ROW_SELECT_WIDTH
+  selectWidth = ROW_SELECT_WIDTH,
+  pinCaps?: { left?: number; right?: number }
 ): ColumnLayout<T> {
   const columns = state.visibleColumns;
   const n = columns.length;
@@ -135,6 +138,10 @@ export function computeColumnLayout<T>(
     stickyRight[i] = acc;
     acc += widths[i];
   }
+
+  // A pinned area wider than its cap takes the cap, and its columns scroll inside it
+  if (pinCaps?.left !== undefined) leftWidth = Math.min(leftWidth, pinCaps.left);
+  if (pinCaps?.right !== undefined) rightWidth = Math.min(rightWidth, pinCaps.right);
 
   return {
     columns,
@@ -189,6 +196,24 @@ export function computeCenterColumnRange<T>(
   let end = lo;
   while (end < last && layout.centerOffsets[end] < to) end++;
   return [Math.max(first, lo - overscan), Math.min(last, end + overscan)];
+}
+
+/**
+ * The first centre column to draw in a row when cell spans are present. A cell that starts before `start` but
+ * reaches into the range is drawn too, so column virtualisation stays on. `maxColSpan` bounds the look back.
+ */
+export function spanAwareStart(
+  start: number,
+  floor: number,
+  rowIndex: number,
+  maxColSpan: number,
+  getSpan: (rowIndex: number, colIndex: number) => { colSpan: number; covered: boolean } | undefined
+): number {
+  for (let ci = Math.max(floor, start - maxColSpan + 1); ci < start; ci++) {
+    const span = getSpan(rowIndex, ci);
+    if (span && !span.covered && ci + span.colSpan > start) return ci;
+  }
+  return start;
 }
 
 export interface NormalizedRect {

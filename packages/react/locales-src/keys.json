@@ -523,7 +523,10 @@
     "expandAllGroups",
     "collapseAllGroups",
     "hideGroupColumns",
-    "autosizeGroupColumns"
+    "autosizeGroupColumns",
+    "duplicateColumn",
+    "removeColumn",
+    "pinnedAreaSplitter"
   ],
   "element": {
     "keys": [
