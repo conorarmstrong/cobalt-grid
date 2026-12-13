@@ -1,5 +1,5 @@
 import type { CellRange, GridState } from '@cobalt-grid/core';
-import { ClipboardKeys } from './clipboard.js';
+import { ClipboardKeys, type ClipboardKeyHandlers } from './clipboard.js';
 import type { GridContext } from './context.js';
 import { el } from './dom.js';
 import type { EditController } from './edit.js';
@@ -106,7 +106,7 @@ export class EditUi<T extends Record<string, unknown>> {
 
     this.#fillEl = el('div', 'fill', { 'data-fill': '', 'aria-hidden': 'true' });
 
-    this.#keys = new ClipboardKeys({
+    const handlers: ClipboardKeyHandlers = {
       onFail: () => this.notify(ctx.t('clipboardFailed')),
       read: () => {
         const range = ctx.engine.getState().selectionRanges.at(-1);
@@ -117,7 +117,8 @@ export class EditUi<T extends Record<string, unknown>> {
         if (range) h.edit.clear([range], 'Cut', 'cut');
       },
       onPasteText: (text) => h.edit.pasteText(text),
-    });
+    };
+    this.#keys = new ClipboardKeys(() => handlers);
 
     h.viewport.addEventListener('click', (e) => this.#onCheckClick(e));
     h.body.addEventListener('mousedown', (e) => this.#onFillDown(e), true);

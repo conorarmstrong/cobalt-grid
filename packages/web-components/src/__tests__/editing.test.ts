@@ -254,3 +254,24 @@ describe('review fix: an emptied number cell', () => {
   });
 });
 
+
+describe('the shared edit commit', () => {
+  it('writes the cells a column cascade changes with the edit, as one undo step', async () => {
+    const { editingPart } = await import('../parts');
+    await editingPart.load();
+    const el = document.createElement('cobalt-grid') as CobaltGridElement<Row>;
+    el.setAttribute('editable', '');
+    document.body.appendChild(el);
+    el.columns = [
+      { key: 'qty', title: 'Qty', dataType: 'number', onEditCascade: ({ after }) => [{ colKey: 'total', value: Number(after) * 2 }] },
+      { key: 'total', title: 'Total', dataType: 'number' },
+    ];
+    el.rows = [{ id: 1, qty: 1, total: 2 }];
+    const input = open(el, 0, 0) as HTMLInputElement;
+    input.value = '5';
+    enter(input);
+    expect(el.rows[0].data).toMatchObject({ qty: 5, total: 10 });
+    el.undo();
+    expect(el.rows[0].data).toMatchObject({ qty: 1, total: 2 });
+  });
+});

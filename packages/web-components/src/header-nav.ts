@@ -1,11 +1,26 @@
+import {
+  headerLevels,
+  HeaderNav as Nav,
+  RESIZE_STEP,
+  type HeaderLevel,
+  type HeaderNavLayout,
+} from '@cobalt-grid/core/internal';
 import type { GridContext } from './context.js';
 import { bandName, bandsOf, type HeaderFocus } from './header.js';
 import { columnStepForKey, type GridLayout } from './layout.js';
 
-/** Pixels added or removed by one Alt + Shift + Left or Right press. */
-export const RESIZE_STEP = 10;
+export { RESIZE_STEP };
 
 type Level = HeaderFocus['level'];
+
+/** The columns on screen, as header navigation reads them. The element has one row of bands. */
+function navLayout<T>(layout: GridLayout<T>): HeaderNavLayout {
+  return {
+    keys: layout.cols.map((c) => c.col.key),
+    bandRows: layout.cols.some((c) => bandName(c.col)) ? 1 : 0,
+    bandStarts: () => bandsOf(layout).map((b) => b.start),
+  };
+}
 
 export interface HeaderNavHooks<T> {
   layout(): GridLayout<T> | null;
@@ -29,7 +44,7 @@ export interface HeaderNavHooks<T> {
  * focus follows a column that moves, and the element points `aria-activedescendant` at it.
  */
 export class HeaderNav<T extends Record<string, unknown>> {
-  #focus: { level: Level; key: string } | null = null;
+  #nav: Nav;
 
   #ctx: GridContext<T>;
   #hooks: HeaderNavHooks<T>;
@@ -37,26 +52,22 @@ export class HeaderNav<T extends Record<string, unknown>> {
   constructor(ctx: GridContext<T>, hooks: HeaderNavHooks<T>) {
     this.#ctx = ctx;
     this.#hooks = hooks;
+    this.#nav = new Nav(() => {
+      hooks.changed();
+      const t = this.target;
+      if (t) hooks.scrollToColumn(t.ci);
+    });
   }
 
-  #levels(layout: GridLayout<T>): Level[] {
-    const out: Level[] = [];
-    if (layout.cols.some((c) => bandName(c.col))) out.push('band');
-    out.push('header');
-    if (this.#hooks.floatingFilters()) out.push('filter');
-    return out;
+  #levels(layout: GridLayout<T>): HeaderLevel[] {
+    return headerLevels(navLayout(layout).bandRows, this.#hooks.floatingFilters());
   }
 
   /** Where focus is now, or null when the body has it. */
   public get target(): HeaderFocus | null {
     const layout = this.#hooks.layout();
-    const f = this.#focus;
-    if (!f || !layout) return null;
-    let ci = layout.cols.findIndex((c) => c.col.key === f.key);
-    if (ci < 0 || !this.#levels(layout).includes(f.level)) return null;
-    // The focused column may no longer start its band after a move, so use the band's start
-    if (f.level === 'band') ci = bandsOf(layout).find((b) => b.start <= ci && ci <= b.end)?.start ?? ci;
-    return { level: f.level, ci };
+    if (!layout) return null;
+    return this.#nav.target(navLayout(layout), this.#levels(layout)) as HeaderFocus | null;
   }
 
   /** Moves focus from the first body row into the header, at the active cell's column. */
@@ -65,7 +76,7 @@ export class HeaderNav<T extends Record<string, unknown>> {
     const a = this.#ctx.engine.getState().activeCell;
     if (!layout || !a || a.rowIndex !== 0 || !layout.cols[a.colIndex]) return false;
     const levels = this.#levels(layout);
-    this.#set(levels[levels.length - 1], layout.cols[a.colIndex].col.key);
+    this.#nav.set(levels[levels.length - 1], layout.cols[a.colIndex].col.key);
     return true;
   }
 
@@ -76,17 +87,7 @@ export class HeaderNav<T extends Record<string, unknown>> {
 
   /** Hands focus back to the body cells. */
   public clear(): void {
-    if (this.#focus) {
-      this.#focus = null;
-      this.#hooks.changed();
-    }
-  }
-
-  #set(level: Level, key: string): void {
-    this.#focus = { level, key };
-    this.#hooks.changed();
-    const t = this.target;
-    if (t) this.#hooks.scrollToColumn(t.ci);
+    this.#nav.clear();
   }
 
   /** Returns true when the key was used. */
@@ -102,7 +103,7 @@ export class HeaderNav<T extends Record<string, unknown>> {
       const ci = cell ? Number(/-hf-(\d+)$/.exec(cell.id)?.[1]) : NaN;
       if (key === 'Escape' && Number.isFinite(ci) && layout.cols[ci]) {
         e.preventDefault();
-        this.#set('filter', layout.cols[ci].col.key);
+        this.#nav.set('filter', layout.cols[ci].col.key);
         this.#hooks.focusGrid();
         return true;
       }
@@ -110,7 +111,6 @@ export class HeaderNav<T extends Record<string, unknown>> {
     }
 
     const mod = e.metaKey || e.ctrlKey;
-    const levels = this.#levels(layout);
     const target = this.target;
     const swallow = (): true => {
       e.preventDefault();
@@ -128,19 +128,7 @@ export class HeaderNav<T extends Record<string, unknown>> {
 
     const info = layout.cols[target.ci];
     const col = info.col;
-    const n = layout.cols.length;
-    const bands = target.level === 'band' ? bandsOf(layout) : null;
-    const goTo = (ci: number) => {
-      const next = layout.cols[ci];
-      if (next) this.#set(target.level, next.col.key);
-    };
-    const step = (dir: 1 | -1) => {
-      if (bands) {
-        const at = bands.findIndex((b) => b.start === target.ci);
-        goTo(bands[at + dir]?.start ?? target.ci);
-      } else goTo(Math.max(0, Math.min(n - 1, target.ci + dir)));
-    };
-
+    const layoutNav = navLayout(layout);
     // Resize and move
     const dir = columnStepForKey(key, this.#ctx.isRtl());
     if (dir !== 0 && target.level === 'header') {
@@ -171,40 +159,11 @@ export class HeaderNav<T extends Record<string, unknown>> {
       return swallow();
     }
 
-    switch (key) {
-      case 'ArrowLeft':
-      case 'ArrowRight':
-        step(dir as 1 | -1);
-        return swallow();
-      case 'Home':
-        goTo(bands ? bands[0].start : 0);
-        return swallow();
-      case 'End':
-        goTo(bands ? bands[bands.length - 1].start : n - 1);
-        return swallow();
-      case 'ArrowUp': {
-        const level = levels[Math.max(0, levels.indexOf(target.level) - 1)];
-        const at = level === 'band' ? bandsOf(layout).find((b) => b.start <= target.ci && target.ci <= b.end)?.start ?? 0 : target.ci;
-        this.#set(level, layout.cols[at].col.key);
-        return swallow();
-      }
-      case 'ArrowDown': {
-        const i = levels.indexOf(target.level);
-        if (i < levels.length - 1) this.#set(levels[i + 1], col.key);
-        else if (engine.getState().visibleRows.length > 0) {
-          this.clear();
-          this.#hooks.selectCell(0, target.ci);
-        }
-        return swallow();
-      }
-      case 'Escape':
-        this.clear();
-        return swallow();
-      case 'Tab':
-        this.clear();
-        return true; // focus leaves the grid
-      default:
-        break;
+    const moved = this.#nav.move(key, dir, target, layoutNav, this.#levels(layout), engine.getState().visibleRows.length > 0);
+    if (moved === 'tab') return true; // focus leaves the grid
+    if (moved) {
+      if (typeof moved === 'object') this.#hooks.selectCell(0, moved.select);
+      return swallow();
     }
 
     if (key === 'Enter' || key === ' ' || key === 'F2') {
