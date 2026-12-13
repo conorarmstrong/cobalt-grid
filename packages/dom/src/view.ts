@@ -524,6 +524,7 @@ export function createGridView<T>(host: HTMLElement, input: GridViewInput<T>): G
       if (drawShell) {
         // Only the containers are drawn. The rows come in the next frame, so a layout the adapter forces now does not cover them.
         dirty |= wasDirty;
+        schedule();
         return;
       }
 

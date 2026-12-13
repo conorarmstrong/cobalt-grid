@@ -88,4 +88,11 @@ describe('review 2: dom', () => {
     m.env.tick();
     expect(wrong()).toEqual([]);
   });
+
+  it('4: a deferred first paint draws its rows in the next frame with nothing else asking', () => {
+    const m = mount({ input: { deferFirstPaint: true } });
+    expect(rowEls(m.host)).toHaveLength(0);
+    m.env.tick();
+    expect(rowEls(m.host).length).toBeGreaterThanOrEqual(3);
+  });
 });
