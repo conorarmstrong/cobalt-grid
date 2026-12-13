@@ -144,14 +144,6 @@
         "view-modes.test.tsx": 12
       }
     },
-    "overlays": {
-      "step": 5,
-      "needs": "anchored overlays",
-      "tests": 12,
-      "files": {
-        "overlays.test.tsx": 12
-      }
-    },
     "selectionTools": {
       "step": 7,
       "needs": "range tools marks",

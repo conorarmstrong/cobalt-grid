@@ -84,7 +84,6 @@ function unsupported<T>(i: SupportInput<T>): string | null {
   if (f.find) return 'findHighlight: find marks (step 5)';
   if (f.remote) return 'remoteCursors: remote cursor marks (step 5)';
   if (f.cellMarks) return 'selectionTools: range tools marks (step 7)';
-  if (f.overlays) return 'overlays: anchored overlays (step 5)';
   if (f.viewModes) return 'cardView: page scroll, cards and aligned grids (step 5)';
   if (f.rowDrag || layout.hasRowDrag) return 'rowDrag: row drag handles (step 7)';
   if (f.rowResize) return 'rowResize: row resize handles (step 7)';
@@ -182,7 +181,6 @@ export function plan<T>(memo: DomMemo, i: DomPlanInput<T>): { reason: string | n
       extras: wantsRowPart(props as never),
       rowStyling: Boolean(props.getRowClass || props.getRowStyle),
       caption: Boolean(props.rowCaption),
-      overlays: Boolean(props.overlays?.length),
       rowDrag: layout.hasRowDrag,
       rowResize: Boolean(props.enableRowResize),
       pinChoosable: Boolean(props.enableRowPinning),
@@ -478,6 +476,8 @@ export interface DomViewportProps<T> {
   header: React.ReactNode;
   /** Drawn inside the body after the rows: the outlines of the cells a formula names */
   bodyExtras?: React.ReactNode;
+  /** Drawn in the viewport after the rows, such as the overlays anchored to cells. They measure the cells, so they follow the frames. */
+  viewportExtras?: React.ReactNode;
   rowCtx: RowContext<T>;
   editTick: number;
   viewportRef: React.MutableRefObject<HTMLDivElement | null>;
@@ -622,6 +622,7 @@ function LiveViewport<T>(p: DomViewportProps<T>) {
       <SlotLayer store={store} bridge={bridge} />
       {view && p.header ? createPortal(p.header, view.dom.headerHost) : null}
       {view && p.bodyExtras ? createPortal(p.bodyExtras, view.dom.body) : null}
+      {view && p.viewportExtras ? createPortal(p.viewportExtras, view.dom.viewport) : null}
     </div>
   );
 }
