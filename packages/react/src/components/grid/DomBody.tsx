@@ -125,6 +125,15 @@ function findOption<T>(memo: DomMemo, highlight: FindHighlight | undefined): Vie
   return memo.find.value as ViewOptions<T>['find'];
 }
 
+/** Which of the app's renderers there are, as bits. The view draws again when it changes. */
+function slotWants<T>(c: RowContext<T>): number {
+  let bits = c.renderCell ? 1 : 0;
+  (['groupRow', 'detail', 'fullWidth', 'caption', 'expandIcon', 'loadingCell'] as const).forEach((kind, i) => {
+    if (wantsRowOf(c, kind)) bits |= 2 << i;
+  });
+  return bits;
+}
+
 /** Makes the options the shared body draws the grid with */
 export function plan<T>(memo: DomMemo, i: DomPlanInput<T>): { options: ViewOptions<T> } {
   const { props, engine, state, layout, rowCtx, hook } = i;
@@ -238,6 +247,8 @@ export function plan<T>(memo: DomMemo, i: DomPlanInput<T>): { options: ViewOptio
       sheetCells: hasSheetCells ? (m.sheetCells!.value as ViewOptions<T>['sheetCells']) : undefined,
       spans: spanMap ? (m.spans!.value as ViewOptions<T>['spans']) : undefined,
       rowEdit: props.editMode === 'row' ? m.rowEdit : undefined,
+      // Which renderers the app brings, so the view draws again when one is added or taken away alone. The view compares every option.
+      ...({ slotWants: slotWants(rowCtx) } as object),
     },
   };
 }

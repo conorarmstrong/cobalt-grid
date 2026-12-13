@@ -322,3 +322,33 @@ describe('framework cells keep their state when a neighbour stops being drawn by
     expect(mounts.filter((m) => m.startsWith('q')).length).toBe(before);
   });
 });
+
+describe('turning an app renderer on or off alone', () => {
+  const draw = (extra: Partial<CobaltGridProps<Rec>>) => {
+    const container = document.createElement('div');
+    document.body.appendChild(container);
+    const root = createRoot(container);
+    const render = (more: Partial<CobaltGridProps<Rec>>) =>
+      act(() => root.render(<CobaltGrid<Rec> rows={ROWS} columns={COLUMNS} getRowId={(d) => d.id as number} height={300} grouping={{ columns: ['team'] }} {...more} />));
+    live.push({ root, container });
+    render(extra);
+    return { container, render };
+  };
+
+  it('draws the group rows of renderGroupRow when it is added, and the plain ones when it goes', () => {
+    const m = draw({});
+    expect(qa(m.container, '.cg-row-fullwidth.cg-row-group')).toHaveLength(0);
+    m.render({ renderGroupRow: ({ value }) => <i className="whole">{String(value)}</i> });
+    expect(qa(m.container, '.cg-row-fullwidth.cg-row-group .whole').map((n) => n.textContent)).toEqual(['A', 'B']);
+    m.render({});
+    expect(qa(m.container, '.cg-row-fullwidth.cg-row-group')).toHaveLength(0);
+    expect(qa(m.container, '.cg-row-group')).toHaveLength(2);
+  });
+
+  it('draws the expand mark of the app when renderExpandIcon is added', () => {
+    const m = draw({ masterDetail: { enabled: true }, grouping: undefined });
+    expect(qa(m.container, '.cg-expand-btn .mark')).toHaveLength(0);
+    m.render({ masterDetail: { enabled: true }, grouping: undefined, renderExpandIcon: () => <b className="mark" /> });
+    expect(qa(m.container, '.cg-expand-btn .mark').length).toBeGreaterThan(0);
+  });
+});
