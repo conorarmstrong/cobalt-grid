@@ -595,6 +595,14 @@ export function useCobaltGrid<T = Record<string, unknown>>(
   useDevWarnings(options);
   usePlugins(engine, options.plugins);
   useFilterOptions(engine, ownsEngine, options);
+  // The engine we made has them already. A change after that, or an engine of your own, gets them here.
+  const { sortTypes, postSort } = options;
+  const sortSeen = useRef(false);
+  useEffect(() => {
+    const first = !sortSeen.current;
+    sortSeen.current = true;
+    if (!first || (!ownsEngine && (sortTypes || postSort))) engine.setSortOptions({ sortTypes, postSort });
+  }, [engine, sortTypes, postSort]);
 
   useEffect(() => {
     if (options.columns !== prevColsRef.current) {
