@@ -95,4 +95,15 @@ describe('review 2: dom', () => {
     m.env.tick();
     expect(rowEls(m.host).length).toBeGreaterThanOrEqual(3);
   });
+
+  it('5: aria-activedescendant is empty when the active column is not drawn', () => {
+    const cols: ColumnDef<Rec>[] = Array.from({ length: 40 }, (_, i) => ({ key: `c${i}`, title: `C${i}`, width: 100 }));
+    const data = Array.from({ length: 5 }, (_, i) => ({ id: i, ...Object.fromEntries(cols.map((c) => [c.key, `${c.key}-${i}`])) }));
+    const m = mount({ columns: cols, rows: data, options: { gridId: 'gid' } });
+    m.engine.setActiveCell({ rowIndex: 1, colIndex: 30 });
+    expect(m.host.querySelector('#gid-active')).toBeNull();
+    expect(m.host.getAttribute('aria-activedescendant')).toBeNull();
+    m.engine.setActiveCell({ rowIndex: 1, colIndex: 1 });
+    expect(m.host.getAttribute('aria-activedescendant')).toBe('gid-active');
+  });
 });

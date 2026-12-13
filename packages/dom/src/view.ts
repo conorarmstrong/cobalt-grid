@@ -275,6 +275,8 @@ export function createGridView<T>(host: HTMLElement, input: GridViewInput<T>): G
   /** Asks for a part the grid needs and has not got. The rows are written again when it is in. */
   const asked = new Set<LateName>();
   let poolCount = 0;
+  /** The centre columns drawn, as `[start, end)` */
+  let colWindow: [number, number] = [0, 0];
   function askLate(name: LateName): void {
     if (asked.has(name)) return;
     asked.add(name);
@@ -328,7 +330,8 @@ export function createGridView<T>(host: HTMLElement, input: GridViewInput<T>): G
     const extra = opts.hostAttrs;
     if (extra) for (const k of Object.keys(extra)) attrs[k] = extra[k] ?? null;
     const active = s.activeCell;
-    const drawn = active !== null && geoRowDrawn(active.rowIndex);
+    const lay = g.layout;
+    const drawn = active !== null && geoRowDrawn(active.rowIndex) && (active.colIndex < lay.leftCount || active.colIndex >= lay.centerEnd || (active.colIndex >= colWindow[0] && active.colIndex < colWindow[1]));
     const descendant = opts.activeDescendant || (drawn ? `${opts.gridId}-active` : null);
     attrs['aria-activedescendant'] = descendant || null;
     syncAttrs(host, attrs, hostPrev.attrs);
@@ -413,6 +416,7 @@ export function createGridView<T>(host: HTMLElement, input: GridViewInput<T>): G
       } else lastVirtualTop = scale.virtualTop;
       const range = virt.computeViewport(scale.virtualTop, 0, bodyHeight || 1, size.width).rowRange;
       const [colStart, colEnd] = computeCenterColumnRange(layout, scrollLeft, size.width, opts.columnOverscan === Infinity ? Infinity : opts.columnOverscan);
+      colWindow = [colStart, colEnd];
       geo = { layout, scale, width: size.width, height: size.height, bodyHeight, headerHeight, bottomHeight, scrollTop, scrollLeft };
       const ariaBase = opts.hideHeader ? 1 : layout.bandRows + 2;
       if (wasDirty & Dirty.COLUMNS || wasDirty & Dirty.OPTIONS || wasDirty & Dirty.FEATURES) contentBuilders = new Map();
