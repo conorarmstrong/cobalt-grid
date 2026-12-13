@@ -115,3 +115,18 @@ describe('groupSelectsChildren', () => {
     expect(e.getGroupSelection(b)).toBe('all');
   });
 });
+
+describe('getGroupRows', () => {
+  it('gives the rows under a group, nested too, whether it is open or closed', () => {
+    const e = make({ grouping: { columns: ['region', 'team'], expandedGroups: {}, defaultExpanded: false } });
+    const ids = (key: string) => e.getGroupRows(group(e, key)).map((r) => r.id);
+    expect(ids('region=EMEA')).toEqual(['1', '4', '3']);
+    expect(ids('region=AMER')).toEqual(['2']);
+  });
+
+  it('is empty for a data row and for a row that is not a group', () => {
+    const e = make({ grouping: { columns: ['region'], expandedGroups: {}, defaultExpanded: true } });
+    const leaf = e.getState().processedRows.find((r) => r.kind !== 'group')!;
+    expect(e.getGroupRows(leaf)).toEqual([]);
+  });
+});
