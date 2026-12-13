@@ -341,6 +341,8 @@ export const ar: LocaleText = {
   pivotNeedsValue: 'أضف حقلًا إلى القيم لعرض الجدول المحوري.',
   announcePivotMoved: 'تم نقل {field} إلى {area}',
   formulaSuggestions: 'اقتراحات الدوال',
+  formulaProblem: 'The formula cannot be saved. {detail}',
+  formulaPreviewLabel: 'Result of the formula',
   noteLabel: 'ملاحظة الخلية',
   noteAdd: 'إضافة ملاحظة',
   noteEdit: 'تعديل الملاحظة',

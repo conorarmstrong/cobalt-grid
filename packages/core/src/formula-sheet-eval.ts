@@ -90,6 +90,12 @@ class FormulaSheetEvaluator<T> implements SheetEvaluator<T> {
     return value;
   }
 
+  probe(row: GridRow<T>, col: ColumnDef<T>, bound: string, evaluate: boolean) {
+    const frame = this.#host.frame();
+    const origin = { row: frame.rowIndex.get(String(row.id)) ?? -1, col: frame.colIndex.get(col.key) ?? -1 };
+    return (this.#engine as FormulaEngine).probe(this.#host.text(bound), this.#host.provider(), origin, evaluate);
+  }
+
   /** Tells the graph what each newly evaluated formula reads. */
   #recordPrecedents(engine: FormulaEngine, keys: Iterable<number>): void {
     const rows = this.#host.rows();

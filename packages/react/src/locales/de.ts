@@ -341,6 +341,8 @@ export const de: LocaleText = {
   pivotNeedsValue: 'Fügen Sie ein Feld zu Werte hinzu, um das Pivot zu sehen.',
   announcePivotMoved: '{field} verschoben nach {area}',
   formulaSuggestions: 'Funktionsvorschläge',
+  formulaProblem: 'The formula cannot be saved. {detail}',
+  formulaPreviewLabel: 'Result of the formula',
   noteLabel: 'Zellnotiz',
   noteAdd: 'Notiz hinzufügen',
   noteEdit: 'Notiz bearbeiten',

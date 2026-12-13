@@ -89,7 +89,7 @@ Formulas, Excel and PDF export, menus, charts and the searchable drop-down edito
 | `dir` | `'ltr' \| 'rtl' \| 'auto'` | `'ltr'` | Layout direction. `'rtl'` mirrors the grid. `'auto'` follows the `dir` attribute of the document and updates when it changes. See [Right-to-left layout](#right-to-left-layout). |
 | `style` | `React.CSSProperties` | none | Inline style on the root, merged after `height`. Also copied onto popovers, so `--cg-*` overrides placed here reach menus. |
 | `showToolbar` | `boolean` | `true` | Search box, undo and redo, chart toggle, columns panel and export menu. |
-| `showFormulaBar` | `boolean` | `false` | Address box and input that mirror the active cell. Enter commits, Escape reverts. |
+| `showFormulaBar` | `boolean` | `false` | Address box and input that mirror the active cell. Enter commits, Escape reverts. While it has focus and holds a formula, it shows the formula's result beside it. See [Typing a formula](#typing-a-formula). |
 | `showFloatingFilters` | `boolean` | `false` | A filter input row under the header. See [floating filter syntax](GETTING_STARTED.md#floating-filter-quick-syntax). |
 | `showStatusBar` | `boolean` | `true` | Row counts, selection statistics and pagination controls. |
 | `showGroupPanel` | `boolean` | `false` | A bar above the header. Drop a column header on it to group by that column. |
@@ -243,6 +243,8 @@ Formulas, Excel and PDF export, menus, charts and the searchable drop-down edito
 | `enableMergeCells` | `boolean` | `false` | Adds Merge cells and Unmerge cells to the cell menu, for the selected range. |
 | `conditionalFormats` | `ConditionalFormat[]` | none | Rules that style cells by their value. Controlled with `onConditionalFormatsChange`. With only `conditionalFormats` it is applied again when it changes by value. |
 | `onConditionalFormatsChange` | `(params: { formats: ConditionalFormat[] }) => void` | none | The user added or removed a rule. `formats` is the whole list. |
+| `colourScales` | `ColourScale[]` | none | Shades the numbers of a column between two or three colours. See [Colour scales](#colour-scales). |
+| `overlays` | `GridOverlay[]` | none | Your own content fixed to cells, ranges and column headers, following them as the grid scrolls, sorts and resizes. See [Overlays](#overlays). |
 | `enableConditionalFormatting` | `boolean` | `false` | Adds Conditional formatting to the cell menu. It opens a panel to list, add and remove rules. |
 | `context` | `unknown` | none | Your own data. It comes back as `context` in the params of `cellRenderer`, `renderCell`, `cellEditor`, `renderLoadingCell` and `footerRenderer`, and from `api.getContext()` for callbacks that get `api`. The column callbacks that read cells get it as their last argument, see [Props inherited from GridOptions](#props-inherited-from-gridoptions). The grid never reads it. A new value (by identity) goes to the engine with `setContext`, which works the rows out again, so keep it stable and do not build it inline in a render that repeats often. Ignored when you pass your own `engine`: call `engine.setContext`. |
 | `inferColumnTypes` | `boolean \| InferTypesOptions<T>` | `false` | Gives a data type to each column that has none, read from the first 200 rows. See [Column types from the data](#column-types-from-the-data). |
@@ -281,7 +283,8 @@ While a selection, the fill handle, a row or a column is dragged, the sheet scro
 | `onCellEditStart` | `(params: CellEditStartParams<T>) => boolean \| void` | none | Before a cell editor opens. Return `false` to stop it. Not called with `editMode="row"`. See [Editing events and checks](#editing-events-and-checks). |
 | `onCellEditStop` | `(params: CellEditStopParams<T>) => void` | none | When a cell editor closes, after the value is saved or the edit is cancelled. |
 | `onBeforeCellChange` | `(params: BeforeCellChangeParams<T>) => BeforeCellChangeResult` | none | Before each cell a user changes is written. Return `false` to refuse it or `{ value }` to store another value. Covers the editor, formula bar, boolean toggle, paste, cut, clear, fill, undo, redo and row edit. |
-| `invalidEdits` | `'keep' \| 'block' \| 'revert'` | `'keep'` | What happens to a typed or pasted value that a validator or the unreadable-entry check rejects. |
+| `invalidEdits` | `'keep' \| 'block' \| 'revert'` | `'keep'` | What happens to a typed or pasted value that a validator or the unreadable-entry check rejects. A formula that cannot be read counts too. |
+| `validateFormula` | `(params: ValidateFormulaParams<T>) => string \| false \| null \| void` | none | Asked about each typed or pasted formula. Return a message, or `false`, to refuse it, and `invalidEdits` decides what that does. See [Editing events and checks](#editing-events-and-checks). |
 | `editMode` | `'cell' \| 'row'` | `'cell'` | `'row'` opens an editor in every editable cell of the row and saves them together. |
 | `onRowEditStart` | `(params: RowEditStartParams<T>) => boolean \| void` | none | Before a row edit opens. Return `false` to stop it. |
 | `onRowEditStop` | `(params: RowEditStopParams<T>) => boolean \| void` | none | When a row edit ends. Return `false` from a save to keep the editors open. |
@@ -322,6 +325,8 @@ Return `false` to refuse the cell. Return `{ value }` to store that value instea
 Each cell is asked on its own. A refused cell is left out and the others go ahead. A whole paste, fill, cut, clear or row edit is still one undo step and one `onCellValueChanged`. A refused paste or fill cell is counted in `skipped`. Undo and redo ask for each cell of the step with `before` as what the cell holds and `after` as what it would go back to. They can refuse only, since `{ value }` is ignored. A refused cell is dropped from the step, as one changed by someone else is, and the rest of the step runs. The dropped cell is not undone later.
 
 `invalidEdits` uses the column `validators` and the unreadable-entry check (text a number or date column cannot read). A validator with severity `'warning'` never counts as invalid. The mode applies to the editor, the formula bar, paste, fill and row edit. It does not apply to the toggle, cut, clear, undo or redo, which write values the user did not type.
+
+**Checking a formula.** With `enableFormulas`, a typed or pasted entry that starts with `=` is also read before it is saved. A formula that cannot be read, such as `=(1+`, counts as invalid, and the message says why: `The formula cannot be saved. Expected closing parenthesis`. `invalidEdits` then decides what happens, as for a validator: with `'keep'` it is stored, with `'block'` the editor or formula bar stays open with the message, and with `'revert'` the old value comes back. Reading needs the formula code and the formula help part, which loads at once when `invalidEdits` is not `'keep'`. A formula entered before they have loaded is not read. `validateFormula` adds your own check. It gets `{ formula, row, column }`, where `formula` is the text as typed, with `A1` references. Return a message, or `false`, to refuse it. Anything else passes it. A check that throws refuses. It runs after the built-in reading, and only for text that starts with `=` in a column where formulas are on. `ValidateFormulaParams` is the type of its argument. The message is the `formulaProblem` key with the reason as `{detail}`, or `formulaProblemMessage` on `useCobaltGrid`. A refusal with no message has an empty reason.
 
 - `'keep'` stores the value and marks the cell, as before.
 - `'block'` keeps the editor open, marks it `aria-invalid`, shows the message in the grid notice and announces it. Enter or Tab tries again. Escape cancels. A click on another cell does not leave the editor. In the formula bar the text stays and focus stays. In a row edit the row stays open with the bad editors marked. The first one takes focus.
@@ -597,6 +602,8 @@ The hook behind this is `useControlledGridState(engine, props)`. The component c
 | `meta` | `Record<string, unknown>` | none | Your own notes on the column. The grid never reads them, and every callback that gets the column gets them. |
 | `content` | `CellContent<T>` | none | Settings for the `link`, `image`, `avatar`, `button` and `masked` types. See [Tags, links, pictures and more](#tags-links-pictures-and-more). |
 | `expression` | `string` | none | Makes the column calculated, from other columns, such as `{price} * {qty}`. It is not editable. A `valueGetter` of your own wins. See [Calculated columns](#calculated-columns). |
+| `cellClassRules` | `Record<string, string \| ((value, row, context?) => boolean)>` | none | Class names that apply to a cell when a test passes, such as `{ low: '{stock} < 5' }`. A string is an expression and a function gets the value and the row. Added to what `cellClass` gives. See [Short expressions in column settings](#short-expressions-in-column-settings). |
+| `editableWhen` | `string` | none | An expression that must be true for a cell to be editable, such as `{status} <> "locked"`. It adds to `editable`. See [Short expressions in column settings](#short-expressions-in-column-settings). |
 
 ### Row class and style
 
@@ -834,6 +841,36 @@ A column with `expression` shows a value worked out from the other columns of it
 Names in braces are column keys or titles, matched without regard to case. The column is not editable, and a `valueGetter` of your own replaces the expression. A column can use another calculated column. One that uses itself, however far round, shows `#CYCLE!`. An expression that cannot be read shows `#NAME?`. Its code loads on first use, so until then the cells are empty.
 
 The language is parsed and walked, never run as script, so an expression reaches nothing but the row's values. Operators from loosest to tightest: `=` `<>` `<` `<=` `>` `>=` (also `==` and `!=`), `&` joins text, `+` `-`, `*` `/` `%`, `^`, and a leading `-` or `+`. Text is in double or single quotes, and `true` and `false` are booleans. A blank cell counts as 0 in sums. Text that is a number is read as one. Functions: `IF`, `IFERROR`, `AND`, `OR`, `NOT`, `ABS`, `ROUND`, `FLOOR`, `CEILING`, `SQRT`, `POWER`, `MOD`, `MIN`, `MAX`, `SUM`, `AVERAGE`, `LEN`, `UPPER`, `LOWER`, `TRIM`, `CONCAT`, `LEFT`, `RIGHT` and `ISBLANK`. `IF` and `IFERROR` only work out the branch they use. A value that cannot be worked out is the text `#DIV/0!`, `#VALUE!` or `#NUM!`, and it passes on to anything that uses it. An expression is at most 500 characters.
+
+### Short expressions in column settings
+
+`expression` stands in for a `valueGetter`. Two more settings take an expression in place of a function:
+
+```tsx
+{ key: 'stock', title: 'Stock', cellClassRules: { low: '{value} < 5', out: '{value} = 0' }, editableWhen: '{status} <> "locked"' }
+```
+
+`cellClassRules` maps a class name to a test. The class is added to the cell when the test is true, or is a number that is not 0. A rule can also be a function `(value, row, context?) => boolean`. The classes are added after the ones `cellClass` gives. In an expression `{value}` is the cell's own value, unless a column has that name. Other columns are read as in `expression`, and a calculated column can be read too. A rule that cannot be read, or that throws, does not apply.
+
+`editableWhen` adds a test to `editable`: a column that is not editable stays so, and a calculated column is never editable. A test that cannot be read makes the cells not editable. The expression code loads on first use, as part `'expression'`. Until then no class is added and `editableWhen` is not applied. Not in the custom element.
+
+### Your own functions and operators
+
+The expression language takes functions and binary operators of your own. Register them before a grid reads its expressions: an expression that is already read keeps what it found.
+
+```ts
+import { registerExpressionFunction, registerExpressionOperator } from '@cobalt-grid/core';
+
+registerExpressionFunction('DISCOUNT', (price, pct) => Number(price) * (1 - Number(pct) / 100));
+registerExpressionOperator('contains', { level: 'compare', apply: (a, b) => String(a).includes(String(b)) });
+// {name} contains "ada"   DISCOUNT({price}, 10)
+```
+
+`registerExpressionFunction(name, fn)` adds a function, or replaces a built-in one other than `IF`, `IFERROR`, `AND` and `OR`. A name is letters, digits, `_` and `.`, and does not start with a digit. It is read without regard to case. The function gets the evaluated arguments.
+
+`registerExpressionOperator(symbol, operator)` adds a binary operator. `operator` is an `ExpressionOperator`: `level` and `apply(left, right)`. `ExpressionOperatorLevel` is `'compare'`, `'concat'`, `'add'`, `'multiply'` or `'power'`. An operator binds as the built-in ones of its level do, from left to right except `power`. A symbol is letters, such as `contains`, read without regard to case and only where an operator can stand, so a name that opens a call is still a function. Or it is punctuation other than quotes, brackets, `{`, `}`, `,` and `.`, such as `~=` or `<=>`. The longest symbol is read first. The built-in symbols cannot be taken, and a symbol that is not allowed throws.
+
+Both return a function that removes what was added. A thrown error in a function or an operator gives `#VALUE!`. A returned error text such as `#N/A` passes on like any other error. Registration is global to the page.
 
 With `enableCalculatedColumns` the toolbar gets a button that opens a form: a name, an expression, buttons that insert a column name, a choice of a text result (the default is a number), and the list of columns added so far with a button to remove each. A refused expression says why under the box. Added columns go at the end. The same is available from code: `api.addCalculatedColumn(column)`, `api.removeCalculatedColumn(key)` and `api.getCalculatedColumns()`. `onCalculatedColumnsChange` gets the whole list on each change, and `defaultCalculatedColumns` brings it back.
 
@@ -1604,7 +1641,7 @@ With `enableFind`, Ctrl or Cmd+F while the grid has focus opens a small bar over
 
 ### useCobaltGrid
 
-`useCobaltGrid<T>(options: UseCobaltGridOptions<T>): UseCobaltGridResult<T>`. `UseCobaltGridOptions<T>` is `GridOptions<T>` plus `onCellValueChanged`, `onBeforeCellChange`, `invalidEdits`, `onCellEditRequest`, `holdEdits`, `onSaveEdits`, `checkEdits`, `onRowsChanged`, `onUndo`, `onRedo`, `processCopyValue`, `processPasteValue`, `pasteAddsRows`, `labels` (an `EnterpriseLabels` for blank groups and pivot headers, which `<CobaltGrid />` fills from `localeText`) and `unreadableMessage?: (column: ColumnDef<T>) => string`, the text of the warning on a cell whose text a number or date column could not read (English when omitted). The hook creates the engine, registers `createEnterprisePipelineHook`, keeps `rows`, `columns`, `pinnedTopRows` and `pinnedBottomRows` in step with props, and exposes the editing operations above. It also follows `engine.replaceRowId`: undo history and the audit log are pointed at the new key before `onRowsChanged` fires. Use it to drive your own renderer. `<CobaltGrid />` calls it internally.
+`useCobaltGrid<T>(options: UseCobaltGridOptions<T>): UseCobaltGridResult<T>`. `UseCobaltGridOptions<T>` is `GridOptions<T>` plus `onCellValueChanged`, `onBeforeCellChange`, `invalidEdits`, `onCellEditRequest`, `holdEdits`, `onSaveEdits`, `checkEdits`, `onRowsChanged`, `onUndo`, `onRedo`, `processCopyValue`, `processPasteValue`, `pasteAddsRows`, `labels` (an `EnterpriseLabels` for blank groups and pivot headers, which `<CobaltGrid />` fills from `localeText`) and `unreadableMessage?: (column: ColumnDef<T>) => string`, the text of the warning on a cell whose text a number or date column could not read (English when omitted). `validateFormula` and `formulaProblemMessage?: (detail: string) => string`, the text for a formula that cannot be read, given the reason, or for one `validateFormula` refused with no message, given an empty reason (English when omitted). The result has `previewFormula(text, rowIndex, colIndex)`, which reads formula text as typed and works it out as if that cell held it, storing nothing. It gives `FormulaPreview`, which is `{ ok: true, value }` or `{ ok: false, message }`, or `null` until formulas have loaded or when the cell takes none. `FormulaEngine.probe(formula, provider, origin?, evaluate?)` and `FormulaSheet.probe(typed, row, column, evaluate?)` do the same without React, and `evaluate: false` only reads. The hook creates the engine, registers `createEnterprisePipelineHook`, keeps `rows`, `columns`, `pinnedTopRows` and `pinnedBottomRows` in step with props, and exposes the editing operations above. It also follows `engine.replaceRowId`: undo history and the audit log are pointed at the new key before `onRowsChanged` fires. Use it to drive your own renderer. `<CobaltGrid />` calls it internally.
 
 `useGridSelector<T, R>(engine: GridEngine<T>, selector: GridStateSelector<T, R>, equalityFn?: GridSelectorEqualityFn<R>): R` subscribes a React component to a slice of `GridState<T>` via `useSyncExternalStore`, re-rendering only when the selected value changes according to `equalityFn` (`Object.is` by default). Also available on the engine as `engine.subscribeSelector(selector, listener, equalityFn?)`.
 
@@ -2736,7 +2773,7 @@ const audit: CobaltGridPlugin = { name: 'audit', onStateChange: (s) => log(s.sor
 
 These make the grid behave more like a spreadsheet. None of them is on until you use its prop, and none loads code at first draw.
 
-`SheetToolProps` is the type of the notes, merge, conditional format and `namedRanges` props, for code that passes them on.
+`SheetToolProps` is the type of the notes, merge, conditional format, `colourScales` and `namedRanges` props, for code that passes them on.
 
 
 ### Arrow, Parquet and JSON Lines
@@ -2783,7 +2820,9 @@ While a cell editor holds text that starts with `=`:
 - A click or drag on a cell puts it in the formula, as `A1` or `A1:B3`, when the caret follows an operator, an opening bracket or a comma. Dragging again replaces the reference just added. Anywhere else a click ends the edit as before. Typing a reference is the keyboard route.
 - The list is a combobox: the editor gets `role="combobox"`, `aria-expanded`, `aria-controls` and `aria-activedescendant`, and the hint is its `aria-describedby`.
 
-The code loads when the first formula is typed, as part `'formulaAssist'`. The outlines and the hint line are in the grid body and a popup in the grid root, so a zoomed or right-to-left grid shows them in place. Not in the formula bar or the custom element.
+- The result shows under the editor as you type, as `= 30`, or the reason the formula cannot be read in the error colour. It is worked out as if the cell held the formula, and nothing is stored until the edit is saved. An error such as `#DIV/0!` shows as its code, and a list shows its first value and an ellipsis. The formula bar shows the same beside its input while it has focus. Nothing shows for text that is not a formula. The text is plain: `valueFormatter` is not applied. With `formulaReferences="positional"` the formula is worked out without a cell of its own.
+
+The code loads when the first formula is typed, as part `'formulaAssist'`. The outlines and the hint line are in the grid body and a popup in the grid root, so a zoomed or right-to-left grid shows them in place. Suggestions and clicking cells are not in the formula bar. The custom element has none of this.
 
 `@cobalt-grid/core/internal` holds the text tools these use (`findEditRefs`, `pointSlot`, `callContext` and others). They are not public.
 
@@ -2839,7 +2878,75 @@ A rule is a filter condition and a style. The test uses the same operators and r
 
 A rule's style is drawn over the column's `cellStyle`. The panel offers three colour pairs with a contrast of at least 4.5 to 1, bold and strikethrough. Rules read the value in the row's data, so a cell that holds a formula is tested on its formula text.
 
-Not in the custom element: formula help, notes, merges set by hand, named ranges and conditional formatting rules.
+### Colour scales
+
+`colourScales` shades the numbers of a column between two or three colours, as the cells of a heat map do. It is read-only: there is no panel, so set it from code.
+
+```tsx
+<CobaltGrid colourScales={[{ id: 'sales', columns: ['sales'], colours: ['#f8696b', '#ffeb84', '#63be7b'] }]} />
+```
+
+`ColourScale` is `{ id, columns?, colours, min?, mid?, max? }`:
+
+| Member | Type | Description |
+| --- | --- | --- |
+| `id` | `string` | Names the scale. |
+| `columns` | `ColumnKey[]` | The columns it applies to. Left out, every column. A cell that holds no number is left alone. |
+| `colours` | `[string, string] \| [string, string, string]` | Low and high, or low, middle and high. Hex colours, `#rgb` or `#rrggbb`. |
+| `min` | `number \| 'min'` | The number that gets the first colour. Default `'min'`, the smallest in the column. |
+| `mid` | `number \| 'median' \| 'mid'` | For three colours, the number that gets the middle one. Default `'median'`. `'mid'` is halfway between the ends. |
+| `max` | `number \| 'max'` | The number that gets the last colour. Default `'max'`, the largest in the column. |
+
+A number outside `min` and `max` gets the colour of the nearer end. The text colour is black or white, whichever reads better on the shade. Each column's numbers are read again when the rows change, and the style is drawn under a conditional format that matches the cell. A later scale wins where two apply to a column. The code loads with the rest of the sheet tools, as part `'sheetDialogs'`.
+
+`ColourScaleLegend` draws a key for a scale: a bar that blends the colours with the lowest, middle and highest numbers under it. It draws nothing for a scale it cannot read or without numbers.
+
+| Prop | Type | Description |
+| --- | --- | --- |
+| `scale` | `ColourScale` | The scale to show. |
+| `domain` | `ColourScaleDomain` | The numbers it runs between: `{ min, mid?, max }`. Give this, or `values`. |
+| `values` | `Iterable<unknown>` | The column's values, from which the domain is worked out as the grid does. |
+| `format` | `(value: number) => string` | How a number is written. Default: the number. |
+| `label` | `string` | A title above the bar. |
+| `ariaLabel` | `string` | The text a screen reader gets. Default: the numbers. |
+| `className`, `style` | | For the outer box, which has the class `cg-colour-legend`. |
+
+`ColourScaleLegendProps` is the type of the props. The core functions work without a grid:
+
+| Function | Description |
+| --- | --- |
+| `colourScaleDomain(scale, values)` | The `ColourScaleDomain` for these values, skipping what is not a finite number. `null` when there are none. |
+| `colourScaleColour(scale, domain, value)` | The `#rrggbb` colour a number gets, or `null` when a colour cannot be read. |
+| `colourScaleGradient(scale, direction?)` | A CSS `linear-gradient` across the colours. Direction default `'to right'`. Empty when a colour cannot be read. |
+| `compileColourScales(scales, columns, rows)` | One function `(row, column) => Record<string, string> \| undefined` that gives the background and text colour of a cell. |
+| `isColourScale(value)` | True for an object with an `id` and two or three hex colours. |
+
+### Overlays
+
+`overlays` fixes your own content to a cell, a range of cells or a column header. The content follows its anchor as the grid scrolls, sorts, filters, resizes and moves columns.
+
+```tsx
+<CobaltGrid overlays={[
+  { id: 'tip', anchor: { type: 'cell', rowId: 7, colKey: 'price' }, content: <Badge>Check</Badge> },
+  { id: 'sum', anchor: { type: 'header', colKey: 'price' }, content: <Spark />, placement: 'above' },
+]} />
+```
+
+`GridOverlay` is `{ id, anchor, content, placement?, className?, style? }`:
+
+| Member | Type | Description |
+| --- | --- | --- |
+| `id` | `string` | Names the overlay. |
+| `anchor` | `OverlayAnchor` | `{ type: 'cell', rowId, colKey }`, `{ type: 'range', from, to }` where `from` and `to` are an `OverlayCell` (`{ rowId, colKey }`), or `{ type: 'header', colKey }`. |
+| `content` | `ReactNode \| ((box: OverlayBox) => ReactNode)` | What to draw. A function gets `{ width, height }`, the size of the anchor. |
+| `placement` | `'cover' \| 'below' \| 'above'` | `'cover'` (default) fills the anchor. `'below'` and `'above'` sit against its edge at its start, at least as wide as it. |
+| `className`, `style` | | For the box that holds the content. The grid sets its position and size. |
+
+A cell or range is found by row id and column key, so it stays on its row when the grid sorts. A range that is partly off screen is drawn over the part that shows. An overlay is not drawn while its row is filtered out, scrolled out of the drawn rows, or its column is hidden. Overlays on cells go under the header, so a cell scrolled beneath it is covered. Overlays on headers go over it. Keys, copy, cut and paste in an overlay do not reach the grid, so an input in one works as it should. The box takes pointer events, so a `'cover'` overlay blocks clicks on its cells: set `pointerEvents: 'none'` in `style` to let them through.
+
+The position is read from the drawn cells after each draw and on scroll, so a header overlay can trail a fast scroll by a frame. Not drawn: sides other than above and below, and flipping near an edge. The overlay code loads when the list is first not empty. Not in the custom element.
+
+Not in the custom element: formula help, notes, merges set by hand, named ranges, conditional formatting rules, colour scales and overlays.
 
 ## Views, plugins and AI helpers
 
@@ -3323,7 +3430,7 @@ The element does not have these React grid features:
 - Row selection, the context menu, the formula bar, the export menu and the Undo and Redo buttons are off until their attribute is set, so an existing page looks as it did. The editing code loads just after the grid is drawn, so an edit made in the first moments has no step to undo.
 - Charts (`enableCharts`) and the multi views.
 - `PivotPanel`, `enablePivotSwitch` and `onPivotDrillDown`. Pivot settings, subtotals, filters and `getPivotRecords` work, and subtotal rows open and close in the element as grouped rows do.
-- Formula help, cell notes, merging cells by hand, `namedRanges` and conditional formatting rules. See [Sheet tools](#sheet-tools).
+- Formula help, formula previews and checks (`validateFormula`), cell notes, merging cells by hand, `namedRanges`, conditional formatting rules, colour scales, `overlays`, and the `cellClassRules` and `editableWhen` column settings. See [Sheet tools](#sheet-tools).
 - `onFilterOpened` and `onFilterClosed`. The filter box is part of the column menu, so use `cobalt-menu-open` with `menu: 'column'` and `cobalt-menu-close`. The element has no side bar.
 - `getCellAtPoint` and `getCellRect`.
 - The aggregate row of the status bar beyond count, sum, average, minimum and maximum.
@@ -3656,6 +3763,7 @@ The chart, Kanban, Gantt and calendar keys also apply when those components are 
 | `toolbarLabel` | Grid toolbar |
 | `defaultColumnTitle` | Col {n} |
 | `formulaLabel` | Formula |
+| `formulaProblem` | The formula cannot be saved. {detail} |
 | `sheetTabsLabel` | Sheets |
 | `addSheet` | Add sheet |
 | `sheetActions` | Sheet actions |
@@ -3809,6 +3917,7 @@ The chart, Kanban, Gantt and calendar keys also apply when those components are 
 | `builderEmpty` | Add a condition to start. |
 | `builderColumn` | Column |
 | `formulaSuggestions` | Function suggestions |
+| `formulaPreviewLabel` | Result of the formula |
 | `noteLabel` | Cell note |
 | `noteAdd` | Add note |
 | `noteEdit` | Edit note |

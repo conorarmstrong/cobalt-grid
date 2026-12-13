@@ -2,6 +2,7 @@ export * from './components/CobaltGrid.js';
 export type { CobaltGridAutoTheme, CobaltGridThemeSetting } from './components/autoTheme.js';
 export { preload, type GridPart } from './components/lazyParts.js';
 export * from './components/Sparkline.js';
+export * from './components/ColourScaleLegend.js';
 export * from './components/IntegratedChart.js';
 export * from './components/grid/printGrid.js';
 export * from './components/MultiViews.js';
@@ -38,6 +39,7 @@ export {
 } from './hooks/useAutoRowHeight.js';
 export type { SheetToolProps } from './hooks/useSheetTools.js';
 export type { RemoteCursor } from './components/grid/remoteCursors.js';
+export type { GridOverlay, OverlayAnchor, OverlayBox, OverlayCell } from './components/grid/overlayTypes.js';
 export type {
   CellEventParams,
   CellKeyEventParams,

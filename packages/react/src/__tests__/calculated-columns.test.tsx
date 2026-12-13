@@ -59,6 +59,41 @@ it('lets one calculated column read another, and survives a loop', () => {
   expect(cellsOf(el, 4)[0]).toBe('#CYCLE!');
 });
 
+it('adds class names from cellClassRules, keeping cellClass', () => {
+  const { el } = mount({}, [
+    base[0],
+    {
+      ...base[1],
+      cellClass: 'own',
+      cellClassRules: { low: '{value} < 4', odd: '{price} = 2.5', fn: (v: unknown) => v === 3 },
+    },
+  ]);
+  const cells = [...el.querySelectorAll('.cg-body [data-ci="1"]')] as HTMLElement[];
+  expect(cells[0].className).toMatch(/\bown\b/);
+  expect(cells[0].className).toMatch(/\blow\b/);
+  expect(cells[0].className).toMatch(/\bfn\b/);
+  expect(cells[0].className).not.toMatch(/\bodd\b/);
+  expect(cells[1].className).not.toMatch(/\blow\b/);
+  expect(cells[1].className).toMatch(/\bodd\b/);
+});
+
+it('limits editing with editableWhen on top of editable', () => {
+  const { el } = mount({}, [
+    base[0],
+    { ...base[1], editable: true, editableWhen: '{price} > 5' },
+    { key: 'price2', title: 'P2', field: 'price', editable: false, editableWhen: 'true' },
+  ]);
+  const cell = (ri: number, ci: number) => el.querySelector(`.cg-body [data-ri="${ri}"] [data-ci="${ci}"], .cg-body [data-ri="${ri}"][data-ci="${ci}"]`) as HTMLElement;
+  const dbl = (c: HTMLElement) => act(() => void c.dispatchEvent(new MouseEvent('dblclick', { bubbles: true })));
+  dbl(cell(0, 1));
+  expect(el.querySelector('.cg-body input')).not.toBeNull();
+  act(() => void el.querySelector('.cg-body input')!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })));
+  dbl(cell(1, 1));
+  expect(el.querySelector('.cg-body input')).toBeNull();
+  dbl(cell(0, 2));
+  expect(el.querySelector('.cg-body input')).toBeNull();
+});
+
 it('adds and removes a column through the api, and tells the app', async () => {
   const onChange = vi.fn();
   const { el, api } = mount({ onCalculatedColumnsChange: onChange });

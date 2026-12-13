@@ -4,6 +4,7 @@ import { Popover } from './Menus.js';
 
 // The logic of notes, merges and rules loads with the dialogs, so the grid asks for one part
 export * from './sheetLogic.js';
+export { AnchoredOverlays } from './anchoredOverlays.js';
 import type { LocaleKey } from './locale.js';
 import type { SheetDialogsProps } from './sheetDialogHost.js';
 

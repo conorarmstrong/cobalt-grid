@@ -79,7 +79,7 @@ import { useHeaderFocus } from './grid/headerFocus.js';
 import { escapeHtml, formulaBarText, formulasPart, percentToRatio, textPart } from '@cobalt-grid/core/internal';
 import { useSheetTools, type SheetToolProps } from '../hooks/useSheetTools.js';
 import { SheetDialogHost } from './grid/sheetDialogHost.js';
-import { FormulaRefsHost, createFormulaDraft, type FormulaAssistContext, type FormulaPointHost } from './grid/formulaPoint.js';
+import { FormulaRefsHost, LazyFormulaPreview, createFormulaDraft, type FormulaAssistContext, type FormulaPointHost } from './grid/formulaPoint.js';
 import { useClipboardKeys } from './grid/clipboardKeys.js';
 import { selectedRowsText } from './grid/copyRows.js';
 import { fillDownExtent, fillFromEdge } from './grid/fillRules.js';
@@ -114,6 +114,7 @@ import { createTranslator, type LocaleText } from './grid/locale.js';
 import { themeClassFor, toAutoPair, useResolvedTheme, type CobaltGridThemeSetting } from './autoTheme.js';
 import { canGroupColumn, widestCell, ZOOM_MAX, ZOOM_MIN, clampZoom, drawnScale, wheelZoom } from '@cobalt-grid/core/internal';
 import { useRemoteCursors, type RemoteCursor } from './grid/remoteCursors.js';
+import type { GridOverlay } from './grid/overlayTypes.js';
 import { useRowStyling } from './grid/rowStyling.js';
 import { useRowDrag, type CobaltGridRowDragProps } from './grid/rowDrag.js';
 import { useValueState } from '../hooks/useValueState.js';
@@ -414,6 +415,11 @@ export interface CobaltGridProps<T = Record<string, unknown>>
   localeText?: Partial<LocaleText>;
   /** Other users' active cells. Each gets an outline and a name label. Rows are matched by id. */
   remoteCursors?: RemoteCursor[];
+  /**
+   * Your own content fixed to cells, ranges and column headers. It follows them as the grid scrolls,
+   * sorts, filters and resizes. Its code loads when the list is first not empty.
+   */
+  overlays?: GridOverlay[];
   /** Extra controls rendered at the end of the toolbar */
   toolbarExtras?: React.ReactNode;
   renderCell?: (params: CellRendererParams<T>) => React.ReactNode;
@@ -868,6 +874,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
     onUndo,
     onRedo,
     unreadableMessage: (col) => t(unreadableKey(col)),
+    formulaProblemMessage: (detail) => t('formulaProblem', { detail }).trim(),
   });
   const {
     engine,
@@ -903,6 +910,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
   if (remoteCursors?.length) remoteCursorsPart.request();
   useSyncExternalStore(remoteCursorsPart.subscribe, remoteCursorsPart.status, loadStatus);
   const RemoteCursorAnnouncer = remoteCursorsPart.get()?.RemoteCursorAnnouncer;
+
   const themeClass = themeClassFor(theme);
 
   const rootRef = useRef<HTMLDivElement | null>(null);
@@ -1941,6 +1949,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
     draft: createFormulaDraft(),
     functions: () => [],
     names: () => [],
+    preview: () => null,
     t,
   }).current;
   rowCtx.gridId = gridId;
@@ -1982,6 +1991,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
   rowCtx.getCellFormat = sheet.getCellFormat;
   assistCtx.t = t;
   assistCtx.names = () => Object.keys(props.namedRanges ?? {});
+  assistCtx.preview = (text) => hook.previewFormula(text, stateRef.current.editingCell);
   assistCtx.functions = () => {
     // Typing a formula is reason enough to load them
     formulasPart.request();
@@ -3036,6 +3046,9 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
               }
             }}
           />
+          {formulaBarValue.startsWith('=') && (
+            <LazyFormulaPreview text={formulaBarValue} at={state.activeCell} run={hook.previewFormula} t={t} />
+          )}
         </div>
       ))}
 
@@ -3171,6 +3184,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
               )}
             </div>
           )}
+          {sheet.lib && props.overlays?.length ? <sheet.lib.AnchoredOverlays<T> overlays={props.overlays} rows={state.visibleRows} columns={state.visibleColumns} /> : null}
         </div>
         {sideBarEnd}
 

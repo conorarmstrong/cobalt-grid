@@ -341,6 +341,8 @@ export const ja: LocaleText = {
   pivotNeedsValue: 'ピボットを表示するには、値にフィールドを追加してください。',
   announcePivotMoved: '{field} を {area} に移動しました',
   formulaSuggestions: '関数の候補',
+  formulaProblem: 'The formula cannot be saved. {detail}',
+  formulaPreviewLabel: 'Result of the formula',
   noteLabel: 'セルのメモ',
   noteAdd: 'メモを追加',
   noteEdit: 'メモを編集',

@@ -341,6 +341,8 @@ export const ru: LocaleText = {
   pivotNeedsValue: 'Добавьте поле в Значения, чтобы увидеть сводную таблицу.',
   announcePivotMoved: '{field} перемещено в область: {area}',
   formulaSuggestions: 'Подсказки функций',
+  formulaProblem: 'The formula cannot be saved. {detail}',
+  formulaPreviewLabel: 'Result of the formula',
   noteLabel: 'Примечание к ячейке',
   noteAdd: 'Добавить примечание',
   noteEdit: 'Изменить примечание',

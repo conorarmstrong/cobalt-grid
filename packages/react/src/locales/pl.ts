@@ -341,6 +341,8 @@ export const pl: LocaleText = {
   pivotNeedsValue: 'Dodaj pole do Wartości, aby zobaczyć tabelę przestawną.',
   announcePivotMoved: '{field} przeniesiono do: {area}',
   formulaSuggestions: 'Podpowiedzi funkcji',
+  formulaProblem: 'The formula cannot be saved. {detail}',
+  formulaPreviewLabel: 'Result of the formula',
   noteLabel: 'Notatka komórki',
   noteAdd: 'Dodaj notatkę',
   noteEdit: 'Edytuj notatkę',

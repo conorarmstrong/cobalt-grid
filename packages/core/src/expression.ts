@@ -5,7 +5,8 @@
  *
  * Operators, loosest first: `=` `<>` `<` `<=` `>` `>=` (also `==` and `!=`), `&` for joining text,
  * `+` `-`, `*` `/` `%`, `^`, a leading `-` or `+`. A reference is `{key}` or `{Title}` in braces.
- * Text is in double or single quotes. `true` and `false` are booleans.
+ * Text is in double or single quotes. `true` and `false` are booleans. An app can add its own
+ * functions and binary operators with `registerExpressionFunction` and `registerExpressionOperator`.
  */
 
 export type ExpressionErrorCode = 'empty' | 'syntax' | 'unknownColumn' | 'unknownFunction' | 'tooDeep' | 'tooLong';
@@ -32,6 +33,58 @@ export type CompiledExpression =
 /** Longest expression read. */
 export const MAX_EXPRESSION_LENGTH = 500;
 const MAX_DEPTH = 32;
+
+/** How tightly a registered operator binds. Loosest first. It is read with the built-in operators of the same level. */
+export type ExpressionOperatorLevel = 'compare' | 'concat' | 'add' | 'multiply' | 'power';
+
+/** A binary operator of your own. */
+export interface ExpressionOperator {
+  /** Where it binds: the same as the built-in operators of that level, which are left to right except `power`. */
+  level: ExpressionOperatorLevel;
+  /** Works the result out from the two values. A thrown error gives `#VALUE!`, and a returned error text such as `#N/A` passes on. */
+  apply: (left: unknown, right: unknown) => unknown;
+}
+
+type ExpressionFunction = (...args: unknown[]) => unknown;
+
+const customFunctions = new Map<string, ExpressionFunction>();
+const customOperators = new Map<string, ExpressionOperator>();
+const BUILTIN_OPERATORS = new Set(['<>', '<=', '>=', '==', '!=', '=', '<', '>', '&', '+', '-', '*', '/', '%', '^', '(', ')', ',']);
+const LAZY_NAMES = ['IF', 'IFERROR', 'AND', 'OR'];
+
+/**
+ * Adds a function to the expression language, or replaces a built-in one other than `IF`, `IFERROR`,
+ * `AND` and `OR`. The name is letters, digits, `_` and `.`, and does not start with a digit. It is read without
+ * regard to case. The function gets the evaluated arguments. Register before a grid reads its
+ * expressions: an expression that is already read keeps what it found. Returns a function that removes it.
+ */
+export function registerExpressionFunction(name: string, fn: (...args: unknown[]) => unknown): () => void {
+  if (typeof name !== 'string' || !/^[A-Za-z_][A-Za-z0-9_.]*$/.test(name)) throw new Error(`Not a function name: ${String(name)}`);
+  const key = name.toUpperCase();
+  if (LAZY_NAMES.includes(key)) throw new Error(`${key} is built in and cannot be replaced.`);
+  customFunctions.set(key, fn);
+  return () => {
+    if (customFunctions.get(key) === fn) customFunctions.delete(key);
+  };
+}
+
+/**
+ * Adds a binary operator to the expression language, such as `contains` or `~=`. A symbol is either
+ * letters (read without regard to case, and only where an operator can stand) or punctuation other
+ * than quotes, brackets, `{`, `}`, `,`, `.` and digits. The built-in symbols cannot be taken. Returns a function that removes it.
+ */
+export function registerExpressionOperator(symbol: string, operator: ExpressionOperator): () => void {
+  const word = typeof symbol === 'string' && /^[A-Za-z]+$/.test(symbol);
+  const punct = typeof symbol === 'string' && /^[^\sA-Za-z0-9_.,(){}"'\\[\]]+$/.test(symbol);
+  if (!word && !punct) throw new Error(`Not an operator symbol: ${String(symbol)}`);
+  if (BUILTIN_OPERATORS.has(symbol)) throw new Error(`${symbol} is built in and cannot be replaced.`);
+  if (!['compare', 'concat', 'add', 'multiply', 'power'].includes(operator.level)) throw new Error(`Not an operator level: ${String(operator.level)}`);
+  const key = word ? symbol.toLowerCase() : symbol;
+  customOperators.set(key, operator);
+  return () => {
+    if (customOperators.get(key) === operator) customOperators.delete(key);
+  };
+}
 
 type Node =
   | { t: 'num'; v: number }
@@ -63,6 +116,13 @@ interface Token {
 }
 
 const OPS = ['<>', '<=', '>=', '==', '!=', '=', '<', '>', '&', '+', '-', '*', '/', '%', '^', '(', ')', ','];
+
+/** The symbols read as operators, longest first so that `<=>` is not read as `<=` and `>`. */
+function ops(): string[] {
+  if (customOperators.size === 0) return OPS;
+  const own = [...customOperators.keys()].filter((k) => !/^[a-z]+$/.test(k));
+  return [...own, ...OPS].sort((a, b) => b.length - a.length);
+}
 
 function tokenize(src: string): Token[] {
   const out: Token[] = [];
@@ -108,11 +168,13 @@ function tokenize(src: string): Token[] {
     }
     if (/[A-Za-z_]/.test(c)) {
       const m = /^[A-Za-z_][A-Za-z0-9_.]*/.exec(src.slice(i))!;
-      out.push({ k: 'id', v: m[0], at: i });
+      const word = m[0].toLowerCase();
+      // A word operator stands between two values, so a name that opens a call is still a function
+      out.push(customOperators.has(word) && src[i + m[0].length] !== '(' ? { k: 'op', v: word, at: i } : { k: 'id', v: m[0], at: i });
       i += m[0].length;
       continue;
     }
-    const op = OPS.find((o) => src.startsWith(o, i));
+    const op = ops().find((o) => src.startsWith(o, i));
     if (!op) throw new Fail({ code: 'syntax', at: i });
     out.push({ k: 'op', v: op, at: i });
     i += op.length;
@@ -136,9 +198,11 @@ function parse(tokens: Token[], resolve: (name: string) => string | undefined): 
     if (depth > MAX_DEPTH) throw new Fail({ code: 'tooDeep', at: peek().at });
   };
 
+  const here = (level: ExpressionOperatorLevel, builtin: (v: string) => boolean): boolean =>
+    peek().k === 'op' && (builtin(peek().v) || customOperators.get(peek().v)?.level === level);
   const compare = (d: number): Node => {
     let a = concat(d);
-    while (peek().k === 'op' && COMPARE.has(peek().v)) {
+    while (here('compare', (v) => COMPARE.has(v))) {
       const op = tokens[p++].v;
       a = { t: 'bin', op, a, b: concat(d) };
     }
@@ -146,15 +210,15 @@ function parse(tokens: Token[], resolve: (name: string) => string | undefined): 
   };
   const concat = (d: number): Node => {
     let a = add(d);
-    while (isOp('&')) {
-      p++;
-      a = { t: 'bin', op: '&', a, b: add(d) };
+    while (here('concat', (v) => v === '&')) {
+      const op = tokens[p++].v;
+      a = { t: 'bin', op, a, b: add(d) };
     }
     return a;
   };
   const add = (d: number): Node => {
     let a = mul(d);
-    while (isOp('+') || isOp('-')) {
+    while (here('add', (v) => v === '+' || v === '-')) {
       const op = tokens[p++].v;
       a = { t: 'bin', op, a, b: mul(d) };
     }
@@ -162,7 +226,7 @@ function parse(tokens: Token[], resolve: (name: string) => string | undefined): 
   };
   const mul = (d: number): Node => {
     let a = pow(d);
-    while (isOp('*') || isOp('/') || isOp('%')) {
+    while (here('multiply', (v) => v === '*' || v === '/' || v === '%')) {
       const op = tokens[p++].v;
       a = { t: 'bin', op, a, b: pow(d) };
     }
@@ -170,10 +234,10 @@ function parse(tokens: Token[], resolve: (name: string) => string | undefined): 
   };
   const pow = (d: number): Node => {
     const a = unary(d);
-    if (isOp('^')) {
-      p++;
+    if (here('power', (v) => v === '^')) {
+      const op = tokens[p++].v;
       // Right to left, so 2^3^2 is 2^9
-      return { t: 'bin', op: '^', a, b: pow(d) };
+      return { t: 'bin', op, a, b: pow(d) };
     }
     return a;
   };
@@ -215,7 +279,7 @@ function parse(tokens: Token[], resolve: (name: string) => string | undefined): 
         throw new Fail({ code: 'syntax', at: tok.at });
       }
       const name = tok.v.toUpperCase();
-      if (!Object.prototype.hasOwnProperty.call(FUNCTIONS, name) && !LAZY.has(name)) throw new Fail({ code: 'unknownFunction', name: tok.v, at: tok.at });
+      if (!Object.prototype.hasOwnProperty.call(FUNCTIONS, name) && !LAZY.has(name) && !customFunctions.has(name)) throw new Fail({ code: 'unknownFunction', name: tok.v, at: tok.at });
       p++;
       const args: Node[] = [];
       if (!isOp(')')) {
@@ -361,6 +425,12 @@ const FUNCTIONS: Record<string, (...args: unknown[]) => unknown> = {
 /** Functions that decide which arguments to work out. */
 const LAZY = new Set(['IF', 'IFERROR', 'AND', 'OR']);
 
+/** A result from your own function or operator. Error text such as `#N/A` passes on like any other error. */
+function fromCustom(v: unknown): unknown {
+  if (isError(v)) throw new Err(v as string);
+  return v;
+}
+
 function run(node: Node, read: (key: string) => unknown, depth: number): unknown {
   switch (node.t) {
     case 'num':
@@ -379,6 +449,8 @@ function run(node: Node, read: (key: string) => unknown, depth: number): unknown
     case 'bin': {
       const a = run(node.a, read, depth + 1);
       const b = run(node.b, read, depth + 1);
+      const own = customOperators.get(node.op);
+      if (own) return fromCustom(own.apply(a, b));
       switch (node.op) {
         case '+':
           return finite(num(a) + num(b));
@@ -441,7 +513,10 @@ function run(node: Node, read: (key: string) => unknown, depth: number): unknown
         }
         return name === 'AND';
       }
-      return FUNCTIONS[name](...args.map((a) => run(a, read, depth + 1)));
+      const values = args.map((a) => run(a, read, depth + 1));
+      const mine = customFunctions.get(name);
+      if (mine) return fromCustom(mine(...values));
+      return FUNCTIONS[name](...values);
     }
   }
 }

@@ -179,6 +179,8 @@ export const LAZY_LOCALE_TEXT = {
   pivotNeedsValue: 'Add a field to Values to see the pivot.',
   announcePivotMoved: '{field} moved to {area}',
   formulaSuggestions: 'Function suggestions',
+  formulaProblem: 'The formula cannot be saved. {detail}',
+  formulaPreviewLabel: 'Result of the formula',
   noteLabel: 'Cell note',
   noteAdd: 'Add note',
   noteEdit: 'Edit note',

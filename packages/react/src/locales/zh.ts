@@ -341,6 +341,8 @@ export const zh: LocaleText = {
   pivotNeedsValue: '向“值”中添加字段以查看透视表。',
   announcePivotMoved: '{field} 已移至{area}',
   formulaSuggestions: '函数建议',
+  formulaProblem: 'The formula cannot be saved. {detail}',
+  formulaPreviewLabel: 'Result of the formula',
   noteLabel: '单元格批注',
   noteAdd: '添加批注',
   noteEdit: '编辑批注',

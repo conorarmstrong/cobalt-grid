@@ -341,6 +341,8 @@ export const ko: LocaleText = {
   pivotNeedsValue: '피벗을 보려면 값에 필드를 추가하세요.',
   announcePivotMoved: '{field}을(를) {area}(으)로 이동함',
   formulaSuggestions: '함수 제안',
+  formulaProblem: 'The formula cannot be saved. {detail}',
+  formulaPreviewLabel: 'Result of the formula',
   noteLabel: '셀 메모',
   noteAdd: '메모 추가',
   noteEdit: '메모 편집',

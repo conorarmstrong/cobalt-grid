@@ -341,6 +341,8 @@ export const he: LocaleText = {
   pivotNeedsValue: 'הוסיפו שדה לערכים כדי לראות את טבלת הציר.',
   announcePivotMoved: '{field} הועבר אל {area}',
   formulaSuggestions: 'הצעות לפונקציות',
+  formulaProblem: 'The formula cannot be saved. {detail}',
+  formulaPreviewLabel: 'Result of the formula',
   noteLabel: 'הערת תא',
   noteAdd: 'הוספת הערה',
   noteEdit: 'עריכת הערה',

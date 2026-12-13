@@ -1,7 +1,8 @@
 import React, { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
-import type { CellMerge, CellNote, ConditionalFormat } from '@cobalt-grid/core';
+import type { CellMerge, CellNote, ColourScale, ConditionalFormat } from '@cobalt-grid/core';
+import { ColourScaleLegend } from '../components/ColourScaleLegend.js';
 import { CobaltGrid, type CobaltGridApi, type CobaltGridProps } from '../components/CobaltGrid.js';
 import type { CobaltGridColumn } from '../components/grid/GridRow.js';
 import { preload } from '../components/lazyParts.js';
@@ -279,5 +280,61 @@ describe('undo of merges and notes', () => {
     expect(cell(m.container, 0, 0)!.classList.contains('cg-cell-note')).toBe(false);
     key(m.container, { key: 'z', ctrlKey: true });
     expect(cell(m.container, 0, 0)!.title).toBe('keep');
+  });
+});
+
+describe('colour scales', () => {
+  const scale: ColourScale = { id: 's', columns: ['a'], colours: ['#000000', '#ffffff'] };
+  it('shades the numbers of a column between the colours', () => {
+    const m = mount({ colourScales: [scale] });
+    expect(cell(m.container, 0, 0)!.style.backgroundColor).toBe('rgb(0, 0, 0)');
+    expect(cell(m.container, 3, 0)!.style.backgroundColor).toBe('rgb(255, 255, 255)');
+    expect(cell(m.container, 1, 0)!.style.backgroundColor).toBe('rgb(85, 85, 85)');
+    expect(cell(m.container, 1, 0)!.style.color).toBe('rgb(255, 255, 255)');
+    expect(cell(m.container, 0, 1)!.style.backgroundColor).toBe('');
+  });
+  it('draws again when the scales change', () => {
+    const m = mount({ colourScales: [scale] });
+    m.rerender({ colourScales: [{ ...scale, colours: ['#ff0000', '#ff0000'] }] });
+    expect(cell(m.container, 0, 0)!.style.backgroundColor).toBe('rgb(255, 0, 0)');
+  });
+  it('lets a conditional format that matches win', () => {
+    const m = mount({
+      colourScales: [scale],
+      conditionalFormats: [{ id: 'r', columns: ['a'], operator: 'gt', value: 25, style: { backgroundColor: 'rgb(255, 199, 206)' } }],
+    });
+    expect(cell(m.container, 2, 0)!.style.backgroundColor).toBe('rgb(255, 199, 206)');
+    expect(cell(m.container, 0, 0)!.style.backgroundColor).toBe('rgb(0, 0, 0)');
+  });
+  it('works out the scale again when a value changes', () => {
+    const m = mount({ colourScales: [scale] });
+    act(() => void m.api.engine.updateCell(4, 'a', 1000));
+    expect(cell(m.container, 3, 0)!.style.backgroundColor).toBe('rgb(255, 255, 255)');
+    expect(cell(m.container, 1, 0)!.style.backgroundColor).not.toBe('rgb(85, 85, 85)');
+  });
+});
+
+describe('ColourScaleLegend', () => {
+  const render = (el: React.ReactElement) => {
+    const container = document.createElement('div');
+    document.body.appendChild(container);
+    const root = createRoot(container);
+    live.push({ root, container });
+    act(() => root.render(el));
+    return container;
+  };
+  it('shows the bar and the numbers, from values or a domain', () => {
+    const s: ColourScale = { id: 'x', colours: ['#ff0000', '#ffff00', '#00ff00'] };
+    const c = render(<ColourScaleLegend scale={s} values={[1, 2, 9]} label="Sales" />);
+    const key = c.querySelector('[role="img"]') as HTMLElement;
+    expect(key.getAttribute('aria-label')).toBe('Sales: 1, 2, 9');
+    expect(key.textContent).toBe('Sales129');
+    expect((key.children[1] as HTMLElement).style.background).toContain('linear-gradient');
+    const d = render(<ColourScaleLegend scale={{ id: 'y', colours: ['#000', '#fff'] }} domain={{ min: 0, max: 100 }} format={(n) => `${n}%`} />);
+    expect(d.textContent).toBe('0%100%');
+  });
+  it('draws nothing without numbers or with a bad scale', () => {
+    expect(render(<ColourScaleLegend scale={{ id: 'y', colours: ['#000', '#fff'] }} values={['a']} />).innerHTML).toBe('');
+    expect(render(<ColourScaleLegend scale={{ id: 'y', colours: ['red', 'blue'] }} domain={{ min: 0, max: 1 }} />).innerHTML).toBe('');
   });
 });

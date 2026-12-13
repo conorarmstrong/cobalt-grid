@@ -341,6 +341,8 @@ export const nl: LocaleText = {
   pivotNeedsValue: 'Voeg een veld toe aan Waarden om de draaitabel te zien.',
   announcePivotMoved: '{field} verplaatst naar {area}',
   formulaSuggestions: 'Functiesuggesties',
+  formulaProblem: 'The formula cannot be saved. {detail}',
+  formulaPreviewLabel: 'Result of the formula',
   noteLabel: 'Celnotitie',
   noteAdd: 'Notitie toevoegen',
   noteEdit: 'Notitie bewerken',

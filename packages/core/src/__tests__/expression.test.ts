@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { compileExpression } from '../index';
+import { compileExpression, registerExpressionFunction, registerExpressionOperator } from '../index';
 
 const cols: Record<string, unknown> = { price: 10, qty: 3, name: 'Ada', empty: '', txt: 'abc', age: 20 };
 const resolve = (n: string) => {
@@ -83,5 +83,73 @@ describe('expressions', () => {
     }
     expect(compileExpression('{__proto__}', resolve).ok).toBe(false);
     expect(compileExpression('{constructor}', resolve).ok).toBe(false);
+  });
+});
+
+describe('registered functions and operators', () => {
+  it('calls a function of your own, without regard to case, and removes it', () => {
+    const off = registerExpressionFunction('double', (x) => Number(x) * 2);
+    expect(calc('DOUBLE({qty}) + 1')).toBe(7);
+    expect(calc('double(2)')).toBe(4);
+    off();
+    expect(compileExpression('double(2)', resolve).ok).toBe(false);
+  });
+  it('lets a function replace a built-in one but not IF', () => {
+    const off = registerExpressionFunction('abs', () => 'mine');
+    expect(calc('ABS(-3)')).toBe('mine');
+    off();
+    expect(calc('ABS(-3)')).toBe(3);
+    expect(() => registerExpressionFunction('if', () => 1)).toThrow();
+    expect(() => registerExpressionFunction('1x', () => 1)).toThrow();
+  });
+  it('turns a thrown error into #VALUE! and passes returned error text on', () => {
+    const a = registerExpressionFunction('boom', () => {
+      throw new Error('x');
+    });
+    const b = registerExpressionFunction('na', () => '#N/A');
+    expect(calc('boom()')).toBe('#VALUE!');
+    expect(calc('na() + 1')).toBe('#N/A');
+    expect(calc('IFERROR(na(), 5)')).toBe(5);
+    a();
+    b();
+  });
+  it('adds a word operator at a level', () => {
+    const off = registerExpressionOperator('contains', { level: 'compare', apply: (a, b) => String(a).includes(String(b)) });
+    expect(calc('{name} CONTAINS "d"')).toBe(true);
+    expect(calc('{name} contains "z"')).toBe(false);
+    // Binds like a comparison, so it is looser than `&`
+    expect(calc('{name} & "x" contains "dax"')).toBe(true);
+    expect(calc('{name} contains "d" & "x"')).toBe(false);
+    off();
+    expect(compileExpression('{name} contains "d"', resolve).ok).toBe(false);
+  });
+  it('adds a symbol operator and reads the longest symbol', () => {
+    const a = registerExpressionOperator('<=>', { level: 'compare', apply: (x, y) => Math.sign(Number(x) - Number(y)) });
+    const b = registerExpressionOperator('**', { level: 'power', apply: (x, y) => Math.pow(Number(x), Number(y)) });
+    const c = registerExpressionOperator('+-', { level: 'add', apply: (x, y) => Number(x) + Number(y) - 1 });
+    expect(calc('{price} <=> {qty}')).toBe(1);
+    expect(calc('2 ** 3 ** 2')).toBe(512);
+    expect(calc('1 +- 5 * 2')).toBe(10);
+    // The built-in `<=` still reads as before
+    expect(calc('1 <= 2')).toBe(true);
+    a();
+    b();
+    c();
+    expect(compileExpression('1 <=> 2', resolve).ok).toBe(false);
+  });
+  it('refuses a built-in symbol, a bad symbol and a bad level', () => {
+    const apply = () => 1;
+    expect(() => registerExpressionOperator('+', { level: 'add', apply })).toThrow();
+    expect(() => registerExpressionOperator('a b', { level: 'add', apply })).toThrow();
+    expect(() => registerExpressionOperator('"', { level: 'add', apply })).toThrow();
+    expect(() => registerExpressionOperator('foo', { level: 'nope' as 'add', apply })).toThrow();
+  });
+  it('keeps a name that opens a call as a function', () => {
+    const f = registerExpressionFunction('has', () => 'fn');
+    const o = registerExpressionOperator('has', { level: 'compare', apply: () => 'op' });
+    expect(calc('has(1)')).toBe('fn');
+    expect(calc('1 has 2')).toBe('op');
+    f();
+    o();
   });
 });

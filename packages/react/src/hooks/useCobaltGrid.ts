@@ -27,6 +27,7 @@ import {
   validateGridRows,
   revalidateGridRows,
   type CellChangeSource,
+  type CellAddress,
   type CellMutation,
   type CobaltGridPlugin,
   type CellRange,
@@ -66,7 +67,8 @@ import {
   type ProcessPasteParams,
 } from '../components/grid/clipboardHooks.js';
 import type { FillOperationParams } from '../components/grid/fillRules.js';
-import { fillPart } from '../components/lazyParts.js';
+import { fillPart, formulaAssistPart } from '../components/lazyParts.js';
+import type { FormulaEntryContext } from '../components/grid/formulaEntry.js';
 import { normalizeRect } from '../components/grid/layout.js';
 import {
   applyChangeGate,
@@ -116,6 +118,17 @@ export interface CellEditsResult {
   requested?: boolean;
 }
 
+/** What `validateFormula` is asked about. */
+export interface ValidateFormulaParams<T = Record<string, unknown>> {
+  /** The typed text, starting with `=`, with references as typed (`A1`) */
+  formula: string;
+  row: GridRow<T>;
+  column: ColumnDef<T>;
+}
+
+/** What `previewFormula` gives. */
+export type FormulaPreview = { ok: true; value: unknown } | { ok: false; message: string };
+
 export interface UseCobaltGridResult<T = Record<string, unknown>> {
   engine: GridEngine<T>;
   state: GridState<T>;
@@ -128,6 +141,8 @@ export interface UseCobaltGridResult<T = Record<string, unknown>> {
   history: HistoryManager;
   audit: AuditGovernanceManager;
   getEvaluatedValue: (rowIndex: number, colIndex: number) => unknown;
+  /** Reads typed formula text and works it out as if the cell held it, storing nothing. Null until formulas have loaded or when the cell takes none. */
+  previewFormula: (text: string, at: CellAddress | null) => FormulaPreview | null;
   getRawFormulaOrValue: (rowIndex: number, colIndex: number) => unknown;
   /** Writes formulas as A1 text for the layout of an export. Rows pass through in positional mode. */
   prepareRowsForExport: (rows: GridRow<T>[], columns: ColumnDef<T>[]) => GridRow<T>[];
@@ -240,6 +255,13 @@ export interface UseCobaltGridOptions<T = Record<string, unknown>> extends GridO
   onBeforeCellChange?: (params: BeforeCellChangeParams<T>) => BeforeCellChangeResult;
   /** What to do with typed or pasted values a validator or the unreadable-entry check rejects. Default `'keep'`. */
   invalidEdits?: InvalidEdits;
+  /**
+   * Asked about each typed or pasted formula, after the built-in check that it can be read. Return a
+   * message, or `false`, to refuse it. Anything else passes it. What a refusal does follows `invalidEdits`.
+   */
+  validateFormula?: (params: ValidateFormulaParams<T>) => string | false | null | void;
+  /** The text for a formula that cannot be read, given the reason, or for one `validateFormula` refused without a message, given an empty reason. English when omitted. */
+  formulaProblemMessage?: (detail: string) => string;
   /**
    * Fired after rows are added, removed, moved or re-keyed, including by undo and redo
    * (source `'undo'` or `'redo'`). Cell edits are not reported.
@@ -750,6 +772,22 @@ export function useCobaltGrid<T = Record<string, unknown>>(
   const invalidEditsRef = useRef(options.invalidEdits);
   invalidEditsRef.current = options.invalidEdits;
 
+  // Reading and working out typed formulas lives in the formula help part. Without it a formula is not read, and the check is only `validateFormula`.
+  const entryRef = useRef<FormulaEntryContext<T>>(null as unknown as FormulaEntryContext<T>);
+  entryRef.current = { formulaEngine, engine, sheet, provider, stable, options };
+  const formulaProblem = useCallback(
+    (text: string, row: GridRow<T>, col: ColumnDef<T>) => formulaAssistPart.get()?.entryProblem(entryRef.current, text, row, col) ?? null,
+    []
+  );
+  const previewFormula = useCallback(
+    (text: string, at: CellAddress | null) => formulaAssistPart.get()?.entryPreview(entryRef.current, text, at) ?? null,
+    []
+  );
+  const checksFormulas = options.invalidEdits && options.invalidEdits !== 'keep';
+  useEffect(() => {
+    if (checksFormulas) formulaAssistPart.request();
+  }, [checksFormulas]);
+
   /**
    * THE GATE. Every change a user makes goes through here before it is written: the editor, formula
    * bar, toggle, paste, cut, clear, fill, undo, redo and row edit. It runs `onBeforeCellChange`, then
@@ -766,6 +804,7 @@ export function useCobaltGrid<T = Record<string, unknown>>(
           mode: invalidEditsRef.current,
           readOnly: engine.getState().readOnly,
           unreadable: (col) => unreadableMessageRef.current?.(col) ?? createTranslator()(unreadableKey(col)),
+          formula: formulaProblem,
           shown,
         }),
         source,
@@ -774,7 +813,7 @@ export function useCobaltGrid<T = Record<string, unknown>>(
         send
       );
     },
-    [engine, flowGate, sheet, stable]
+    [engine, flowGate, formulaProblem, sheet, stable]
   );
 
   const commitCellEdit = useCallback(
@@ -1446,6 +1485,7 @@ export function useCobaltGrid<T = Record<string, unknown>>(
     history,
     audit,
     getEvaluatedValue,
+    previewFormula,
     getRawFormulaOrValue,
     prepareRowsForExport,
     valuesForExport,

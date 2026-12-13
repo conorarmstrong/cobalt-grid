@@ -630,6 +630,16 @@ export class FormulaSheet<T = Record<string, unknown>> {
     return bindFormulaReferences(typed, this.#recordRows(), this.#viewCols, this.#foreignNow());
   }
 
+  /**
+   * Reads formula text as typed in the view, without storing it, and works it out as if `row` and
+   * `col` held it. `ok: false` carries the reason when the text cannot be read. A formula that reads
+   * but fails, such as `=1/0`, is `ok: true` with a `FormulaError` as `value`. Give the sheet its data
+   * and view first. `value` is `FORMULA_PENDING` until an engine is attached. With `evaluate: false` it only reads.
+   */
+  probe(typed: string, row: GridRow<T>, col: ColumnDef<T>, evaluate = true): { ok: true; value: unknown } | { ok: false; message: string } {
+    return this.#evaluator ? this.#evaluator.probe(row, col, this.bind(typed), evaluate) : { ok: true, value: FORMULA_PENDING };
+  }
+
   /** The text to store for a cell that already holds a formula, for comparing with a new entry. */
   stored(row: GridRow<T>, col: ColumnDef<T>): string | undefined {
     return this.boundFormula(row, col);

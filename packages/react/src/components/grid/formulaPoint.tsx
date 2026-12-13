@@ -1,5 +1,7 @@
 import React, { useEffect, useSyncExternalStore } from 'react';
 import { formulaAssistPart } from '../lazyParts.js';
+import type { CellAddress } from '@cobalt-grid/core';
+import type { FormulaPreview } from '../../hooks/useCobaltGrid.js';
 import type { Translate } from './locale.js';
 
 // The part of formula editing that is there from the first draw: a holder for the text being
@@ -42,6 +44,8 @@ export interface FormulaAssistContext {
   functions: () => string[];
   /** Named ranges */
   names: () => string[];
+  /** Reads and works out typed formula text for the cell being edited, storing nothing. Null when it cannot say yet. */
+  preview: (text: string) => FormulaPreview | null;
   t: Translate;
 }
 
@@ -67,12 +71,29 @@ export interface FormulaAssistProps {
   keys: React.MutableRefObject<((e: React.KeyboardEvent) => boolean) | null>;
 }
 
-/** Suggestions, the argument hint and the click-to-insert hook for one open formula editor */
-export function LazyFormulaAssist(props: FormulaAssistProps) {
+/** The formula help code, asked for on first use and once loaded */
+function useAssistPart() {
   useSyncExternalStore(formulaAssistPart.subscribe, formulaAssistPart.status, idle);
   useEffect(() => {
     formulaAssistPart.request();
   }, []);
-  const part = formulaAssistPart.get();
+  return formulaAssistPart.get();
+}
+
+/** Suggestions, the argument hint and the click-to-insert hook for one open formula editor */
+export function LazyFormulaAssist(props: FormulaAssistProps) {
+  const part = useAssistPart();
   return part ? <part.FormulaAssist {...props} /> : null;
+}
+
+export interface FormulaPreviewProps {
+  text: string;
+  run: (text: string) => FormulaPreview | null;
+  t: Translate;
+}
+
+/** The result of the formula typed in the formula bar, or why it cannot be read. It shows only while the bar has focus. */
+export function LazyFormulaPreview(props: Omit<FormulaPreviewProps, 'run'> & { at: CellAddress | null; run: (text: string, at: CellAddress | null) => FormulaPreview | null }) {
+  const part = useAssistPart();
+  return part ? <part.FormulaBarPreview {...props} /> : null;
 }

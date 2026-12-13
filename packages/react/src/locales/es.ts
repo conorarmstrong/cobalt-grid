@@ -341,6 +341,8 @@ export const es: LocaleText = {
   pivotNeedsValue: 'Añada un campo a Valores para ver la tabla dinámica.',
   announcePivotMoved: '{field} movido a {area}',
   formulaSuggestions: 'Sugerencias de funciones',
+  formulaProblem: 'The formula cannot be saved. {detail}',
+  formulaPreviewLabel: 'Result of the formula',
   noteLabel: 'Nota de celda',
   noteAdd: 'Añadir nota',
   noteEdit: 'Editar nota',

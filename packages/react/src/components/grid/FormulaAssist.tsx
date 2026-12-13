@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { createPortal } from 'react-dom';
+import { isFormulaError } from '@cobalt-grid/core';
 import { drawnScale, formulasPart } from '@cobalt-grid/core/internal';
 import {
   callContext,
@@ -12,13 +13,70 @@ import {
   suggestNames,
 } from '@cobalt-grid/core/internal/formula-edit';
 import { useIsomorphicLayoutEffect } from '../../hooks/useIsomorphicLayoutEffect.js';
-import type { FormulaAssistProps } from './formulaPoint.js';
+import type { CellAddress } from '@cobalt-grid/core';
+import type { FormulaPreview } from '../../hooks/useCobaltGrid.js';
+export * from './formulaEntry.js';
+import type { FormulaAssistProps, FormulaPreviewProps } from './formulaPoint.js';
 
 // The lazy part of formula editing: suggestions while a name is typed, the arguments of the
 // function the caret is in, and clicking or dragging over cells to put them in the formula.
 
 /** The colour of a reference, from a stylesheet variable so a theme can change it */
 const refColour = (n: number) => `var(--cg-ref-${n + 1})`;
+
+/** A formula's result as short text. A list shows its first value and an ellipsis. */
+export function previewValueText(v: unknown): string {
+  if (isFormulaError(v)) return v.code;
+  if (Array.isArray(v)) return `${previewValueText(Array.isArray(v[0]) ? v[0][0] : v[0])} \u2026`;
+  if (v === undefined || v === null || typeof v === 'symbol') return '';
+  if (typeof v === 'number') return String(Number(v.toPrecision(12)));
+  if (v instanceof Date) return Number.isNaN(v.getTime()) ? '' : v.toLocaleString();
+  return String(v);
+}
+
+/** What the formula typed so far gives, as `= 30`, or the reason it cannot be read. */
+export function FormulaPreviewText({ text, run, t }: FormulaPreviewProps) {
+  const result = run(text);
+  if (!result) return null;
+  if (!result.ok) {
+    return (
+      <span className="cg-formula-preview cg-formula-preview-error" role="status">
+        {result.message}
+      </span>
+    );
+  }
+  const shown = previewValueText(result.value);
+  if (shown === '' && result.value !== '') return null;
+  return (
+    <span className="cg-formula-preview" role="status" aria-label={t('formulaPreviewLabel')}>
+      = {shown}
+    </span>
+  );
+}
+
+/** Shows the preview next to the formula bar's input while the bar has focus. */
+export function FormulaBarPreview({ at, run, text, t }: Omit<FormulaPreviewProps, 'run'> & { at: CellAddress | null; run: (text: string, at: CellAddress | null) => FormulaPreview | null }) {
+  const mark = useRef<HTMLSpanElement>(null);
+  const [focused, setFocused] = useState(false);
+  useEffect(() => {
+    const bar = mark.current?.parentElement;
+    if (!bar) return;
+    const set = () => setFocused(bar.contains(document.activeElement));
+    bar.addEventListener('focusin', set);
+    bar.addEventListener('focusout', set);
+    set();
+    return () => {
+      bar.removeEventListener('focusin', set);
+      bar.removeEventListener('focusout', set);
+    };
+  }, []);
+  return (
+    <>
+      <span ref={mark} hidden />
+      {focused && <FormulaPreviewText text={text} run={(x) => run(x, at)} t={t} />}
+    </>
+  );
+}
 
 export function FormulaAssist({ assist, input, text, apply, keys }: FormulaAssistProps) {
   const { t } = assist;
@@ -226,6 +284,7 @@ export function FormulaAssist({ assist, input, text, apply, keys }: FormulaAssis
         </ul>
       )}
       <div id={hintId} className="cg-formula-hint">
+        <FormulaPreviewText text={text} run={assist.preview} t={t} />
         {sig && ctx.fn ? (
           <span>
             {ctx.fn}(

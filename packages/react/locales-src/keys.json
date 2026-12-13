@@ -337,6 +337,8 @@
     "pivotNeedsValue",
     "announcePivotMoved",
     "formulaSuggestions",
+    "formulaProblem",
+    "formulaPreviewLabel",
     "noteLabel",
     "noteAdd",
     "noteEdit",

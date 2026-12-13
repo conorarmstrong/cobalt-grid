@@ -341,6 +341,8 @@ export const tr: LocaleText = {
   pivotNeedsValue: 'Özet tabloyu görmek için Değerler\'e bir alan ekleyin.',
   announcePivotMoved: '{field} şuraya taşındı: {area}',
   formulaSuggestions: 'İşlev önerileri',
+  formulaProblem: 'The formula cannot be saved. {detail}',
+  formulaPreviewLabel: 'Result of the formula',
   noteLabel: 'Hücre notu',
   noteAdd: 'Not ekle',
   noteEdit: 'Notu düzenle',

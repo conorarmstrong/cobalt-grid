@@ -341,6 +341,8 @@ export const sv: LocaleText = {
   pivotNeedsValue: 'Lägg till ett fält i Värden för att se pivoten.',
   announcePivotMoved: '{field} flyttades till {area}',
   formulaSuggestions: 'Funktionsförslag',
+  formulaProblem: 'The formula cannot be saved. {detail}',
+  formulaPreviewLabel: 'Result of the formula',
   noteLabel: 'Cellanteckning',
   noteAdd: 'Lägg till anteckning',
   noteEdit: 'Redigera anteckning',
