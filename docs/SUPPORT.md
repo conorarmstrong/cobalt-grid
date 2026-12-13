@@ -40,7 +40,7 @@ Support for browsers is rolling. A change that breaks a supported browser is a b
 | Previous major | Security fixes and fixes for data loss, for 6 months after the next major ships |
 | Older majors | Nothing |
 
-Security reports follow [SECURITY.md](SECURITY.md).
+Security reports follow [SECURITY.md](../SECURITY.md).
 
 ### Lockstep releases
 

@@ -86,7 +86,7 @@ The cell snippet gets `{ value, formattedValue, row, column, rowIndex, colIndex 
 
 ## bind:rows
 
-`bind:rows` updates after a cell edit, a paste, a clear, a fill, an undo or a row change. The rows it gives you are `GridRow` objects with an `id` and a `data` field. The grid accepts them back unchanged. Use `$state.raw` for the rows, as above. A deep `$state` wraps every row in a proxy, which the grid does not need.
+`bind:rows` updates after a cell edit, a paste, a clear, a fill, an undo or a row change. The rows it gives you are `GridRow` objects with an `id` and a `data` field. The grid accepts them back unchanged. Use `$state.raw` for the rows, as above. With a deep `$state`, the array you read back is a proxy, not the array the grid gave you. The grid cannot tell its own rows came back, so after every edit it sets the rows again and redraws them. Every row is also wrapped in a proxy, which costs time and memory on a large grid. The grid still works, only slower.
 
 ## Server-side rendering
 
@@ -94,7 +94,7 @@ The wrapper imports the element module with a dynamic `import()` after mount, so
 
 ## Methods
 
-Take the component with `bind:this`. `getElement()` returns the raw `<cobalt-grid>` element, or null before the client has mounted it. `getSelectedRowIds()` and `setSelectedRowIds(ids)` read and assign the ticked rows. The rest are `selectedRowIds`, `setQuickSearch`, `exportCSV`, `exportJSON`, `exportXLSX`, `exportPDF`, `loadFromUrl`, `hydrateFromHtmlTable`, `undo` and `redo`. The four export methods take the same optional options object as the element. `exportXLSX` and `exportPDF` return promises. They throw before the grid is mounted in a browser. `CobaltGridMethods` is the type.
+Take the component with `bind:this`. `getElement()` returns the raw `<cobalt-grid>` element, or null before the client has mounted it. `getSelectedRowIds()` and `setSelectedRowIds(ids)` read and assign the ticked rows. The rest are `setQuickSearch`, `exportCSV`, `exportJSON`, `exportXLSX`, `exportPDF`, `loadFromUrl`, `hydrateFromHtmlTable`, `undo` and `redo`. The four export methods take the same optional options object as the element. `exportXLSX` and `exportPDF` return promises. They throw before the grid is mounted in a browser. `CobaltGridMethods` is the type.
 
 See also [Getting started](../../docs/GETTING_STARTED.md) and the [API reference](../../docs/API.md#framework-packages).
 

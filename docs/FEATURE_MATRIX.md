@@ -266,7 +266,7 @@ Known limits of this check:
 | --- | --- | --- | --- | --- |
 | Themes and CSS styling | Community | Supported | Seven themes, `--cg-*` variables, an automatic light and dark pair, and a theme builder in the demo site. | - |
 | React | Community | Supported | React 18 and 19. | - |
-| Angular, Vue and plain JavaScript | Community | Partial | Through `<cobalt-grid>`, which is virtualised and has the column menu, filters, pinning, paging, range selection and keyboard navigation. It lacks undo, paste, row selection, cell renderers and more. See [Not in the element](API.md#not-in-the-element). Vue has a typed package. Angular has a guide. | 4.24 |
+| Angular, Vue and plain JavaScript | Community | Partial | Through `<cobalt-grid>`, which is virtualised and has the column menu, filters, pinning, paging, range selection and keyboard navigation. It has undo, paste, row selection, a context menu and cell renderers, but lacks charts and more. See [Not in the element](API.md#not-in-the-element). Vue has a typed package. Angular has a guide. | 4.24 |
 | Server-side rendering | Not checked | Supported | Tested with `renderToString`, hydration and a Next.js build. See [Server rendering](SSR.md). | - |
 
 ## Totals

@@ -2,7 +2,7 @@
 
 This page is the contract between a Cobalt Grid client and a server that holds the data. It covers reading rows in blocks, sending edits, acknowledging or rejecting them, pushing accepted changes to every client, and catching up after a gap. Any backend that follows it can serve the grid. It is written so that a server, a client and a test kit can be built separately and still work together.
 
-Related pages: [API reference](API.md), [Architecture](ARCHITECTURE.md), [Roadmap](../ROADMAP.md#phase-3-live-data-and-server-integration).
+Related pages: [API reference](API.md), [Architecture](ARCHITECTURE.md), [Roadmap](../ROADMAP.md).
 
 The words MUST, MUST NOT, SHOULD, SHOULD NOT and MAY are used as in RFC 2119. A rule without one of these words is descriptive.
 
