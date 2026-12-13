@@ -33,31 +33,47 @@ export interface GridFeatures {
   grouping?: boolean;
 }
 
-/** True unless the feature is switched off */
-export const featureOn = (features: GridFeatures | undefined, name: keyof GridFeatures): boolean => features?.[name] !== false;
+/** The grid props each switch takes away */
+const PROPS: Record<string, string> = {
+  menus: 'enableContextMenu enableColumnMenu',
+  columnMenu: 'enableColumnMenu',
+  contextMenu: 'enableContextMenu',
+  charts: 'enableCharts',
+  fillHandle: 'enableFillHandle',
+  find: 'enableFind',
+  filtering: 'showFloatingFilters',
+  grouping: 'showGroupPanel',
+  pinning: 'dragToPin',
+  hiding: 'dragToHide',
+};
+
+/** The props with the switched-off features written into them */
+export function gateProps<P extends { features?: GridFeatures }>(props: P): P {
+  const { features } = props;
+  if (!features) return props;
+  const out: Record<string, unknown> = { ...props };
+  for (const [name, on] of Object.entries(features)) if (on === false) for (const prop of (PROPS[name] ?? '').split(' ')) out[prop] = false;
+  return out as P;
+}
+
+const COLUMN_OPTION = {
+  sorting: 'sortable',
+  filtering: 'filterable',
+  resizing: 'resizable',
+  moving: 'reorderable',
+  pinning: 'pinnable',
+  hiding: 'hideable',
+  grouping: 'groupable',
+} as const;
 
 /**
  * The columns with the switched-off features written into them, so the header, the menus and the
  * engine all see one answer. The same array comes back while no column setting changes.
  */
 export function useFeatureColumns<C extends object>(columns: C[], features: GridFeatures | undefined): C[] {
-  const sorting = featureOn(features, 'sorting');
-  const filtering = featureOn(features, 'filtering');
-  const resizing = featureOn(features, 'resizing');
-  const moving = featureOn(features, 'moving');
-  const pinning = featureOn(features, 'pinning');
-  const hiding = featureOn(features, 'hiding');
-  const grouping = featureOn(features, 'grouping');
-  return useMemo(() => {
-    if (sorting && filtering && resizing && moving && pinning && hiding && grouping) return columns;
-    const off: Record<string, false> = {};
-    if (!sorting) off.sortable = false;
-    if (!filtering) off.filterable = false;
-    if (!resizing) off.resizable = false;
-    if (!moving) off.reorderable = false;
-    if (!pinning) off.pinnable = false;
-    if (!hiding) off.hideable = false;
-    if (!grouping) off.groupable = false;
-    return columns.map((c) => ({ ...c, ...off }));
-  }, [columns, sorting, filtering, resizing, moving, pinning, hiding, grouping]);
+  const off = (Object.keys(COLUMN_OPTION) as (keyof typeof COLUMN_OPTION)[]).filter((k) => features?.[k] === false).join();
+  return useMemo(
+    () => (off ? columns.map((c) => ({ ...c, ...Object.fromEntries(off.split(',').map((k) => [COLUMN_OPTION[k as keyof typeof COLUMN_OPTION], false])) })) : columns),
+    [columns, off]
+  );
 }

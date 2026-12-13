@@ -193,7 +193,7 @@ describe('rowSelectColumn and rowDragColumn', () => {
     expect(util[1].style.width).toBe('38px');
   });
 
-  it('draws the checkbox cell, the header and the handle with your own render', () => {
+  it('draws the checkbox cell and the handle with your own render', () => {
     const m = mount({
       enableRowSelection: true,
       enableRowDrag: true,
@@ -203,17 +203,14 @@ describe('rowSelectColumn and rowDragColumn', () => {
             {String(row.id)}:{selected ? 'on' : 'off'}
           </button>
         ),
-        renderHeader: ({ anySelected, checkbox }) => <span className="my-head">{anySelected ? 'some' : 'none'}{checkbox}</span>,
       },
       rowDragColumn: { render: ({ draggable, handle }) => <span className="my-grip">{draggable ? 'grab' : 'no'}{handle}</span> },
     });
     const picks = qa(m.container, '.my-pick');
     expect(picks[0].textContent).toBe('1:off');
-    expect(q(m.container, '.my-head')?.textContent).toBe('none');
     expect(q(m.container, '.my-grip')?.textContent).toBe('grab');
     click(picks[0]);
     expect(qa(m.container, '.my-pick')[0].textContent).toBe('1:on');
-    expect(q(m.container, '.my-head')?.textContent).toBe('some');
     expect(state(m).selectedRowIds.size).toBe(1);
   });
 });
@@ -258,7 +255,7 @@ describe('groupHeaders', () => {
     const m = mount({ columns: GCOLS, groupHeaders: { icon: (g) => <i className="my-g">{g.level}</i>, onClick, onContextMenu } });
     expect(q(band(m), '.cg-header-icon .my-g')?.textContent).toBe('0');
     click(band(m));
-    expect(onClick.mock.calls[0][0]).toMatchObject({ name: 'Left', key: 'Left', level: 0, span: 2, collapsible: true });
+    expect(onClick.mock.calls[0][0]).toMatchObject({ name: 'Left', key: 'Left', level: 0, collapsible: true });
     // the click still closes the group
     expect(state(m).hiddenColumns.size).toBe(1);
     act(() => {

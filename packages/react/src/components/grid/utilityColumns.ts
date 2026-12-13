@@ -17,26 +17,12 @@ export interface RowSelectCellParams<T = Record<string, unknown>> {
   checkbox: React.ReactNode;
 }
 
-/** What `rowSelectColumn.renderHeader` is given. */
-export interface RowSelectHeaderParams {
-  /** Every selectable row in view order is selected */
-  allSelected: boolean;
-  /** Some row is selected */
-  anySelected: boolean;
-  /** Select or clear every row, as the grid's own box does */
-  toggleAll: (selected: boolean) => void;
-  /** The grid's own select-all box, ready to place */
-  checkbox: React.ReactNode;
-}
-
 /** The width and drawing of the checkbox column. See the `rowSelectColumn` prop. */
 export interface RowSelectColumnOptions<T = Record<string, unknown>> {
   /** Width in pixels. Default 38. */
   width?: number;
   /** Draws the cell of a row in place of the checkbox. The cell keeps its width and position. */
   render?: (params: RowSelectCellParams<T>) => React.ReactNode;
-  /** Draws the header cell in place of the select-all box */
-  renderHeader?: (params: RowSelectHeaderParams) => React.ReactNode;
 }
 
 /** What `rowDragColumn.render` is given, for one row. */

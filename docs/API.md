@@ -896,9 +896,8 @@ The switches are not in the element. Use the column options and the attributes t
 | --- | --- | --- |
 | `width` | `number` | Width in pixels. 38 for the checkbox column and 30 for the drag column. |
 | `render` | function | The content of each row's cell, in place of the checkbox or the grip. The cell keeps its width, its position and, for the drag column, its drag source. |
-| `renderHeader` | function | Checkbox column only. The content of the header cell, in place of the select-all box. |
 
-`RowSelectColumnOptions.render` gets `RowSelectCellParams`: `row`, `rowIndex`, `selected`, `indeterminate`, `selectable`, `toggle(shiftKey?)` and `checkbox`, the grid's own box, ready to place. `renderHeader` gets `RowSelectHeaderParams`: `allSelected`, `anySelected`, `toggleAll(selected)` and `checkbox`. `RowDragColumnOptions.render` gets `RowDragCellParams`: `row`, `rowIndex`, `draggable` and `handle`, the grid's grip or null. A render function is read when a row is drawn, so pass one that keeps its identity.
+`RowSelectColumnOptions.render` gets `RowSelectCellParams`: `row`, `rowIndex`, `selected`, `indeterminate`, `selectable`, `toggle(shiftKey?)` and `checkbox`, the grid's own box, ready to place. `RowDragColumnOptions.render` gets `RowDragCellParams`: `row`, `rowIndex`, `draggable` and `handle`, the grid's grip or null. A render function is read when a row is drawn, so pass one that keeps its identity.
 
 ### Group header options
 
@@ -914,7 +913,7 @@ The switches are not in the element. Use the column options and the attributes t
 | `onClick(params, event)` | A click on a group header. A group that can close still closes. |
 | `onContextMenu(params, event)` | A right click. The browser menu is stopped, so open your own. |
 
-`render` gets `GroupHeaderRenderParams`, which is `GroupHeaderParams` and `chevron`. `GroupHeaderParams` holds `name`, the one shown, `originalName`, `key`, `level`, `span`, `columnKeys`, `collapsible`, `collapsed`, `toggle()` and `startRename()`. A group's `key` is its name, and for a nested group the names of it and its parents joined as the engine's `groupKeyAt` joins them. A rename changes what is drawn. It does not change `groupHeader` on the columns or the export.
+`render` gets `GroupHeaderRenderParams`, which is `GroupHeaderParams` and `chevron`. `GroupHeaderParams` holds `name`, the one shown, `key`, `level`, `collapsible`, `collapsed` and `toggle()`. A group's `key` is its name, and for a nested group the names of it and its parents joined as the engine's `groupKeyAt` joins them. A rename changes what is drawn. It does not change `groupHeader` on the columns or the export.
 
 ### Long text
 

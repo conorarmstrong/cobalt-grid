@@ -4,7 +4,6 @@ import { getCellValue, isCellEditable } from '@cobalt-grid/core';
 import { Icon } from './icons.js';
 import { ClearButton } from './ClearButton.js';
 import { isStartHalf, utilityCellStyle, type ColumnLayout } from './layout.js';
-import type { RowSelectColumnOptions } from './utilityColumns.js';
 import type { GroupHeaderOptions } from './groupHeaders.js';
 import type { Translate } from './locale.js';
 import type { CobaltGridColumn } from './GridRow.js';
@@ -35,12 +34,10 @@ export interface HeaderContext<T> {
   selectAllCells?: () => void;
   /** Select a column's cells from its header, for `selectColumnOnHeaderClick`. Returns true when it did. */
   selectColumn?: (colIndex: number, mods: { shiftKey: boolean; ctrlKey: boolean; metaKey: boolean }) => boolean;
-  /** Keeps or clears a new name for a group header. `undefined` restores the original. */
-  renameGroup?: (key: string, name: string | undefined) => void;
+  /** Keeps a new name for a group header */
+  renameGroup?: (key: string, name: string) => void;
   /** Set by the group header row: opens a group's name for editing */
   beginGroupRename?: (key: string) => void;
-  /** Draws the header cell of the checkbox column, from `rowSelectColumn.renderHeader` */
-  renderSelectHeader?: RowSelectColumnOptions['renderHeader'];
   /** Sets every editable cell of a boolean column in the filtered rows, from its check-all box */
   checkAll?: (col: ColumnDef<T>, checked: boolean) => void;
 }
@@ -543,23 +540,18 @@ function HeaderInner<T>({
           corner: (
             <button type="button" className="cg-rn-corner" tabIndex={-1} aria-label={t('rowNumbersCorner')} title={t('rowNumbersCorner')} onClick={() => ctx.selectAllCells?.()} />
           ),
-          select: single ? null : (() => {
-            const box = (
-              <input
-                type="checkbox"
-                className="cg-checkbox"
-                aria-label={t('selectAllRows')}
-                checked={allSelected}
-                ref={(el) => {
-                  if (el) el.indeterminate = anySelected && !allSelected;
-                }}
-                onChange={(e) => engine.selectAllRows(e.target.checked)}
-              />
-            );
-            return ctx.renderSelectHeader
-              ? ctx.renderSelectHeader({ allSelected, anySelected, toggleAll: (on) => engine.selectAllRows(on), checkbox: box })
-              : box;
-          })(),
+          select: single ? null : (
+            <input
+              type="checkbox"
+              className="cg-checkbox"
+              aria-label={t('selectAllRows')}
+              checked={allSelected}
+              ref={(el) => {
+                if (el) el.indeterminate = anySelected && !allSelected;
+              }}
+              onChange={(e) => engine.selectAllRows(e.target.checked)}
+            />
+          ),
         })}
         {zones(renderHeaderCell)}
       </div>

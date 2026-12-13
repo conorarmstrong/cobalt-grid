@@ -47,7 +47,7 @@ import { useControlledGridState, type CobaltGridControlledProps } from '../hooks
 import { useAutoRowHeight, type RowMeasurer } from '../hooks/useAutoRowHeight.js';
 import { useRowOptions } from '../hooks/useRowOptions.js';
 import { useDirection } from '../hooks/useDirection.js';
-import { featureOn, useFeatureColumns, type GridFeatures } from './grid/features.js';
+import { gateProps, useFeatureColumns, type GridFeatures } from './grid/features.js';
 import type { GroupHeaderOptions } from './grid/groupHeaders.js';
 import type { RowDragColumnOptions, RowSelectColumnOptions } from './grid/utilityColumns.js';
 import { useResolvedColumns } from '../hooks/useColumnSettings.js';
@@ -716,19 +716,19 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
     style,
     showToolbar = true,
     showFormulaBar = false,
-    showFloatingFilters: showFloatingFiltersIn = false,
+    showFloatingFilters = false,
     showStatusBar = true,
-    showGroupPanel: showGroupPanelIn = false,
-    enableContextMenu: enableContextMenuIn = true,
-    enableColumnMenu: enableColumnMenuIn = true,
+    showGroupPanel = false,
+    enableContextMenu = true,
+    enableColumnMenu = true,
     enableColumnTotals = false,
-    enableCharts: enableChartsIn = true,
+    enableCharts = true,
     enableRowSelection = false,
     enableCellTextSelection = false,
     enableRowDrag = false,
-    enableFillHandle: enableFillHandleIn = true,
+    enableFillHandle = true,
     clipboardJson,
-    enableFind: enableFindIn = false,
+    enableFind = false,
     highlightHoveredColumn = false,
     rowHeight,
     zoom: zoomProp,
@@ -801,8 +801,8 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
     groupHeaderHeight,
     floatingFilterHeight,
     autoSizeOptions,
-    dragToPin: dragToPinIn = false,
-    dragToHide: dragToHideIn = false,
+    dragToPin = false,
+    dragToHide = false,
     features,
     rowSelectColumn,
     rowDragColumn,
@@ -810,17 +810,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
     groupHeaders,
     initialViewportSize,
     ...restProps
-  } = props;
-  const menusOn = featureOn(features, 'menus');
-  const enableContextMenu = enableContextMenuIn && menusOn && featureOn(features, 'contextMenu');
-  const enableColumnMenu = enableColumnMenuIn && menusOn && featureOn(features, 'columnMenu');
-  const enableCharts = enableChartsIn && featureOn(features, 'charts');
-  const enableFillHandle = enableFillHandleIn && featureOn(features, 'fillHandle');
-  const enableFind = enableFindIn && featureOn(features, 'find');
-  const showFloatingFilters = showFloatingFiltersIn && featureOn(features, 'filtering');
-  const showGroupPanel = showGroupPanelIn && featureOn(features, 'grouping');
-  const dragToPin = dragToPinIn && featureOn(features, 'pinning');
-  const dragToHide = dragToHideIn && featureOn(features, 'hiding');
+  } = gateProps(props);
   const { options: gridOptions, root: rootAttrs, grid: gridAttrs } = splitPassThrough(restProps);
   const rootProps = props.rootProps;
   const autoColsRef = useRef<CobaltGridColumn<T>[]>(EMPTY_COLUMNS as CobaltGridColumn<T>[]);
@@ -2009,10 +1999,11 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
   rowCtx.renderFullWidthRow = props.renderFullWidthRow;
   rowCtx.measureDetail = state.masterDetail.autoDetailHeight ? (id, h) => engine.setDetailHeight(id, h) : undefined;
   rowCtx.toggleRowSelected = rowSelect.toggle;
-  rowCtx.openReader = (rowIndex, colIndex, anchor) => {
-    const r = anchor.getBoundingClientRect();
-    setPopover({ kind: 'reader', x: rtl ? r.right : r.left, y: r.bottom + 2, rowIndex, colIndex, opener: anchor });
+  const openReader = (rowIndex: number, colIndex: number, anchor: HTMLElement | null, opener?: HTMLElement) => {
+    const r = (anchor ?? rootRef.current)!.getBoundingClientRect();
+    setPopover({ kind: 'reader', x: rtl ? r.right : r.left, y: r.bottom + 2, rowIndex, colIndex, opener });
   };
+  rowCtx.openReader = (rowIndex, colIndex, anchor) => openReader(rowIndex, colIndex, anchor, anchor);
   rowCtx.copyCell = (rowIndex, colIndex) => {
     const cell = { rowIndex, colIndex };
     const text = clipboardText({ start: cell, end: cell }, 'copy');
@@ -2048,7 +2039,6 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
   headerCtx.draggingColumn = draggingColumn;
   headerCtx.rtl = rtl;
   headerCtx.selectAllCells = rowNumbersApi.selectAllCells;
-  headerCtx.renderSelectHeader = rowSelectColumn?.renderHeader as HeaderContext<T>['renderSelectHeader'];
   headerCtx.selectColumn = selectColumnOnHeaderClick ? columnSelectApi.selectColumn : undefined;
   headerCtx.checkAll = (col, checked) => {
     const s = stateRef.current;
@@ -2060,13 +2050,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
       .map((r) => ({ rowId: r.id, colKey: col.key, value: checked }));
     if (edits.length > 0) commitCellEdits(edits, 'Cell Edit', undefined, 'toggle');
   };
-  headerCtx.renameGroup = (key, name) =>
-    setGroupNames((prev) => {
-      const next = { ...prev };
-      if (name === undefined) delete next[key];
-      else next[key] = name;
-      return next;
-    });
+  headerCtx.renameGroup = (key, name) => setGroupNames((prev) => ({ ...prev, [key]: name }));
   headerCtx.autoSize = (key) => autoSizeAsked([key]);
   headerCtx.openMenu = (column, anchor, tab) =>
     setPopover({ kind: 'column', x: rtl ? anchor.right : anchor.left, y: anchor.bottom + 4, column, tab });
@@ -2643,8 +2627,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
     }
     if (key === 'Enter' && e.altKey && !mod && !e.shiftKey && (col as CobaltGridColumn<T> | undefined)?.longText && row && row.kind !== 'group') {
       e.preventDefault();
-      const rect = document.getElementById(`${gridId}-active`)?.getBoundingClientRect() ?? e.currentTarget.getBoundingClientRect();
-      setPopover({ kind: 'reader', x: rtl ? rect.right : rect.left, y: rect.bottom + 2, rowIndex: active.rowIndex, colIndex: active.colIndex });
+      openReader(active.rowIndex, active.colIndex, document.getElementById(`${gridId}-active`));
       return;
     }
     if (act('startEdit', key === 'Enter' || key === 'F2')) {
@@ -3498,7 +3481,7 @@ function StatusBar<T>({ state, engine, t, locale, stats, loading, zoom, onZoom, 
 
 export type { CellRendererParams, GroupRowRendererParams, CellEditorParams, CobaltGridColumn, EditMove, FilterComponentParams, HeaderButton } from './grid/GridRow.js';
 export type { GridFeatures } from './grid/features.js';
-export type { RowDragCellParams, RowDragColumnOptions, RowSelectCellParams, RowSelectColumnOptions, RowSelectHeaderParams } from './grid/utilityColumns.js';
+export type { RowDragCellParams, RowDragColumnOptions, RowSelectCellParams, RowSelectColumnOptions } from './grid/utilityColumns.js';
 export type { GroupHeaderOptions, GroupHeaderParams, GroupHeaderRenderParams } from './grid/groupHeaders.js';
 export type { HeaderComponentParams } from './grid/HeaderComponent.js';
 export type { MenuEntry } from './grid/Menus.js';

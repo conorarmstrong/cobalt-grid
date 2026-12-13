@@ -4,23 +4,15 @@ import type React from 'react';
 export interface GroupHeaderParams {
   /** The name shown: the user's rename if there is one, else the column's `groupHeader` name */
   name: string;
-  /** The name the columns give it */
-  originalName: string;
   /** Names the group and its parents, to key `names` and the collapsed state */
   key: string;
   /** The row of group headers: 0 is the outermost */
   level: number;
-  /** How many columns the cell spans */
-  span: number;
-  /** The keys of the columns under the group */
-  columnKeys: string[];
   /** The group has more than one column, so it can close */
   collapsible: boolean;
   collapsed: boolean;
   /** Close or open the group */
   toggle: () => void;
-  /** Open the name for editing. Does nothing unless `rename` is on. */
-  startRename: () => void;
 }
 
 /** What a custom group header is given. */
