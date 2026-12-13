@@ -54,6 +54,10 @@
     "minified": 4200,
     "gzip": 1950
   },
+  "mcp": {
+    "minified": 12200,
+    "gzip": 4950
+  },
   "dom base css": {
     "minified": 44000,
     "gzip": 7600

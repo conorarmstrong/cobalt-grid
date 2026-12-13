@@ -55,8 +55,8 @@ describe('mcp server', () => {
     expect((handleMessage(store, { method: 'ping' }) as { error: { code: number } }).error.code).toBe(-32600);
   });
 
-  it('lists four tools', () => {
-    expect(call('tools/list').result.tools.map((t: { name: string }) => t.name)).toEqual(['list_docs', 'get_doc', 'search_docs', 'find_api']);
+  it('lists five tools', () => {
+    expect(call('tools/list').result.tools.map((t: { name: string }) => t.name)).toEqual(['list_docs', 'get_doc', 'search_docs', 'find_api', 'get_example']);
   });
 
   it('finds an API name exactly, before partial matches', () => {

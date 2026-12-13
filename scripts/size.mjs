@@ -31,6 +31,8 @@ const packages = {
   preact: { entry: 'packages/preact/src/index.ts' },
   lit: { entry: 'packages/lit/src/index.ts' },
   dom: { entry: 'packages/dom/src/index.ts' },
+  // A command-line tool for Node: the bundle of its entry point, without the docs it serves
+  mcp: { entry: 'packages/mcp/src/cli.ts', node: true },
   // The partial Ivy build, as a consumer installs it: the source needs the Angular compiler
   angular: { entry: 'packages/angular/dist/index.js' },
 };
@@ -90,7 +92,7 @@ async function eagerInputs(options) {
   return Object.values(metafile.outputs)[0].inputs;
 }
 
-for (const [name, { entry, code, firstLoad: split, svelte }] of Object.entries(packages)) {
+for (const [name, { entry, code, firstLoad: split, svelte, node }] of Object.entries(packages)) {
   const options = {
     ...(code
       ? { stdin: { contents: code, resolveDir: root } }
@@ -104,7 +106,7 @@ for (const [name, { entry, code, firstLoad: split, svelte }] of Object.entries(p
     minify: true,
     write: false,
     format: 'esm',
-    platform: 'browser',
+    platform: node ? 'node' : 'browser',
     target: 'es2022',
     legalComments: 'none',
     external: ['react', 'react-dom', 'react/jsx-runtime', 'vue', 'svelte', 'svelte/*', 'solid-js', 'solid-js/*', 'preact', 'preact/*', 'lit', 'lit/*', '@angular/*', 'rxjs', '@cobalt-grid/web-components'],

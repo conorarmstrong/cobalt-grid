@@ -1,4 +1,5 @@
 import type { Doc, DocStore } from './docs.js';
+import type { ExampleStore } from './examples.js';
 
 export type JsonRpcId = string | number | null;
 
@@ -19,7 +20,7 @@ export interface JsonRpcResponse {
 /** The protocol versions this server can speak. The first is the newest. */
 export const PROTOCOL_VERSIONS = ['2025-06-18', '2025-03-26', '2024-11-05'];
 
-export const SERVER_INFO = { name: 'cobalt-grid-docs', version: '1.3.0' };
+export const SERVER_INFO = { name: 'cobalt-grid-docs', version: '1.6.5' };
 
 const URI_PREFIX = 'cobalt-grid-docs:///';
 
@@ -70,6 +71,20 @@ const TOOLS = [
       additionalProperties: false,
     },
   },
+  {
+    name: 'get_example',
+    description:
+      'Returns starter or demo code for a feature, with its source path in the repository. Give a feature name or keywords, for example "server-side rows", "spreadsheet formulas" or "tanstack query". Returns the best three matches.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        query: { type: 'string', description: 'A feature name or keywords.' },
+        limit: { type: 'integer', minimum: 1, maximum: 5, description: 'Default 3.' },
+      },
+      required: ['query'],
+      additionalProperties: false,
+    },
+  },
 ];
 
 type ToolResult = { content: Array<{ type: 'text'; text: string }>; isError?: boolean };
@@ -95,7 +110,7 @@ function snippet(s: string, max = 280): string {
   return flat.length > max ? `${flat.slice(0, max)}...` : flat;
 }
 
-function callTool(store: DocStore, name: string, args: Record<string, unknown>): ToolResult {
+function callTool(store: DocStore, examples: ExampleStore | undefined, name: string, args: Record<string, unknown>): ToolResult {
   switch (name) {
     case 'list_docs':
       return text(store.docs.map((d) => `${d.name}: ${d.title} (${d.text.length} characters)`).join('\n'));
@@ -126,6 +141,18 @@ function callTool(store: DocStore, name: string, args: Record<string, unknown>):
       if (hits.length === 0) return text(`"${String(args.name)}" is not in the API reference. Try search_docs.`);
       return text(hits.map((h) => `${h.name}  [${h.doc} > ${h.section}]\n${h.line}`).join('\n\n'));
     }
+    case 'get_example': {
+      const query = str(args.query, 'query');
+      if (!examples || examples.examples.length === 0) return text('No examples are available in this install.', true);
+      const limit = typeof args.limit === 'number' ? Math.min(5, Math.max(1, Math.floor(args.limit))) : 3;
+      const hits = examples.search(query, limit);
+      if (hits.length === 0) return text(`No example matches "${query}". Try search_docs.`);
+      return text(
+        hits
+          .map((e) => `${e.title} (${e.kind})\nSource: ${e.path}${e.trimmed ? ' (part of the file)' : ''}\n\n\`\`\`${/\.html$/.test(e.path) ? 'html' : 'tsx'}\n${e.code}\n\`\`\``)
+          .join('\n\n'),
+      );
+    }
     default:
       throw new RpcError(-32602, `Unknown tool: ${name}`);
   }
@@ -139,7 +166,7 @@ function headings(doc: Doc): string {
 }
 
 /** Handles one request. Returns nothing for a notification. */
-export function handleMessage(store: DocStore, msg: unknown): JsonRpcResponse | undefined {
+export function handleMessage(store: DocStore, msg: unknown, examples?: ExampleStore): JsonRpcResponse | undefined {
   if (typeof msg !== 'object' || msg === null || Array.isArray(msg) || (msg as JsonRpcRequest).jsonrpc !== '2.0' || typeof (msg as JsonRpcRequest).method !== 'string') {
     return { jsonrpc: '2.0', id: null, error: { code: -32600, message: 'Invalid request' } };
   }
@@ -147,7 +174,7 @@ export function handleMessage(store: DocStore, msg: unknown): JsonRpcResponse | 
   const isNotification = req.id === undefined;
   const params = req.params && typeof req.params === 'object' ? req.params : {};
   try {
-    const result = dispatch(store, req.method, params);
+    const result = dispatch(store, req.method, params, examples);
     return isNotification ? undefined : { jsonrpc: '2.0', id: req.id as JsonRpcId, result };
   } catch (e) {
     if (isNotification) return undefined;
@@ -156,7 +183,7 @@ export function handleMessage(store: DocStore, msg: unknown): JsonRpcResponse | 
   }
 }
 
-function dispatch(store: DocStore, method: string, params: Record<string, unknown>): unknown {
+function dispatch(store: DocStore, method: string, params: Record<string, unknown>, examples?: ExampleStore): unknown {
   switch (method) {
     case 'initialize': {
       const asked = typeof params.protocolVersion === 'string' ? params.protocolVersion : '';
@@ -164,7 +191,7 @@ function dispatch(store: DocStore, method: string, params: Record<string, unknow
         protocolVersion: PROTOCOL_VERSIONS.includes(asked) ? asked : PROTOCOL_VERSIONS[0],
         capabilities: { tools: {}, resources: {} },
         serverInfo: SERVER_INFO,
-        instructions: 'Use find_api before writing a Cobalt Grid prop, method or type name. Use search_docs for how-to questions.',
+        instructions: 'Use find_api before writing a Cobalt Grid prop, method or type name. Use search_docs for how-to questions. Use get_example for starter or demo code.',
       };
     }
     case 'notifications/initialized':
@@ -177,7 +204,7 @@ function dispatch(store: DocStore, method: string, params: Record<string, unknow
     case 'tools/call': {
       const args = params.arguments && typeof params.arguments === 'object' ? (params.arguments as Record<string, unknown>) : {};
       try {
-        return callTool(store, str(params.name, 'name'), args);
+        return callTool(store, examples, str(params.name, 'name'), args);
       } catch (e) {
         // A bad argument is the caller's mistake. The protocol returns it as a result the model can read.
         if (e instanceof RpcError && e.code === -32602 && TOOLS.some((t) => t.name === params.name)) return text(e.message, true);

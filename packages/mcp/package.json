@@ -1,16 +1,22 @@
 {
   "name": "@cobalt-grid/mcp",
-  "version": "1.3.0",
-  "private": true,
+  "version": "1.6.5",
   "description": "A Model Context Protocol server over stdio that serves the Cobalt Grid docs and API names to coding assistants. No dependencies.",
+  "keywords": [
+    "mcp",
+    "model-context-protocol",
+    "data-grid",
+    "docs",
+    "llm"
+  ],
   "author": "Conor Armstrong",
   "license": "MIT",
   "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
   "bin": {
     "cobalt-grid-mcp": "./dist/cli.js"
   },
-  "main": "./dist/index.js",
-  "types": "./dist/index.d.ts",
   "exports": {
     ".": {
       "types": "./dist/index.d.ts",
@@ -23,8 +29,11 @@
     "dist"
   ],
   "scripts": {
-    "build": "tsc -p tsconfig.json",
+    "build": "tsc -p tsconfig.json && node scripts/bundle.mjs",
     "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "publishConfig": {
+    "access": "public"
   },
   "engines": {
     "node": ">=22.0.0"
@@ -33,5 +42,9 @@
     "type": "git",
     "url": "git+https://github.com/conorarmstrong/cobalt-grid.git",
     "directory": "packages/mcp"
+  },
+  "homepage": "https://github.com/conorarmstrong/cobalt-grid#readme",
+  "bugs": {
+    "url": "https://github.com/conorarmstrong/cobalt-grid/issues"
   }
 }

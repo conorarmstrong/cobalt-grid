@@ -3,22 +3,17 @@ import { existsSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { DocStore } from './docs.js';
+import { ExampleStore } from './examples.js';
+import { resolvePaths } from './paths.js';
 import { handleMessage } from './server.js';
 
-function docsDir(): string {
-  const i = process.argv.indexOf('--docs');
-  if (i >= 0 && process.argv[i + 1]) return path.resolve(process.argv[i + 1]);
-  if (process.env.COBALT_GRID_DOCS) return path.resolve(process.env.COBALT_GRID_DOCS);
-  // From a clone: packages/mcp/dist/cli.js is three levels below the repository root.
-  return path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', '..', 'docs');
-}
-
-const dir = docsDir();
-if (!existsSync(dir)) {
-  process.stderr.write(`Docs folder not found: ${dir}\nPass --docs <folder> or set COBALT_GRID_DOCS.\n`);
+const paths = resolvePaths(process.argv, process.env, path.dirname(fileURLToPath(import.meta.url)));
+if (!existsSync(paths.docsDir)) {
+  process.stderr.write(`Docs folder not found: ${paths.docsDir}\nPass --docs <folder> or set COBALT_GRID_DOCS.\n`);
   process.exit(1);
 }
-const store = new DocStore(dir);
+const store = new DocStore(paths.docsDir);
+const examples = new ExampleStore(paths.examplesRoot);
 
 // One JSON message per line, in both directions. Logs go to stderr only.
 let buffer = '';
@@ -32,7 +27,7 @@ process.stdin.on('data', (chunk: string) => {
     if (!line) continue;
     let reply;
     try {
-      reply = handleMessage(store, JSON.parse(line));
+      reply = handleMessage(store, JSON.parse(line), examples);
     } catch {
       reply = { jsonrpc: '2.0' as const, id: null, error: { code: -32700, message: 'Parse error' } };
     }

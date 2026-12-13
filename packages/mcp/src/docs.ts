@@ -69,15 +69,16 @@ export class DocStore {
   private apiIndex: ApiHit[] | null = null;
 
   /**
-   * `docsDir` is the repository's `docs` folder. A skill file at `../skills/cobalt-grid/SKILL.md`
-   * is served too when it exists.
+   * `docsDir` is the repository's `docs` folder, or the copy bundled in a package. A skill file at
+   * `../skills/cobalt-grid/SKILL.md` is served too when it exists. In the bundled copy the skill is
+   * inside the folder, at `skills/cobalt-grid/SKILL.md`.
    */
   constructor(readonly docsDir: string) {
     const files: Array<{ name: string; full: string }> = walk(docsDir)
       .filter((n) => !n.startsWith('handoffs/') && !n.startsWith('assets/'))
       .map((name) => ({ name, full: path.join(docsDir, name) }));
     const skill = path.join(docsDir, '..', 'skills', 'cobalt-grid', 'SKILL.md');
-    if (existsSync(skill)) files.push({ name: 'skills/cobalt-grid/SKILL.md', full: skill });
+    if (existsSync(skill) && !files.some((f) => f.name === 'skills/cobalt-grid/SKILL.md')) files.push({ name: 'skills/cobalt-grid/SKILL.md', full: skill });
     for (const f of files) {
       const text = readFileSync(f.full, 'utf8');
       const sections = splitSections(f.name, text);
