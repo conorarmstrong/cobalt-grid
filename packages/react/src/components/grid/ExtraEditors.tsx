@@ -469,7 +469,8 @@ function MultiSelect({ params, t }: { params: Params; t: Translate }) {
 
 /** The editor a column's `editor` names */
 export function ExtraEditor({ params, t }: { params: Params; t: Translate }) {
-  switch ((params.column as CobaltGridColumn<unknown>).editor) {
+  const col = params.column as CobaltGridColumn<unknown>;
+  switch (col.editor ?? (col.longText ? 'largeText' : undefined)) {
     case 'largeText':
       return <LargeText params={params} t={t} />;
     case 'slider':

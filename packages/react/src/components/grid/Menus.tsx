@@ -1,3 +1,4 @@
+import { LongTextReader } from './LongTextReader.js';
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
@@ -165,6 +166,7 @@ export { MenuList, type MenuEntry } from './menuTree.js';
 export { pinMenuItems, pinnedRowMenu } from './pinMenus.js';
 export { contextItems, exportItems } from './popupMenus.js';
 export { FloatingOperatorFilter } from './FloatingOperator.js';
+
 
 // ==================== FILTER PANEL ====================
 
@@ -683,5 +685,15 @@ export function ColumnMenu<T>({
       {tab === 'filter' && <FilterPanel column={column} engine={engine} state={state} t={t} locale={locale} onClose={onClose} />}
       {tab === 'columns' && <ColumnsPanel engine={engine} state={state} t={t} />}
     </div>
+  );
+}
+
+/** The pop-up that shows a `longText` cell in full. */
+export function ReaderPopover(props: Omit<PopoverProps, 'children' | 'className'> & { text: string; editable: boolean; onEdit: () => void; t: Translate }) {
+  const { text, editable, onEdit, t, ...popover } = props;
+  return (
+    <Popover {...popover} className="cg-reader">
+      <LongTextReader text={text} editable={editable} onEdit={onEdit} onClose={popover.onClose} t={t} />
+    </Popover>
   );
 }

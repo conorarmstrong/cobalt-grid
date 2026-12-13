@@ -10,6 +10,8 @@ export const CORE_LOCALE_TEXT = {
   clearInput: 'Clear text',
   checkAll: 'Check all',
   copyCell: 'Copy cell',
+  showFullText: 'Show all text',
+  renameGroup: 'Group name',
   undo: 'Undo',
   redo: 'Redo',
   chart: 'Chart',

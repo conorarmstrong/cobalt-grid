@@ -1,9 +1,11 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { groupBands, type ColumnDef, type GridState } from '@cobalt-grid/core';
 import { Icon } from './icons.js';
 import type { ColumnLayout } from './layout.js';
 import { headerCellId, bandLevelName, type HeaderFocusTarget } from './headerFocus.js';
 import type { HeaderContext } from './Header.js';
+import type { GroupHeaderOptions } from './groupHeaders.js';
+import { columnsPart } from '../lazyParts.js';
 
 interface HeaderBandsProps<T> {
   layout: ColumnLayout<T>;
@@ -12,6 +14,8 @@ interface HeaderBandsProps<T> {
   ctx: HeaderContext<T>;
   gridId: string;
   headerFocus: HeaderFocusTarget | null;
+  groupHeaders?: GroupHeaderOptions;
+  groupNames?: Record<string, string>;
   /** The cells at the start of a header row: the drag and select columns. */
   leading: () => React.ReactNode;
 }
@@ -21,8 +25,19 @@ interface HeaderBandsProps<T> {
  * spans the neighbouring columns that share the group. A group of more than one column can be
  * collapsed to its first column.
  */
-export function HeaderBands<T>({ layout, collapsedGroups, ctx, gridId, headerFocus, leading }: HeaderBandsProps<T>) {
+export function HeaderBands<T>({ layout, collapsedGroups, ctx, gridId, headerFocus, groupHeaders, groupNames, leading }: HeaderBandsProps<T>) {
   const n = layout.columns.length;
+  // With `groupHeaders`, the code for icons, your own component, events and renaming loads on first use
+  const [renaming, setRenaming] = useState<string | null>(null);
+  const extras = columnsPart.get();
+  useEffect(() => {
+    if (!groupHeaders) return;
+    columnsPart.request();
+    ctx.beginGroupRename = (key) => groupHeaders.rename && setRenaming(key);
+    return () => {
+      ctx.beginGroupRename = undefined;
+    };
+  }, [ctx, groupHeaders]);
   const zoneOf = (ci: number) => (ci < layout.leftCount ? 0 : ci >= layout.centerEnd ? 2 : 1);
 
   const rows: React.ReactNode[] = [];
@@ -38,6 +53,8 @@ export function HeaderBands<T>({ layout, collapsedGroups, ctx, gridId, headerFoc
       const collapsible = Boolean(b.name) && keys.length > 1;
       const collapsed = collapsedGroups[b.key] === true;
       const levelName = bandLevelName(level);
+      const more =
+        groupHeaders && extras?.groupBandProps({ options: groupHeaders, names: groupNames, band: b, level, keys, collapsed, ctx, renaming, setRenaming });
       return (
         <div
           key={`${b.key}-${b.start}`}
@@ -49,9 +66,10 @@ export function HeaderBands<T>({ layout, collapsedGroups, ctx, gridId, headerFoc
           style={{ ...style, width: widthOf(b) }}
           aria-expanded={collapsible ? !collapsed : undefined}
           onClick={collapsible ? () => ctx.toggleGroupBand(b.key, keys) : undefined}
+          {...more?.props}
         >
-          {b.name && <span className="cg-header-label">{b.name}</span>}
-          {collapsible && <Icon name={collapsed ? 'chevronRight' : 'chevronDown'} size={11} />}
+          {more ? more.children : b.name && <span className="cg-header-label">{b.name}</span>}
+          {!more && collapsible && <Icon name={collapsed ? 'chevronRight' : 'chevronDown'} size={11} />}
         </div>
       );
     };

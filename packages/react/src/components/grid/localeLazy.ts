@@ -120,6 +120,8 @@ export const LAZY_LOCALE_TEXT = {
   editorSelectedCount: '{count} selected',
   editorNoOptions: 'No options',
   editorLargeTextHint: 'Enter saves. Shift and Enter adds a line.',
+  readerClose: 'Close',
+  readerEdit: 'Edit',
   editorMaskFormat: 'Format: {mask}',
   filterApply: 'Apply',
   filterReset: 'Reset',

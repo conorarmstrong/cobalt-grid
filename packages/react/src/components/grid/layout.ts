@@ -41,6 +41,10 @@ export interface ColumnLayout<T = Record<string, unknown>> {
   rightWidth: number;
   totalWidth: number;
   hasRowDrag: boolean;
+  /** Width of the row drag column */
+  dragWidth: number;
+  /** Width of the checkbox column */
+  selectWidth: number;
   /** The checkbox column is drawn */
   hasRowSelect: boolean;
   /** Width of the row number column, 0 when there is none. It sits after the drag and checkbox columns. */
@@ -73,9 +77,9 @@ export function pinnedCellStyle<T>(zone: 'left' | 'center' | 'right', layout: Co
 /** The width and inline offset of a leading utility cell: the row drag handle, the row checkbox or the row number. */
 export function utilityCellStyle<T>(kind: 'drag' | 'select' | 'number', layout: ColumnLayout<T>): React.CSSProperties {
   return kind === 'drag'
-    ? { width: ROW_DRAG_WIDTH, insetInlineStart: 0 }
+    ? { width: layout.dragWidth, insetInlineStart: 0 }
     : kind === 'select'
-      ? { width: ROW_SELECT_WIDTH, insetInlineStart: layout.hasRowDrag ? ROW_DRAG_WIDTH : 0 }
+      ? { width: layout.selectWidth, insetInlineStart: layout.hasRowDrag ? layout.dragWidth : 0 }
       : { width: layout.rowNumberWidth, insetInlineStart: layout.rowNumberStart };
 }
 
@@ -85,7 +89,9 @@ export function computeColumnLayout<T>(
   hasRowDrag: boolean,
   hasRowSelect: boolean,
   rowNumberWidth = 0,
-  selectsRows = hasRowSelect
+  selectsRows = hasRowSelect,
+  dragWidth = ROW_DRAG_WIDTH,
+  selectWidth = ROW_SELECT_WIDTH
 ): ColumnLayout<T> {
   const columns = state.visibleColumns;
   const n = columns.length;
@@ -94,7 +100,7 @@ export function computeColumnLayout<T>(
   const stickyLeft: number[] = new Array(n).fill(0);
   const stickyRight: number[] = new Array(n).fill(0);
   const centerOffsets: number[] = new Array(n).fill(0);
-  const rowNumberStart = (hasRowDrag ? ROW_DRAG_WIDTH : 0) + (hasRowSelect ? ROW_SELECT_WIDTH : 0);
+  const rowNumberStart = (hasRowDrag ? dragWidth : 0) + (hasRowSelect ? selectWidth : 0);
   const leading = rowNumberStart + rowNumberWidth;
 
   let leftCount = 0;
@@ -145,6 +151,8 @@ export function computeColumnLayout<T>(
     rightWidth,
     totalWidth: leading + leftWidth + centerWidth + rightWidth,
     hasRowDrag,
+    dragWidth,
+    selectWidth,
     hasRowSelect,
     rowNumberWidth,
     rowNumberStart,

@@ -255,7 +255,10 @@ export function useHeaderFocus<T>(opts: HeaderFocusOptions<T>) {
     if (key === 'Enter' || key === ' ' || key === 'F2') {
       if (target.level === 'header' && key !== 'F2') {
         if (col.sortable !== false) o.ctx.engine.toggleSort(col.key, o.ctx.engine.isMultiSortGesture({ shiftKey: e.shiftKey, ctrlKey: mod }));
-      } else if (targetBand !== null && key !== 'F2') {
+      } else if (targetBand !== null && key === 'F2') {
+        const path = groupPath(col);
+        if (path[targetBand]) o.ctx.beginGroupRename?.(groupKeyAt(path, targetBand));
+      } else if (targetBand !== null) {
         const path = groupPath(col);
         const name = path[targetBand] ?? '';
         const groupKey = groupKeyAt(path, targetBand);

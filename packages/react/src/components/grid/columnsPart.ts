@@ -6,3 +6,5 @@ export { measureHeaderHeight } from './headerMeasure.js';
 export { renderHeaderComponent } from './HeaderComponent.js';
 export { hideClosedGroupColumns, startGroupShow, toggleGroupShow } from './groupShow.js';
 export { createRowNumbers } from './rowNumbersLogic.js';
+export { createResizeGuide } from './resizeGuide.js';
+export { groupBandProps } from './groupBandProps.js';
