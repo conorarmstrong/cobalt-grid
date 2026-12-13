@@ -131,3 +131,7 @@ PHP_CLI_SERVER_WORKERS=4 CG_SSE=1 php -S localhost:8080 -t public
 - `regex` filters, presence and WebSocket are not offered.
 - Grouping is on (`features.grouping`). One level is read per request. Group values, filters and search terms are bound parameters, and group and aggregate columns come from the allow-list.
 - Only the fixture table exists. To serve your own, add a table to `cg_tables()` in `src/db.php` and start with a fresh database file.
+
+## Shared tables
+
+`src/protocol-tables.json` lists the filter operators and aggregates for each column type, the limits and the error codes. The server reads it at run time, so keep it next to `blocks.php` when you copy the folder. The master copy is `tools/protocol-conformance/protocol-tables.json`. A test fails if the copies differ.

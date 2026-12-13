@@ -1,0 +1,43 @@
+{
+  "operators": {
+    "contains": ["text"],
+    "notContains": ["text"],
+    "startsWith": ["text"],
+    "endsWith": ["text"],
+    "equals": ["text", "number", "boolean", "date"],
+    "notEquals": ["text", "number", "boolean", "date"],
+    "gt": ["text", "number", "date"],
+    "gte": ["text", "number", "date"],
+    "lt": ["text", "number", "date"],
+    "lte": ["text", "number", "date"],
+    "between": ["number", "date"],
+    "in": ["text", "number", "boolean", "date"],
+    "notIn": ["text", "number", "boolean", "date"],
+    "isEmpty": ["text", "number", "boolean", "date"],
+    "isNotEmpty": ["text", "number", "boolean", "date"],
+    "regex": ["text"]
+  },
+  "aggregates": {
+    "sum": ["number"],
+    "avg": ["number"],
+    "min": ["number", "date"],
+    "max": ["number", "date"],
+    "count": ["text", "number", "boolean", "date"]
+  },
+  "limits": {
+    "maxBlockSize": 500,
+    "maxOperations": 500,
+    "maxChanges": 500
+  },
+  "errorCodes": {
+    "bad_request": 400,
+    "unsupported_version": 400,
+    "unauthorized": 401,
+    "forbidden": 403,
+    "not_found": 404,
+    "too_large": 413,
+    "rate_limited": 429,
+    "internal": 500,
+    "unavailable": 503
+  }
+}

@@ -3,6 +3,7 @@
 // a request key is looked up in this list and the stored column name is used instead.
 
 import { charLength, isRealDate } from './values.js';
+import { tables } from './tables-json.js';
 
 const pad3 = (i) => String(i).padStart(3, '0');
 const pad2 = (i) => String(i).padStart(2, '0');
@@ -109,4 +110,4 @@ export const ordersTable = {
   },
 };
 
-export const limits = Object.freeze({ maxBlockSize: 500, maxOperations: 500, maxChanges: 500, maxWait: 25 });
+export const limits = Object.freeze({ ...tables.limits, maxWait: 25 });

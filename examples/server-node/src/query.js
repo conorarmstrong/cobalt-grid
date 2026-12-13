@@ -4,39 +4,11 @@
 
 import { sqliteDialect } from './db/dialects.js';
 import { badRequest, tooLarge } from './errors.js';
+import { tables } from './tables-json.js';
 import { charLength, foldAscii, isProtocolInt, matchesType } from './values.js';
 
-const ALL = ['text', 'number', 'boolean', 'date'];
-const ORDERED = ['text', 'number', 'date'];
-
-const OPERATORS = {
-  contains: ['text'],
-  notContains: ['text'],
-  startsWith: ['text'],
-  endsWith: ['text'],
-  equals: ALL,
-  notEquals: ALL,
-  gt: ORDERED,
-  gte: ORDERED,
-  lt: ORDERED,
-  lte: ORDERED,
-  between: ['number', 'date'],
-  in: ALL,
-  notIn: ALL,
-  isEmpty: ALL,
-  isNotEmpty: ALL,
-  regex: ['text'],
-};
-
-// Aggregate functions and the column types they accept. See "Grouping" in docs/PROTOCOL.md.
-const AGGREGATES = {
-  sum: ['number'],
-  avg: ['number'],
-  min: ['number', 'date'],
-  max: ['number', 'date'],
-  count: ALL,
-};
-
+// The allowed operators and aggregates per column type live in protocol-tables.json, shared with the other servers.
+export const { operators: OPERATORS, aggregates: AGGREGATES } = tables;
 const COMPARE = { gt: '>', gte: '>=', lt: '<', lte: '<=' };
 const MAX_LIST = 1000;
 

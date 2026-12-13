@@ -6,8 +6,6 @@ declare(strict_types=1);
  * Column keys are looked up in the allow-list. Group values and filters are bound parameters.
  */
 
-const CG_AGG_FUNCS = ['sum', 'avg', 'min', 'max', 'count'];
-
 /** The group column definitions, checked against the visible columns. */
 function cg_group_columns(array $t, array $keys): array
 {
@@ -61,14 +59,11 @@ function cg_aggregate_items(array $t, stdClass $r): array
             throw cg_bad('Each aggregate needs colKey and fn');
         }
         $col = $t['byKey'][$a->colKey] ?? null;
-        if ($col === null || !in_array($a->fn, CG_AGG_FUNCS, true)) {
+        $allowed = cg_protocol_tables()['aggregates'];
+        if ($col === null || !isset($allowed[$a->fn])) {
             throw cg_bad('Unknown aggregate column or function');
         }
-        $ok = match ($a->fn) {
-            'sum', 'avg' => $col['type'] === 'number',
-            'min', 'max' => $col['type'] === 'number' || $col['type'] === 'date',
-            default => true,
-        };
+        $ok = in_array($col['type'], $allowed[$a->fn], true);
         if (!$ok || isset($seen[$col['key']])) {
             throw cg_bad("Aggregate '{$a->fn}' is not allowed for column '{$col['key']}'");
         }

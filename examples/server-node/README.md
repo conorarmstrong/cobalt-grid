@@ -228,3 +228,7 @@ Each server in the tests gets its own schema, named `cg_test_` and a random id, 
 ## Adding a table
 
 Add a definition like `ordersTable` in `src/tables.js` and list it in `createServer`. Give each column a `type`, the flags from the protocol and an optional `validate(value)` that returns an error message or `null`. Seed rows come from `seed()`.
+
+## Shared tables
+
+`src/protocol-tables.json` lists the filter operators and aggregates for each column type, the limits and the error codes. Keep it in `src/` when you copy the folder. The master copy is `tools/protocol-conformance/protocol-tables.json`. A test fails if the copies differ.

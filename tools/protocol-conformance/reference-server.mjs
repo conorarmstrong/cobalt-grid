@@ -15,12 +15,15 @@
 //   groups-ignore-filters   group counts ignore the filters and search
 
 import http from 'node:http';
+import { readFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 
 export const MODES = ['ignore-versions', 'replay-twice', 'reject-bumps-seq', 'nulls-first', 'reset-keeps-seq', 'reuse-keys', 'stale-long-poll', 'groups-ignore-filters', 'presence-echoes-caller', 'presence-trusts-user'];
 
 const TABLE = 'cg_conformance';
-const LIMITS = { maxBlockSize: 500, maxOperations: 500, maxChanges: 500, maxWait: 10 };
+// Operators, aggregates and limits come from protocol-tables.json. The engine below stays separate from the example servers.
+const TABLES = JSON.parse(readFileSync(new URL('./protocol-tables.json', import.meta.url), 'utf8'));
+export const LIMITS = { ...TABLES.limits, maxWait: 10 };
 const MAX_BODY = 1024 * 1024;
 
 const COLUMNS = [
@@ -36,17 +39,9 @@ const COL = new Map(COLUMNS.map((c) => [c.key, c]));
 
 const STATUSES = ['open', 'closed', 'held'];
 
-const OPERATORS = {
-  contains: ['text'], notContains: ['text'], startsWith: ['text'], endsWith: ['text'],
-  equals: ['text', 'number', 'boolean', 'date'], notEquals: ['text', 'number', 'boolean', 'date'],
-  gt: ['text', 'number', 'date'], gte: ['text', 'number', 'date'], lt: ['text', 'number', 'date'], lte: ['text', 'number', 'date'],
-  between: ['number', 'date'],
-  in: ['text', 'number', 'boolean', 'date'], notIn: ['text', 'number', 'boolean', 'date'],
-  isEmpty: ['text', 'number', 'boolean', 'date'], isNotEmpty: ['text', 'number', 'boolean', 'date'],
-  regex: ['text'],
-};
+export const OPERATORS = TABLES.operators;
 
-const AGG_TYPES = { sum: ['number'], avg: ['number'], min: ['number', 'date'], max: ['number', 'date'], count: ['text', 'number', 'boolean', 'date'] };
+export const AGG_TYPES = TABLES.aggregates;
 
 function aggregate(rows, { colKey, fn }) {
   const vals = rows.map((r) => r.values[colKey]).filter((v) => !isEmpty(v));
