@@ -2198,7 +2198,11 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
       addColumn: (options?: AddColumnOptions) => columnsPart.load().then((m) => m.addColumn(engine, options)),
       duplicateColumn: (colKey: ColumnKey, options?: DuplicateColumnOptions) => columnsPart.load().then((m) => m.duplicateColumn(engine, colKey, options)),
       removeColumn: (colKey: ColumnKey) => columnsPart.load().then((m) => m.removeColumn(engine, colKey)),
-      setPinnedArea: (side: 'left' | 'right', change: { width?: number | null; collapsed?: boolean }) => columnsPart.get()?.setPinnedArea(engine, side, change),
+      setPinnedArea: (side: 'left' | 'right', change: { width?: number | null; collapsed?: boolean }) => {
+        const part = columnsPart.get();
+        if (part) part.setPinnedArea(engine, side, change);
+        else void columnsPart.load().then((m) => m.setPinnedArea(engine, side, change));
+      },
       fitColumns: (mode?: 'width' | 'content') => {
         if ((mode ?? engine.getFitColumns() ?? 'width') === 'width') engine.fitColumnsToWidth();
         else autoSizeColumns(undefined, true);

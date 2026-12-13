@@ -306,6 +306,19 @@ describe('pinned areas', () => {
   });
 });
 
+describe('api.setPinnedArea without the handles', () => {
+  it('loads the part and sets the engine state when no pinned option is on', async () => {
+    const m = mount({ columns: [{ key: 'a', title: 'A', width: 100, pinned: 'left' as const }, { key: 'b', title: 'B', width: 100 }] });
+    act(() => m.api().setPinnedArea('left', { width: 120 }));
+    await act(async () => {
+      await columnsPart.load();
+    });
+    expect(m.api().engine.getPinnedAreas().left).toEqual({ width: 120, collapsed: false });
+    act(() => m.api().setPinnedArea('left', { collapsed: true }));
+    expect(m.api().engine.getPinnedAreas().left).toEqual({ width: 120, collapsed: true });
+  });
+});
+
 describe('pinned areas: saved state, right to left and group bands', () => {
   const cols = [
     { key: 'p1', title: 'P1', width: 100, pinned: 'left' as const, groupHeader: 'G' },
