@@ -31,6 +31,7 @@ Related pages: [Getting started](GETTING_STARTED.md), [Architecture](ARCHITECTUR
 23. [localeText keys](#localetext-keys)
 24. [Supporting core types](#supporting-core-types)
 25. [The sync package](#the-sync-package)
+26. [Framework packages](#framework-packages)
 
 ## Packages and imports
 
@@ -41,6 +42,7 @@ Related pages: [Getting started](GETTING_STARTED.md), [Architecture](ARCHITECTUR
 | `@cobalt-grid/react/styles.css` | CSS | Required. All grid styling and the `--cg-*` variables. |
 | `@cobalt-grid/web-components` | `index.ts` | `CobaltGridElement`, `defineCobaltGridElement`, `WebComponentTheme`, `LocaleText`. Importing the package registers `<cobalt-grid>`. |
 
+| `@cobalt-grid/vue`, `@cobalt-grid/svelte`, `@cobalt-grid/solid`, `@cobalt-grid/preact`, `@cobalt-grid/angular`, `@cobalt-grid/lit` | `index.ts` | Thin wrappers over `<cobalt-grid>`. See [Framework packages](#framework-packages). |
 | `@cobalt-grid/web-components/standalone` | `cobalt-grid.js` | The element and core for a page with no bundler. It fetches other parts from the `chunks` folder beside it. |
 | `@cobalt-grid/web-components/bundle` | `cobalt-grid.bundle.js` | The element and core in one file. |
 
@@ -3736,3 +3738,46 @@ These describe the messages in the [protocol](PROTOCOL.md). Row keys are always 
 | `SubscribeMessage` | The first message on a WebSocket: `table`, `clientId` and `since`. |
 | `ErrorCode` | The request error codes, such as `'unauthorized'` and `'rate_limited'`. |
 | `ErrorMessage` | `{ type: 'error', code, message, mutationId? }`. |
+
+## Framework packages
+
+Each of these wraps the `<cobalt-grid>` element, so it has the element's features and none of the React grid's extras. Each one has its own README with a full example. Their runtime dependencies are `@cobalt-grid/core` and `@cobalt-grid/web-components`, pinned to the same version, and the framework as a peer. None of them imports the element module at load. They import it after mount, so server rendering gives an empty `<cobalt-grid>` tag.
+
+All of them take the same props, named as on the element in camel case: `rows`, `columns`, `theme`, `height`, `quickSearch`, `pagination`, `pageSize`, `editable`, `src`, `zoom`, `zoomControl`, `rowSelection`, `contextMenu`, `contextMenuItems`, `formulaBar`, `exportMenu`, `undoButtons`, `noFillHandle`, `groupPanel`, `floatingFilters`, `rowHeight`, `locale`, `currency`, `dir`, `localeText`, `autoMergeColumns`, `serverSide` and `masterDetail`. They all pass on every `cobalt-*` event with its `detail`, and they give the element's methods: `setQuickSearch`, `exportCSV`, `exportJSON`, `exportXLSX`, `exportPDF`, `loadFromUrl`, `hydrateFromHtmlTable`, `undo`, `redo` and the `selectedRowIds` set.
+
+| Package | Component | Rows | Events | Cells and detail |
+| --- | --- | --- | --- | --- |
+| `@cobalt-grid/vue` | `CobaltGrid` | `v-model:rows` | `@cobalt-cell-edit` and the rest, as emits | `cell-<key>` and `detail` slots |
+| `@cobalt-grid/svelte` | `CobaltGrid` for Svelte 5 | `bind:rows` | `onCobaltCellEdit` and the rest, as callback props | `cells` and `detail` snippets |
+| `@cobalt-grid/solid` | `CobaltGrid` | `rows` and `onRowsChange` | `onCobaltCellEdit` and the rest, as callback props | `cells` and `detail` functions that return Solid nodes |
+| `@cobalt-grid/preact` | `CobaltGrid` | `rows` and `onRowsChange` | `onCobaltCellEdit` and the rest, as callback props | `cells` and `detail` components |
+| `@cobalt-grid/angular` | `CobaltGridComponent`, selector `cobalt-grid-ng` | `[(rows)]` | `(cobaltCellEdit)` and the rest, as outputs | `cellTemplates` and `detailTemplate` |
+| `@cobalt-grid/lit` | None. Use `<cobalt-grid>` in a template. | `.rows=${...}` | `@cobalt-cell-edit=${...}`, typed | `litCell` and `litDetail` |
+
+A callback prop name is `on` plus the event name in camel case without a dash, so `cobalt-row-dblclick` is `onCobaltRowDblclick`. The Angular output is the same without `on`: `cobaltRowDblclick`.
+
+### Exports
+
+Every package exports the detail types of the events: `CellEditDetail`, `SortChangeDetail`, `RowClickDetail`, `FilterChangeDetail`, `ZoomChangeDetail`, `CellsChangedDetail`, `RowSelectionChangeDetail`, `ExportDetail`, `CellClickDetail`, `RowDblClickDetail`, `SelectionChangeDetail`, `PageChangeDetail`, `ColumnChangeDetail`, `ColumnFilterChangeDetail`, `GroupToggleDetail`, `ClipboardDetail`, `ScrollDetail`, `LoadDetail`, `LoadErrorDetail` and `MenuOpenDetail`. They also re-export `CellRendererParams`, `ContextMenuParams`, `LocaleText`, `MenuEntry`, `PasteResult` and `WebComponentTheme`. The Vue, Svelte, Solid and Preact packages export `CobaltGridHandle`, the element methods above plus `element`.
+
+| Name | Package | Description |
+| --- | --- | --- |
+| `CobaltGrid` | svelte, solid, preact | The component. |
+| `CobaltGridProps` | svelte, solid, preact | The type of its props, including a callback prop for each event. |
+| `CobaltGridMethods` | svelte | What `bind:this` gives: `getElement`, `getSelectedRowIds`, `setSelectedRowIds` and the element methods. |
+| `CellSnippet`, `DetailSnippet` | svelte | The snippet types of `cells` and `detail`. |
+| `CellComponent`, `DetailComponent` | solid, preact | The types of `cells` and `detail`. In Solid they get functions that return the params and the row. In Preact they get the params and `{ row }`. |
+| `CobaltGridComponent` | angular | The standalone component. `element` is the raw element, or null on the server and before the view is ready. |
+| `CellContext` | angular | What a cell template gets: `$implicit` is the value, `row` the row's data and `params` the `CellRendererParams`. |
+| `DetailContext` | angular | What the detail template gets: `$implicit` is the row's data and `gridRow` the `GridRow`. |
+| `defineCobaltGrid()` | lit | Loads and registers the element. Call it from `connectedCallback` or `firstUpdated`. Resolves when the element is ready. |
+| `litCell(draw)` | lit | Returns `mountCell` and `unmountCell` for a column. `draw` gets the `CellRendererParams` and returns a Lit template. |
+| `litDetail(draw)` | lit | Returns a function for `renderDetailRow`. `draw` gets the `GridRow` and returns a Lit template. |
+| `CobaltGridEvent<K>` | lit | `CustomEvent` with the detail of event `K`. |
+| `CobaltGridEventDetails` | lit | Maps each event name to its detail type. |
+
+Importing `@cobalt-grid/lit` also types the `cobalt-grid` tag and every `cobalt-*` event for `createElement`, `querySelector` and `addEventListener`.
+
+### Limits
+
+Cells and detail rows drawn by Svelte, Solid and Preact are mounted in their own roots, so they do not see the context of the component that holds the grid. Pass data in through the arguments. Solid draws nothing on the server. Solid and Preact target Solid 1 and Preact 10. A Python wrapper for Dash is a source example in `examples/dash`, and is not one of these packages.

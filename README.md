@@ -27,9 +27,14 @@ Cobalt Grid is one headless core with packages built on it:
 | --- | --- |
 | [`@cobalt-grid/core`](packages/core) | The engine: sorting, filtering, grouping, pivoting, tree data, formulas, virtualisation, undo history, server-side row model, and CSV, XLSX and PDF input and output. Plain TypeScript with no runtime dependencies. |
 | [`@cobalt-grid/react`](packages/react) | `<CobaltGrid />` for React 18 and 19, the `useCobaltGrid` hook, seven themes, charts, sparklines, and Kanban, Gantt and calendar views. |
-| [`@cobalt-grid/web-components`](packages/web-components) | A `<cobalt-grid>` custom element for Vue, Angular, Svelte, HTMX and plain HTML, with or without a bundler. It has its own renderer and fewer features than the React grid. See [known limits](#known-limits). |
+| [`@cobalt-grid/web-components`](packages/web-components) | A `<cobalt-grid>` custom element for Vue, Angular, Svelte, Solid, Preact, Lit, HTMX, Dash and plain HTML, with or without a bundler. It has its own renderer and fewer features than the React grid. See [known limits](#known-limits). |
 | [`@cobalt-grid/sync`](packages/sync) | Keeps a grid in step with a server and with other browsers over HTTP polling, SSE or WebSocket. Implements the [live data protocol](docs/PROTOCOL.md). |
 | [`@cobalt-grid/vue`](packages/vue) | A typed Vue 3 component over the custom element. |
+| [`@cobalt-grid/svelte`](packages/svelte) | A typed Svelte 5 component over the custom element, with `bind:rows` and snippets for cells. |
+| [`@cobalt-grid/solid`](packages/solid) | A typed Solid component over the custom element. |
+| [`@cobalt-grid/preact`](packages/preact) | A typed Preact component over the custom element. |
+| [`@cobalt-grid/angular`](packages/angular) | A typed Angular standalone component over the custom element, with `[(rows)]` and cell templates. |
+| [`@cobalt-grid/lit`](packages/lit) | Typed events, a safe loader and Lit templates for cells, for using the custom element in Lit. |
 | [`@cobalt-grid/codemod`](packages/codemod) | A command-line tool that converts AG Grid and MUI DataGrid source, and reports what it could not convert. |
 
 ## Quick start
@@ -79,7 +84,7 @@ Using the custom element:
 <cobalt-grid theme="alpine" height="420px"></cobalt-grid>
 ```
 
-See [Getting started](docs/GETTING_STARTED.md) for Vue, Angular, Svelte and HTMX.
+See [Getting started](docs/GETTING_STARTED.md) for Vue, Angular, Svelte, Solid, Preact, Lit, Dash and HTMX.
 
 ## Features
 
