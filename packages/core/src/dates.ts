@@ -18,7 +18,14 @@ export function markWrittenAsUtc(d: Date): Date {
   return d;
 }
 
-const localWall = (d: Date): number => d.getTime() - d.getTimezoneOffset() * 60_000;
+// From the local fields, not getTimezoneOffset(), which rounds to whole minutes: old zones such as
+// Madras time in 1900 (+5:21:10) have seconds, and the rounding would leave a fraction of a day
+const localWall = (d: Date): number => {
+  const w = new Date(0);
+  w.setUTCFullYear(d.getFullYear(), d.getMonth(), d.getDate());
+  w.setUTCHours(d.getHours(), d.getMinutes(), d.getSeconds(), d.getMilliseconds());
+  return w.getTime();
+};
 
 function instantWall(d: Date): number | null {
   const t = d.getTime();
