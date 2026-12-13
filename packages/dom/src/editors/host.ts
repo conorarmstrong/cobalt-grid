@@ -4,6 +4,7 @@ import type { EditorContext, EditorInstance, EditorPlacement, EditorRef, EditorS
 import type { FeatureHooks, RenderFeature } from '../contracts/feature.js';
 import type { KeyHandler } from '../contracts/view.js';
 import { Dirty } from '../contracts/view.js';
+import { late, lateLoad } from '../late.js';
 import { inlineEditors } from './inline.js';
 
 /** What the host of the adapter gives the editors: the commit path of the grid and its edit rules */
@@ -79,10 +80,17 @@ export function createEditorHost<T>(opts: EditorHostOptions<T>): EditorHost<T> {
           const have = loaded.get(s.id);
           if (have) return have;
           // The editor loads, and the cell asks again when it is here
-          void s.load().then((spec) => {
-            loaded.set(s.id, spec);
-            ctx.invalidate(Dirty.EDIT);
-          });
+          void s.load().then(
+            (spec) => {
+              loaded.set(s.id, spec);
+              ctx.invalidate(Dirty.EDIT);
+            },
+            (err: unknown) => {
+              // The edit has no editor to open, so it ends, and the next one asks for the editor again
+              console.error(`Cobalt Grid: the editor "${s.id}" could not be loaded`, err);
+              settle();
+            }
+          );
           return null;
         }
         return null;
@@ -167,13 +175,19 @@ export function createEditorHost<T>(opts: EditorHostOptions<T>): EditorHost<T> {
         }
         open = { ...target, placement, instance, root, ctx: octx };
         (placement === 'cell' ? view.getCellEl(ri, ci) : view.dom.popupLayer())?.appendChild(root);
+        // A pop-up is placed before it takes the focus, so the focus does not scroll the page to where it was not yet put
+        if (placement === 'popup') place(open, ri, ci);
         instance.focus();
       };
 
       /** A pop-up goes under its cell, or over it when there is no room. It follows the cell as the grid scrolls. */
       const place = (o: Open<T>, ri: number, ci: number) => {
         const rect = view.cellRect(ri, ci);
-        if (!rect) return;
+        if (!rect) {
+          // The part that measures cells is not in yet. The pop-up is placed when it is.
+          if (!late.geometry) void lateLoad('geometry').then((ok) => ok && open === o && place(o, ri, ci));
+          return;
+        }
         const h = o.root.offsetHeight;
         const win = o.root.ownerDocument.defaultView;
         const flip = win !== null && rect.bottom + h > win.innerHeight && rect.top - h > 0;

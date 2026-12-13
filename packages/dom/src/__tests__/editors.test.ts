@@ -291,6 +291,17 @@ describe('inline editors', () => {
     expect((m.host.querySelector('.upper') as HTMLInputElement).value).toBe('N1');
     expect(loads).toBe(1);
   });
+
+  it('a lazy editor that fails to load ends the edit, and the failure is reported', async () => {
+    const err = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const ref: EditorRef<Rec> = { id: 'broken', part: 'editing', match: (col) => col.key === 'name', load: () => Promise.reject(new Error('offline')) };
+    const m = mount({ editors: [ref] });
+    m.editors.begin(1, 0, { kind: 'api' });
+    expect(m.engine.getState().editingCell).not.toBeNull();
+    await vi.waitFor(() => expect(m.engine.getState().editingCell).toBeNull());
+    expect(err).toHaveBeenCalled();
+    err.mockRestore();
+  });
 });
 
 describe('editor placement', () => {
@@ -305,6 +316,9 @@ describe('editor placement', () => {
     expect(m.host.querySelector('.cg-cell-editing .cg-cell-editor')).toBeNull();
     expect(m.host.querySelector('.cg-cell-editing')?.getAttribute('data-ci')).toBe('0');
     expect(pop.style.position).toBe('fixed');
+    // it is placed as it opens, not on the next frame
+    expect(pop.style.top).not.toBe('');
+    expect(pop.style.left).not.toBe('');
     typeInto(pop.querySelector('input')!, 'popped');
     key(pop.querySelector('input')!, 'Enter');
     expect(value(m, 1, 'name')).toBe('popped');
