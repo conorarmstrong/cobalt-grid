@@ -2,8 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import type { CellMutation, GridRow } from '@cobalt-grid/core';
 import type { CobaltGrid as CobaltGridComponent, CobaltGridProps } from './CobaltGrid.js';
 import type { CellEditorParams, CellRendererParams, CobaltGridColumn } from './grid/GridRow.js';
-import { valueEqual } from '../hooks/useControlledGridState.js';
-import { useValueState } from '../hooks/useValueState.js';
+import { sameStrings, useValueStateLazy } from '../hooks/useValueStateLazy.js';
 import { addLocaleText, createTranslator, useLocaleText } from './grid/locale.js';
 import { LAZY_LOCALE_TEXT } from './grid/localeLazy.js';
 
@@ -235,7 +234,7 @@ export function PropertyGridView({ grid: CobaltGrid, object, schema, onChange, r
   const t = useMemo(() => createTranslator(pack), [pack]);
   const nameHead = nameTitle ?? t('propertyName');
   const valueHead = valueTitle ?? t('propertyValue');
-  const [shut, setShut] = useValueState<string[]>(collapsedCategories, [], false, valueEqual);
+  const [shut, setShut] = useValueStateLazy<string[]>(collapsedCategories, [], false, sameStrings);
   const closed = useMemo(() => new Set(shut), [shut]);
   const specs = useMemo<PropertySchema>(() => schema ?? Object.fromEntries(Object.keys(object).map((k) => [k, {}])), [schema, object]);
   const objectRef = useRef(object);

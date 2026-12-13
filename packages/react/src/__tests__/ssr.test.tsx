@@ -90,9 +90,8 @@ describe('server-side rendering', () => {
   });
 
   it('renders the title bar text on the server', () => {
-    const html = renderToString(<CobaltGrid<Row> rows={ROWS} columns={COLUMNS} titleBar={{ title: 'Quarter report', subtitle: 'Draft' }} />);
+    const html = renderToString(<CobaltGrid<Row> rows={ROWS} columns={COLUMNS} titleBar={{ title: 'Quarter report' }} />);
     expect(html).toContain('Quarter report');
-    expect(html).toContain('Draft');
   });
 
   it('does not leave the grid hidden when persistState hydrates with the panels part already loaded', async () => {

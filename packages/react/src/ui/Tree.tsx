@@ -1,6 +1,5 @@
 import React, { useMemo, useRef, useState } from 'react';
-import { valueEqual } from '../hooks/useControlledGridState.js';
-import { useValueState } from '../hooks/useValueState.js';
+import { sameStrings, useValueStateLazy } from '../hooks/useValueStateLazy.js';
 import { Icon } from '../components/grid/icons.js';
 
 /** One node of a `Tree`. */
@@ -50,8 +49,8 @@ function flatten(nodes: TreeNode[], open: ReadonlySet<string>, depth = 0, parent
  * chooses the node. Use it inside a themed element, such as `GridTheme`.
  */
 export function Tree({ nodes, expanded, defaultExpanded, onExpandedChange, selected, onSelect, label, className }: TreeProps) {
-  const [ownOpen, setOwnOpen] = useValueState<string[]>(expanded, defaultExpanded ?? [], expanded !== undefined && onExpandedChange !== undefined, valueEqual);
-  const [ownSelected, setOwnSelected] = useValueState<string | null>(selected, null, selected !== undefined && onSelect !== undefined);
+  const [ownOpen, setOwnOpen] = useValueStateLazy<string[]>(expanded, defaultExpanded ?? [], expanded !== undefined && onExpandedChange !== undefined, sameStrings);
+  const [ownSelected, setOwnSelected] = useValueStateLazy<string | null>(selected, null, selected !== undefined && onSelect !== undefined);
   const [focusId, setFocusId] = useState<string | null>(null);
   const open = useMemo(() => new Set(ownOpen), [ownOpen]);
   const chosen = ownSelected;

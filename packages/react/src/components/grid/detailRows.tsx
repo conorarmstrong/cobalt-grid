@@ -22,26 +22,16 @@ export interface DetailGridConfig {
 
 const DetailGridLazy = lazy(() => import('./detailGrid.js').then((m) => ({ default: m.DetailGrid })));
 
-/** What a detail grid keeps for a master row while its panel is open: the rows, and the grid's own state. */
-export type DetailCache = Map<RowId, { rows?: any[]; state?: unknown }>;
-const caches = new WeakMap<object, DetailCache>();
-
 /**
  * The panel of a master row for a `detailGrid`. Its code loads with the first panel. The rows and the sort and
  * filters of the panel are kept by master row while the row stays open, so a panel that scrolls out of the window and
  * back does not fetch again. Closing the master row drops them.
  */
-export const detailGridPanel = (config: DetailGridConfig, row: GridRow<any>, grid: unknown, engine: GridEngine<any>) => {
-  let cache = caches.get(engine);
-  if (!cache) caches.set(engine, (cache = new Map()));
-  const open = engine.getState().expandedMasterRows;
-  for (const id of cache.keys()) if (!open.has(id)) cache.delete(id);
-  return (
-    <Suspense>
-      <DetailGridLazy config={config} row={row} grid={grid as never} cache={cache} />
-    </Suspense>
-  );
-};
+export const detailGridPanel = (config: DetailGridConfig, row: GridRow<any>, grid: unknown, engine: GridEngine<any>) => (
+  <Suspense>
+    <DetailGridLazy config={config} row={row} grid={grid as never} engine={engine} />
+  </Suspense>
+);
 
 export interface CobaltGridDetailRowProps {
   /**

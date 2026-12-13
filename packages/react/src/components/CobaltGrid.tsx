@@ -3481,8 +3481,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
             props.titleBar ? (
               <div className="cg-titlebar">
                 <div className="cg-titlebar-text">
-                  {props.titleBar.title !== undefined && <div className="cg-titlebar-title">{props.titleBar.title}</div>}
-                  {props.titleBar.subtitle !== undefined && <div className="cg-titlebar-subtitle">{props.titleBar.subtitle}</div>}
+                  <div className="cg-titlebar-title">{props.titleBar.title}</div>
                 </div>
               </div>
             ) : null

@@ -1,17 +1,30 @@
 /* eslint-disable @typescript-eslint/no-explicit-any -- the detail rows are not typed like the master rows */
 import React, { useEffect, useRef, useState } from 'react';
-import type { GridRow, RowId } from '@cobalt-grid/core';
+import type { GridEngine, GridRow, RowId } from '@cobalt-grid/core';
 import type { CobaltGridApi, CobaltGridProps } from '../CobaltGrid.js';
-import type { DetailCache, DetailGridConfig } from './detailRows.js';
+import type { DetailGridConfig } from './detailRows.js';
 
 type Grid = (props: CobaltGridProps<any>) => React.ReactElement | null;
+
+/** What a detail grid keeps for a master row while its panel is open: the rows, and the grid's own state. */
+export type DetailCache = Map<RowId, { rows?: any[]; state?: unknown }>;
+const caches = new WeakMap<object, DetailCache>();
+
+/** The cache of a grid's detail panels, without the entries of master rows that are closed */
+function cacheOf(engine: GridEngine<any>): DetailCache {
+  let cache = caches.get(engine);
+  if (!cache) caches.set(engine, (cache = new Map()));
+  const open = engine.getState().expandedMasterRows;
+  for (const id of cache.keys()) if (!open.has(id)) cache.delete(id);
+  return cache;
+}
 
 /**
  * The grid inside a detail panel. It reads the rows of its master row, then draws a grid with the columns of its level.
  * The rows and the sort and filters of the grid are kept in `cache` by master row, so a panel scrolled out of the
  * window and back does not fetch again or lose them.
  */
-export function DetailGrid({ config, row, grid: Grid, cache }: { config: DetailGridConfig; row: GridRow<any>; grid: Grid; cache?: DetailCache }) {
+export function DetailGrid({ config, row, grid: Grid, engine, cache = engine && cacheOf(engine) }: { config: DetailGridConfig; row: GridRow<any>; grid: Grid; engine?: GridEngine<any>; cache?: DetailCache }) {
   // The detail row carries the master row's data. `getRows` is given it as the master row.
   const masterId = row.masterRowId ?? row.id;
   const [rows, setRows] = useState<any[] | null>(() => cache?.get(masterId)?.rows ?? null);

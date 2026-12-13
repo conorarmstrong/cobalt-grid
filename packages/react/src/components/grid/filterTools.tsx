@@ -9,8 +9,7 @@ import {
   type ExpressionToken,
 } from '@cobalt-grid/core/internal/filter-expression';
 import { useEngineState } from '../../hooks/useEngineState.js';
-import { valueEqual } from '../../hooks/useControlledGridState.js';
-import { useValueState } from '../../hooks/useValueState.js';
+import { useValueStateLazy } from '../../hooks/useValueStateLazy.js';
 import { replace, revive, type StateStorage } from '../../hooks/usePersistedState.js';
 import { ClearButton } from './ClearButton.js';
 import { filterSummary } from './filterOps.js';
@@ -85,6 +84,8 @@ export function applySavedFilter<T>(engine: GridEngine<T>, saved: SavedFilter): 
 
 const sameFilters = (a: SavedFilter, b: SavedFilter) =>
   JSON.stringify([a.filters, a.compoundFilter, a.quickSearch]) === JSON.stringify([b.filters, b.compoundFilter, b.quickSearch]);
+/** A list a parent passes inline is the same list while its content is */
+const sameList = (a: SavedFilter[], b: SavedFilter[]) => a === b || JSON.stringify(a, replace) === JSON.stringify(b, replace);
 const isEmptyFilters = (f: SavedFilter) => f.filters.length === 0 && !f.compoundFilter && f.quickSearch === '';
 const sameName = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
 
@@ -104,7 +105,7 @@ export function SavedFilters<T>({ engine, localeText, className, storageKey, sto
   const t = useMemo(() => createTranslator(pack), [pack]);
   const state = useEngineState(engine);
   const [initial] = useState(() => readStored(storageKey, storage));
-  const [list, setOwn] = useValueState<SavedFilter[]>(value, initial, value !== undefined && onChange !== undefined, valueEqual);
+  const [list, setOwn] = useValueStateLazy<SavedFilter[]>(value, initial, value !== undefined && onChange !== undefined, sameList);
   const [name, setName] = useState('');
   const [renaming, setRenaming] = useState<number | null>(null);
   const [draft, setDraft] = useState('');
