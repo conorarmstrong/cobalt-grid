@@ -128,7 +128,7 @@ export function buildCellModel<T>(env: ModelEnv<T>, row: GridRow<T>, ri: number,
   const active = state.activeCell;
   const isActive = active !== null && active.rowIndex === ri && active.colIndex === ci;
   const editing = state.editingCell;
-  const isEditing = editing !== null && editing.rowIndex === ri && editing.colIndex === ci;
+  const isEditing = editing !== null && editing.rowIndex === ri && (editing.colIndex === ci || (!pinned && options.rowEdit?.(row, col) === true));
 
   const cls = ['cg-cell', ...z.cls.trim().split(' ')];
   for (const r of env.rects) {

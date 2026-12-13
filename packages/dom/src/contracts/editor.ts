@@ -44,6 +44,8 @@ export interface EditorContext<T> {
   readonly error?: string;
   commit(value: unknown, move?: EditMove): void;
   cancel(): void;
+  /** The editor lost focus. The host reads the editor's value and commits or cancels as `editBlur` says. */
+  blur(): void;
   /** Ctrl or Cmd with Enter. Absent in row mode. */
   commitRange?(value: unknown): void;
   onDraft(value: unknown): void;

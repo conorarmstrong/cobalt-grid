@@ -1,4 +1,5 @@
 import type { GridEngine } from '../grid-engine.js';
+import { isImeKey } from './edit-rules.js';
 
 /**
  * A key press as the controllers read it: no DOM types, so the same rules serve the React grid and the element.
@@ -16,6 +17,8 @@ export interface KeyDesc {
   rtl: boolean;
   target: 'body' | 'header' | 'editor' | 'slotContent' | 'popup' | 'other';
   repeat: boolean;
+  /** An input method editor has the key, as for the first key of Chinese, Japanese or Korean text. Optional so a handler can build a key without it. */
+  ime?: boolean;
 }
 
 export type KeyResult = 'handled' | 'pass';
@@ -42,6 +45,8 @@ export interface KeyEventLike {
   shiftKey: boolean;
   altKey: boolean;
   repeat: boolean;
+  keyCode?: number;
+  isComposing?: boolean;
 }
 
 export function toKeyDesc(e: KeyEventLike, rtl: boolean, isMac: boolean, target: KeyDesc['target']): KeyDesc {
@@ -56,6 +61,7 @@ export function toKeyDesc(e: KeyEventLike, rtl: boolean, isMac: boolean, target:
     rtl,
     target,
     repeat: e.repeat,
+    ime: isImeKey(e),
   };
 }
 
@@ -75,7 +81,7 @@ export const KEY_STAGES = ['adapter', 'editor', 'header', 'feature', 'gesture', 
 export type KeyStage = (typeof KEY_STAGES)[number];
 
 /** Stages a key from inside a framework's cell content may reach. Everything else belongs to the content. */
-const SLOT_STAGES: ReadonlySet<KeyStage> = new Set(['adapter', 'clipboard']);
+const inSlot = (stage: KeyStage): boolean => stage === 'adapter' || stage === 'clipboard';
 
 /**
  * Runs the handlers stage by stage and returns `handled` as soon as one consumes the key. A key from a slot's own content
@@ -88,7 +94,7 @@ export function runKeyChain<T, V>(
   ctx: KeyContext<T, V>
 ): KeyResult {
   for (const stage of KEY_STAGES) {
-    if (k.target === 'slotContent' && !SLOT_STAGES.has(stage)) continue;
+    if (k.target === 'slotContent' && !inSlot(stage)) continue;
     const handlers = stages[stage];
     if (!handlers) continue;
     for (const h of handlers) {

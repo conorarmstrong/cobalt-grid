@@ -90,10 +90,8 @@ function unsupported<T>(i: SupportInput<T>): string | null {
   if (f.selectable) return 'rowSelect: isRowSelectable (step 5)';
   if (state.totals.groupTotals || state.totals.grandTotal) return 'totals: totals rows (step 5)';
   if (rowCtx.renderLoadingCell) return 'loadingRows: loading cells (step 5)';
-  if (state.editingCell && f.rowEditing) return 'rowEditing: row edit mode (step 6)';
   for (const col of layout.columns) {
     const c = col as CobaltGridColumn<T>;
-    if (c.editorPlacement === 'popup' || c.editorPlacement === 'dialog') return 'editorPlacement: pop-up and dialog editors (step 6)';
     if (c.groupCellRenderer) return 'groupCells: groupCellRenderer (step 5)';
     if (c.editInPlace) return 'inPlaceEdit: rating and progress edits (step 7)';
   }
@@ -186,20 +184,20 @@ export function plan<T>(memo: DomMemo, i: DomPlanInput<T>): { reason: string | n
       pinChoosable: Boolean(props.enableRowPinning),
       draft: Boolean(props.draftRow),
       customSelect: Boolean(props.rowSelectColumn?.render || props.rowDragColumn?.render),
-      rowEditing: props.editMode === 'row',
       pinnedSelect: layout.hasRowSelect && (state.pinnedTopRows.length > 0 || state.pinnedBottomRows.length > 0),
     },
   });
   // The marks of changes a server has not accepted. Without any, the view has none to ask about, and a grid with none draws the quick way.
   const pc = state.pendingChanges;
   const hasChanges = Object.keys(pc.cells).length > 0 || Object.keys(pc.rows).length > 0 || Object.keys(pc.rejections).length > 0 || Object.keys(pc.elsewhere).length > 0;
-  const m = memo as { hook: UseCobaltGridResult<T>; rowCtx: RowContext<T>; change?: NonNullable<ViewOptions<T>['change']>; rowVersion?: NonNullable<ViewOptions<T>['rowVersion']>; rowDraggable?: NonNullable<ViewOptions<T>['rowDraggable']>; cellButtons?: NonNullable<ViewOptions<T>['cellButtons']>; spans?: DomMemo['spans']; sheetCells?: DomMemo['sheetCells'] };
+  const m = memo as { hook: UseCobaltGridResult<T>; rowCtx: RowContext<T>; change?: NonNullable<ViewOptions<T>['change']>; rowVersion?: NonNullable<ViewOptions<T>['rowVersion']>; rowDraggable?: NonNullable<ViewOptions<T>['rowDraggable']>; cellButtons?: NonNullable<ViewOptions<T>['cellButtons']>; spans?: DomMemo['spans']; sheetCells?: DomMemo['sheetCells']; rowEdit?: NonNullable<ViewOptions<T>['rowEdit']> };
   m.hook = hook;
   m.rowCtx = rowCtx;
   // These keep their identity for the life of the grid and read the latest hook and context when asked
   m.change ??= (row, col) => m.rowCtx.getChange(row, col);
   m.rowDraggable ??= (row) => m.rowCtx.rowDraggable?.(row) ?? true;
   // A formula result can change with no change of the engine, such as a new name for a range. The rows the view keeps are asked.
+  m.rowEdit ??= (row, col) => m.rowCtx.rowEditCell?.(row, col) === true;
   m.rowVersion ??= (row) => (m.hook.formulaSeen.current ? m.hook.rowDataTick(row) : 0);
   m.cellButtons ??= { copy: (ri, ci) => m.rowCtx.copyCell?.(ri, ci), read: (ri, ci, anchor) => m.rowCtx.openReader?.(ri, ci, anchor) };
   // The spans change with the rows, and the wrapper changes with them so the view draws again
@@ -272,6 +270,7 @@ export function plan<T>(memo: DomMemo, i: DomPlanInput<T>): { reason: string | n
       flash: i.flash as ViewOptions<T>['flash'],
       sheetCells: hasSheetCells ? (m.sheetCells!.value as ViewOptions<T>['sheetCells']) : undefined,
       spans: spanMap ? (m.spans!.value as ViewOptions<T>['spans']) : undefined,
+      rowEdit: props.editMode === 'row' ? m.rowEdit : undefined,
     },
   };
 }

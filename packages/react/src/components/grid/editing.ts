@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { CellMutation, ColumnDef, GridEngine, GridRow, GridState, RowId } from '@cobalt-grid/core';
-import { getCellValue, isCellEditable, isColumnFormulaEnabled } from '@cobalt-grid/core';
+import { getCellValue, isColumnFormulaEnabled } from '@cobalt-grid/core';
+import { RowEditSession } from '@cobalt-grid/core/internal';
 import type { BeforeCellChangeParams, BeforeCellChangeResult, InvalidEdits } from '../../hooks/cellEditGate.js';
 import type { EditChange } from '../../hooks/editFlow.js';
 import type { PasteResult, UseCobaltGridResult, ValidateFormulaParams } from '../../hooks/useCobaltGrid.js';
@@ -101,17 +102,6 @@ export type EditorExtras = Partial<
   Pick<CellEditorParams, 'error' | 'errorTick' | 'autoFocus' | 'rowMode' | 'draft' | 'onDraft' | 'initialText' | 'cancelOnBlur' | 'commitRange'>
 >;
 
-interface RowEditState {
-  rowId: RowId;
-  rowIndex: number;
-  /** Keys of the columns that have an editor, in column order */
-  keys: string[];
-  focusKey: string;
-  initialText: string | null;
-  drafts: Map<string, unknown>;
-  errors: Map<string, string>;
-}
-
 interface OpenCell<T> {
   row: GridRow<T>;
   col: ColumnDef<T>;
@@ -170,7 +160,7 @@ export function useCellEditing<T>(args: CellEditingArgs<T>): CellEditing<T> {
   const a = useRef(args);
   a.current = args;
   const [tick, setTick] = useState(0);
-  const rowEdit = useRef<RowEditState | null>(null);
+  const [rowSession] = useState(() => new RowEditSession());
   const open = useRef<OpenCell<T> | null>(null);
   const cellError = useRef<{ rowId: RowId; colKey: string; message: string; n: number } | null>(null);
   const errorCount = useRef(0);
@@ -225,37 +215,35 @@ export function useCellEditing<T>(args: CellEditingArgs<T>): CellEditing<T> {
   }, [stopCheck]);
 
   const endRow = useCallback(() => {
-    rowEdit.current = null;
+    rowSession.cancel();
     a.current.engine.setEditingCell(null);
     a.current.focusGrid();
     bump();
-  }, [bump]);
+  }, [bump, rowSession]);
 
   const cancelRow = useCallback(() => {
-    const r = rowEdit.current;
+    const r = rowSession.cancel();
     if (!r) return;
     const row = a.current.engine.getRowById(r.rowId);
-    rowEdit.current = null;
     if (row) a.current.props.onRowEditStop?.({ row, changes: [], cancelled: true });
     a.current.engine.setEditingCell(null);
     a.current.focusGrid();
     bump();
-  }, [bump]);
+  }, [bump, rowSession]);
 
   /** Saves the drafts of the open row. Returns false when the editors stay open. */
   const saveRow = useCallback((checked = false): boolean => {
-    const r = rowEdit.current;
+    const r = rowSession.current;
     if (!r) return true;
     const { engine, hook, props, showNotice, t } = a.current;
     const row = engine.getRowById(r.rowId);
     if (!row) {
-      rowEdit.current = null;
       endRow();
       return true;
     }
     const cols = new Map(engine.getState().columns.map((c) => [c.key, c]));
     const edits: { rowId: RowId; colKey: string; value: unknown }[] = [];
-    for (const [colKey, draft] of r.drafts) {
+    for (const [colKey, draft] of rowSession.drafts.entries(r.rowId)) {
       const col = cols.get(colKey);
       if (col) edits.push({ rowId: row.id, colKey, value: parse(row, col, draft) });
     }
@@ -274,7 +262,7 @@ export function useCellEditing<T>(args: CellEditingArgs<T>): CellEditing<T> {
         void hook.runCheck({ changes, source: 'edit' }, t('editCheckFailed')).then((message) => {
           rowChecking.current = false;
           // The edit ended, or moved to another row, while the check ran
-          if (rowEdit.current !== r) return;
+          if (rowSession.current !== r) return;
           if (message !== null) {
             showNotice(message);
             bump();
@@ -304,7 +292,7 @@ export function useCellEditing<T>(args: CellEditingArgs<T>): CellEditing<T> {
   }, [bump, endRow, oldOf, parse]);
 
   function focusRowCell(colKey: string) {
-    const r = rowEdit.current;
+    const r = rowSession.current;
     if (!r) return;
     const { engine, stateRef, selectCell, scrollToCell } = a.current;
     const colIndex = stateRef.current.visibleColumns.findIndex((c) => c.key === colKey);
@@ -325,22 +313,11 @@ export function useCellEditing<T>(args: CellEditingArgs<T>): CellEditing<T> {
       const col = s.visibleColumns[colIndex];
       if (!row || !col) return 'refused';
       if (props.editMode === 'row') {
-        const open = rowEdit.current;
+        const open = rowSession.current;
         if (open && open.rowId !== row.id && !saveRow()) return 'refused';
         if (open && open.rowId === row.id) return 'go';
         if (props.onRowEditStart?.({ row, rowIndex }) === false) return 'refused';
-        const keys = s.visibleColumns
-          .filter((c) => c.dataType !== 'sparkline' && isCellEditable(c, row, s.treeData, s.readOnly))
-          .map((c) => c.key);
-        rowEdit.current = {
-          rowId: row.id,
-          rowIndex,
-          keys,
-          focusKey: col.key,
-          initialText: initialText ?? null,
-          drafts: new Map(),
-          errors: new Map(),
-        };
+        rowSession.begin(s, row, rowIndex, col.key, initialText ?? null);
         return 'go';
       }
       const value = hook.getRawFormulaOrValue(rowIndex, colIndex);
@@ -352,7 +329,7 @@ export function useCellEditing<T>(args: CellEditingArgs<T>): CellEditing<T> {
       cellError.current = null;
       return 'go';
     },
-    [closeCell, saveRow]
+    [closeCell, saveRow, rowSession]
   );
 
   /** Writes a cell the editor holds, and closes the editor unless the entry is blocked */
@@ -406,17 +383,13 @@ export function useCellEditing<T>(args: CellEditingArgs<T>): CellEditing<T> {
       const s = stateRef.current;
       const row = s.visibleRows[rowIndex];
       const col = s.visibleColumns[colIndex];
-      const r = rowEdit.current;
-      if (r) {
+      if (rowSession.current) {
         if (!col) return;
         // A value that is what the cell holds is no change, and takes back an earlier draft
-        if (Object.is(value, hook.getRawFormulaOrValue(rowIndex, colIndex))) r.drafts.delete(col.key);
-        else r.drafts.set(col.key, value);
-        r.errors.delete(col.key);
+        rowSession.draft(col.key, value, hook.getRawFormulaOrValue(rowIndex, colIndex));
         if (move === 'down' || move === 'up') saveRow();
         else if (move === 'right' || move === 'left') {
-          const at = r.keys.indexOf(col.key);
-          const next = r.keys[(at + (move === 'right' ? 1 : -1) + r.keys.length) % r.keys.length];
+          const next = rowSession.nextKey(col.key, move);
           if (next !== undefined) focusRowCell(next);
         }
         return;
@@ -471,14 +444,14 @@ export function useCellEditing<T>(args: CellEditingArgs<T>): CellEditing<T> {
   );
 
   const cancelEdit = useCallback(() => {
-    if (rowEdit.current) {
+    if (rowSession.current) {
       cancelRow();
       return;
     }
     a.current.engine.setEditingCell(null);
     closeCell(true, false);
     a.current.focusGrid();
-  }, [cancelRow, closeCell]);
+  }, [cancelRow, closeCell, rowSession]);
 
   const commitFormulaBar = useCallback<CellEditing<T>['commitFormulaBar']>(
     (row, col, text) => {
@@ -521,7 +494,7 @@ export function useCellEditing<T>(args: CellEditingArgs<T>): CellEditing<T> {
   const settle = useCallback<CellEditing<T>['settle']>(
     (rowIndex) => {
       const { engine, props, stateRef } = a.current;
-      const r = rowEdit.current;
+      const r = rowSession.current;
       if (r) {
         if (stateRef.current.visibleRows[rowIndex]?.id === r.rowId) return 'stay';
         return saveRow() ? 'close' : 'stay';
@@ -532,7 +505,7 @@ export function useCellEditing<T>(args: CellEditingArgs<T>): CellEditing<T> {
       if (el instanceof HTMLElement && el.closest('.cg-cell-editing, .cg-editor-pop')) el.blur();
       return engine.getState().editingCell ? 'stay' : 'close';
     },
-    [saveRow]
+    [saveRow, rowSession]
   );
 
   const forceCommit = useRef(false);
@@ -545,7 +518,7 @@ export function useCellEditing<T>(args: CellEditingArgs<T>): CellEditing<T> {
         cancelEdit();
         return true;
       }
-      if (rowEdit.current) return saveRow();
+      if (rowSession.current) return saveRow();
       // The editor commits when it loses focus
       const el = document.activeElement;
       forceCommit.current = true;
@@ -553,7 +526,7 @@ export function useCellEditing<T>(args: CellEditingArgs<T>): CellEditing<T> {
       forceCommit.current = false;
       return !engine.getState().editingCell;
     },
-    [cancelEdit, saveRow]
+    [cancelEdit, saveRow, rowSession]
   );
 
   /** Ctrl or Cmd with Enter: the value goes into every editable cell of the selection, as one undo step */
@@ -620,23 +593,23 @@ export function useCellEditing<T>(args: CellEditingArgs<T>): CellEditing<T> {
 
   const rowEditCell = useCallback<CellEditing<T>['rowEditCell']>(
     (row, col) => {
-      const r = rowEdit.current;
+      const r = rowSession.current;
       return !!r && r.rowId === row.id && r.keys.includes(col.key);
     },
-    []
+    [rowSession]
   );
 
   const editorExtras = useCallback<CellEditing<T>['editorExtras']>(
     (row, col) => {
-      const r = rowEdit.current;
+      const r = rowSession.current;
       if (r && r.rowId === row.id) {
         const focus = col.key === r.focusKey;
         return {
           rowMode: true,
           autoFocus: focus,
           initialText: focus ? r.initialText : null,
-          draft: r.drafts.get(col.key),
-          onDraft: (v) => void r.drafts.set(col.key, v),
+          draft: rowSession.drafts.get(r.rowId, col.key),
+          onDraft: (v) => void rowSession.drafts.set(r.rowId, col.key, v),
           error: r.errors.get(col.key),
           errorTick: errorCount.current,
         };
@@ -652,21 +625,21 @@ export function useCellEditing<T>(args: CellEditingArgs<T>): CellEditing<T> {
       }
       return extras;
     },
-    [commitRange]
+    [commitRange, rowSession]
   );
 
   // An editor that closes for another reason, such as its row being removed, ends the edit as cancelled
   const editingCell = args.stateRef.current.editingCell;
   useEffect(() => {
     if (editingCell) return;
-    if (rowEdit.current) {
-      const row = a.current.engine.getRowById(rowEdit.current.rowId);
-      rowEdit.current = null;
+    const r = rowSession.cancel();
+    if (r) {
+      const row = a.current.engine.getRowById(r.rowId);
       if (row) a.current.props.onRowEditStop?.({ row, changes: [], cancelled: true });
       bump();
     }
     if (open.current) closeCell(true, false);
-  }, [bump, closeCell, editingCell]);
+  }, [bump, closeCell, editingCell, rowSession]);
 
   return { begin, commitEdit, cancelEdit, stop, commitFormulaBar, settle, reportFill, rowEditCell, editorExtras, tick };
 }

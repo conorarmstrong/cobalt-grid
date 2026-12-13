@@ -134,6 +134,8 @@ export interface HostViewOptions<T> {
   rowVersion?: (row: GridRow<T>) => number;
   /** Optimistic changes not yet accepted by a server, and the reasons for rejected ones. Given a row only, it answers for the row. */
   change?: (row: GridRow<T>, col?: ColumnDef<T>) => CellChange | undefined;
+  /** Row edit mode: true for a cell of the editing row that shows an editor, though it is not the editing cell. Asked only while a cell is being edited. */
+  rowEdit?: (row: GridRow<T>, col: ColumnDef<T>) => boolean;
   /** Inline custom properties for .cg-header: the header row heights */
   headerStyle?: Readonly<Record<string, string>>;
 }
