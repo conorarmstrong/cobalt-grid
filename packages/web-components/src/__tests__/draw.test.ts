@@ -244,7 +244,10 @@ describe('pinned rows and master-detail', () => {
     expect(panel.textContent).toBe('detail one');
     (q(el, `${S.body} ${S.row} ${S.toggle}`) as HTMLElement).click();
     expect(q(el, `${S.body} ${S.row}${S.detail}`)).toBeNull();
-    expect(cleanup).toHaveBeenCalled();
+    expect(cleanup).toHaveBeenCalledTimes(1);
+    // Opened again, the panel is drawn again
+    (q(el, `${S.body} ${S.row} ${S.toggle}`) as HTMLElement).click();
+    expect(q(el, `${S.body} ${S.row}${S.detail} ${S.detailInner}`).textContent).toBe('detail one');
   });
 
   it('shows the row as JSON when master-detail has no renderer', () => {

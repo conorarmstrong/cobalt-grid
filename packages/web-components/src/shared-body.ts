@@ -21,6 +21,8 @@ export interface SlotKit<T> {
   editing(): string | null;
   /** The renderers module, or null while it has not loaded. Asking starts the load. */
   renderers(): Renderers | null;
+  /** Whether the master row a detail panel belongs to is still open */
+  expanded(master: unknown): boolean;
   /** Draws the panel of a detail row, or null when the app gave no renderer */
   detail(): ((row: GridRow<T>, el: HTMLElement) => string | Node | null | void | (() => void)) | null;
   t: Translate;
@@ -53,6 +55,10 @@ interface Mounted {
 /** The panel of a detail row, and what cleans it up */
 interface Panel {
   row: GridRow<never>;
+  /** The id of the master row, which the detail row names */
+  master: unknown;
+  /** The renderer's cleanup has run and the box is empty, because the master row closed */
+  cleared: boolean;
   box: HTMLElement;
   done: (() => void) | null;
 }
@@ -185,11 +191,11 @@ export class ElementSlots<T> implements BodySlotHost<T> {
     }
     const params = info.params as { row: GridRow<never> };
     let panel = this.#panels.get(row.id);
-    if (panel && panel.row === params.row) return;
+    if (panel && panel.row === params.row && !panel.cleared) return;
     this.#dropPanel(row.id);
     const box = host.ownerDocument.createElement('div');
     host.appendChild(box);
-    panel = { row: params.row, box, done: null };
+    panel = { row: params.row, master: (params.row as { masterRowId?: unknown }).masterRowId, cleared: false, box, done: null };
     this.#panels.set(row.id, panel);
     this.#fill(panel, render);
   }
@@ -202,6 +208,17 @@ export class ElementSlots<T> implements BodySlotHost<T> {
     else if (out) panel.box.appendChild(out);
   }
 
+  /** Hands back the panels of master rows that have closed, which the view keeps in the rows it recycles. They are drawn again if the row opens. */
+  sweep(): void {
+    for (const panel of this.#panels.values()) {
+      if (panel.cleared || this.#kit.expanded(panel.master)) continue;
+      panel.cleared = true;
+      panel.done?.();
+      panel.done = null;
+      panel.box.replaceChildren();
+    }
+  }
+
   /** The app gave another renderer, so the panels on show are drawn again */
   redrawPanels(): void {
     const render = this.#kit.detail();
@@ -209,7 +226,7 @@ export class ElementSlots<T> implements BodySlotHost<T> {
       panel.done?.();
       panel.done = null;
       panel.box.replaceChildren();
-      if (render) this.#fill(panel, render);
+      if (render && !panel.cleared) this.#fill(panel, render);
     }
   }
 

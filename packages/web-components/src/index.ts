@@ -1888,6 +1888,7 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
         return at ? (this.engine.getState().visibleColumns[at.colIndex]?.key ?? null) : null;
       },
       renderers: () => this.#renderers(),
+      expanded: (master) => this.engine.getState().expandedMasterRows.has(master as never),
       detail: () => this.#detailRenderer,
       t: this.#ctx.t as Translate,
     });
@@ -1990,6 +1991,7 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
     // The header was drawn after the view first measured it, so the view measures again
     if (created) view.invalidate(Dirty.SIZE);
     view.update({ options: this.#viewOptions(state, layout, focus) });
+    this.#slots?.sweep();
     this.#ui?.paint(state);
     // The view paints after the element on an engine change, so the editor is looked for once that is done
     if (this.#editing) queueMicrotask(() => this.#checkEditor());

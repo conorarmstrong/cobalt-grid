@@ -489,11 +489,6 @@ export function createGridView<T>(host: HTMLElement, input: GridViewInput<T>): G
       for (const [key, rec] of pool) {
         if (used.has(rec)) continue;
         rec.bound = false;
-        // The panel of a detail row, a group label or a full-width row the app drew goes back when its row leaves the window, and is made again with the row
-        if (rec.slotRow?.row) {
-          late.slow?.releaseSlots(rec, slots);
-          rec.written = false;
-        }
         const slot = key.startsWith('keep:') || key.startsWith('fz:') || key.startsWith('st:') || key.startsWith('sb:') ? Infinity : Number(key.slice(key.indexOf(':') + 1));
         if (slot >= count) {
           pool.delete(key);
