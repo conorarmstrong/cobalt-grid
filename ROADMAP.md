@@ -13,7 +13,7 @@ To propose a change to this page, open an issue. See [CONTRIBUTING.md](CONTRIBUT
 | Area | State |
 | --- | --- |
 | Release | 1.6.5. Not on npm. |
-| Tests | About 4,600 unit and component tests in jsdom, about 820 Playwright tests across three browsers, 92 protocol conformance checks and the reference servers' own tests. |
+| Tests | About 4,870 unit and component tests in jsdom, run in three time zones in CI, about 820 Playwright tests across three browsers, 92 protocol conformance checks and the reference servers' own tests. |
 | CI | Lint, build, size budget, typecheck, coverage, benchmarks, package checks, and consumer smoke tests for Vite and Next.js. A release workflow runs on each tag. It builds and tests, and publishes nothing until an npm token is set. |
 | Packages | Six, ESM only: core, react, web-components, vue, sync and codemod. The custom element also ships as one bundled file. |
 | Renderers | The React grid is complete. The custom element has its own virtualised renderer and lacks some React features, listed in [Not in the element](docs/API.md#not-in-the-element). |
@@ -29,6 +29,25 @@ Goal: a stranger can install the grid, trust the build and report a bug.
 | # | Item | Why | Done when |
 | --- | --- | --- | --- |
 | 1.1 | Publish the packages to npm | Nobody can adopt a grid they must clone. This blocks everything else. It is the owner's to do. The first publish will be 1.6.0 or later. The API was settled for it in 1.6.0. | `npm install @cobalt-grid/react` works. The "not on npm yet" notes are gone from the README, the package READMEs and Getting started. |
+
+## Phase 3: Smaller source
+
+High priority, after the npm release. Goal: each rule is written once, so the source a maintainer must keep correct shrinks with no change in behaviour or in bundle size.
+
+Bundle size is already handled by the lazy parts and the size check. These items cut source lines, not download size. Splitting a large file only moves lines, so `grid-engine.ts`, `formula-engine.ts`, `io-engine.ts`, `enterprise-engine.ts`, `types.ts` and the `public-*.ts` chunk files stay as they are. Done in this order, the first six items should remove roughly 1,500 to 2,500 lines. Measured on 13 December 2026.
+
+| # | Item | Why | Done when |
+| --- | --- | --- | --- |
+| 3.1 | Remove small exact duplicates | `applyCellMerges` in `sheet-tools.ts` and `placeMerges` in `internal/span-index.ts` walk merges the same way, and `blockedRow` is copied in both. `columnStepForKey` is defined in both layout modules, and `escapeHtml` in `CobaltGrid.tsx` and the element's `selection.ts`. `ColumnFooterRow.tsx` and `GridRow.tsx` share the sticky pinned-cell branch and the utility cells. `HistoryManager` and `GridEngine` each fan out undo and redo listeners. | One merge walker in its own file, so the merge code does not leak into a first load. `columnStepForKey` in `internal/scroll.ts`. One `escapeHtml`. A `pinnedCellStyle` helper. One listener set. Size check and existing tests pass. |
+| 3.2 | One theme token table | The seven themes are written in `cobalt-grid.css`, then copied by hand into the auto light and dark blocks (about 300 lines marked generated, with no generator), into the element's `theme-vars.ts` and `theme-vars-late.ts`, and into `ThemeBuilderDemo.tsx`. | A generator writes all four from one table. The published CSS is the same byte for byte, so first paint still works without script. About 700 lines of hand-kept tokens are gone. |
+| 3.3 | One locale catalogue | 15 packs repeat the same 408 keys, and English is split into `localeCore.ts` and `localeLazy.ts`. The element keeps its own 103-key default. | A catalogue generates the `LocaleText` type, the core and lazy English objects, the 15 packs and the element default. The generated objects match today's, and the first load does not grow. |
+| 3.4 | One operator table for the servers | The allowed operators, aggregates and limits are copied in `examples/server-node/src/query.js`, `examples/server-php/src/blocks.php` and `tools/protocol-conformance/reference-server.mjs`. | One JSON description that Node and the reference server import and PHP reads. The SQL and the in-memory engine stay separate, so the conformance kit is still an independent check. All 92 checks pass on both servers. |
+| 3.5 | Share edit, clipboard and header keys between the renderers | The React grid and the element write the same behaviour twice: `clipboardKeys.ts` and the element's `clipboard.ts`, `headerFocus.ts` and `header-nav.ts`, and the edit commit in `useCobaltGrid.ts` and the element's `edit.ts`. | One controller with no React and no DOM elements owns these. `useCobaltGrid` and the element's `edit.ts` become thin adapters. Interaction tests pass on both. |
+| 3.6 | Fold the one-off test files | 36 files named `review-*`, `*fixes*`, `grok-*`, `audit-*` and `stage*` hold short cases, each with its own setup. | Each case lives in the feature test file that owns its behaviour, and every assertion is kept. A shared row fixture sits next to `e2e/helpers.ts`. |
+| 3.7 | Share the starter configs | The four React starters have the same `vite.config.ts` and `tsconfig.json`, byte for byte. | One shared config. The `App.tsx` files stay, as they are the examples. `check-starters` passes. |
+| 3.8 | Refresh `docs/DECISIONS.md` | Its line counts are from 10 December 2026. It cites `CobaltGrid.tsx` at 1,824 lines and the element at 648, which are 3,424 and 1,941 now. It also says both renderers import the formula engine statically, which is no longer true. | The counts and findings match the source. Needed before item 3.9 or 6.1 is planned. |
+| 3.9 | One body renderer | The React grid and the element each turn `GridState` into DOM. This is the only change that removes thousands of lines, about 4,000 to 7,000 net. The shared module must exist first, so the source grows before it shrinks. It depends on the decision in item 6.1, and on items 3.5 and 3.8. | One renderer draws both. The other body's draw code and its template-string CSS are deleted. Cell renderers and scrolling, the hard parts, pass the existing tests in both. |
+| 3.10 | Generate the website's demo snippets | `website/src/islands/demos/registry.ts` holds 12 code snippets copied from `apps/demos`, which drift. The website is kept outside this repository. | The snippets are generated from the demo source, or replaced by links to it. |
 
 ## Phase 2: Prove it
 
@@ -62,7 +81,7 @@ These are open design questions. Each needs a short written decision before work
 | # | Question | Options |
 | --- | --- | --- |
 | 6.1 | How should the two renderers converge? | Extract a framework-free DOM renderer that both packages use. Or wrap the React grid inside the custom element. Or keep two renderers and accept the cost. The first is the most work and the only one that stops the drift. |
-| 6.2 | Should `core` be split into entry points? | Formulas, input and output, and the AI helpers could be separate imports. `sideEffects: false` already allows tree shaking. The size budget from item 1.8 shows whether a split is worth it. |
+| 6.2 | Should `core` be split into entry points? | Formulas, export, row features and text helpers already load on demand when first used, and a size check fails when code only those parts use reaches a first load. The question left is whether they should also be separate public imports, which would let an app that never uses them drop them from its own bundle. |
 | 6.4 | How far should the AI features go? | The schema generator and query parser are small today. Decide whether to deepen them or keep them as hooks for the user's own model. |
 | 6.5 | Which key strategy is the default for new rows? | Keys generated in the browser, or temporary keys swapped for server keys. The live data protocol supports both. The protocol and the examples must pick one to lead with. |
 | 6.6 | Is offline editing in scope? | The live data protocol assumes a server that is reachable and decides every conflict. Editing offline for long periods needs merging without a server, such as a CRDT. That is a much larger design and may belong in a separate package. |
