@@ -84,7 +84,7 @@ function dump(node: Node, depth: number, out: string[]): void {
     kids = kids.flatMap(flat).sort((a, b) => col(a) - col(b));
   }
   // The shared renderer draws into hosts that take no box of their own. Their children count as the parent's.
-  if (el.hasAttribute('data-cg-header-host') || el.hasAttribute('data-cg-header-slot') || el.classList.contains('cg-slot-row') || el.classList.contains('cg-row-slots') || el.classList.contains('cg-row-slots-pinned')) {
+  if (el.hasAttribute('data-cg-header-host') || el.hasAttribute('data-cg-header-slot') || el.hasAttribute('data-cg-bottom-slot') || el.classList.contains('cg-slot-row') || el.classList.contains('cg-row-slots') || el.classList.contains('cg-row-slots-pinned')) {
     for (const k of kids) dump(k, depth, out);
     return;
   }

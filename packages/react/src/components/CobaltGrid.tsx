@@ -3737,6 +3737,11 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
             options={domOptions}
             header={headerNode}
             bodyExtras={state.editingCell ? <FormulaRefsHost draft={assistCtx.draft} /> : null}
+            footer={
+              hasFooters ? (
+                <FooterSlot<T> layout={layout} colStart={colStart} colEnd={colEnd} rows={state.processedRows} dataVersion={state.dataVersion} aggregate={!state.serverSide.enabled} height={effectiveRowHeight} t={t} context={context} />
+              ) : null
+            }
             rowCtx={rowCtx}
             editTick={cellEditing.tick}
             viewportRef={viewportRef}
@@ -3754,6 +3759,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
               onClick: props.editTrigger === 'click' || props.editTrigger === 'secondClick' ? onBodyClick : undefined,
               onDoubleClick: onBodyDoubleClick,
               onContextMenu: onBodyContextMenu,
+              onPinnedContextMenu,
             }}
           />
         ) : (

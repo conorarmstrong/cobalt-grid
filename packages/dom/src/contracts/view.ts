@@ -120,6 +120,8 @@ export interface HostViewOptions<T> {
   rowVersion?: (row: GridRow<T>) => number;
   /** Optimistic changes not yet accepted by a server, and the reasons for rejected ones. Given a row only, it answers for the row. */
   change?: (row: GridRow<T>, col?: ColumnDef<T>) => CellChange | undefined;
+  /** The adapter draws something below the pinned bottom rows, into `dom.bottomHost`, so the bottom container stays. Added in step 5. */
+  bottomExtras?: boolean;
   /** Inline custom properties for .cg-header: the header row heights */
   headerStyle?: Readonly<Record<string, string>>;
 }
@@ -230,6 +232,8 @@ export interface ViewDom {
   header: HTMLElement;
   /** A host inside .cg-header that takes no box (display: contents), before its pinned rows. An adapter draws the header into it. */
   headerHost: HTMLElement;
+  /** A host in .cg-pinned-rows-bottom, after its rows, that takes no box. An adapter draws the column footers into it. In the host only while `bottomExtras` is set. */
+  bottomHost: HTMLElement;
   /** .cg-body */
   body: HTMLElement;
   /** .cg-pinned-rows-bottom. In the host only while the grid has pinned bottom rows. */

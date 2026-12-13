@@ -63,7 +63,7 @@ export function buildRowModel<T>(env: ModelEnv<T>, row: GridRow<T>, ri: number, 
   const top = pinnedZone ? ri * options.rowHeight : virtualizer.getRowOffset(ri) - env.scale.rebase;
   // A group or a tree parent is selected when all of its rows are, with `groupSelectsChildren`
   const groupSel = !pinnedZone && row.total === undefined ? env.engine.getGroupSelection(row) : null;
-  const selected = !pinnedZone && (groupSel ? groupSel === 'all' : env.selectedRowIds.has(row.id));
+  const selected = groupSel ? groupSel === 'all' : env.selectedRowIds.has(row.id);
 
   let kind = kindOf(row, zone);
   let writer: RowKindWriter<T> | null = null;
@@ -78,7 +78,7 @@ export function buildRowModel<T>(env: ModelEnv<T>, row: GridRow<T>, ri: number, 
   else cls.push(ri % 2 === 0 ? 'cg-row-even' : 'cg-row-odd');
   if (selected) cls.push('cg-row-selected');
   if (kind === 'group') cls.push('cg-row-group');
-  if (kind === 'total') cls.push('cg-row-total', `cg-row-total-${row.total}`);
+  if (kind === 'total' || row.total !== undefined) cls.push('cg-row-total', `cg-row-total-${row.total}`);
   const change = pinnedZone || kind !== 'data' ? undefined : options.change?.(row);
   if (change?.pending) cls.push('cg-row-pending');
   if (change?.rejection) cls.push('cg-row-rejected');
@@ -98,6 +98,8 @@ export function buildRowModel<T>(env: ModelEnv<T>, row: GridRow<T>, ri: number, 
     attrs: {
       'data-ri': String(ri),
       'data-row-id': options.testIds ? String(row.id) : undefined,
+      // A pinned row that was pinned through the menu or the API can be chosen: it has a box and a menu
+      'data-pid': pinnedZone && env.engine.getRowPin(row.id) !== undefined ? String(row.id) : undefined,
       'aria-selected': layout.selectsRows && !pinnedZone ? String(selected) : undefined,
       'aria-busy': change?.pending ? 'true' : undefined,
       title: change?.rejection?.message,

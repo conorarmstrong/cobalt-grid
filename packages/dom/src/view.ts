@@ -106,6 +106,10 @@ export function createGridView<T>(host: HTMLElement, input: GridViewInput<T>): G
   const rowsEl = make(doc, 'div', 'cg-body-rows');
   bodyEl.appendChild(rowsEl);
   const bottomEl = make(doc, 'div', 'cg-pinned-rows cg-pinned-rows-bottom');
+  // A host after the pinned bottom rows that takes no box, for what the adapter draws there: the column footers
+  const bottomHost = make(doc, 'div');
+  bottomHost.style.display = 'contents';
+  bottomHost.setAttribute('data-cg-bottom-slot', '');
   let bodyLayer: HTMLElement | null = null;
   let viewportLayer: HTMLElement | null = null;
   let popupLayer: HTMLElement | null = null;
@@ -115,6 +119,7 @@ export function createGridView<T>(host: HTMLElement, input: GridViewInput<T>): G
     headerHost,
     body: bodyEl,
     bottom: bottomEl,
+    bottomHost,
     rows: rowsEl,
     get bodyLayer() {
       if (!bodyLayer) {
@@ -656,7 +661,7 @@ export function createGridView<T>(host: HTMLElement, input: GridViewInput<T>): G
       releaseSlots(rec, slots);
       rec.el.remove();
     }
-    syncChildren(container, list.map((r) => r.el));
+    syncChildren(container, [...list.map((r) => r.el), ...(zone === 'pinnedBottom' && opts.bottomExtras ? [bottomHost] : [])]);
     void state;
   }
 
@@ -665,7 +670,7 @@ export function createGridView<T>(host: HTMLElement, input: GridViewInput<T>): G
     let toggled = false;
     const width = `${layout.totalWidth}px`;
     const wantHeader = !opts.hideHeader || state.pinnedTopRows.length > 0;
-    const wantBottom = state.pinnedBottomRows.length > 0;
+    const wantBottom = state.pinnedBottomRows.length > 0 || Boolean(opts.bottomExtras);
     if (wantHeader) {
       if (headerEl.parentNode !== host) {
         host.insertBefore(headerEl, bodyEl.parentNode === host ? bodyEl : null);

@@ -74,7 +74,6 @@ function unsupported<T>(i: SupportInput<T>): string | null {
   if (f.spans) return 'spans: cell spans and merges (step 5)';
   if (f.frozen || f.sticky) return 'frozenRows: frozen rows and sticky group blocks (step 5)';
   if (f.autoHeight) return 'autoHeight: auto row height and the scroll anchor (step 5)';
-  if (f.footers) return 'footerRow: column footers (step 5)';
   if (f.extras) return 'rowParts: the pieces around the rows (step 5)';
   if (f.flash) return 'flash: cell flash (step 5)';
   if (f.rowStyling) return 'rowStyling: getRowClass and getRowStyle (step 5)';
@@ -89,11 +88,9 @@ function unsupported<T>(i: SupportInput<T>): string | null {
   if (f.rowResize) return 'rowResize: row resize handles (step 7)';
   if (f.fill) return 'fillHandle: the fill and range handle (step 7)';
   if (f.touch) return 'touch: touch handles (step 7)';
-  if (f.pinChoosable) return 'rowPinning: the pinned row menu (step 5)';
   if (f.rowSpacing) return 'rowSpacing: gaps between rows (step 5)';
   if (f.draft) return 'draftRow: the draft row (step 5)';
   if (f.columnFeatures) return 'columnFeatures: responsive columns and pinned area widths (step 5)';
-  if (f.pinnedSelect) return 'pinnedSelect: checkboxes in pinned rows (step 5)';
   if (f.customSelect) return 'rowSelect: custom checkbox cells (step 5)';
   if (f.selectable) return 'rowSelect: isRowSelectable (step 5)';
   if (rowCtx.renderLoadingCell) return 'loadingRows: loading cells (step 5)';
@@ -250,6 +247,7 @@ export function plan<T>(memo: DomMemo, i: DomPlanInput<T>): { reason: string | n
       change: hasChanges ? m.change : undefined,
       rowVersion: m.rowVersion,
       locale: rowCtx.locale,
+      bottomExtras: state.visibleColumns.some((c) => c.footer !== undefined && c.footer !== null),
       rowNumberAt: layout.rowNumberWidth > 0 ? m.rowNums?.at : undefined,
       toggleExpand: m.toggleExpand,
       toggleDetail: m.toggleDetail,
@@ -501,6 +499,8 @@ export interface DomViewportProps<T> {
   header: React.ReactNode;
   /** Drawn inside the body after the rows: the outlines of the cells a formula names */
   bodyExtras?: React.ReactNode;
+  /** The column footers, drawn below the pinned bottom rows */
+  footer?: React.ReactNode;
   rowCtx: RowContext<T>;
   editTick: number;
   viewportRef: React.MutableRefObject<HTMLDivElement | null>;
@@ -520,6 +520,7 @@ export interface DomViewportProps<T> {
     onClick?: (e: React.MouseEvent) => void;
     onDoubleClick: (e: React.MouseEvent) => void;
     onContextMenu: (e: React.MouseEvent) => void;
+    onPinnedContextMenu?: (e: React.MouseEvent) => void;
   };
 }
 
@@ -535,6 +536,8 @@ function markOf(e: React.MouseEvent): HTMLElement | null {
 }
 /** A button the grid drew with an action (open a group, a tree node, a detail row) works on its own, and starts no selection */
 const onAction = (e: React.SyntheticEvent): boolean => e.target instanceof Element && e.target.closest('.cg-body [data-cg-action]') !== null;
+/** A pinned row sits in the header or below the body, not in `.cg-body` */
+const inPinned = (e: React.SyntheticEvent): boolean => e.target instanceof Element && e.target.closest('.cg-pinned-rows') !== null;
 const inBody = (e: React.SyntheticEvent): boolean => e.target instanceof Element && e.target.closest('.cg-body') !== null;
 
 function LiveViewport<T>(p: DomViewportProps<T>) {
@@ -612,6 +615,13 @@ function LiveViewport<T>(p: DomViewportProps<T>) {
   };
   const onClick = (e: React.MouseEvent) => {
     const mark = markOf(e);
+    if (mark?.getAttribute('data-cg-part') === 'rowSelect' && inPinned(e)) {
+      const s = latest.current.engine.getState();
+      const id = mark.closest<HTMLElement>('[data-pid]')?.dataset.pid;
+      const row = [...s.pinnedTopRows, ...s.pinnedBottomRows].find((r) => String(r.id) === id);
+      if (row) p.rowCtx.toggleRowSelected(row, -1, false);
+      return;
+    }
     if (mark?.getAttribute('data-cg-part') === 'rowSelect' && inBody(e)) {
       const rowEl = mark.closest<HTMLElement>('[data-ri]');
       const ri = rowEl ? Number(rowEl.dataset.ri) : -1;
@@ -647,11 +657,12 @@ function LiveViewport<T>(p: DomViewportProps<T>) {
       onMouseOver={fwd('mouseover', body(h.onMouseOver))}
       onClick={fwd('click', onClick)}
       onDoubleClick={fwd('dblclick', onDoubleClick)}
-      onContextMenu={fwd('contextmenu', body(h.onContextMenu))}
+      onContextMenu={fwd('contextmenu', (e) => (inPinned(e) ? h.onPinnedContextMenu?.(e as React.MouseEvent) : body(h.onContextMenu)(e)))}
     >
       <SlotLayer store={store} bridge={bridge} />
       {view && p.header ? createPortal(p.header, view.dom.headerHost) : null}
       {view && p.bodyExtras ? createPortal(p.bodyExtras, view.dom.body) : null}
+      {view && p.footer ? createPortal(p.footer, view.dom.bottomHost) : null}
     </div>
   );
 }

@@ -242,7 +242,7 @@ export function buildUtilityCells<T>(env: ModelEnv<T>, row: GridRow<T>, ri: numb
   const groupSel = !total ? env.engine.getGroupSelection(row) : null;
   // The number of a row of records. A pinned row, a group and a detail row have none.
   const number = pinned ? undefined : options.rowNumberAt ? options.rowNumberAt(ri) : ri + 1;
-  const box = total || (row.kind === 'group' && !groupSel) ? null : selectBox(env, row, groupSel);
+  const box = total || (row.kind === 'group' && !groupSel) || (pinned && env.engine.getRowPin(row.id) === undefined) ? null : selectBox(env, row, groupSel, pinned);
   const add = (util: 'drag' | 'select' | 'rowNumber', right: boolean, width: number, inset: number, node: VNode | null) => {
     const m: CellModel = {
       ci: -1,
@@ -258,7 +258,7 @@ export function buildUtilityCells<T>(env: ModelEnv<T>, row: GridRow<T>, ri: numb
       after: [],
       key: '',
     };
-    m.key = keyOf(m, [util === 'select' ? String(env.selectedRowIds.has(row.id)) : '', util === 'select' ? (groupSel ?? '') : '', util === 'rowNumber' ? String(number ?? '') : '']);
+    m.key = keyOf(m, [util === 'select' ? String(env.selectedRowIds.has(row.id)) : '', util === 'select' ? `${groupSel ?? ''}${box ? 'b' : ''}` : '', util === 'rowNumber' ? String(number ?? '') : '']);
     out.push(m);
   };
   const leadingSelect = layout.hasRowSelect && !layout.selectRight;
@@ -270,11 +270,11 @@ export function buildUtilityCells<T>(env: ModelEnv<T>, row: GridRow<T>, ri: numb
   return out;
 }
 
-function selectBox<T>(env: ModelEnv<T>, row: GridRow<T>, groupSel: 'none' | 'some' | 'all' | null = null): VNode {
+function selectBox<T>(env: ModelEnv<T>, row: GridRow<T>, groupSel: 'none' | 'some' | 'all' | null = null, pinned = false): VNode {
   return {
     tag: 'input',
     cls: 'cg-checkbox',
-    attrs: { type: 'checkbox', 'aria-label': env.options.t('selectRow'), tabindex: -1, checked: groupSel ? groupSel === 'all' : env.selectedRowIds.has(row.id), indeterminate: groupSel === 'some', disabled: groupSel === null && env.engine.isRowSelectable(row) === false, 'data-cg-part': 'rowSelect' },
+    attrs: { type: 'checkbox', 'aria-label': env.options.t('selectRow'), tabindex: -1, checked: groupSel ? groupSel === 'all' : env.selectedRowIds.has(row.id), indeterminate: groupSel === 'some', disabled: groupSel === null && !pinned && env.engine.isRowSelectable(row) === false, 'data-cg-part': 'rowSelect' },
     key: 'select',
   };
 }
