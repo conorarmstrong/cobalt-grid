@@ -46,7 +46,7 @@ function attrsOf(el: Element): string {
   return Array.from(el.attributes)
     .filter((a) => a.name !== 'data-cg-cell')
     .map((a): [string, string] => {
-      let v = a.value.replace(/_r_[0-9a-z]+_/g, 'GID');
+      let v = a.value.replace(/_r_[0-9a-z]+_|:r[0-9a-z]+:/g, 'GID');
       if (a.name === 'class') v = v.split(/\s+/).filter(Boolean).sort().join(' ');
       else if (a.name === 'style') v = v.split(';').map((s) => s.trim()).filter(Boolean).sort().join('; ');
       return [a.name, v];
