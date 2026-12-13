@@ -2009,7 +2009,13 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
     const vp = this.#viewportEl;
     vp.replaceChildren();
     const layout = this.#columnLayout(state, this.#ui?.leadWidth() ?? 0);
-    const slots = new ElementSlots<T>((row, col, ri, ci) => this.#makeEditor(row, col, ri, ci, this.#editing?.initial));
+    const slots = new ElementSlots<T>(
+      (row, col, ri, ci) => this.#makeEditor(row, col, ri, ci, this.#editing?.initial),
+      () => {
+        const at = this.engine.getState().editingCell;
+        return at ? (this.engine.getState().visibleColumns[at.colIndex]?.key ?? null) : null;
+      }
+    );
     // The role, the focus and the keys of the grid are the viewport's, as in the React grid
     for (const name of ['role', 'tabindex', 'aria-multiselectable', 'aria-rowcount', 'aria-colcount', 'aria-activedescendant']) this.#gridEl.removeAttribute(name);
     this.#gridEl.setAttribute('role', 'presentation');

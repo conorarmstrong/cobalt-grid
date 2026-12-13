@@ -22,6 +22,8 @@ export default defineConfig({
       '@cobalt-grid/dom/header-static': pkg('dom/src/header-static.ts'),
       '@cobalt-grid/dom/view': pkg('dom/src/view.ts'),
       '@cobalt-grid/dom/models': pkg('dom/src/models.ts'),
+      '@cobalt-grid/dom/gestures': pkg('dom/src/gestures/index.ts'),
+      '@cobalt-grid/dom/selection-marks': pkg('dom/src/features/selection-marks.ts'),
       '@cobalt-grid/dom/internal': pkg('dom/src/internal.ts'),
       '@cobalt-grid/dom/header-css': pkg('dom/src/header-css.ts'),
       '@cobalt-grid/dom/header': pkg('dom/src/header.ts'),

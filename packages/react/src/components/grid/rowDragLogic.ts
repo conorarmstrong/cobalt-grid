@@ -1,4 +1,4 @@
-import { freeRowId } from '@cobalt-grid/core/internal/lazy';
+import { freeRowId, rowDropPosition, rowFraction } from '@cobalt-grid/core/internal/lazy';
 import { getCellValue, isCellEditable, type ColumnDef, type ColumnKey, type GridRow, type GridState, type RowDropPosition, type RowId } from '@cobalt-grid/core';
 import type { RowDrag, RowDragInput } from './rowDrag.js';
 import { ROW_DRAG_MIME } from './cellDnd.js';
@@ -64,15 +64,15 @@ export function createRowDrag<T>(
     const row = s.visibleRows[index];
     if (!row || row.kind === 'detail' || row.total || locked(row)) return null;
     const box = rowEl.getBoundingClientRect();
-    const frac = box.height > 0 ? (e.clientY - box.top) / box.height : e.clientY < 0 ? 0 : 1;
+    const frac = rowFraction(e.clientY - box.top, box.height);
     if (live.current.props.rowDragInto) {
       if (s.grouping.columns.length > 0) return { row, position: 'inside', index };
       if (treeParentColumn(s) && row.kind !== 'group') {
-        return { row, position: frac < 0.25 ? 'before' : frac > 0.75 ? 'after' : 'inside', index };
+        return { row, position: rowDropPosition(frac, true), index };
       }
     }
     if (!plain(row)) return null;
-    return { row, position: frac < 0.5 ? 'before' : 'after', index };
+    return { row, position: rowDropPosition(frac, false), index };
   };
 
   /** The column that holds a tree row's parent, when the tree is built from a parent field */

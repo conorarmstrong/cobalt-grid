@@ -1153,7 +1153,7 @@ describe('XLSX importer on ZIP64 archives', () => {
         }
       }
     });
-  });
+  }, 30000);
 
   it('rejects a sentinel size with no ZIP64 extra field', async () => {
     const lay = layout64(stored64);

@@ -153,12 +153,29 @@ export function buildCellModel<T>(env: ModelEnv<T>, row: GridRow<T>, ri: number,
   return m;
 }
 
-const UTILITY_CLS: Record<'drag' | 'select' | 'rowNumber', string> = { drag: 'cg-cell-util cg-cell-drag', select: 'cg-cell-util', rowNumber: 'cg-cell-util cg-cell-rownum' };
+/** The grip a drag handle shows, as the React `Icon` draws it */
+const GRIP: VNode = {
+  tag: 'svg',
+  ns: 'svg',
+  cls: 'cg-icon',
+  attrs: { width: 14, height: 14, viewBox: '0 0 16 16', fill: 'none', stroke: 'currentColor', 'stroke-width': 1.5, 'stroke-linecap': 'round', 'stroke-linejoin': 'round', 'aria-hidden': 'true', focusable: 'false' },
+  children: [{ tag: 'path', ns: 'svg', attrs: { d: 'M6 3.5v.01M6 8v.01M6 12.5v.01M10 3.5v.01M10 8v.01M10 12.5v.01' } }],
+  key: 'grip',
+};
+
+/** Whether the row can be picked up by its drag handle or itself */
+export function rowDraggable<T>(env: Pick<ModelEnv<T>, 'options'>, row: GridRow<T>, pinned: boolean): boolean {
+  return env.options.rowDrag && row.kind !== 'group' && !row.total && !pinned && (env.options.rowDraggable?.(row) ?? true);
+}
+
+const UTILITY_CLS: Record<'drag' | 'select' | 'rowNumber', string> = { drag: 'cg-cell-util', select: 'cg-cell-util', rowNumber: 'cg-cell-util cg-cell-rownum' };
 
 /** The cells before and after the columns of a row: drag handle, row checkbox, row number. */
-export function buildUtilityCells<T>(env: ModelEnv<T>, row: GridRow<T>, ri: number): CellModel[] {
+export function buildUtilityCells<T>(env: ModelEnv<T>, row: GridRow<T>, ri: number, pinned = false): CellModel[] {
   const { layout, options } = env;
   const out: CellModel[] = [];
+  const draggable = layout.hasRowDrag && rowDraggable(env, row, pinned);
+  const wholeRow = draggable && env.options.dragWholeRow === true && env.state.editingCell?.rowIndex !== ri;
   const add = (util: 'drag' | 'select' | 'rowNumber', right: boolean, width: number, inset: number, node: VNode | null) => {
     const m: CellModel = {
       ci: -1,
@@ -167,22 +184,23 @@ export function buildUtilityCells<T>(env: ModelEnv<T>, row: GridRow<T>, ri: numb
       role: UTILITY_ROLE,
       zone: right ? 'right' : 'left',
       cls: ['cg-cell', ...UTILITY_CLS[util].split(' '), right ? 'cg-pinned-right' : 'cg-pinned-left'],
-      attrs: {},
+      attrs: util === 'drag' ? { draggable: draggable && !wholeRow ? 'true' : 'false', title: draggable ? options.t('dragRow') : undefined } : {},
       style: { width, [right ? 'inset-inline-end' : 'inset-inline-start']: px(inset) },
       before: [],
       content: node ? { kind: 'nodes', nodes: [node] } : util === 'rowNumber' ? { kind: 'text', text: String(ri + 1) } : { kind: 'empty' },
       after: [],
       key: '',
     };
+    if (util === 'drag' && draggable) m.cls.push('cg-drag-handle');
     m.key = keyOf(m, [util === 'select' ? String(env.selectedRowIds.has(row.id)) : '']);
     out.push(m);
   };
   const leadingSelect = layout.hasRowSelect && !layout.selectRight;
-  if (layout.hasRowDrag && !layout.dragRight) add('drag', false, layout.dragWidth, 0, null);
+  if (layout.hasRowDrag && !layout.dragRight) add('drag', false, layout.dragWidth, 0, draggable ? GRIP : null);
   if (leadingSelect) add('select', false, layout.selectWidth, layout.hasRowDrag && !layout.dragRight ? layout.dragWidth : 0, selectBox(env, row));
   if (layout.rowNumberWidth > 0) add('rowNumber', false, layout.rowNumberWidth, layout.rowNumberStart, null);
   if (layout.hasRowSelect && layout.selectRight) add('select', true, layout.selectWidth, layout.hasRowDrag && layout.dragRight ? layout.dragWidth : 0, selectBox(env, row));
-  if (layout.hasRowDrag && layout.dragRight) add('drag', true, layout.dragWidth, 0, null);
+  if (layout.hasRowDrag && layout.dragRight) add('drag', true, layout.dragWidth, 0, draggable ? GRIP : null);
   void options;
   return out;
 }

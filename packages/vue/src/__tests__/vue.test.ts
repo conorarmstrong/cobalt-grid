@@ -59,7 +59,7 @@ describe('@cobalt-grid/vue', () => {
     const sort = w.emitted('cobalt-sort-change');
     expect(sort).toHaveLength(1);
     expect((sort![0][0] as { sortModel: unknown[] }).sortModel).toHaveLength(1);
-    (el.shadowRoot!.querySelector('.body [role="gridcell"]') as HTMLElement).click();
+    (el.shadowRoot!.querySelector('.cg-body [role="gridcell"]') as HTMLElement).click();
     expect((w.emitted('cobalt-row-click')![0][0] as { rowId: unknown }).rowId).toBe(2);
     w.unmount();
   });
@@ -94,7 +94,7 @@ describe('@cobalt-grid/vue', () => {
     const w = mount(App, { attachTo: document.body });
     await ready();
     const el = w.element as GridEl;
-    const cells = el.shadowRoot!.querySelectorAll('.body [role="gridcell"]');
+    const cells = el.shadowRoot!.querySelectorAll('.cg-body [role="gridcell"]');
     cells[0].dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
     const input = el.shadowRoot!.querySelector('.cell-input') as HTMLInputElement;
     input.value = 'Sprockets';

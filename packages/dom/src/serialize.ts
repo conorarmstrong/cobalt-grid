@@ -30,6 +30,7 @@ function open(tag: string, cls: string | undefined, attrs: Readonly<Record<strin
 
 /** HTML for a node and its children. Text is escaped, so data never becomes markup. */
 export function serializeVNode(v: VNode): string {
+  if (v.tag === '#text') return escapeText(v.text ?? '');
   const head = open(v.tag, v.cls, v.attrs, v.style);
   if (VOID.has(v.tag)) return head;
   let inner = v.text !== undefined ? escapeText(v.text) : '';
@@ -102,5 +103,5 @@ export function serializeRow(m: RowModel): string {
   const lead = m.utility.filter((c) => c.zone === 'left').map(serializeCell).join('');
   const trail = m.utility.filter((c) => c.zone === 'right').map(serializeCell).join('');
   const centerTag = open('div', 'cg-center', undefined, { width: m.centerWidth });
-  return `${open('div', m.cls.join(' '), attrs, m.style)}${lead}${left}${centerTag}${center}</div>${right}${trail}</div>`;
+  return `${open('div', m.cls.join(' '), attrs, m.style)}${lead}${m.anchor ? serializeVNode(m.anchor) : ''}${left}${centerTag}${center}</div>${right}${trail}</div>`;
 }

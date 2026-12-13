@@ -3,7 +3,7 @@ import { runKeyChain, toKeyDesc, type KeyDesc, type KeyStage } from '@cobalt-gri
 import type { FeatureHooks } from './contracts/feature.js';
 import type { CellEventParams, CellHit, DomEventType, GridView, GridViewCallbacks, HitPart, KeyHandler } from './contracts/view.js';
 
-const PARTS = new Set<HitPart>(['cell', 'fillHandle', 'expand', 'rowDragHandle', 'rowResizeEdge', 'rowSelect', 'rowNumber', 'copyButton', 'editor', 'slotContent', 'detail', 'fullWidth', 'empty', 'cellCheckbox']);
+const PARTS = new Set<HitPart>(['cell', 'fillHandle', 'expand', 'rowDragHandle', 'rowResizeEdge', 'rowSelect', 'rowNumber', 'copyButton', 'readMoreButton', 'editor', 'slotContent', 'detail', 'fullWidth', 'empty', 'cellCheckbox']);
 
 /** How the view maps what a node says to what the engine knows */
 export interface HitResolver {
@@ -97,6 +97,8 @@ export interface DispatchDeps<T> {
   callbacks: () => GridViewCallbacks<T>;
   /** Pointer gestures. Step 7 fills this in. Returns true when a gesture took the pointer. */
   gesture?: (e: PointerEvent, hit: CellHit | null) => boolean;
+  /** HTML5 drag and drop: a drag starting on a row, a drag over the grid and a drop on it. Returns true when a gesture took the event. */
+  drag?: (type: 'dragstart' | 'dragover' | 'drop', e: DragEvent, hit: CellHit | null) => boolean;
   /** Runs once when the outermost dispatch returns, so the events of one input paint once */
   flush: () => void;
 }
@@ -150,9 +152,13 @@ export function createDispatcher<T>(deps: DispatchDeps<T>): (type: DomEventType,
     }
 
     if (type === 'pointerdown') {
-      // A press on a part the grid drew, other than a cell, never starts a range
-      if (hit && hit.part !== 'cell' && hit.part !== 'slotContent' && hit.part !== 'empty') return false;
+      // A press on a part the grid drew, other than a cell, never starts a range. The fill handle and the row resize edge are the gestures' own.
+      if (hit && hit.part !== 'cell' && hit.part !== 'slotContent' && hit.part !== 'empty' && hit.part !== 'fillHandle' && hit.part !== 'rowResizeEdge') return false;
       return deps.gesture?.(e as PointerEvent, hit) ?? false;
+    }
+
+    if (type === 'dragstart' || type === 'dragover' || type === 'drop') {
+      return deps.drag?.(type, e as DragEvent, hit) ?? false;
     }
 
     if (hit && hit.part === 'cell' && (type === 'click' || type === 'dblclick' || type === 'contextmenu')) {

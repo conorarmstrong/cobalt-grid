@@ -54,14 +54,17 @@ interface Mounted {
 export class ElementSlots<T> implements BodySlotHost<T> {
   readonly #mounted = new Map<string, Map<string, Mounted>>();
   readonly #make: (row: GridRow<T>, col: ColumnDef<T>, ri: number, ci: number) => HTMLElement;
+  readonly #editing: () => string | null;
 
-  constructor(make: (row: GridRow<T>, col: ColumnDef<T>, ri: number, ci: number) => HTMLElement) {
+  /** `editing` says the key of the column being edited, so only its cells leave the quick path */
+  constructor(make: (row: GridRow<T>, col: ColumnDef<T>, ri: number, ci: number) => HTMLElement, editing: () => string | null) {
     this.#make = make;
+    this.#editing = editing;
   }
 
   wantsCell = (): boolean => false;
   wantsRow = (): boolean => false;
-  wantsEditor = (): boolean => true;
+  wantsEditor = (col: ColumnDef<T>): boolean => col.key === this.#editing();
 
   attachRow(row: SlotRow<T>): void {
     this.updateRow(row, new Set(row.cells.keys()));

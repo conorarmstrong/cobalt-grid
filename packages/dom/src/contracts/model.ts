@@ -29,6 +29,8 @@ export interface RowModel {
   cells: CellModel[];
   /** Utility cells: drag handle, checkbox, row number. Each is a CellModel with `ci` -1 and `utility` set. */
   utility: CellModel[];
+  /** A node drawn in the row before its pinned cells: the handle that sets the row's height. Added in step 7. */
+  anchor?: VNode;
   /**
    * The row's dirty key. Two models with equal keys produce identical DOM, so the patch is skipped.
    * Built from the dirty bits that touched the row plus each feature's `rowModel` key part.

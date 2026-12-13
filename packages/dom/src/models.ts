@@ -2,3 +2,4 @@
 export { createModelEnv, buildCellModel, buildUtilityCells, type ModelEnv, type ModelEnvInput } from './model/cell-model.js';
 export { buildRowModel, buildRowModels, type RowZone } from './model/row-model.js';
 export { slotCountFor } from './view.js';
+export * from './features/index.js';

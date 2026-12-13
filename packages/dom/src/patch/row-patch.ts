@@ -9,6 +9,7 @@ import { SlotRowImpl } from './slot-row.js';
 
 // The row record and its framework slots live in row-rec.ts, which the first load holds. This file is the slow path.
 export { MAX_FREE_CELLS, RowRec };
+import { createVNode } from './vnode-patch.js';
 
 export interface PatchContext<T> {
   doc: Document;
@@ -78,10 +79,20 @@ export function patchRowRec<T>(rec: RowRec<T>, m: RowModel, row: GridRow<T>, cx:
   }
   syncSlotRow(rec, wanted, row, cx);
   if (rec.slotRow) centre.push(rec.slotRow.host);
-  const rowKids: HTMLElement[] = [...lead, ...left, rec.center, ...right, ...trail];
+  const anchor = syncAnchor(rec, m, cx.doc);
+  const rowKids: HTMLElement[] = [...lead, ...(anchor ? [anchor] : []), ...left, rec.center, ...right, ...trail];
   if (rec.slotRow?.pinnedHost) rowKids.push(rec.slotRow.pinnedHost);
   syncOrdered(rec.center, centre);
   syncOrdered(rec.el, rowKids);
+}
+
+/** The node that holds the row's resize handle. It is made again when its model changes, which is rare. */
+function syncAnchor<T>(rec: RowRec<T>, m: RowModel, doc: Document): HTMLElement | null {
+  const key = m.anchor ? JSON.stringify(m.anchor) : '';
+  if (key === rec.anchorKey) return rec.anchorEl;
+  rec.anchorKey = key;
+  rec.anchorEl = m.anchor ? (createVNode(doc, m.anchor) as HTMLElement) : null;
+  return rec.anchorEl;
 }
 
 function hasSlot<T>(m: RowModel, slots: BodySlotHost<T> | undefined): boolean {

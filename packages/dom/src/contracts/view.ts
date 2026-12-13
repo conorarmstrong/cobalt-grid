@@ -1,4 +1,4 @@
-import type { ColumnDef, ColumnKey, GridEngine, GridRow, RowId } from '@cobalt-grid/core';
+import type { CellRange, ColumnDef, ColumnKey, GridEngine, GridRow, RowId } from '@cobalt-grid/core';
 import type { ClipboardKeyHandlers, EditRules, EditSessionDeps, KeyContext as CoreKeyContext, KeyHandler as CoreKeyHandler } from '@cobalt-grid/core/internal';
 import type { ColumnLayout, RowScale } from '../layout.js';
 import type { EditorRef, EditorSpec } from './editor.js';
@@ -83,11 +83,35 @@ export interface FeatureViewOptions<T> {
   isFullWidthRow?: (row: GridRow<T>) => boolean;
   autoMergeColumns?: ColumnKey[] | boolean;
   tooltips?: boolean;
-  find?: { query: string; current?: { rowId: RowId; colKey: ColumnKey } } | null;
+  /** The find in progress. `re` is global and case-blind, and is what marks the hits in text the grid draws. */
+  find?: { query?: string; re?: RegExp; current?: { rowId: RowId; colKey: ColumnKey } | null } | null;
   remoteCursors?: ReadonlyArray<{ id: string; name: string; color: string; cell?: { rowId: RowId; colKey: ColumnKey } }>;
   cardView?: boolean | Record<string, unknown>;
   /** The handle at the corner of the last range: 'fill' drags a fill, 'range' grows the range. False for none. Drawn by the view, worked by the gestures. */
   fillHandle?: 'fill' | 'range' | false;
+  /** Row drag, step 7. `rowDraggable` says whether a row may be picked up. `dragWholeRow` makes the row itself the handle. */
+  rowDraggable?: (row: GridRow<T>) => boolean;
+  dragWholeRow?: boolean;
+  /** The row a drag is over, and where a drop would land. Drawn as row classes, set by the adapter's drag logic. */
+  dragOverRowId?: RowId | null;
+  dropMark?: { id: RowId; position: 'before' | 'after' | 'inside' } | null;
+  /** A handle on the bottom edge of each row that sets its height. Worked by the rowResize gesture. */
+  rowResize?: boolean;
+  /** Boxes drawn over cells: range highlights, the copy outline and paste preview cells. Indexes into the rows and columns on show. */
+  marks?: ReadonlyArray<SelectionMark>;
+  /** The notes and conditional formats of the sheet tools. `format` gives the style a rule puts on a cell. Absent: none. */
+  sheetCells?: {
+    note(row: GridRow<T>, col: ColumnDef<T>): string | undefined;
+    format(row: GridRow<T>, col: ColumnDef<T>): Record<string, string | number> | undefined;
+  };
+  /** Flashes asked for by code, by row id and column key. `seq` changes to start a flash again. */
+  flash?: ReadonlyMap<RowId, ReadonlyMap<ColumnKey, { seq: number; duration: number; tone: 'up' | 'down' | 'neutral' }>>;
+  /** The gap between rows in pixels. Each row is drawn this much shorter than the space it takes. */
+  rowGap?: number;
+  /** The spans of the cells as the adapter resolves them (column rules, auto merge, sheet merges), by body row and column index. Absent: no spans. */
+  spans?: { get(ri: number, ci: number): { colSpan: number; rowSpan: number; covered: boolean } | undefined; maxColSpan: number };
+  /** What the copy and read-more buttons of a cell do. Absent: the grid draws no such buttons. */
+  cellButtons?: { copy(ri: number, ci: number): void; read(ri: number, ci: number, anchor: HTMLElement): void };
   /** Anything a feature needs that has no typed key yet. Not for adapters to rely on. */
   extra?: Readonly<Record<string, unknown>>;
 }
@@ -122,6 +146,17 @@ export interface CellChange {
   held?: boolean;
   rejection?: { message: string };
   elsewhere?: boolean;
+}
+
+/** A box of cells drawn over the rows. `h` is a highlight, `c` the copy outline, `p` a cell a paste would change. */
+export interface SelectionMark {
+  r0: number;
+  r1: number;
+  c0: number;
+  c1: number;
+  kind: 'h' | 'c' | 'p';
+  color: string;
+  label: string;
 }
 
 export type ViewOptions<T> = CoreViewOptions & FeatureViewOptions<T> & HostViewOptions<T>;
@@ -187,7 +222,7 @@ export interface ViewportSnapshot {
 
 export type HitPart =
   | 'cell' | 'fillHandle' | 'expand' | 'rowDragHandle' | 'rowResizeEdge' | 'rowSelect' | 'rowNumber'
-  | 'copyButton' | 'editor' | 'slotContent' | 'detail' | 'fullWidth' | 'empty' | 'cellCheckbox';
+  | 'copyButton' | 'readMoreButton' | 'editor' | 'slotContent' | 'detail' | 'fullWidth' | 'empty' | 'cellCheckbox';
 
 export interface CellHit {
   zone: 'body' | 'pinnedTop' | 'pinnedBottom' | 'band';
@@ -274,6 +309,16 @@ export interface ViewEnv {
   now: () => number;
 }
 
+/** What the adapter does with the browser's row drag events */
+export interface RowDragHandlers<T> {
+  /** False for a row that may not be picked up */
+  canDrag(row: GridRow<T>): boolean;
+  start(row: GridRow<T>, e: DragEvent): void;
+  over(e: DragEvent): void;
+  drop(e: DragEvent): void;
+  end(e: DragEvent): void;
+}
+
 export interface CellEventParams<T> {
   row: GridRow<T>;
   column: ColumnDef<T>;
@@ -297,5 +342,13 @@ export interface GridViewCallbacks<T> {
   editDeps(): Omit<EditSessionDeps<T>, 'engine'> & { rules: EditRules };
   /** Clipboard handlers for the controller's `ClipboardKeys` */
   clipboard(): ClipboardKeyHandlers;
+  /** A fill handle drag ended on a new range. The adapter runs the fill, which may ask the user first, and calls `revert` if they decline. */
+  onFill?(source: CellRange, target: CellRange, revert: () => void): void;
+  /** A row's height was set by a drag of its edge. `height` is null when the override was cleared. */
+  onRowResized?(p: { rowId: RowId; height: number | null }): void;
+  /** Row drag with the adapter's rules (groups, other grids, `canRowDrop`). The gesture forwards the browser's drag events. */
+  rowDrag?: RowDragHandlers<T>;
+  /** Cell drag and drop, with the adapter's rules */
+  cellDnd?: { dragOver(e: DragEvent, hit: CellHit | null): boolean; drop(e: DragEvent, hit: CellHit | null): boolean };
 }
 

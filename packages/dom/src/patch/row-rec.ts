@@ -19,6 +19,9 @@ export class RowRec<T> implements PoolRow {
   readonly el: HTMLElement;
   readonly center: HTMLElement;
   model: RowModel;
+  /** The row's resize handle, and the key of what it was made from */
+  anchorEl: HTMLElement | null = null;
+  anchorKey = '';
   cls = '';
   attrs: Record<string, string | null> = {};
   style: Record<string, string> = {};

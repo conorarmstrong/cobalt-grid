@@ -22,6 +22,8 @@ export interface GestureSpec<T> {
   readonly pointerTypes: ReadonlyArray<'mouse' | 'pen' | 'touch'>;
   /** Decides on pointerdown. Returns a session to take the gesture, or null to pass. */
   start(e: PointerEvent, hit: CellHit | null, ctx: GestureContext<T>): GestureSession | null;
+  /** HTML5 drag and drop: a drag that starts on a row's handle or on the row. Returns true when the gesture took it. */
+  dragStart?(e: DragEvent, hit: CellHit | null, ctx: GestureContext<T>): boolean;
   /** HTML5 drag and drop (cell DnD, external drops) */
   dragOver?(e: DragEvent, hit: CellHit | null, ctx: GestureContext<T>): boolean;
   drop?(e: DragEvent, hit: CellHit | null, ctx: GestureContext<T>): boolean;
@@ -29,6 +31,8 @@ export interface GestureSpec<T> {
 }
 
 export interface GestureSession {
+  /** True when the adapter's own press handlers still run: the session only follows the pointer. Default false. */
+  readonly passThrough?: boolean;
   /** Auto-scroll while the pointer is near or past the body edges */
   readonly autoScroll: boolean;
   readonly cursor?: string;
