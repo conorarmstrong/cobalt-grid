@@ -177,11 +177,11 @@ describe('row drag between grids', () => {
     expect(order(a)).toBe('a1,a3,a4');
   });
 
-  it('puts only the ids in the drag data', () => {
+  it('puts only the ids, and a marker with no data, in the drag data', () => {
     const { a } = two();
     const dt = newDt();
     fire(handle(a.container, 1), 'dragstart', dt);
-    expect(Object.keys(dt.data)).toEqual(['text/plain']);
+    expect(Object.keys(dt.data)).toEqual(['text/plain', 'application/x-cobalt-rows']);
   });
 
   it('asks the receiving grid canRowDrop, and refuses a locked target', () => {

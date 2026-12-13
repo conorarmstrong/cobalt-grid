@@ -158,6 +158,13 @@ Formulas, Excel and PDF export, menus, charts and the searchable drop-down edito
 | `onPinnedAreaChange` | `(event: PinnedAreaChangeEvent) => void` | none | A pinned area was resized or collapsed, by its handle or `api.setPinnedArea`. The event is `{ side: 'left' \| 'right', width: number \| null, collapsed: boolean }`. |
 | `enableRowPinning` | `boolean` | `false` | Adds Pin to top and Pin to bottom to the row menu (Unpin all rows too, once any row is pinned), and a menu on a pinned row with Unpin row. Acts on the selected rows when the row is selected. See [Pinning rows](#pinning-rows). |
 | `pinSelectedRows` | `'top' \| 'bottom'` | none | Selected rows stay pinned to the top or bottom while they are selected. Unselecting a row in the pinned zone puts it back. |
+| `animateRows` | `boolean` | `false` | Slides rows to their new place when the order changes. See [Animated moves](#animated-moves). |
+| `animateColumns` | `boolean` | `false` | Slides columns to their new place when they are moved, shown or hidden. |
+| `animationDuration` | `number` | `200` | The length of those moves in milliseconds. |
+| `enableCellDragOut` | `boolean` | `false` | Lets a selected range be dragged out of the grid as text, tab-separated values and a table. See [Dragging cells out and dropping data on cells](#dragging-cells-out-and-dropping-data-on-cells). |
+| `enableCellDrop` | `boolean` | `false` | Lets text, a table or a text file be dropped on a cell and pasted from there. |
+| `stickyGroupRows` | `boolean` | `false` | Keeps the group rows above the rows in view under the header while their children scroll. Nested groups stack. See [Sticky group rows and totals](#sticky-group-rows-and-totals). |
+| `stickyGroupTotals` | `boolean` | `false` | Keeps the totals row of each group the view is inside at the foot of the grid until its own row comes into view. Needs `groupTotals: 'bottom'`. |
 | `frozenRows` | `number` | `0` | Keeps the first rows in view while the rest scroll. They stay in the body and edit like any row. See [Frozen rows and row captions](#frozen-rows-and-row-captions). |
 | `rowCaption` | `(row: GridRow<T>) => ReactNode` | none | A line of text above or below each row it returns something for. Not a detail row. |
 | `rowCaptionPosition` | `'above' \| 'below'` | `'below'` | Where `rowCaption` goes. |
@@ -217,6 +224,7 @@ Formulas, Excel and PDF export, menus, charts and the searchable drop-down edito
 | `groupRowRenderer` | `(params: GroupRowRendererParams<T>) => React.ReactNode` | none | Draws the label of a group row, in place of the field name, value and count. The chevron stays. Called once for the row. A click inside it still opens or closes the group unless you stop it, or call `toggle` yourself. For the aggregate cells use a column's `groupCellRenderer`. |
 | `renderCell` | `(params: CellRendererParams<T>) => React.ReactNode` | none | Grid-wide cell renderer. A column's own `cellRenderer` wins. Not called for group rows. |
 | `renderDetailRow` | `(row: GridRow<T>) => React.ReactNode` | none | Content of an expanded master-detail row. Without it the row's data is shown as JSON. |
+| `detailGrid` | `DetailGridConfig` | none | A grid with its own columns in the detail panel of every master row, nested to as many levels as you like. See [Detail grids](#detail-grids). |
 | `onGridReady` | `(api: CobaltGridApi<T>) => void` | none | Called once after mount. |
 | `onBodyScroll` | `(params: BodyScrollParams) => void` | none | The sheet scrolled, from the user or the API. At most one call a frame. `params` is `{ top, left, direction }`. `top` and `left` are pixels of the sheet, so they match `api.scrollTo` and are not the scroll bar's own position in a scaled grid. `direction` is `{ vertical: 'up' \| 'down' \| null, horizontal: 'start' \| 'end' \| null }`. |
 | `onViewportChanged` | `(params: ViewportChangedParams) => void` | none | The rows or columns in view changed. `params` is `{ firstRow, lastRow, firstColumn, lastColumn }`, indexes into `visibleRows` and `visibleColumns`. A row or column only partly in view counts. Columns pinned to an edge are always in view. Not called while there are no rows. |
@@ -733,6 +741,31 @@ interface RowsDragEndParams<T> { rows: GridRow<T>[]; dropEffect: 'none' | 'copy'
 
 `expandedDetailRows` sets which rows are open. Without it the grid keeps the list itself. With only the list, it is applied on mount and again when it changes. With `onExpandedDetailRowsChange` too, the list is controlled. `CobaltGridDetailRowProps` holds these props.
 
+#### Detail grids
+
+`detailGrid` draws a grid in the detail panel of every master row, with its own columns, and turns master-detail on. `renderDetailRow` wins when both are given. A `DetailGridConfig` is `{ columns, getRows, detailGrid?, gridProps? }`.
+
+- `columns`: the columns of the detail grid.
+- `getRows(master)`: the rows for a master row. It gets the master row as a `GridRow`, and may return a promise. The detail grid shows its loading state until it settles, and stays empty when it rejects. It is called each time the panel is drawn, so keep your own cache for slow calls.
+- `detailGrid`: the config of the next level. Every row of the detail grid then has an expand arrow, and the levels nest as deep as you write them. Limit the rows that open with `gridProps.masterDetail.isRowMaster`.
+- `gridProps`: other props for the detail grid, such as `rowHeight`, `theme`, `enableRowSelection` or `masterDetail` (for the `detailHeight` of the next level, or its `isRowMaster`).
+
+The height of a panel is the grid's `masterDetail.detailHeight` (default 220), or `autoDetailHeight`, as for any detail row.
+
+```tsx
+<CobaltGrid
+  rows={customers}
+  columns={customerColumns}
+  detailGrid={{
+    columns: orderColumns,
+    getRows: (customer) => fetchOrders(customer.id),
+    detailGrid: { columns: lineColumns, getRows: (order) => order.data.lines },
+  }}
+/>
+```
+
+The code of the detail grid loads when the first panel opens. It is React only, and is listed in [Not in the element](#not-in-the-element).
+
 ### Pinning rows
 
 Pinned rows from `pinnedTopRows` and `pinnedBottomRows` are set in code. These props and methods pin rows of the data. A pinned row stays in `rawRows` and `processedRows`, and so in exports, counts and select all. It leaves `visibleRows` and shows in the pinned zone, after the rows from the options, in the order it was pinned. In the zone it is read-only, and sort and filter do not move it. Pinning reaches the pinned zone only: a grouped grid still counts the row in its group, and paging counts it in its page. For a keyboard route, select rows with Space and set `pinSelectedRows`, or open the row menu with Shift + F10. `CobaltGridRowPinningProps` holds these props.
@@ -743,7 +776,27 @@ Pinned rows from `pinnedTopRows` and `pinnedBottomRows` are set in code. These p
 
 `rowCaption(row)` draws a line of text above or below each row that returns something. It is part of the row, so it moves, selects and scrolls with it, and it is not a [detail row](#detail-rows): there is nothing to open. `rowCaptionPosition` is `'above'` or `'below'` (default `'below'`). `rowCaptionHeight` is the height of the line in pixels (default 20), added to the height of a row that has a caption. Whether a row has a caption is read when the row is measured, so a caption that appears later needs the rows measured again, for example by changing `rows`. Group, total and detail rows have no caption.
 
-`CobaltGridRowExtrasProps<T>` holds `frozenRows`, `rowCaption`, `rowCaptionPosition`, `rowCaptionHeight` and the props of the next two sections.
+#### Sticky group rows and totals
+
+`stickyGroupRows` keeps the group rows you are inside at the top of a grouped grid. Scroll through the children of a group and its row stays under the header, with the rows of the groups it sits in above it, outermost first. They stack under any frozen rows. A group row that is next in view is not copied. `stickyGroupTotals` does the same at the foot for the totals rows of `groupTotals: 'bottom'`, innermost above outermost, and a totals row leaves the foot when its own row comes into view.
+
+The held rows are copies drawn for the eye. They are hidden from assistive tech, and open and close their group when clicked. Keyboard moves and `api.scrollToRow` leave a row clear of them. The stack changes at group edges without the next group pushing the old one out. Only client-side grouping is covered, not tree data, pivots or server-side groups. React only, and listed in [Not in the element](#not-in-the-element). The code loads with the first grid that sets one of the props.
+
+#### Animated moves
+
+`animateRows` slides rows to their new place after a change of order: a sort, a filter, a group opening or closing, a row move or a live update. `animateColumns` does the same for columns that are moved, shown or hidden. Each is a short animation from the old place to the new, run with the Web Animations API on the rows and cells in view, so it works on the same elements the grid already draws. `animationDuration` sets the length, default 200 ms, and 0 turns the moves off.
+
+Scrolling does no work for it, and only drawn rows and cells move: a row that comes into view from outside is not animated, and at most 800 elements move at once. Nothing moves for a user who prefers reduced motion (`prefers-reduced-motion: reduce`), or in a browser without `Element.animate`. Changing a column's width does not animate, and pinned columns stay put. React only, and listed in [Not in the element](#not-in-the-element). The code loads with the first grid that sets one of the props.
+
+#### Dragging cells out and dropping data on cells
+
+`enableCellDragOut` lets the selected range leave the grid by a native drag. Press on a cell of a range of two or more cells and drag. To drag one selected cell, hold Alt (Option on a Mac). A click that does not drag still selects the cell, as it did. The drop target gets three formats: `text/plain` and `text/tab-separated-values`, both from the same text that Copy makes, and `text/html` as a table of that text, without cell styles. `onBeforeCopy` can refuse it, and then no drag starts. The drag copies and never removes cells. Dropped on a cell of a grid that has `enableCellDrop`, even this one, it pastes.
+
+`enableCellDrop` pastes what is dropped on a cell, starting at that cell, by the same code as a paste. `onBeforePaste`, `processPasteValue`, column types and validation, `onPasteResult`, the paste notice and undo all apply, and a read-only grid refuses. The text is the dropped `text/plain`. Without it, it is the first table in the dropped `text/html`, and without that, the text of the first dropped file when it is `text/*` or ends in `.csv`, `.tsv` or `.txt` and is under 5 MB. The cell under the pointer has the class `cg-drop-cell`. A drag of rows from `enableRowDrag` is left alone, and a file goes to `fileImport` when that is set.
+
+Both are React only and are listed in [Not in the element](#not-in-the-element). Their code loads with the first grid that sets one.
+
+`CobaltGridRowExtrasProps<T>` holds `frozenRows`, `animateRows`, `animateColumns`, `animationDuration`, `enableCellDragOut`, `enableCellDrop`, `stickyGroupRows`, `stickyGroupTotals`, `rowCaption`, `rowCaptionPosition`, `rowCaptionHeight` and the props of the next two sections.
 
 ### Load more, draft rows and the ends of the grid
 
@@ -4254,10 +4307,12 @@ The element does not have these React grid features:
 - Adding, duplicating and removing columns from the menu and `api` (`userColumns`, `onColumnsEdited`), responsive columns (`responsive`), and pinned areas that scroll, resize and collapse (`pinnedMaxWidth`, `resizablePinnedAreas`, `onPinnedAreaChange`, `api.setPinnedArea`). The engine side of the first works: `addColumn`, `duplicateColumn`, `removeColumn` and `columnEdits` in `serializeState`.
 - The headless parts (`@cobalt-grid/react/parts`) and the developer tools panel. `linkGrids` and `engine.refreshRows` work on its engine. Its option `trackDataMutations` is not read from an attribute.
 - Row drag (`enableRowDrag`).
+- Detail grids (`detailGrid`). Use `renderDetailRow` to draw a grid in the panel.
 - The column options `editInPlace` and `editorPlacement`.
 - Importing a file: `api.importFile`, `fileImport` and `onImport`. The element has no `xml2003` export either. The core writers take the `table`, `pageSetup`, `protect` and `detailRows` options.
 - Frozen rows, row captions, `onLoadMore`, the draft row, `indexBar`, `onAddColumn`, `endPanel`, `overscrollX`, `overscrollY` and `enableRowActions`.
 - The selection tools: `rangeHandle`, `rangeHighlights`, `copyOutline`, `pasteMode`, `pasteKey`, `bulkActions` and `previewChanges`, and the highlight methods of the API. See [Selection tools](#selection-tools).
+- Frozen rows, animated row and column moves, sticky group rows and totals, `enableCellDragOut`, `enableCellDrop`, row captions, `onLoadMore`, the draft row, `indexBar`, `onAddColumn`, `endPanel`, `overscrollX`, `overscrollY` and `enableRowActions`.
 - Export options that pick what is written: `rows`, `columns`, `onBeforeExport`, `onAfterExport` and print. The element writes the processed rows and visible columns. `skipRow` and `processCell` shape the file, and the writer options of each format are passed through.
 - Methods for JSON Lines, Arrow, Parquet and background export. Call the core functions. `exportPDF` takes every PDF option, so the layout, colour and right-to-left options work, and `rtl` is not set from the page direction.
 - `readOnly`. Use `editable: false` on the columns. The engine accepts the option, but the element's own edit code does not read it.

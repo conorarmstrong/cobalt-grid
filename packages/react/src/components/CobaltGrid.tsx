@@ -131,7 +131,7 @@ import { useRowDrag, useRowPart, type CobaltGridRowDragProps } from './grid/rowD
 import { useValueState } from '../hooks/useValueState.js';
 import { densityRowHeight, useDensity, type CobaltGridDensityProps } from './grid/density.js';
 import type { ColumnHints } from './grid/columnFeatures.js';
-import { useDetailRows, type CobaltGridDetailRowProps } from './grid/detailRows.js';
+import { detailGridPanel, useDetailRows, type CobaltGridDetailRowProps } from './grid/detailRows.js';
 import { useRowOverscan } from './grid/rowOverscan.js';
 import { useRowPinning, type CobaltGridRowPinningProps } from './grid/rowPinning.js';
 import type { CobaltGridRowExtrasProps } from './grid/rowExtrasProps.js';
@@ -1005,6 +1005,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
     renderFindBar,
     renderFloatingFilter,
     renderDetailRow,
+    detailGrid,
     onGridReady,
     apiRef,
     onCellValueChanged,
@@ -1117,6 +1118,8 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
   const announceChangesRef = useRef<((changes: CellMutation[], source: CellChangeSource) => void) | null>(null);
   const hook = useCobaltGrid<T>({
     ...(gridOptions as GridOptions<T>),
+    // A detail grid turns master-detail on, and the app's own `masterDetail` wins
+    ...(detailGrid ? { masterDetail: { enabled: true, ...gridOptions.masterDetail } } : {}),
     columns: externalEngineWithoutColumns ? undefined : resolvedColumns,
     context,
     labels: groupLabels,
@@ -1491,6 +1494,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
   const frozenCount = frozen?.count ?? 0;
   const frozenHeight = frozen?.height ?? 0;
   const rowItems = frozen?.items ?? rowRange.items;
+  const sticky = extras?.stickyOf(props, state, virtualizer as never, virtualTop, bodyViewHeight, frozenHeight);
 
   useScrollAnchor(viewportRef, virtualizer, state, scaled);
   // Grouping, tree, pivot or master-detail still loading its code: no rows to show yet, and a loading overlay
@@ -1509,8 +1513,8 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
     onFirstDataRendered,
   });
 
-  const scaleRef = useRef({ scaled, scaleRatio, bodyViewHeight, virtualTop, frozenCount, frozenHeight });
-  scaleRef.current = { scaled, scaleRatio, bodyViewHeight, virtualTop, frozenCount, frozenHeight };
+  const scaleRef = useRef({ scaled, scaleRatio, bodyViewHeight, virtualTop, frozenCount, frozenHeight, stickyBottom: 0 });
+  scaleRef.current = { scaled, scaleRatio, bodyViewHeight, virtualTop, frozenCount, frozenHeight: frozenHeight + (sticky?.topHeight ?? 0), stickyBottom: sticky?.bottomHeight ?? 0 };
   const layoutRef = useRef(layout);
   layoutRef.current = layout;
   const autoHeaderHeight = useAutoHeaderHeight(!hideHeader && headerHeight === 'auto', headerRef, layout.columns as CobaltGridColumn<T>[], layout.widths);
@@ -1573,7 +1577,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
         let target: number | null = null;
         // Rows under the frozen rows are out of sight
         if (offset < currentTop + s.frozenHeight) target = Math.max(0, offset - s.frozenHeight);
-        else if (offset + size > currentTop + s.bodyViewHeight) target = offset + size - s.bodyViewHeight;
+        else if (offset + size > currentTop + s.bodyViewHeight - s.stickyBottom) target = offset + size - s.bodyViewHeight + s.stickyBottom;
         if (target !== null) el.scrollTop = s.scaled ? target / s.scaleRatio : target;
       }
       if (colIndex >= lay.leftCount && colIndex < lay.centerEnd) {
@@ -1812,9 +1816,9 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
   );
 
   const pasteText = useCallback(
-    (text: string, mode?: PasteMode) => {
+    (text: string, mode?: PasteMode, at?: CellAddress) => {
       const s = stateRef.current;
-      const target = s.selectionRanges[s.selectionRanges.length - 1];
+      const target = at ? { start: at, end: at } : s.selectionRanges[s.selectionRanges.length - 1];
       if (!text || !target || s.readOnly) return;
       const rect = normalizeRect(target);
       let matrix = (clipboardJson && jsonToMatrix(text, s.visibleColumns, rect.c0)) || parseClipboardMatrix(text);
@@ -2328,7 +2332,8 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
   rowCtx.renderGroupRow = groupRowRenderer;
   rowCtx.renderGroupRowFull = renderGroupRow;
   rowCtx.renderExpandIcon = renderExpandIcon;
-  rowCtx.renderDetailRow = hints?.detail ?? renderDetailRow;
+  rowCtx.renderDetailRow =
+    hints?.detail ?? renderDetailRow ?? (detailGrid ? (row) => detailGridPanel(detailGrid, row, CobaltGrid) : undefined);
   rowCtx.renderLoadingCell = renderLoadingCell;
   rowCtx.context = context;
   rowCtx.treeEnabled = state.treeData.enabled;
@@ -3162,18 +3167,18 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
   const fillRow = (rangeHandle || (enableFillHandle && !state.readOnly)) && currentRect && !editing ? currentRect.r1 : -1;
   const fillColIndex = currentRect ? currentRect.c1 : -1;
 
-  const bodyRows: React.ReactNode[] = [];
-  for (const item of rowItems) {
+  // A row of the body, or the sticky copy of a group or totals row
+  const bodyRow = (item: { index: number; offset: number; size: number }, key: React.Key, top: number) => {
     const row = state.visibleRows[item.index];
     const isDetail = row?.kind === 'detail';
     const groupSel = row ? engine.getGroupSelection(row) : null;
     const styling = row && rowStyling ? rowStyling(row) : null;
-    bodyRows.push(
+    return (
       <GridRowView<T>
-        key={item.index % slotCount}
+        key={key}
         row={row}
         rowIndex={item.index}
-        top={item.offset - rebase}
+        top={top}
         height={item.size - rowGap}
         layout={layout}
         colStart={colStart}
@@ -3205,7 +3210,10 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
         hideHeader={hideHeader}
       />
     );
-  }
+  };
+  const bodyRows: React.ReactNode[] = [];
+  for (const item of rowItems) bodyRows.push(bodyRow(item, item.index % slotCount, item.offset - rebase));
+  const stickyRows = extras?.stickyBlocks(sticky, bodyRow, chrome.header + frozenHeight, chrome.bottom, canvasHeight);
 
   const ex = extras?.shape({ props, engine, state, layout, colStart, colEnd, rowRange, rowHeight: effectiveRowHeight, chrome, hideHeader, rows: bodyRows, frozenCount, tools: ROW_TOOLS, api, t });
   const contentWidth = ex?.width ?? layout.totalWidth;
@@ -3264,7 +3272,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
     return ok;
   };
 
-  // What the cell menu and the export menu act on. Their entries load with the menus.
+  // What the cell menu, the export menu and the drag and drop of cells act on. Their code loads when first used.
   const popupHost: PopupHost<T> = {
     engine,
     state,
@@ -3290,6 +3298,13 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
     onPivotDrillDown,
     prepareRowsForExport,
   };
+  // After a draw, the part moves what changed order and sees to the drag and drop of cells
+  const popupHostRef = useRef(popupHost);
+  popupHostRef.current = popupHost;
+  useIsomorphicLayoutEffect(() => {
+    if (rootRef.current) extras?.afterDraw(rootRef.current, layout, popupHostRef as never);
+    // Only a change of rows or columns moves anything
+  }, [extras, state.visibleRows, layout]);
 
   // The hovered column is marked in the DOM, so a pointer move draws no row again
   useEffect(() => {
@@ -3584,6 +3599,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
               {ex?.rest ?? bodyRows}
             </div>
             {ex?.frozen}
+            {stickyRows}
             {ex?.body}
             {state.editingCell && <FormulaRefsHost draft={assistCtx.draft} />}
             {touch && !state.editingCell && TouchHandles && <TouchHandles ranges={state.selectionRanges} rtl={rtl} />}

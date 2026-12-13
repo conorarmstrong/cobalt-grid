@@ -1,7 +1,33 @@
-import { useRef } from 'react';
+/* eslint-disable @typescript-eslint/no-explicit-any -- the detail rows are not typed like the master rows */
+import { lazy, Suspense, useRef } from 'react';
 import { drawnScale } from '@cobalt-grid/core/internal';
 import type { GridEngine, GridRow, RowId } from '@cobalt-grid/core';
 import { useIsomorphicLayoutEffect } from '../../hooks/useIsomorphicLayoutEffect.js';
+import type { CobaltGridProps } from '../CobaltGrid.js';
+
+/**
+ * A grid drawn in the detail panel of each master row, with its own columns. A detail grid can have a
+ * `detailGrid` of its own, so the levels nest as deep as the data does.
+ */
+export interface DetailGridConfig {
+  /** The columns of the detail grid. */
+  columns: NonNullable<CobaltGridProps<any>['columns']>;
+  /** The rows of the detail grid for a master row. May return a promise, and the grid shows its loading state until it settles. Called each time the panel is drawn. */
+  getRows: (master: GridRow<any>) => any[] | Promise<any[]>;
+  /** The grid below this one, for the rows of the detail grid. Every row of the detail grid then has an expand arrow, unless its `gridProps.masterDetail.isRowMaster` says otherwise. */
+  detailGrid?: DetailGridConfig;
+  /** Other props of the detail grid, such as `rowHeight`, `theme` or `enableRowSelection`. `columns`, `rows` and `detailGrid` are set from this object. */
+  gridProps?: Partial<CobaltGridProps<any>>;
+}
+
+const DetailGridLazy = lazy(() => import('./detailGrid.js').then((m) => ({ default: m.DetailGrid })));
+
+/** The panel of a master row for a `detailGrid`. Its code loads with the first panel. */
+export const detailGridPanel = (config: DetailGridConfig, row: GridRow<any>, grid: unknown) => (
+  <Suspense>
+    <DetailGridLazy config={config} row={row} grid={grid as never} />
+  </Suspense>
+);
 
 export interface CobaltGridDetailRowProps {
   /**
@@ -11,6 +37,11 @@ export interface CobaltGridDetailRowProps {
   expandedDetailRows?: RowId[];
   /** A user opened or closed a detail row. Gets every row that is open after the change. */
   onExpandedDetailRowsChange?: (rowIds: RowId[]) => void;
+  /**
+   * Draws a grid with its own columns in the detail panel of every master row, and turns master-detail on. It
+   * is read as `renderDetailRow` would be, which wins when both are given. See `DetailGridConfig`.
+   */
+  detailGrid?: DetailGridConfig;
 }
 
 /**

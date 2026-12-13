@@ -1,6 +1,7 @@
 import { freeRowId } from '@cobalt-grid/core/internal/lazy';
 import { getCellValue, isCellEditable, type ColumnDef, type ColumnKey, type GridRow, type GridState, type RowDropPosition, type RowId } from '@cobalt-grid/core';
 import type { RowDrag, RowDragInput } from './rowDrag.js';
+import { ROW_DRAG_MIME } from './cellDnd.js';
 
 interface ActiveDrag {
   gridId: string;
@@ -251,6 +252,7 @@ export function createRowDrag<T>(
       const t = e.dataTransfer;
       t.effectAllowed = mode === 'copy' || engine.isServerSide() ? 'copy' : p.rowDragGroup ? 'copyMove' : 'move';
       t.setData('text/plain', ids.map(String).join('\n'));
+      t.setData(ROW_DRAG_MIME, '1');
     },
     end(e) {
       const { dragRowId, setDragOverRowId } = live.current;
@@ -368,3 +370,4 @@ export function createRowDrag<T>(
 
 export { createRowResize } from './rowResizeLogic.js';
 export * from './rowExtras.js';
+export { afterDraw } from './afterDraw.js';

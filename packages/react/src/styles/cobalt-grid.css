@@ -2438,6 +2438,27 @@
   box-shadow: 0 1px 0 var(--cg-border-strong);
 }
 
+/* Sticky group rows and totals: the groups the view is inside stay at its top and foot */
+.cg-sticky-groups,
+.cg-sticky-totals {
+  position: sticky;
+  z-index: 5;
+  height: 0;
+}
+
+.cg-sticky-groups .cg-row:last-child {
+  box-shadow: 0 1px 0 var(--cg-border-strong);
+}
+
+.cg-sticky-totals .cg-row:first-child {
+  box-shadow: 0 -1px 0 var(--cg-border-strong);
+}
+
+/* The cell a drop would paste from */
+.cg-drop-cell {
+  box-shadow: inset 0 0 0 2px var(--cg-accent);
+}
+
 /* Row captions */
 .cg-row-caption-below {
   padding-block-end: var(--cg-caption-h);

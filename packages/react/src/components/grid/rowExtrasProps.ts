@@ -9,6 +9,40 @@ export interface CobaltGridRowExtrasProps<T = Record<string, unknown>> {
    * first rows in view order, so a sort changes which rows they are. Default 0.
    */
   frozenRows?: number;
+  /**
+   * Slides rows to their new place when the order changes, after a sort, a filter, a group opening or a live
+   * update, instead of jumping. Only rows in view move, and scrolling does no work. Nothing moves for a user who
+   * prefers reduced motion. Default `false`.
+   */
+  animateRows?: boolean;
+  /** Slides columns to their new place when they are moved, shown or hidden. Pinned columns stay put. Default `false`. */
+  animateColumns?: boolean;
+  /** How long a move takes, in milliseconds, for `animateRows` and `animateColumns`. Default 200. */
+  animationDuration?: number;
+  /**
+   * Lets a selected range be dragged out of the grid, to a text box, a document, a spreadsheet or another grid.
+   * It leaves as plain text, tab-separated values and a table. Press on a cell of a range of two or more cells
+   * and drag. To drag one selected cell, hold Alt (Option on a Mac). A click that does not drag still selects
+   * the cell. `onBeforeCopy` can refuse the text.
+   */
+  enableCellDragOut?: boolean;
+  /**
+   * Lets text, a table or a text file be dropped on a cell and pasted from there, as a paste is: `onBeforePaste`,
+   * the column types, `onPasteResult` and undo all apply. A drop of rows from `enableRowDrag` is left alone, and
+   * a file drop goes to `fileImport` when that is set.
+   */
+  enableCellDrop?: boolean;
+  /**
+   * Keep the group rows above the rows in view under the header while their children scroll, so you always see
+   * which group you are in. Nested groups stack, outermost first, under any frozen rows. The copies are for
+   * the eye: they open and close their group, and carry no focus or selection.
+   */
+  stickyGroupRows?: boolean;
+  /**
+   * Keep the totals row of each group the view is inside at the foot of the grid until its own row comes
+   * into view, innermost above outermost. Needs `groupTotals: 'bottom'`.
+   */
+  stickyGroupTotals?: boolean;
   /** Text above or below each row, from the row. Return nothing for a row with no caption. It is not a detail row: it is part of the row and is not opened or closed. */
   rowCaption?: (row: GridRow<T>) => React.ReactNode;
   /** Where `rowCaption` goes. Default `'below'`. */
