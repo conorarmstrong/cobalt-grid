@@ -1328,7 +1328,7 @@ export function createEnterprisePipelineHook<T = Record<string, unknown>>(option
       grandMemo = null;
     },
     treeFilter: expandTreeFilterMatches,
-    sortExt: sortWithExtras,
+    sortRows: sortWithExtras,
     transformRows(rows, state) {
       if (pivotIsActive(state.pivot)) {
         const m = tableMemo;

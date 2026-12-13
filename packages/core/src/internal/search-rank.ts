@@ -1,7 +1,7 @@
 import { foldCase, getCellValue, sortRows, type FilterRowsOptions } from '../data-pipeline.js';
 import { foldAccents, parseSearchTerms } from '../filter-match.js';
 import { cellText } from '../rich-types.js';
-import type { ColumnDef, GridRow, GridState } from '../types.js';
+import type { ColumnDef, GridOptions, GridRow, GridState } from '../types.js';
 import { resolveSortType, type SortTypeComparator } from './sort-types.js';
 
 /**
@@ -59,13 +59,15 @@ export function rankBySearch<T>(
   return out;
 }
 
-/** The sort step that needs named sort types or search ranking. `types` are the grid's own. */
+/** The sort step: named sort types, then search ranking, then `postSort`. `options` are the grid's. */
 export function sortWithExtras<T>(
   rows: GridRow<T>[],
   state: GridState<T>,
-  types: Record<string, SortTypeComparator<T>> | undefined,
-  rank: boolean
+  options: Pick<GridOptions<T>, 'sortTypes' | 'postSort'>
 ): GridRow<T>[] {
-  const sorted = sortRows(rows, state.columns, state.sortModel, (name) => resolveSortType(name, types));
-  return rank ? rankBySearch(sorted, state.columns, state.quickSearch, state.filterOptions) : sorted;
+  const { sortTypes, postSort } = options;
+  let sorted = sortRows(rows, state.columns, state.sortModel, (name) => resolveSortType(name, sortTypes));
+  if (state.filterOptions?.search?.rank) sorted = rankBySearch(sorted, state.columns, state.quickSearch, state.filterOptions);
+  const out = postSort?.(sorted, { sortModel: state.sortModel, columns: state.columns, quickSearch: state.quickSearch });
+  return Array.isArray(out) ? out : sorted;
 }

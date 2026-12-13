@@ -81,7 +81,6 @@ export type EmptyAreaMenu<T = Record<string, unknown>> =
 
 /** A pop-up that `api.showPopup` asked for. */
 export interface PopupRequest {
-  id: number;
   target: PopupTarget;
   content: React.ReactNode;
   options?: ShowPopupOptions;

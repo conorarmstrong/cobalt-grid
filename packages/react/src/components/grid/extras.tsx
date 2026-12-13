@@ -9,12 +9,16 @@ import type { CellPopupParams, EmptyAreaMenu, GridPopupOptions, GridTitleBar, Po
 // The title bar, pop-ups, the menu on empty space and the one-direction wheel. They load when a grid asks for one.
 
 export interface ExtrasProps<T> {
+  /** The grid's props, of which these are read */
+  grid: {
+    titleBar?: GridTitleBar<T>;
+    popups?: GridPopupOptions<T>;
+    emptyAreaMenu?: EmptyAreaMenu<T>;
+    scrollAxisLock?: boolean;
+    alwaysShowScrollbars?: boolean;
+  };
   api: CobaltGridApi<T>;
   viewportRef: React.RefObject<HTMLDivElement | null>;
-  titleBar?: GridTitleBar<T>;
-  popups?: GridPopupOptions<T>;
-  emptyAreaMenu?: EmptyAreaMenu<T>;
-  scrollAxisLock?: boolean;
   /** A pop-up that `api.showPopup` asked for */
   request: PopupRequest | null;
   onRequestDone: () => void;
@@ -100,7 +104,8 @@ interface Shown {
 }
 
 export function GridExtras<T>(props: ExtrasProps<T>) {
-  const { api, viewportRef, titleBar, popups, emptyAreaMenu, scrollAxisLock, request, onRequestDone, themeClass, themeStyle, dir, t } = props;
+  const { api, viewportRef, request, onRequestDone, themeClass, themeStyle, dir, t } = props;
+  const { titleBar, popups, emptyAreaMenu, scrollAxisLock, alwaysShowScrollbars } = props.grid;
   const [menu, setMenu] = useState<{ x: number; y: number; items: MenuEntry[] } | null>(null);
   const [shown, setShown] = useState<Shown | null>(null);
   const live = useRef({ popups, emptyAreaMenu, api, t, dir });
@@ -115,6 +120,12 @@ export function GridExtras<T>(props: ExtrasProps<T>) {
     const el = viewportRef.current;
     return el && scrollAxisLock ? lockWheelAxis(el) : undefined;
   }, [viewportRef, scrollAxisLock]);
+
+  useEffect(() => {
+    const el = viewportRef.current;
+    if (el && alwaysShowScrollbars) el.dataset.cgScrollbars = 'always';
+    return () => void (el && delete el.dataset.cgScrollbars);
+  }, [viewportRef, alwaysShowScrollbars]);
 
   const wantMenu = Boolean(emptyAreaMenu);
   useEffect(() => {

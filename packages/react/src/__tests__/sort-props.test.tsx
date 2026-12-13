@@ -1,13 +1,15 @@
 import React, { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { preload } from '@cobalt-grid/core';
 import { CobaltGrid, type CobaltGridApi, type CobaltGridProps } from '../components/CobaltGrid.js';
 import type { CobaltGridColumn } from '../components/grid/GridRow.js';
 
 type Rec = Record<string, unknown>;
 
-beforeAll(() => {
+beforeAll(async () => {
   (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+  await preload('enterprise');
 });
 
 const live: Array<{ root: Root; container: HTMLDivElement }> = [];

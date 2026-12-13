@@ -213,9 +213,13 @@ describe('title bar', () => {
 });
 
 describe('scroll options', () => {
-  it('alwaysShowScrollbars marks the viewport', () => {
-    expect(q(mount({ alwaysShowScrollbars: true }).container, '.cg-viewport')?.getAttribute('data-cg-scrollbars')).toBe('always');
-    expect(q(mount({}).container, '.cg-viewport')?.hasAttribute('data-cg-scrollbars')).toBe(false);
+  it('alwaysShowScrollbars marks the viewport', async () => {
+    await act(async () => preload('extras' as never));
+    const m = mount({ alwaysShowScrollbars: true });
+    await act(async () => {});
+    expect(q(m.container, '.cg-viewport')?.getAttribute('data-cg-scrollbars')).toBe('always');
+    m.rerender({ alwaysShowScrollbars: false });
+    expect(q(m.container, '.cg-viewport')?.hasAttribute('data-cg-scrollbars')).toBe(false);
   });
 
   it('scrollAxisLock keeps a gesture on its first axis', async () => {

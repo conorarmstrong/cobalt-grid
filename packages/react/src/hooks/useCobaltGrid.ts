@@ -599,10 +599,9 @@ export function useCobaltGrid<T = Record<string, unknown>>(
   const { sortTypes, postSort } = options;
   const sortSeen = useRef(false);
   useEffect(() => {
-    const first = !sortSeen.current;
+    if (sortSeen.current || (!ownsEngine && (sortTypes || postSort))) engine.setSortOptions({ sortTypes, postSort });
     sortSeen.current = true;
-    if (!first || (!ownsEngine && (sortTypes || postSort))) engine.setSortOptions({ sortTypes, postSort });
-  }, [engine, sortTypes, postSort]);
+  }, [engine, ownsEngine, sortTypes, postSort]);
 
   useEffect(() => {
     if (options.columns !== prevColsRef.current) {

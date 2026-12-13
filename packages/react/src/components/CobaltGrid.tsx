@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useCallback, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import React, { lazy, Suspense, useCallback, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import {
   colIndexToLetter,
   columnsInGroup,
@@ -54,7 +54,7 @@ import { useResolvedColumns } from '../hooks/useColumnSettings.js';
 import { useInferredColumns } from '../hooks/useInferredColumns.js';
 import { useCalculatedColumns, type AddCalculatedColumnResult } from '../hooks/useCalculatedColumns.js';
 import type { ChartDatum, ChartSeries, ChartType } from './IntegratedChart.js';
-import { chartPart, exportRunPart, importRunPart, fillPart, findPart, remoteCursorsPart, menusPart, panelsPart, touchPart, expressionPart, columnsPart, editorsPart } from './lazyParts.js';
+import { chartPart, exportRunPart, importRunPart, fillPart, findPart, remoteCursorsPart, extrasPart, menusPart, panelsPart, touchPart, expressionPart, columnsPart, editorsPart } from './lazyParts.js';
 import type { ExportHost } from './grid/exportRun.js';
 import type { GridImportOptions, GridImportResult, ImportHost } from './grid/importRun.js';
 import { useFileDrop } from './grid/fileDrop.js';
@@ -137,7 +137,7 @@ import { useFilterGroupEvents, type FilterGroupEventHandlers } from '../hooks/us
 import { usePagerSize } from '../hooks/usePagerSize.js';
 import { useCellFlash, type FlashCellRef, type FlashOptions } from './grid/useCellFlash.js';
 import { FooterSlot } from './grid/FooterSlot.js';
-import { ExtrasSlot } from './grid/ExtrasSlot.js';
+import type { ExtrasProps } from './grid/extras.js';
 import type { EmptyAreaMenu, GridPopupOptions, GridTitleBar, PopupRequest, PopupTarget, ShowPopupOptions } from './grid/extraTypes.js';
 import { Pager, type PageSizeOption, type PagerParams } from './grid/Pager.js';
 import { splitPassThrough, type PassThroughProps } from './grid/passThrough.js';
@@ -738,6 +738,14 @@ const densityKey = (d: 'compact' | 'standard' | 'comfortable') =>
 
 const loadStatus = (): LazyStatus => 'idle';
 
+/** The title bar, pop-ups, empty space menu and scroll options. A failed load draws nothing. */
+const LazyExtras = lazy<React.ComponentType<ExtrasProps<unknown>>>(() =>
+  extrasPart.load().then(
+    (m) => ({ default: m.GridExtras as React.ComponentType<ExtrasProps<unknown>> }),
+    () => ({ default: () => null })
+  )
+);
+
 type PopoverState<T> =
   | { kind: 'column'; x: number; y: number; column: ColumnDef<T>; tab: 'general' | 'filter' }
   | { kind: 'context'; x: number; y: number; rowIndex: number; colIndex: number }
@@ -959,7 +967,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
   const [chrome, setChrome] = useState(() => ({ header: hideHeader ? 0 : 40, bottom: 0 }));
   const [popover, setPopover] = useState<PopoverState<T>>(null);
   const [popupRequest, setPopupRequest] = useState<PopupRequest | null>(null);
-  const popupIds = useRef(0);
+  const hidePopup = useCallback(() => setPopupRequest(null), []);
   useEffect(() => {
     if (popover?.kind === 'export') textPart.request();
     if (popover?.kind === 'export' || popover?.kind === 'context') exportRunPart.request();
@@ -1815,8 +1823,8 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
         if (left !== undefined && Number.isFinite(left)) el.scrollLeft = toNativeScrollLeft(Math.max(0, left), rtlRef.current, el);
       },
       showPopup: (popupTarget: PopupTarget, content: React.ReactNode, options?: ShowPopupOptions) =>
-        setPopupRequest({ id: ++popupIds.current, target: popupTarget, content, options }),
-      hidePopup: () => setPopupRequest(null),
+        setPopupRequest({ target: popupTarget, content, options }),
+      hidePopup,
       scrollToRow: (rowIndex: number, align: 'start' | 'nearest' = 'start') => {
         const el = viewportRef.current;
         const count = stateRef.current.visibleRows.length;
@@ -3049,21 +3057,20 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
       dir={direction}
       data-theme={toAutoPair(theme) ? 'auto' : (theme as string)}
     >
-      {(props.titleBar || props.popups || props.emptyAreaMenu || props.scrollAxisLock || popupRequest) && (
-        <ExtrasSlot<T>
-          api={api}
-          viewportRef={viewportRef}
-          titleBar={props.titleBar}
-          popups={props.popups}
-          emptyAreaMenu={props.emptyAreaMenu}
-          scrollAxisLock={props.scrollAxisLock}
-          request={popupRequest}
-          onRequestDone={() => setPopupRequest(null)}
-          themeClass={themeClass}
-          themeStyle={style}
-          dir={direction}
-          t={t}
-        />
+      {(props.titleBar || props.popups || props.emptyAreaMenu || props.scrollAxisLock || props.alwaysShowScrollbars || popupRequest) && (
+        <Suspense fallback={props.titleBar ? <div className="cg-titlebar" aria-hidden="true" /> : null}>
+          <LazyExtras
+            grid={props as ExtrasProps<unknown>['grid']}
+            api={api as CobaltGridApi<unknown>}
+            viewportRef={viewportRef}
+            request={popupRequest}
+            onRequestDone={hidePopup}
+            themeClass={themeClass}
+            themeStyle={style}
+            dir={direction}
+            t={t}
+          />
+        </Suspense>
       )}
       {showToolbar && replacePart(renderToolbar, api, (
         <Toolbar<T>
@@ -3202,7 +3209,6 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
           aria-multiselectable={gridOptions.selectionMode !== 'single'}
           aria-busy={showLoading || state.serverSide.showingPrevious || undefined}
           data-cg-previous={state.serverSide.showingPrevious || undefined}
-          data-cg-scrollbars={props.alwaysShowScrollbars ? 'always' : undefined}
           {...gridAttrs}
           aria-activedescendant={headerNav.activeId ?? (state.activeCell && rowRange.items.some((item) => item.index === state.activeCell!.rowIndex) ? `${gridId}-active` : undefined)}
           style={{ '--cg-viewport-width': `${viewport.width}px`, ...(zoom !== 1 ? { zoom } : null) } as React.CSSProperties}

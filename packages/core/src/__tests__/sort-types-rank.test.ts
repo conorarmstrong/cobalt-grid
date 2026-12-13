@@ -6,6 +6,7 @@ import { resolveSortType } from '../internal/sort-types.js';
 import type { ColumnDef, GridRow } from '../types.js';
 
 type Rec = { name: string; note?: string };
+const hooked = <E extends GridEngine<Rec>>(e: E): E => (e.registerPipelineHook(createEnterprisePipelineHook<Rec>()), e);
 const mk = (names: string[]) => names.map((name, i) => ({ id: i, data: { name }, kind: 'data' }) as unknown as GridRow<Rec>);
 const col = (extra: Partial<ColumnDef<Rec>> = {}): ColumnDef<Rec>[] => [{ key: 'name', title: 'Name', ...extra }];
 const order = (names: string[], extra: Partial<ColumnDef<Rec>>, direction: 'asc' | 'desc' = 'asc', types?: Record<string, (a: unknown, b: unknown) => number>) =>
@@ -44,7 +45,7 @@ describe('sortType', () => {
 describe('postSort', () => {
   const rows = mk(['b', 'total', 'a']);
   const make = (postSort?: (r: GridRow<Rec>[]) => GridRow<Rec>[]) =>
-    new GridEngine<Rec>({ rows, columns: col(), postSort, defaultSort: undefined } as never);
+    hooked(new GridEngine<Rec>({ rows, columns: col(), postSort }));
   const names = (e: GridEngine<Rec>) => e.getState().visibleRows.map((r) => r.data.name);
 
   it('reorders after the sort, with and without a sort', () => {
@@ -71,11 +72,13 @@ describe('postSort', () => {
   });
 
   it('takes sortTypes from the options', () => {
-    const e = new GridEngine<Rec>({
-      rows: mk(['ccc', 'a', 'bb']),
-      columns: col({ sortType: 'len' }),
-      sortTypes: { len: (a, b) => String(a).length - String(b).length },
-    });
+    const e = hooked(
+      new GridEngine<Rec>({
+        rows: mk(['ccc', 'a', 'bb']),
+        columns: col({ sortType: 'len' }),
+        sortTypes: { len: (a, b) => String(a).length - String(b).length },
+      })
+    );
     e.setSortModel([{ colKey: 'name', direction: 'asc' }]);
     expect(names(e)).toEqual(['a', 'bb', 'ccc']);
   });

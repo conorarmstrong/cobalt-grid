@@ -117,6 +117,9 @@ export type GridSelectorListener<R> = (next: R, prev: R) => void;
 export type GridSelectorEqualityFn<R> = (a: R, b: R) => boolean;
 export type RowsChangedListener<T = Record<string, unknown>> = (event: RowsChangedEvent<T>) => void;
 
+/** The part of the grid options that sort rows. */
+type SortOptions<T> = Pick<GridOptions<T>, 'sortTypes' | 'postSort'>;
+
 export interface RowPipelineHook<T = Record<string, unknown>> {
   transformRows?: (rows: GridRow<T>[], state: GridState<T>) => GridRow<T>[];
   /** Widens the rows a filter matched, as `treeData.filterMode` asks. Without a hook that has it, matches stay as they are. */
@@ -126,8 +129,8 @@ export interface RowPipelineHook<T = Record<string, unknown>> {
   grandTotal?: (rows: GridRow<T>[], state: GridState<T>) => GridRow<T> | null;
   /** The pinned grand totals row for values the server worked out, by column key, or null for none. */
   serverGrandTotal?: (values: Record<ColumnKey, unknown>, state: GridState<T>) => GridRow<T> | null;
-  /** Sorts with named sort types and orders by search match when `rank` is set. Absent while its code loads. */
-  sortExt?: (rows: GridRow<T>[], state: GridState<T>, types: GridOptions<T>['sortTypes'], rank: boolean) => GridRow<T>[];
+  /** Sorts with named sort types, orders by search match and runs `postSort`. Gives nothing while its code loads. */
+  sortRows?: (rows: GridRow<T>[], state: GridState<T>, options: SortOptions<T>) => GridRow<T>[] | undefined;
   /** For a hook that loads its code later: calls `notify` when it has, and returns a way to stop. */
   onReady?: (notify: () => void) => () => void;
   /** True while the hook is waiting for its code, so the rows are not yet the ones to show */
@@ -286,11 +289,14 @@ export class GridEngine<T = Record<string, unknown>> {
     fTreeGetSubRows?: TreeDataConfig<T>['getSubRows'];
     filtered?: GridRow<T>[];
     sIn?: GridRow<T>[];
-    sKey?: unknown[];
+    sModel?: SortModelItem[];
+    sCols?: ColumnDef<T>[];
+    sVer?: number;
     sorted?: GridRow<T>[];
   } = {};
-  #sortTypes: GridOptions<T>['sortTypes'];
-  #postSort: GridOptions<T>['postSort'];
+  /** `sortTypes` and `postSort`, for the hook that sorts with them. `#sortVer` changes when they or the hook do. */
+  #sortOptions: SortOptions<T> = {};
+  #sortVer = 0;
   #searchCache: QuickSearchCache = new WeakMap();
   #facetMemo: {
     rawRows: GridRow<T>[];
@@ -360,8 +366,7 @@ export class GridEngine<T = Record<string, unknown>> {
     this.#strictRowKeys = options.strictRowKeys ?? false;
     this.#trackData = options.trackDataMutations === true;
     this.#deferReordering = options.deferReordering ?? false;
-    this.#sortTypes = options.sortTypes;
-    this.#postSort = options.postSort;
+    this.#sortOptions = options;
     this.#holdRowsWhileEditing = options.holdRowsWhileEditing ?? true;
 
     const treeData: TreeDataConfig<T> = {
@@ -635,6 +640,7 @@ export class GridEngine<T = Record<string, unknown>> {
    */
   public invalidateCaches(): void {
     this.#cacheEpoch++;
+    this.#applyColumnsInternal(this.#baseColumns);
     this.#stageCache = {};
     this.#held = null;
     this.#searchCache = new WeakMap();
@@ -939,7 +945,8 @@ export class GridEngine<T = Record<string, unknown>> {
 
   public registerPipelineHook(hook: RowPipelineHook<T>): () => void {
     this.#pipelineHooks.push(hook);
-    const stopReady = hook.onReady?.(() => this.recompute(true));
+    const stopReady = hook.onReady?.(() => (this.#sortVer++, this.recompute(true)));
+    this.#sortVer++;
     try {
       this.recompute(true);
     } catch (err) {
@@ -1510,19 +1517,14 @@ export class GridEngine<T = Record<string, unknown>> {
 
     // Stage 2: sort (memoized)
     let sorted: GridRow<T>[];
-    const rank = s.filterOptions?.search?.rank === true && !!s.quickSearch.trim();
-    const ext = rank || s.columns.some((x) => x.sortType) ? this.#pipelineHooks.find((h) => h.sortExt)?.sortExt : undefined;
-    const key = [s.sortModel, s.columns, ext, this.#sortTypes, this.#postSort, rank && s.quickSearch, rank && s.filterOptions];
-    if (c.sorted && c.sIn === filtered && c.sKey?.every((v, i) => v === key[i])) {
+    if (c.sorted && c.sIn === filtered && c.sModel === s.sortModel && c.sCols === s.columns && c.sVer === this.#sortVer) {
       sorted = c.sorted;
     } else {
-      sorted = ext ? ext(filtered, s, this.#sortTypes, rank) : sortRows(filtered, s.columns, s.sortModel);
-      if (this.#postSort) {
-        const out = this.#postSort(sorted, { sortModel: s.sortModel, columns: s.columns, quickSearch: s.quickSearch });
-        if (Array.isArray(out)) sorted = out;
-      }
+      sorted = this.#pipelineHooks.find((h) => h.sortRows)?.sortRows?.(filtered, s, this.#sortOptions) ?? sortRows(filtered, s.columns, s.sortModel);
       c.sIn = filtered;
-      c.sKey = key;
+      c.sModel = s.sortModel;
+      c.sCols = s.columns;
+      c.sVer = this.#sortVer;
       c.sorted = sorted;
     }
     return { filtered, sorted };
@@ -2811,7 +2813,7 @@ export class GridEngine<T = Record<string, unknown>> {
       c.sIn === c.filtered &&
       !derivedCols &&
       !s.quickSearch.trim() &&
-      !this.#postSort &&
+      !this.#sortOptions.postSort &&
       !s.filterOptions?.external &&
       !(s.compoundFilter && s.compoundFilter.conditions.length > 0) &&
       !s.filters.some((f) => f.colKey === colKey) &&
@@ -3034,8 +3036,8 @@ export class GridEngine<T = Record<string, unknown>> {
    * goes back to none. Call it again after something `postSort` reads has changed.
    */
   public setSortOptions(options: { sortTypes?: GridOptions<T>['sortTypes']; postSort?: GridOptions<T>['postSort'] }): void {
-    this.#sortTypes = options.sortTypes;
-    this.#postSort = options.postSort ?? undefined;
+    this.#sortOptions = options;
+    this.#sortVer++;
     this.recompute(true);
   }
 
@@ -3164,20 +3166,11 @@ export class GridEngine<T = Record<string, unknown>> {
     if (this.#bindContext) formatted = formatted.map((c) => withContext(c, () => this.#context));
     if (formatted.some((c) => c.cacheValue)) {
       formatted = formatted.map((c) => {
-        if (!c.cacheValue || !c.valueGetter) return c;
         const get = c.valueGetter;
-        let seen = this.#cacheEpoch;
-        let memo = new WeakMap<GridRow<T>, unknown>();
-        return {
-          ...c,
-          // A row is replaced when it changes, so its entry goes with it. `invalidateCaches` starts over.
-          valueGetter: (row: GridRow<T>) => {
-            if (seen !== this.#cacheEpoch) memo = new WeakMap();
-            seen = this.#cacheEpoch;
-            if (!memo.has(row)) memo.set(row, get(row));
-            return memo.get(row);
-          },
-        };
+        if (!c.cacheValue || !get) return c;
+        // A row is replaced when it changes, so its entry goes with it. New columns, from `invalidateCaches`, start over.
+        const memo = new WeakMap<GridRow<T>, unknown>();
+        return { ...c, valueGetter: (row: GridRow<T>) => (memo.has(row) ? memo.get(row) : (memo.set(row, get(row)), memo.get(row))) };
       });
     }
     // An actions column holds no data, so it cannot be sorted or filtered
