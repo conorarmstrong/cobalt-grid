@@ -47,6 +47,10 @@ export interface CobaltGridProps extends Handlers {
   currency?: string;
   dir?: 'ltr' | 'rtl' | 'auto';
   floatingFilters?: boolean;
+  /** Hides the header row. */
+  hideHeader?: boolean;
+  /** A CSP nonce for the element's styles. */
+  nonce?: string;
   rowHeight?: number;
   localeText?: Partial<LocaleText>;
   serverSide?: ServerDataSource<Data>;
@@ -74,6 +78,7 @@ export function CobaltGrid(props: CobaltGridProps): JSX.Element {
   // set before that would shadow the element's accessors, so we wait.
   const [ready, setReady] = createSignal(false);
   let lastPublished: unknown = null;
+  let detailSet = false;
   let setSources: { merge?: unknown; server?: unknown; detail?: unknown } = {};
 
   onMount(() => {
@@ -125,8 +130,11 @@ export function CobaltGrid(props: CobaltGridProps): JSX.Element {
   createEffect(() => {
     if (!ready() || !props.columns) return;
     const cells = props.cells;
+    // The component is read when it draws, so a changed `cells` reaches cells that are already mounted
     grid.columns = props.columns.map((c) =>
-      cells?.[c.key] ? { ...c, mountCell: own('cell-' + c.key, cells[c.key] as never), unmountCell: disown } : c,
+      cells?.[c.key]
+        ? { ...c, mountCell: own('cell-' + c.key, ((arg: () => never) => props.cells?.[c.key]?.(arg)) as never), unmountCell: disown }
+        : c,
     ) as ColumnDef<Data>[];
   });
 
@@ -140,12 +148,15 @@ export function CobaltGrid(props: CobaltGridProps): JSX.Element {
     if (server !== setSources.server) grid.serverSide = server ?? null;
     if (detail !== setSources.detail) grid.masterDetail = detail;
     setSources = { merge, server, detail };
-    const draw = props.detail;
-    if (draw) {
+    if (props.detail) {
       grid.renderDetailRow = (row, host) => {
-        own('detail', draw as never)(host, row);
+        own('detail', ((arg: () => never) => props.detail?.(arg)) as never)(host, row);
         return () => disown(host);
       };
+      detailSet = true;
+    } else if (detailSet) {
+      grid.renderDetailRow = null;
+      detailSet = false;
     }
   });
 

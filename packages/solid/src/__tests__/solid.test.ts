@@ -2,7 +2,7 @@ import path from 'node:path';
 import { afterEach, describe, it, expect, vi } from 'vitest';
 import { createComponent, createSignal } from 'solid-js';
 import { render } from 'solid-js/web';
-import { CobaltGrid, type CobaltGridProps } from '../index';
+import { CobaltGrid, type CellComponent, type CobaltGridProps, type DetailComponent } from '../index';
 import type { CobaltGridHandle } from '../events';
 
 const columns = [
@@ -169,6 +169,43 @@ describe('@cobalt-grid/solid', () => {
     (el().shadowRoot?.querySelector('.body .row .tog') as HTMLElement).click();
     await vi.waitFor(() => expect(el().shadowRoot?.querySelector('.row.detail i.more')?.textContent).toBe('Widgets'));
     expect(el().shadowRoot?.querySelector('.cell[data-ci="1"]')?.textContent).toBe('4');
+  });
+
+  it('draws a changed cell component in mounted cells and clears the detail panel when detail is removed', async () => {
+    const pill = (tag: string): CellComponent => (p) => {
+      const b = document.createElement('b');
+      b.className = 'pill';
+      b.append(tag + String(p().value));
+      return b;
+    };
+    const [tag, setTag] = createSignal('A ');
+    const [detail, setDetail] = createSignal<DetailComponent | undefined>(() => document.createElement('i'));
+    const { el } = put({
+      columns,
+      rows,
+      height: '300px',
+      masterDetail: { enabled: true },
+      get cells() {
+        return { name: pill(tag()) };
+      },
+      get detail() {
+        return detail();
+      },
+    });
+    await ready();
+    await vi.waitFor(() => expect(el().shadowRoot?.querySelector('.cell[data-ci="0"] b.pill')?.textContent).toBe('A Widgets'));
+    setTag('B ');
+    await vi.waitFor(() => expect(el().shadowRoot?.querySelector('.cell[data-ci="0"] b.pill')?.textContent).toBe('B Widgets'));
+    expect((el() as GridEl & { renderDetailRow: unknown }).renderDetailRow).not.toBeNull();
+    setDetail(undefined);
+    await vi.waitFor(() => expect((el() as GridEl & { renderDetailRow: unknown }).renderDetailRow).toBeNull());
+  });
+
+  it('sets hide-header and nonce', async () => {
+    const { el } = put({ columns, rows, hideHeader: true, nonce: 'abc' });
+    await ready();
+    expect(el().hasAttribute('hide-header')).toBe(true);
+    expect(el().getAttribute('nonce')).toBe('abc');
   });
 
   it('passes autoMergeColumns and groupPanel to the element', async () => {

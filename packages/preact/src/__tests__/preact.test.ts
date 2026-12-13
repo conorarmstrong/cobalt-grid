@@ -159,6 +159,33 @@ describe('@cobalt-grid/preact', () => {
     expect(el(t).shadowRoot?.querySelector('.cell[data-ci="1"]')?.textContent).toBe('4');
   });
 
+  it('draws a changed cell component in mounted cells and clears the detail panel when detail is removed', async () => {
+    const props = (tag: string, detail: boolean): CobaltGridProps => ({
+      columns,
+      rows,
+      height: '300px',
+      masterDetail: { enabled: true },
+      cells: { name: (p) => h('b', { class: 'pill' }, tag + String(p.value)) },
+      detail: detail ? ({ row }) => h('i', { class: 'more' }, String(row.data.name)) : undefined,
+    });
+    const t = target();
+    act(() => render(h(CobaltGrid, props('A ', true)), t));
+    await ready();
+    await vi.waitFor(() => expect(el(t).shadowRoot?.querySelector('.cell[data-ci="0"] b.pill')?.textContent).toBe('A Widgets'));
+    act(() => render(h(CobaltGrid, props('B ', true)), t));
+    await vi.waitFor(() => expect(el(t).shadowRoot?.querySelector('.cell[data-ci="0"] b.pill')?.textContent).toBe('B Widgets'));
+    expect((el(t) as GridEl & { renderDetailRow: unknown }).renderDetailRow).not.toBeNull();
+    act(() => render(h(CobaltGrid, props('B ', false)), t));
+    await vi.waitFor(() => expect((el(t) as GridEl & { renderDetailRow: unknown }).renderDetailRow).toBeNull());
+  });
+
+  it('sets hide-header and nonce', async () => {
+    const t = put({ columns, rows, hideHeader: true, nonce: 'abc' });
+    await ready();
+    expect(el(t).hasAttribute('hide-header')).toBe(true);
+    expect(el(t).getAttribute('nonce')).toBe('abc');
+  });
+
   it('passes autoMergeColumns and groupPanel to the element', async () => {
     const t = put({ columns, rows: [{ id: 1, name: 'A', qty: 1 }, { id: 2, name: 'A', qty: 2 }], autoMergeColumns: ['name'], groupPanel: true });
     await ready();

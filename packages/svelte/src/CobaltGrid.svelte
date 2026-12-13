@@ -24,6 +24,7 @@
   // set before that would shadow the element's accessors, so we wait.
   let ready = $state(false);
   let lastPublished: unknown = null;
+  let detailSet = false;
   let setSources: { merge?: unknown; server?: unknown; detail?: unknown } = {};
 
   onMount(() => {
@@ -60,14 +61,16 @@
 
   // The `cells` and `detail` snippets are drawn into the cells the element hands over, with Svelte's mount
   const hosts = new Map<HTMLElement, { slot: string; box: { snippet: never; arg: unknown }; component: Record<string, unknown> }>();
-  const own = (slot: string, snippet: unknown) => (host: HTMLElement, arg: unknown) => {
+  // `latest` is read each time the cell draws, so a changed snippet reaches cells that are already mounted
+  const own = (slot: string, latest: () => unknown) => (host: HTMLElement, arg: unknown) => {
     const had = hosts.get(host);
     if (had && had.slot === slot) {
+      had.box.snippet = latest() as never;
       had.box.arg = arg;
       return;
     }
     if (had) disown(host);
-    const box = $state({ snippet: snippet as never, arg });
+    const box = $state({ snippet: latest() as never, arg });
     hosts.set(host, { slot, box, component: mount(Slot, { target: host, props: { box } }) });
   };
   const disown = (host: HTMLElement) => {
@@ -80,7 +83,7 @@
   $effect(() => {
     if (!ready || !el || !columns) return;
     el.columns = columns.map((c) =>
-      cells?.[c.key] ? { ...c, mountCell: own(`cell-${c.key}`, cells[c.key]), unmountCell: disown } : c,
+      cells?.[c.key] ? { ...c, mountCell: own(`cell-${c.key}`, () => cells?.[c.key]), unmountCell: disown } : c,
     ) as ColumnDef<Data>[];
   });
 
@@ -94,9 +97,13 @@
     setSources = { merge: autoMergeColumns, server: serverSide, detail: masterDetail };
     if (detail) {
       grid.renderDetailRow = (row, host) => {
-        own('detail', detail)(host, { row });
+        own('detail', () => detail)(host, { row });
         return () => disown(host);
       };
+      detailSet = true;
+    } else if (detailSet) {
+      grid.renderDetailRow = null;
+      detailSet = false;
     }
   });
 

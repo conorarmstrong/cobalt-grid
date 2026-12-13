@@ -5,6 +5,7 @@ import CobaltGrid from '../CobaltGrid.svelte';
 import { reactive } from './state.svelte.js';
 import Harness from './Harness.svelte';
 import Cells from './Cells.svelte';
+import Swap from './Swap.svelte';
 import type { CobaltGridMethods } from '../CobaltGrid.svelte.js';
 import type { CobaltGridProps } from '../props.js';
 
@@ -20,7 +21,7 @@ const rows = [
 type GridEl = HTMLElement & { rows: Array<{ id: unknown; data: Record<string, unknown> }>; columns: unknown[] };
 
 const live: Array<Record<string, unknown>> = [];
-function put<C extends typeof CobaltGrid | typeof Harness | typeof Cells>(Component: C, props: CobaltGridProps) {
+function put<C extends typeof CobaltGrid | typeof Harness | typeof Cells | typeof Swap>(Component: C, props: CobaltGridProps) {
   const target = document.createElement('div');
   document.body.append(target);
   const app = mount(Component as typeof CobaltGrid, { target, props }) as Record<string, unknown> & CobaltGridMethods;
@@ -158,6 +159,27 @@ describe('@cobalt-grid/svelte', () => {
     (el().shadowRoot?.querySelector('.body .row .tog') as HTMLElement).click();
     await vi.waitFor(() => expect(el().shadowRoot?.querySelector('.row.detail i.more')?.textContent).toBe('Widgets'));
     expect(el().shadowRoot?.querySelector('.cell[data-ci="1"]')?.textContent).toBe('4');
+  });
+
+  it('draws a changed cell snippet in mounted cells and clears the detail panel when detail is removed', async () => {
+    const swap = reactive<{ cell: 'a' | 'b'; detail: boolean }>({ cell: 'a', detail: true });
+    const { el } = put(Swap, { columns, rows, height: '300px', masterDetail: { enabled: true }, swap });
+    await ready();
+    await vi.waitFor(() => expect(el().shadowRoot?.querySelector('.cell[data-ci="0"] b.pill')?.textContent).toBe('A Widgets'));
+    swap.cell = 'b';
+    flushSync();
+    await vi.waitFor(() => expect(el().shadowRoot?.querySelector('.cell[data-ci="0"] b.pill')?.textContent).toBe('B Widgets'));
+    expect((el() as GridEl & { renderDetailRow: unknown }).renderDetailRow).not.toBeNull();
+    swap.detail = false;
+    flushSync();
+    await vi.waitFor(() => expect((el() as GridEl & { renderDetailRow: unknown }).renderDetailRow).toBeNull());
+  });
+
+  it('sets hide-header and nonce', async () => {
+    const { el } = put(CobaltGrid, { columns, rows, hideHeader: true, nonce: 'abc' });
+    await ready();
+    expect(el().hasAttribute('hide-header')).toBe(true);
+    expect(el().getAttribute('nonce')).toBe('abc');
   });
 
   it('passes autoMergeColumns and groupPanel to the element', async () => {
