@@ -14,6 +14,7 @@ import type {
   ViewportSnapshot,
 } from '@cobalt-grid/dom/internal';
 import { createGridView } from '@cobalt-grid/dom/view';
+import { rowFeatures } from '@cobalt-grid/dom/row-features';
 import { buildRowModel, createModelEnv } from '@cobalt-grid/dom/models';
 import { computeCenterColumnRange, computeRowScale, type ColumnLayout } from '@cobalt-grid/dom/layout';
 import { useIsomorphicLayoutEffect } from '../../hooks/useIsomorphicLayoutEffect.js';
@@ -68,7 +69,7 @@ function unsupported<T>(i: SupportInput<T>): string | null {
   const { engine, state, layout, rowCtx } = i;
   const f = i.facts;
   if (state.serverSide.enabled) return 'serverSide: loading rows (step 5)';
-  if (state.grouping.columns.length > 0 || state.pivot.enabled) return 'grouping: group and total rows (step 5)';
+  if (rowCtx.renderGroupRow || rowCtx.renderExpandIcon) return 'grouping: groupRowRenderer and renderExpandIcon (step 5)';
   if (state.treeData.enabled) return 'tree: tree cells (step 5)';
   if (state.masterDetail.enabled) return 'masterDetail: detail rows (step 5)';
   if (f.spans) return 'spans: cell spans and merges (step 5)';
@@ -98,7 +99,6 @@ function unsupported<T>(i: SupportInput<T>): string | null {
   if (f.pinnedSelect) return 'pinnedSelect: checkboxes in pinned rows (step 5)';
   if (f.customSelect) return 'rowSelect: custom checkbox cells (step 5)';
   if (f.selectable) return 'rowSelect: isRowSelectable (step 5)';
-  if (state.totals.groupTotals || state.totals.grandTotal) return 'totals: totals rows (step 5)';
   if (rowCtx.renderLoadingCell) return 'loadingRows: loading cells (step 5)';
   if (state.editingCell && f.rowEditing) return 'rowEditing: row edit mode (step 6)';
   for (const col of layout.columns) {
@@ -124,6 +124,7 @@ function unsupported<T>(i: SupportInput<T>): string | null {
 export interface DomMemo {
   change?: unknown;
   rowVersion?: unknown;
+  toggleExpand?: unknown;
   hook?: unknown;
   rowCtx?: unknown;
   scroll?: (v: ViewportSnapshot, o: ScrollArgs<never>) => void;
@@ -196,11 +197,12 @@ export function plan<T>(memo: DomMemo, i: DomPlanInput<T>): { reason: string | n
   // The marks of changes a server has not accepted. Without any, the view has none to ask about, and a grid with none draws the quick way.
   const pc = state.pendingChanges;
   const hasChanges = Object.keys(pc.cells).length > 0 || Object.keys(pc.rows).length > 0 || Object.keys(pc.rejections).length > 0 || Object.keys(pc.elsewhere).length > 0;
-  const m = memo as { hook: UseCobaltGridResult<T>; rowCtx: RowContext<T>; change?: NonNullable<ViewOptions<T>['change']>; rowVersion?: NonNullable<ViewOptions<T>['rowVersion']> };
+  const m = memo as { hook: UseCobaltGridResult<T>; rowCtx: RowContext<T>; change?: NonNullable<ViewOptions<T>['change']>; rowVersion?: NonNullable<ViewOptions<T>['rowVersion']>; toggleExpand?: NonNullable<ViewOptions<T>['toggleExpand']> };
   m.hook = hook;
   m.rowCtx = rowCtx;
   // These keep their identity for the life of the grid and read the latest hook and context when asked
   m.change ??= (row, col) => m.rowCtx.getChange(row, col);
+  m.toggleExpand ??= (row) => m.rowCtx.toggleExpand(row);
   // A formula result can change with no change of the engine, such as a new name for a range. The rows the view keeps are asked.
   m.rowVersion ??= (row) => (m.hook.formulaSeen.current ? m.hook.rowDataTick(row) : 0);
   const attrs: Record<string, string | undefined> = {};
@@ -241,6 +243,8 @@ export function plan<T>(memo: DomMemo, i: DomPlanInput<T>): { reason: string | n
       cellValue: rowCtx.getValue,
       change: hasChanges ? m.change : undefined,
       rowVersion: m.rowVersion,
+      locale: rowCtx.locale,
+      toggleExpand: m.toggleExpand,
     },
   };
 }
@@ -493,6 +497,8 @@ export function DomViewport<T>(props: DomViewportProps<T>) {
 function markOf(e: React.MouseEvent): HTMLElement | null {
   return e.target instanceof Element ? e.target.closest<HTMLElement>('[data-cg-part]') : null;
 }
+/** A button the grid drew with an action (open a group, a tree node, a detail row) works on its own, and starts no selection */
+const onAction = (e: React.SyntheticEvent): boolean => e.target instanceof Element && e.target.closest('.cg-body [data-cg-action]') !== null;
 const inBody = (e: React.SyntheticEvent): boolean => e.target instanceof Element && e.target.closest('.cg-body') !== null;
 
 function LiveViewport<T>(p: DomViewportProps<T>) {
@@ -518,7 +524,7 @@ function LiveViewport<T>(p: DomViewportProps<T>) {
       listen: false,
       deferFirstPaint: hasLayout,
       callbacks: { editDeps: () => ({}) as never, clipboard: () => ({}) as never },
-      features: [],
+      features: rowFeatures<T>(),
       editors: [],
       gestures: [],
       keyHandlers: [],
@@ -561,6 +567,7 @@ function LiveViewport<T>(p: DomViewportProps<T>) {
   const onMouseDown = (e: React.MouseEvent) => {
     // A box the grid drew in a cell works on its own, and starts no selection
     if (markOf(e)?.getAttribute('data-cg-part') === 'rowSelect' && inBody(e)) return;
+    if (onAction(e)) return;
     body(h.onMouseDown)(e);
   };
   const onClick = (e: React.MouseEvent) => {
@@ -581,7 +588,11 @@ function LiveViewport<T>(p: DomViewportProps<T>) {
       if (row && col) p.rowCtx.setCellValue(row, col, mark.checked);
       return;
     }
+    if (onAction(e)) return;
     if (h.onClick) body(h.onClick)(e);
+  };
+  const onDoubleClick = (e: React.MouseEvent) => {
+    if (!onAction(e)) body(h.onDoubleClick)(e);
   };
   return (
     <div
@@ -595,7 +606,7 @@ function LiveViewport<T>(p: DomViewportProps<T>) {
       onMouseDown={fwd('mousedown', onMouseDown)}
       onMouseOver={fwd('mouseover', body(h.onMouseOver))}
       onClick={fwd('click', onClick)}
-      onDoubleClick={fwd('dblclick', body(h.onDoubleClick))}
+      onDoubleClick={fwd('dblclick', onDoubleClick)}
       onContextMenu={fwd('contextmenu', body(h.onContextMenu))}
     >
       <SlotLayer store={store} bridge={bridge} />

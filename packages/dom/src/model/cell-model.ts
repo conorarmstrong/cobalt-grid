@@ -237,6 +237,10 @@ const UTILITY_CLS: Record<'drag' | 'select' | 'rowNumber', string> = { drag: 'cg
 export function buildUtilityCells<T>(env: ModelEnv<T>, row: GridRow<T>, ri: number): CellModel[] {
   const { layout, options } = env;
   const out: CellModel[] = [];
+  // A totals row has no box, and a group has one only when it stands for the rows under it
+  const total = row.total !== undefined;
+  const groupSel = row.kind === 'group' && !total ? env.engine.getGroupSelection(row) : null;
+  const box = total || (row.kind === 'group' && !groupSel) ? null : selectBox(env, row, groupSel);
   const add = (util: 'drag' | 'select' | 'rowNumber', right: boolean, width: number, inset: number, node: VNode | null) => {
     const m: CellModel = {
       ci: -1,
@@ -252,24 +256,24 @@ export function buildUtilityCells<T>(env: ModelEnv<T>, row: GridRow<T>, ri: numb
       after: [],
       key: '',
     };
-    m.key = keyOf(m, [util === 'select' ? String(env.selectedRowIds.has(row.id)) : '']);
+    m.key = keyOf(m, [util === 'select' ? String(env.selectedRowIds.has(row.id)) : '', util === 'select' ? (groupSel ?? '') : '']);
     out.push(m);
   };
   const leadingSelect = layout.hasRowSelect && !layout.selectRight;
   if (layout.hasRowDrag && !layout.dragRight) add('drag', false, layout.dragWidth, 0, null);
-  if (leadingSelect) add('select', false, layout.selectWidth, layout.hasRowDrag && !layout.dragRight ? layout.dragWidth : 0, selectBox(env, row));
+  if (leadingSelect) add('select', false, layout.selectWidth, layout.hasRowDrag && !layout.dragRight ? layout.dragWidth : 0, box);
   if (layout.rowNumberWidth > 0) add('rowNumber', false, layout.rowNumberWidth, layout.rowNumberStart, null);
-  if (layout.hasRowSelect && layout.selectRight) add('select', true, layout.selectWidth, layout.hasRowDrag && layout.dragRight ? layout.dragWidth : 0, selectBox(env, row));
+  if (layout.hasRowSelect && layout.selectRight) add('select', true, layout.selectWidth, layout.hasRowDrag && layout.dragRight ? layout.dragWidth : 0, box);
   if (layout.hasRowDrag && layout.dragRight) add('drag', true, layout.dragWidth, 0, null);
   void options;
   return out;
 }
 
-function selectBox<T>(env: ModelEnv<T>, row: GridRow<T>): VNode {
+function selectBox<T>(env: ModelEnv<T>, row: GridRow<T>, groupSel: 'none' | 'some' | 'all' | null = null): VNode {
   return {
     tag: 'input',
     cls: 'cg-checkbox',
-    attrs: { type: 'checkbox', 'aria-label': env.options.t('selectRow'), tabindex: -1, checked: env.selectedRowIds.has(row.id), disabled: env.engine.isRowSelectable(row) === false, 'data-cg-part': 'rowSelect' },
+    attrs: { type: 'checkbox', 'aria-label': env.options.t('selectRow'), tabindex: -1, checked: groupSel ? groupSel === 'all' : env.selectedRowIds.has(row.id), indeterminate: groupSel === 'some', disabled: groupSel === null && env.engine.isRowSelectable(row) === false, 'data-cg-part': 'rowSelect' },
     key: 'select',
   };
 }

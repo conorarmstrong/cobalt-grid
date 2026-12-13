@@ -5,6 +5,8 @@ import { cssValue } from '../model/css-value.js';
 import { createCellRec, patchCell, type CellRec } from './cell-patch.js';
 import type { FastCell } from './fast-row.js';
 import { make, syncAttrs, syncOrdered, syncStyle } from './dom-util.js';
+import { patchNodes } from './vnode-patch.js';
+import type { VNode } from '../contracts/vnode.js';
 
 /** Most idle cell elements a row keeps for reuse */
 export const MAX_FREE_CELLS = 24;
@@ -47,6 +49,9 @@ export class RowRec<T> implements PoolRow {
   t = Number.NaN;
   w = -1;
   slotRow: SlotRowImpl<T> | null = null;
+  /** The nodes the row's `lead` made, and the model they were made from */
+  lead: ReadonlyArray<VNode> = [];
+  leadNodes: Node[] = [];
   /** The index and row this element shows, and the frame stamp it was written at. `bound` is false while it is out of the window. */
   ri = -1;
   row: GridRow<T> | null = null;
@@ -94,6 +99,10 @@ export function patchRowRec<T>(rec: RowRec<T>, m: RowModel, row: GridRow<T>, cx:
   rec.written = true;
   if (same && !rec.slotRow && !hasSlot(m, cx.slots)) return;
   if (!same) writeShell(rec, m, cx);
+  if (!same && (m.lead || rec.leadNodes.length > 0)) {
+    rec.leadNodes = patchNodes(cx.doc, rec.leadNodes, rec.lead, m.lead ?? []);
+    rec.lead = m.lead ?? [];
+  }
   // Plain cells and the cell lists of each container, in DOM order
   const lead: HTMLElement[] = [];
   const left: HTMLElement[] = [];
@@ -138,7 +147,7 @@ export function patchRowRec<T>(rec: RowRec<T>, m: RowModel, row: GridRow<T>, cx:
   }
   syncSlotRow(rec, wanted, row, cx);
   if (rec.slotRow) centre.push(rec.slotRow.host);
-  const rowKids: HTMLElement[] = [...lead, ...left, rec.center, ...right, ...trail];
+  const rowKids: Node[] = m.bare ? [...rec.leadNodes] : [...rec.leadNodes, ...lead, ...left, rec.center, ...right, ...trail];
   if (rec.slotRow?.pinnedHost) rowKids.push(rec.slotRow.pinnedHost);
   syncOrdered(rec.center, centre);
   syncOrdered(rec.el, rowKids);

@@ -23,6 +23,11 @@ function writeProps(el: Element, prev: VNode | null, next: VNode): void {
         if (!prev && v !== null) el.setAttribute(k, v);
         continue;
       }
+      // A box that is neither all nor none of its rows is a property too
+      if (k === 'indeterminate' && el.localName === 'input') {
+        if ((el as HTMLInputElement).indeterminate !== (v !== null)) (el as HTMLInputElement).indeterminate = v !== null;
+        continue;
+      }
       if (pa && attrValue(pa[k]) === v) continue;
       if (v === null) el.removeAttribute(k);
       else el.setAttribute(k, v);
@@ -32,6 +37,7 @@ function writeProps(el: Element, prev: VNode | null, next: VNode): void {
     for (const k of Object.keys(pa)) {
       if (na && k in na) continue;
       if (k === 'checked' && el.localName === 'input') (el as HTMLInputElement).checked = false;
+      else if (k === 'indeterminate' && el.localName === 'input') (el as HTMLInputElement).indeterminate = false;
       else el.removeAttribute(k);
     }
   }
@@ -80,8 +86,19 @@ function patchOne(el: Element, prev: VNode, next: VNode): void {
  * position among the nodes without one. A node whose tag changed is made again.
  */
 export function patchVNode(parent: Node, prev: ReadonlyArray<VNode>, next: ReadonlyArray<VNode>, start = 0): void {
-  const doc = parent.ownerDocument ?? (parent as Document);
   const old: Node[] = prev.map((_, i) => parent.childNodes[start + i]);
+  const placed = patchNodes(parent.ownerDocument ?? (parent as Document), old, prev, next);
+  placed.forEach((n, i) => {
+    const at = parent.childNodes[start + i] ?? null;
+    if (at !== n) parent.insertBefore(n, at);
+  });
+}
+
+/**
+ * The matching of `patchVNode` without a parent: `old` are the nodes made from `prev`. Returns the nodes for `next`, reusing the old
+ * ones that match and making the others. Old nodes that are not reused are taken out of their parent. The caller puts the result in place.
+ */
+export function patchNodes(doc: Document, old: ReadonlyArray<Node>, prev: ReadonlyArray<VNode>, next: ReadonlyArray<VNode>): Node[] {
   const byKey = new Map<string | number, number>();
   prev.forEach((v, i) => {
     if (v.key !== undefined) byKey.set(v.key, i);
@@ -103,10 +120,7 @@ export function patchVNode(parent: Node, prev: ReadonlyArray<VNode>, next: Reado
     } else placed.push(createVNode(doc, v));
   });
   old.forEach((n, j) => {
-    if (!used.has(j) && n && n.parentNode === parent) parent.removeChild(n);
+    if (!used.has(j) && n) n.parentNode?.removeChild(n);
   });
-  placed.forEach((n, i) => {
-    const at = parent.childNodes[start + i] ?? null;
-    if (at !== n) parent.insertBefore(n, at);
-  });
+  return placed;
 }

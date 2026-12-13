@@ -20,6 +20,7 @@ export default defineConfig({
       '@cobalt-grid/dom/header-static': path.resolve(__dirname, '../../packages/dom/src/header-static.ts'),
       '@cobalt-grid/dom/view': path.resolve(__dirname, '../../packages/dom/src/view.ts'),
       '@cobalt-grid/dom/models': path.resolve(__dirname, '../../packages/dom/src/models.ts'),
+      '@cobalt-grid/dom/row-features': path.resolve(__dirname, '../../packages/dom/src/features/index.ts'),
       '@cobalt-grid/dom/internal': path.resolve(__dirname, '../../packages/dom/src/internal.ts'),
       '@cobalt-grid/dom/header-css': path.resolve(__dirname, '../../packages/dom/src/header-css.ts'),
       '@cobalt-grid/dom/header': path.resolve(__dirname, '../../packages/dom/src/header.ts'),

@@ -117,13 +117,11 @@ export interface RowBand {
 export interface RowKindWriter<T> {
   kind: RowKind;
   /** Builds RowModel.body. The view still builds cls, attrs, style and cells for kinds that keep cells (total rows). */
-  model(row: GridRow<T>, ri: number): { body: RowBodyModel | null; keepCells: boolean; key: string };
-  /** First bind of a pool row of this kind: builds the static skeleton once */
-  create(rowEl: HTMLElement): void;
-  /** Patches the body. `slotParent` is the parent the SlotRow host must live in (the detail container), or null for the default. */
-  patch(rowEl: HTMLElement, body: RowBodyModel | null): { slotParent: HTMLElement | null };
-  /** HTML for serialize.ts and the static body. Must match create and patch. */
-  serialize(body: RowBodyModel | null): VNode[];
+  model(row: GridRow<T>, ri: number): { body: RowBodyModel | null; keepCells: boolean; key: string; lead?: ReadonlyArray<VNode>; bare?: boolean };
+  /** Step 5 draws the body of a row from `lead` and `bare` of the model, as VNodes, so the three writers share it. The three below are not called. */
+  create?(rowEl: HTMLElement): void;
+  patch?(rowEl: HTMLElement, body: RowBodyModel | null): { slotParent: HTMLElement | null };
+  serialize?(body: RowBodyModel | null): VNode[];
 }
 
 export interface ContentBuilder<T> {

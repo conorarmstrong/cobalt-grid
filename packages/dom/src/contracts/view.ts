@@ -88,6 +88,12 @@ export interface FeatureViewOptions<T> {
   cardView?: boolean | Record<string, unknown>;
   /** The handle at the corner of the last range: 'fill' drags a fill, 'range' grows the range. False for none. Drawn by the view, worked by the gestures. */
   fillHandle?: 'fill' | 'range' | false;
+  /** The grid's locale, for the counts a row shows. Without it the browser's is used. Added in step 5. */
+  locale?: string;
+  /** Opens or closes a group or a tree node. Without it the view's own rule is used. Must keep its identity. Added in step 5. */
+  toggleExpand?: (row: GridRow<T>) => void;
+  /** Opens or closes the detail row of a master row. Must keep its identity. Added in step 5. */
+  toggleDetail?: (row: GridRow<T>) => void;
   /** Anything a feature needs that has no typed key yet. Not for adapters to rely on. */
   extra?: Readonly<Record<string, unknown>>;
 }

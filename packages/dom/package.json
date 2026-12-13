@@ -58,6 +58,10 @@
       "types": "./dist/models.d.ts",
       "import": "./dist/models.js"
     },
+    "./row-features": {
+      "types": "./dist/features/index.d.ts",
+      "import": "./dist/features/index.js"
+    },
     "./internal": {
       "types": "./dist/internal.d.ts",
       "import": "./dist/internal.js"

@@ -22,6 +22,7 @@ export default defineConfig({
       '@cobalt-grid/dom/header-static': pkg('dom/src/header-static.ts'),
       '@cobalt-grid/dom/view': pkg('dom/src/view.ts'),
       '@cobalt-grid/dom/models': pkg('dom/src/models.ts'),
+      '@cobalt-grid/dom/row-features': pkg('dom/src/features/index.ts'),
       '@cobalt-grid/dom/internal': pkg('dom/src/internal.ts'),
       '@cobalt-grid/dom/header-css': pkg('dom/src/header-css.ts'),
       '@cobalt-grid/dom/header': pkg('dom/src/header.ts'),

@@ -13,6 +13,7 @@ function open(tag: string, cls: string | undefined, attrs: Readonly<Record<strin
   if (cls) out += ` class="${escapeAttr(cls)}"`;
   if (attrs) {
     for (const k of Object.keys(attrs)) {
+      if (k === 'indeterminate' && tag === 'input') continue;
       const v = attrValue(attrs[k]);
       if (v !== null) out += v === '' ? ` ${k}=""` : ` ${k}="${escapeAttr(v)}"`;
     }
@@ -102,5 +103,7 @@ export function serializeRow(m: RowModel): string {
   const lead = m.utility.filter((c) => c.zone === 'left').map(serializeCell).join('');
   const trail = m.utility.filter((c) => c.zone === 'right').map(serializeCell).join('');
   const centerTag = open('div', 'cg-center', undefined, { width: m.centerWidth });
-  return `${open('div', m.cls.join(' '), attrs, m.style)}${lead}${left}${centerTag}${center}</div>${right}${trail}</div>`;
+  const head = (m.lead ?? []).map(serializeVNode).join('');
+  if (m.bare) return `${open('div', m.cls.join(' '), attrs, m.style)}${head}</div>`;
+  return `${open('div', m.cls.join(' '), attrs, m.style)}${head}${lead}${left}${centerTag}${center}</div>${right}${trail}</div>`;
 }

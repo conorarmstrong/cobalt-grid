@@ -23,6 +23,10 @@ export interface RowModel {
   height: number;
   /** Width of the .cg-center element. Added to the contract in step 4.0, because the row writers need it. */
   centerWidth: number;
+  /** Nodes drawn first in the row, before its cells: the group label of a group row, or the whole content of a row that has no cells. Added in step 5. */
+  lead?: ReadonlyArray<VNode>;
+  /** The row has no cells and no centre: `lead` is everything it draws (detail and full-width rows). Added in step 5. */
+  bare?: boolean;
   /** Null: the row draws cells from `cells`. Non-null: a row-kind writer draws its body (group label, detail host). */
   body: RowBodyModel | null;
   /** Cells to draw: pinned left, centre in the drawn range plus span origins, pinned right */

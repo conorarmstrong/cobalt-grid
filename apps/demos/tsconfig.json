@@ -15,6 +15,7 @@
       "@cobalt-grid/dom/header-static": ["../../packages/dom/src/header-static.ts"],
       "@cobalt-grid/dom/view": ["../../packages/dom/src/view.ts"],
       "@cobalt-grid/dom/models": ["../../packages/dom/src/models.ts"],
+      "@cobalt-grid/dom/row-features": ["../../packages/dom/src/features/index.ts"],
       "@cobalt-grid/dom/internal": ["../../packages/dom/src/internal.ts"],
       "@cobalt-grid/dom/header-css": ["../../packages/dom/src/header-css.ts"],
       "@cobalt-grid/dom/header": ["../../packages/dom/src/header.ts"],
