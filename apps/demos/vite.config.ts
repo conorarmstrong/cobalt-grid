@@ -29,6 +29,7 @@ export default defineConfig({
       '@cobalt-grid/dom/body-models': path.resolve(__dirname, '../../packages/dom/src/body-models.ts'),
       '@cobalt-grid/dom/row-features': path.resolve(__dirname, '../../packages/dom/src/features/rows.ts'),
       '@cobalt-grid/dom/gestures': path.resolve(__dirname, '../../packages/dom/src/gestures/index.ts'),
+      '@cobalt-grid/dom/column-drag-actions': path.resolve(__dirname, '../../packages/dom/src/gestures/column-drag-actions.ts'),
       '@cobalt-grid/dom/selection-marks': path.resolve(__dirname, '../../packages/dom/src/features/selection-marks.ts'),
       '@cobalt-grid/dom/internal': path.resolve(__dirname, '../../packages/dom/src/internal.ts'),
       '@cobalt-grid/dom/header-css': path.resolve(__dirname, '../../packages/dom/src/header-css.ts'),
