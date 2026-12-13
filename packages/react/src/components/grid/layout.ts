@@ -69,38 +69,6 @@ export function normalizeRect(range: CellRange): NormalizedRect {
   };
 }
 
-/**
- * Compact description of how the selection crosses one row, for example
- * "2-5-10;7-7-11". Each segment is `c0-c1-flags` where flags mark the range's
- * top and bottom edge. Rows only re-render when this string changes.
- */
-export function rowRangeKey(rects: NormalizedRect[], rowIndex: number): string {
-  let key = '';
-  for (let i = 0; i < rects.length; i++) {
-    const r = rects[i];
-    if (rowIndex < r.r0 || rowIndex > r.r1) continue;
-    if (key) key += ';';
-    key += `${r.c0}-${r.c1}-${rowIndex === r.r0 ? 1 : 0}${rowIndex === r.r1 ? 1 : 0}`;
-  }
-  return key;
-}
-
-export interface RowRangeSegment {
-  c0: number;
-  c1: number;
-  top: boolean;
-  bottom: boolean;
-}
-
-export function parseRowRangeKey(key: string): RowRangeSegment[] {
-  if (!key) return [];
-  return key.split(';').map((part) => {
-    const [c0, c1, flags] = part.split('-');
-    return { c0: Number(c0), c1: Number(c1), top: flags[0] === '1', bottom: flags[1] === '1' };
-  });
-}
-
-
 // ==================== Right-to-left ====================
 
 export type GridDirection = 'ltr' | 'rtl';

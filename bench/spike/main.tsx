@@ -6,7 +6,7 @@ import { makeColumns, makeRows, ROW_HEIGHT, ZOOM, type Rec, type Variant } from 
 import { ProtoGrid } from './proto/ProtoGrid';
 
 const q = new URLSearchParams(location.search);
-// `react` is the React body, `dom` the same grid drawn by the shared body (`__renderer: { body: 'dom' }`), `proto` the step 0b spike
+// `react` and `dom` are the grid, drawn by the shared body, `proto` the step 0b spike
 const impl = q.get('impl') === 'proto' ? 'proto' : q.get('impl') === 'dom' ? 'dom' : 'react';
 const variant = (q.get('variant') ?? 'plain') as Variant;
 const height = Number(q.get('height') ?? window.innerHeight);
@@ -14,8 +14,8 @@ const probe = q.get('probe') === '1';
 const strict = q.get('strict') === '1';
 const bridge = q.get('bridge') === 'cell' ? 'cell' : 'row';
 
-// An app that draws with the shared body asks for its part before it builds its data, so the download overlaps that work
-const partLoad = impl === 'dom' ? import('../../packages/react/src/components/lazyParts').then((m) => m.domBodyPart.load()) : null;
+// An app that wants the live view at the first draw asks for its part before it builds its data, so the download overlaps that work
+const partLoad = impl !== 'proto' ? import('../../packages/react/src/components/lazyParts').then((m) => Promise.all([m.domLivePart.load(), m.domHeaderLivePart.load()])) : null;
 
 const rows: Rec[] = makeRows();
 const columns = makeColumns(variant);
@@ -33,12 +33,11 @@ const grid =
       height={height}
       showToolbar={false}
       showStatusBar={false}
-      {...(impl === 'dom' ? { __renderer: { body: 'dom' as const } } : null)}
     />
   );
 
 (window as unknown as { __ready: number }).__ready = performance.now();
 const mount = () => createRoot(document.getElementById('root')!).render(strict ? <React.StrictMode>{grid}</React.StrictMode> : grid);
-// An app that draws with the shared body loads its part first, as one that renders on a server must, so the first draw is the shared body's
+// An app that loads the live views first draws them at once
 if (partLoad) void partLoad.then(mount);
 else mount();

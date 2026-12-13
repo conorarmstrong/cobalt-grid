@@ -50,6 +50,20 @@ describe('the body drawn by the shared renderer', () => {
     expect(rows[0].querySelector('[data-ci="0"]')!.textContent).toBe('Name 0');
   });
 
+  it('draws the first rows in the next frame, not at once, unless a test asks for it', async () => {
+    const flags = globalThis as unknown as { __COBALT_INTERNAL__?: unknown };
+    const saved = flags.__COBALT_INTERNAL__;
+    flags.__COBALT_INTERNAL__ = {};
+    try {
+      const m = mount();
+      expect(rowEls(m.container).length).toBe(0);
+      await act(async () => void (await new Promise((r) => setTimeout(r, 80))));
+      expect(rowEls(m.container).length).toBeGreaterThan(5);
+    } finally {
+      flags.__COBALT_INTERNAL__ = saved;
+    }
+  });
+
   it('selects a cell on a click and moves with the keys', () => {
     const m = mount();
     const cell = m.container.querySelector<HTMLElement>('[data-ri="2"] [data-ci="1"]')!;

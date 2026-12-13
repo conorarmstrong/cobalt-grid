@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 // Each test starts with nothing loaded. `vitest.setup.ts` loads everything for the other files.
-async function fresh() {
+async function fresh(liveViews = true) {
   vi.resetModules();
   const React = await import('react');
   const { createRoot } = await import('react-dom/client');
@@ -11,8 +11,10 @@ async function fresh() {
   const lib = await import('../index');
   const parts = await import('../components/lazyParts');
   // The live views of the body and the header are what the tests click on. They load after the first render, so they are in first.
-  await parts.domLivePart.load();
-  await parts.domHeaderLivePart.load();
+  if (liveViews) {
+    await parts.domLivePart.load();
+    await parts.domHeaderLivePart.load();
+  }
   const host = document.createElement('div');
   document.body.appendChild(host);
   const root = createRoot(host);
@@ -42,6 +44,35 @@ afterEach(() => {
   vi.doUnmock('../components/grid/Menus');
   vi.restoreAllMocks();
   document.body.innerHTML = '';
+});
+
+describe('the live views of the body and the header', () => {
+  it('draw static rows and header first, and take over when they have loaded', async () => {
+    const { React, lib, parts, host, root } = await fresh(false);
+    const cols = [{ key: 'a', title: 'A', dataType: 'number' as const }];
+    await React.act(async () => root.render(<lib.CobaltGrid rows={rows} columns={cols} getRowId={(r: { id: number }) => r.id} />));
+    // The first render has the rows and the header, from the same models the live view draws
+    expect(host.querySelectorAll('.cg-body-rows .cg-row').length).toBe(2);
+    expect(host.querySelector('.cg-header-cell')).not.toBeNull();
+    expect(parts.domLivePart.status()).not.toBe('idle');
+    // The static markup is not the live view: a click on a cell selects nothing
+    const cell = () => host.querySelector('[data-ri="1"] [data-ci="0"]') as HTMLElement;
+    const before = cell();
+    await React.act(async () => {
+      before.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, button: 0 }));
+    });
+    expect(cell().classList.contains('cg-cell-active')).toBe(false);
+    await React.act(async () => {
+      await parts.domLivePart.load();
+      await parts.domHeaderLivePart.load();
+    });
+    expect(host.querySelectorAll('.cg-body-rows .cg-row').length).toBe(2);
+    expect(cell()).not.toBe(before);
+    await React.act(async () => {
+      cell().dispatchEvent(new MouseEvent('mousedown', { bubbles: true, button: 0 }));
+    });
+    expect(cell().classList.contains('cg-cell-active')).toBe(true);
+  });
 });
 
 describe('formulas', () => {

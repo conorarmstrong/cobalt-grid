@@ -1533,6 +1533,8 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
     getBodyHeight: () => bodyHeightRef.current,
     onScrollTop: (top) => setScroll((prev) => (prev.top === top ? prev : { ...prev, top })),
   });
+  // The shared body sets a row's height itself, from the gesture, so the grid counts those to size itself again
+  const [domResizes, countDomResize] = useReducer((n: number) => n + 1, 0);
   const rowResize = useRowResize<T>({
     engine,
     stateRef,
@@ -1550,7 +1552,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
   const totalRowsHeight = useMemo(
     () => (rowCount === 0 ? 0 : virtualizer.getRowOffset(rowCount - 1) + virtualizer.getRowHeight(rowCount - 1)),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [virtualizer, rowCount, state.visibleRows, effectiveRowHeight, autoRowHeight.version, rowResize.version, rowGap, rowHeightFn]
+    [virtualizer, rowCount, state.visibleRows, effectiveRowHeight, autoRowHeight.version, rowResize.version, domResizes, rowGap, rowHeightFn]
   );
   const autoHeightStyle = useAutoGridHeight({
     auto: height === 'auto',
@@ -3647,7 +3649,10 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
             gestures={{
               rowDrag: enableRowDrag ? rowDrag : undefined,
               onFill: enableFillHandle && !rangeHandle ? (source, target, revert) => whenFillLoaded(() => runFill(source, target, revert)) : undefined,
-              onRowResized: props.onRowResized,
+              onRowResized: (r) => {
+                countDomResize();
+                props.onRowResized?.(r);
+              },
             }}
             handlers={{
               onKeyDown,

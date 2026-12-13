@@ -8,9 +8,7 @@ import {
   computeColumnLayout,
   isNumericColumn,
   normalizeRect,
-  parseRowRangeKey,
   resolveFilterType,
-  rowRangeKey,
   type ColumnLayout,
 } from '../components/grid/layout.js';
 import { parseFloatingFilter } from '@cobalt-grid/core/internal';
@@ -171,7 +169,7 @@ describe('computeCenterColumnRange', () => {
   });
 });
 
-describe('normalizeRect, rowRangeKey and parseRowRangeKey', () => {
+describe('normalizeRect', () => {
   const range = (r0: number, c0: number, r1: number, c1: number): CellRange => ({
     start: { rowIndex: r0, colIndex: c0 },
     end: { rowIndex: r1, colIndex: c1 },
@@ -181,42 +179,6 @@ describe('normalizeRect, rowRangeKey and parseRowRangeKey', () => {
     expect(normalizeRect(range(5, 4, 2, 1))).toEqual({ r0: 2, r1: 5, c0: 1, c1: 4 });
     expect(normalizeRect(range(1, 1, 1, 1))).toEqual({ r0: 1, r1: 1, c0: 1, c1: 1 });
     expect(normalizeRect(range(0, 3, 4, 0))).toEqual({ r0: 0, r1: 4, c0: 0, c1: 3 });
-  });
-
-  it('rowRangeKey marks the top and bottom edge rows', () => {
-    const rects = [normalizeRect(range(2, 1, 5, 3))];
-    expect(rowRangeKey(rects, 1)).toBe('');
-    expect(rowRangeKey(rects, 2)).toBe('1-3-10');
-    expect(rowRangeKey(rects, 3)).toBe('1-3-00');
-    expect(rowRangeKey(rects, 5)).toBe('1-3-01');
-    expect(rowRangeKey(rects, 6)).toBe('');
-    expect(rowRangeKey([normalizeRect(range(4, 2, 4, 2))], 4)).toBe('2-2-11');
-  });
-
-  it('joins several ranges with a semicolon and round-trips through parse', () => {
-    const rects = [normalizeRect(range(0, 0, 3, 1)), normalizeRect(range(2, 4, 2, 6)), normalizeRect(range(9, 0, 9, 0))];
-    const key = rowRangeKey(rects, 2);
-    expect(key).toBe('0-1-00;4-6-11');
-    expect(parseRowRangeKey(key)).toEqual([
-      { c0: 0, c1: 1, top: false, bottom: false },
-      { c0: 4, c1: 6, top: true, bottom: true },
-    ]);
-    for (let r = 0; r <= 10; r++) {
-      const segs = parseRowRangeKey(rowRangeKey(rects, r));
-      const expected = rects.filter((x) => r >= x.r0 && r <= x.r1);
-      expect(segs.length).toBe(expected.length);
-      segs.forEach((s, i) => {
-        expect(s.c0).toBe(expected[i].c0);
-        expect(s.c1).toBe(expected[i].c1);
-        expect(s.top).toBe(r === expected[i].r0);
-        expect(s.bottom).toBe(r === expected[i].r1);
-      });
-    }
-  });
-
-  it('parseRowRangeKey of an empty key is empty', () => {
-    expect(parseRowRangeKey('')).toEqual([]);
-    expect(rowRangeKey([], 3)).toBe('');
   });
 });
 

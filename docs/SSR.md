@@ -27,6 +27,8 @@ The server cannot measure the page, so the grid does not wait for a measurement.
 
 Set `height` to a number or a CSS length you control, and the container never changes size at hydration.
 
+The header and the rows are static markup on the server and in the first client render. The code that makes them live loads after hydration and replaces those nodes without a visible change. Call `await preload()` in the browser before you hydrate if you want it in at the first render. You never need it on the server.
+
 ### Grouped and pinned grids
 
 Grouping, pinned columns and pinned rows render on the server as they do in the browser. Group rows follow `grouping.defaultExpanded` and `grouping.expandedGroups`. Pinned columns render with their sticky offsets.

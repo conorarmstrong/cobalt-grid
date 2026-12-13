@@ -177,6 +177,62 @@ describe('the marks and cells the app draws in rows', () => {
   });
 });
 
+describe('the marks the app draws with cells it draws itself', () => {
+  const mark = ({ kind, expanded }: { kind: string; expanded: boolean }) => <i className="mark" data-kind={kind} data-open={String(expanded)} />;
+
+  it('keeps the mark of renderExpandIcon in the button of a first column the app draws, with the cell content beside it', () => {
+    const cols: CobaltGridColumn<Rec>[] = [{ key: 'name', title: 'Name', width: 140, cellRenderer: ({ value }) => <em className="own">{String(value)}</em> }, COLUMNS[1]];
+    const tree = mount({ columns: cols, treeData: { enabled: true, parentIdField: 'parent' }, renderExpandIcon: mark });
+    expect(tree.drawn()).toBe(true);
+    const marks = qa(tree.container, '[data-ci="0"] .cg-expand-btn .mark');
+    expect(marks.map((n) => n.getAttribute('data-kind'))).toEqual(['tree', 'tree']);
+    expect(qa(tree.container, '[data-ci="0"] .own').length).toBeGreaterThan(2);
+    // The button holds the mark and nothing the app's renderer draws
+    expect(q(tree.container, '[data-ci="0"] .cg-expand-btn .own')).toBeNull();
+    // Opening a node draws the mark again with the new state
+    act(() => tree.api().engine.toggleTreeNodeExpanded('1'));
+    expect(q(tree.container, '[data-ri="0"] [data-ci="0"] .cg-expand-btn .mark')!.getAttribute('data-open')).toBe('false');
+    expect(qa(tree.container, '[data-ci="0"] .cg-expand-btn .mark')).toHaveLength(2);
+  });
+
+  it('does the same for the cell renderer of the whole grid and for detail rows', () => {
+    const detail = mount({ masterDetail: { enabled: true }, renderCell: ({ value }) => <em className="own">{String(value)}</em>, renderExpandIcon: mark });
+    expect(qa(detail.container, '[data-ci="0"] .cg-expand-btn .mark').map((n) => n.getAttribute('data-kind'))).toEqual(['detail', 'detail', 'detail', 'detail']);
+    expect(qa(detail.container, '[data-ci="0"] .own').length).toBe(4);
+  });
+
+  it('draws the app\'s checkbox and handle cells, and keeps them as rows scroll', () => {
+    const m = mount({
+      enableRowSelection: true,
+      enableRowDrag: true,
+      rowSelectColumn: { render: ({ row, selected, toggle }) => <button className="my-pick" onClick={() => toggle()}>{`${String(row.id)}:${selected ? 'on' : 'off'}`}</button> },
+      rowDragColumn: { render: ({ draggable }) => <span className="my-grip">{draggable ? 'grab' : 'no'}</span> },
+    });
+    expect(qa(m.container, '.cg-body .cg-cell-util [data-cg-util="select"] .my-pick').map((n) => n.textContent)).toEqual(['1:off', '2:off', '3:off', '4:off']);
+    expect(qa(m.container, '.cg-body .cg-cell-util [data-cg-util="drag"] .my-grip').map((n) => n.textContent)).toEqual(['grab', 'grab', 'grab', 'grab']);
+    click(qa(m.container, '.my-pick')[1]);
+    expect(qa(m.container, '.my-pick').map((n) => n.textContent)).toEqual(['1:off', '2:on', '3:off', '4:off']);
+    expect(m.api().engine.getState().selectedRowIds.has(2)).toBe(true);
+    // A click on the app's box is not a click on a cell
+    expect(m.api().engine.getState().activeCell).toBeNull();
+  });
+
+  it('writes the app\'s checkbox and handle cells on a server too', () => {
+    const html = renderToString(
+      <CobaltGrid<Rec>
+        rows={ROWS}
+        columns={COLUMNS}
+        getRowId={(d) => d.id as number}
+        height={300}
+        enableRowSelection
+        rowSelectColumn={{ render: ({ row }) => <b className="my-pick">{String(row.id)}</b> }}
+      />
+    );
+    expect(html).toContain('<b class="my-pick">1</b>');
+    expect(html).toContain('data-cg-util="select"');
+  });
+});
+
 describe('loading rows', () => {
   it('draws a grey bar in each column of the rows a server has not sent', async () => {
     const m = mount({

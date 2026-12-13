@@ -82,6 +82,18 @@ describe('the gestures of the shared body', () => {
       expect(onRowResized).toHaveBeenCalledWith({ rowId: 2, height: 70 });
     });
 
+    it('lets a grid with height auto grow when a row is made taller', async () => {
+      const m = await mount({ enableRowResize: true, height: 'auto' });
+      const main = () => m.container.querySelector<HTMLElement>('.cg-main')!;
+      const before = parseFloat(main().style.height || main().style.minHeight || '0');
+      const edge = row(m, 1).querySelector<HTMLElement>('.cg-row-resize')!;
+      pointer(edge, 'pointerdown', 5, 100);
+      pointer(edge, 'pointermove', 5, 140);
+      pointer(edge, 'pointerup', 5, 140);
+      const after = parseFloat(main().style.height || main().style.minHeight || '0');
+      expect(after - before).toBe(40);
+    });
+
     it('puts the row back on pointercancel, and does not start a selection', async () => {
       const m = await mount({ enableRowResize: true });
       const edge = row(m, 1).querySelector<HTMLElement>('.cg-row-resize')!;

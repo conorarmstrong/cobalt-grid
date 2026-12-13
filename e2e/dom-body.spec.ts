@@ -1,6 +1,6 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 
-// The shared body (`__renderer: { body: 'dom' }`) with pinned columns whose cells the app draws. React draws those cells into a second host
+// The grid body with pinned columns whose cells the app draws. React draws those cells into a second host
 // in the row, and the row's children are ordered with CSS `order`, so the sticky pinned cells have to sit where the columns put them.
 
 async function open(page: Page, query = ''): Promise<void> {
