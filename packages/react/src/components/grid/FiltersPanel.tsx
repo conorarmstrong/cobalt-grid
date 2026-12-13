@@ -4,7 +4,7 @@ import { filterConditions, filterToText } from '@cobalt-grid/core/internal';
 import { useEngineState } from '../../hooks/useEngineState.js';
 import { FilterPanel } from './Menus.js';
 import { SearchBox } from './columnPanelParts.js';
-import { createTranslator, type LocaleText } from './locale.js';
+import { createTranslator, type LocaleText, useLocaleText } from './locale.js';
 
 export interface FiltersPanelProps<T> {
   /** The engine whose filters are shown and edited. */
@@ -37,7 +37,8 @@ function summary<T>(filters: ColumnFilter[], col: ColumnDef<T>): string {
  * so it can sit anywhere, such as in a side bar.
  */
 export function FiltersPanel<T>({ engine, localeText, locale, className }: FiltersPanelProps<T>) {
-  const t = useMemo(() => createTranslator(localeText), [localeText]);
+  const pack = useLocaleText(localeText);
+  const t = useMemo(() => createTranslator(pack), [pack]);
   const state = useEngineState(engine);
   const [open, setOpen] = useState<string | null>(null);
   const [search, setSearch] = useState('');

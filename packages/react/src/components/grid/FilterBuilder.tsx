@@ -16,7 +16,7 @@ import {
   type BuilderNode,
 } from './filterTree.js';
 import { resolveFilterType } from './layout.js';
-import { createTranslator, type LocaleText } from './locale.js';
+import { createTranslator, type LocaleText, useLocaleText } from './locale.js';
 import { filterToText } from '@cobalt-grid/core/internal';
 import { ClearButton } from './ClearButton.js';
 
@@ -38,7 +38,8 @@ const offered = <T,>(c: ColumnDef<T>) => c.filterable !== false && c.dataType !=
  * are kept in the form and left out of the filter. A condition it cannot edit, such as a value list, is shown as text and kept.
  */
 export function FilterBuilder<T>({ engine, localeText, className }: FilterBuilderProps<T>) {
-  const t = useMemo(() => createTranslator(localeText), [localeText]);
+  const pack = useLocaleText(localeText);
+  const t = useMemo(() => createTranslator(pack), [pack]);
   const state = useEngineState(engine);
   const columns = useMemo(() => state.columns.filter(offered), [state.columns]);
   const byKey = useMemo(() => new Map(state.columns.map((c) => [c.key, c] as const)), [state.columns]);

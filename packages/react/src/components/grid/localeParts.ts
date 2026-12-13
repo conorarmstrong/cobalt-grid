@@ -1,8 +1,3 @@
-import { addLocaleText } from './locale.js';
-
-/** Loads a part along with the strings that only the parts show. */
-export const withLocaleText = <M>(load: () => Promise<M>) => async (): Promise<M> => {
-  const [mod, text] = await Promise.all([load(), import('./localeLazy.js')]);
-  addLocaleText(text.LAZY_LOCALE_TEXT);
-  return mod;
-};
+/** Loads a part along with the strings that only the parts show, in English and in the language of each grid. */
+export const withLocaleText = <M>(load: () => Promise<M>) => async (): Promise<M> =>
+  (await Promise.all([load(), import('./localeWith.js').then((m) => m.loadLocaleText())]))[0];

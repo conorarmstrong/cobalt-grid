@@ -18,6 +18,8 @@ const budgets = JSON.parse(readFileSync(path.join(root, 'scripts/size-budget.jso
 // What a page downloads first, and then the whole package: every part that loads later included.
 const packages = {
   'react grid, first load': { code: "export { CobaltGrid } from './packages/react/src/index.ts';", firstLoad: true },
+  // An app that passes the German pack: the pack's core half is in the first load, its lazy half is not
+  'react grid + de, first load': { code: "export { CobaltGrid } from './packages/react/src/index.ts'; export { de } from './packages/react/src/locales/de.ts';", firstLoad: true },
   'element, first load': { entry: 'packages/web-components/src/index.ts', firstLoad: true },
   core: { entry: 'packages/core/src/index.ts' },
   react: { entry: 'packages/react/src/index.ts' },
@@ -108,7 +110,15 @@ for (const [name, { entry, code, firstLoad: split, svelte }] of Object.entries(p
     loader: { '.css': 'empty' },
     logLevel: 'error',
     // A Svelte component is compiled the way the consumer's build compiles it
-    plugins: svelte
+    plugins: [
+      // A language pack is its own download the app asks for. The whole-package rows leave the packs out, as they were before packs loaded by code.
+      {
+        name: 'packs-apart',
+        setup(b) {
+          b.onResolve({ filter: /\/locales\/[a-z]+\.js$/ }, (a) => (a.kind === 'dynamic-import' && !split ? { path: a.path, external: true } : undefined));
+        },
+      },
+      ...(svelte
       ? [
           {
             name: 'svelte',
@@ -120,7 +130,8 @@ for (const [name, { entry, code, firstLoad: split, svelte }] of Object.entries(p
             },
           },
         ]
-      : [],
+      : []),
+    ],
   };
   const result = await build(options);
   let min;

@@ -9,8 +9,15 @@ import { CobaltGrid } from '../components/CobaltGrid.js';
 import { IntegratedChart } from '../components/IntegratedChart.js';
 import { CalendarView, GanttView, KanbanView } from '../components/MultiViews.js';
 import { de } from '../locales/de.js';
+import { LAZY_PACK } from '../components/grid/locale.js';
+import { preloadLocale } from '../components/grid/localePreload.js';
 
-beforeAll(() => {
+// Every German string, as the whole pack was before it was split in two
+const deText = { ...de, ...(await de[LAZY_PACK]!()) } as Record<string, string>;
+
+beforeAll(async () => {
+  // The pack's lazy half is a separate chunk, so it is loaded first to read these strings at once
+  await preloadLocale('de');
   (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 });
 
@@ -94,7 +101,7 @@ describe('grid with the German pack', () => {
         ]}
       />
     );
-    const open = [...el.querySelectorAll('button')].find((b) => b.textContent === de.chart)!;
+    const open = [...el.querySelectorAll('button')].find((b) => b.textContent === deText.chart)!;
     act(() => open.click());
     const chart = el.querySelector('.cg-chart-drawer')!;
     expect(chart).toBeTruthy();
@@ -102,7 +109,7 @@ describe('grid with the German pack', () => {
     expectNone(text, ['Integrated Chart', 'bar chart', 'No numeric data', 'Value']);
     // Axis and text alternative use the column's currency and the grid locale
     expect(text).toMatch(/1\.250,50\s?€/);
-    expect(text).toContain(de.chartTypeBar);
+    expect(text).toContain(deText.chartTypeBar);
   });
 });
 
@@ -132,7 +139,7 @@ describe('IntegratedChart alone', () => {
       />
     );
     expectNone(html, ['Integrated Chart', 'line chart', '>bar<', '>pie<', 'series and', 'aria-label="Legend"']);
-    expect(html).toContain(`aria-label="${de.chartLegend}"`);
+    expect(html).toContain(`aria-label="${deText.chartLegend}"`);
   });
 
   it('formats numbers with the locale', () => {
@@ -143,7 +150,7 @@ describe('IntegratedChart alone', () => {
   it('shows the empty message in German', () => {
     const html = renderToStaticMarkup(<IntegratedChart data={[]} type="bar" localeText={de} />);
     expectNone(html, ['No numeric data']);
-    expect(html).toContain(de.chartNoData);
+    expect(html).toContain(deText.chartNoData);
   });
 });
 
@@ -158,7 +165,7 @@ describe('Kanban, Gantt and calendar with the German pack', () => {
       />
     );
     expectNone(everything(el), ['Unassigned']);
-    expect(el.textContent).toContain(de.kanbanUnassigned);
+    expect(el.textContent).toContain(deText.kanbanUnassigned);
   });
 
   const english = [
@@ -204,8 +211,8 @@ describe('Kanban, Gantt and calendar with the German pack', () => {
     );
     const text = everything(el);
     expectNone(text, english);
-    expect(text).toContain(de.ganttNoDates);
-    expect(text).toContain(de.ganttTaskPhase);
+    expect(text).toContain(deText.ganttNoDates);
+    expect(text).toContain(deText.ganttTaskPhase);
   });
 
   it('Gantt keeps the undated row with no bar and does not invent today', () => {
@@ -248,7 +255,7 @@ describe('Kanban, Gantt and calendar with the German pack', () => {
     const text = everything(el);
     expectNone(text, ['Prev', 'Next', 'Sun', 'Mon', 'Tue', 'March', 'Undated']);
     expect(text).toContain('März 2026');
-    expect(text).toContain(de.calUndated);
+    expect(text).toContain(deText.calUndated);
     expect(text).toContain('Irgendwann');
     expect(text).toContain('Leer');
   });

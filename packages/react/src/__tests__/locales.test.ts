@@ -1,15 +1,18 @@
 import { describe, it, expect } from 'vitest';
-import { DEFAULT_LOCALE_TEXT, createTranslator, type LocaleText } from '../components/grid/locale';
+import { DEFAULT_LOCALE_TEXT, createTranslator, type LocalePack, type LocaleText } from '../components/grid/locale';
+import { LAZY_PACK } from '../components/grid/locale';
 import { readdirSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
 const localesDir = resolve(__dirname, '../locales');
 const files = readdirSync(localesDir).filter((f) => f.endsWith('.ts')).sort();
 // Every file in the folder is a pack. A new pack is tested without editing this file.
+// A pack is its core half plus the lazy half it loads with the parts. The tests read the union, as the old whole pack was.
 const packs: Record<string, LocaleText> = {};
 for (const f of files) {
   const code = f.replace(/\.ts$/, '');
-  packs[code] = (await import(`../locales/${code}.ts`))[code];
+  const core: LocalePack = (await import(`../locales/${code}.ts`))[code];
+  packs[code] = { ...core, ...(await core[LAZY_PACK]!()) } as LocaleText;
 }
 
 const placeholders = (s: string) => (s.match(/\{[a-zA-Z]+\}/g) ?? []).sort();

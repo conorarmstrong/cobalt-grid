@@ -4,10 +4,13 @@ import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { Workbook, type ColumnDef } from '@cobalt-grid/core';
 import { CobaltWorkbook, type CobaltWorkbookApi, type CobaltWorkbookProps } from '../components/CobaltWorkbook.js';
 import { de } from '../locales/de.js';
+import { preloadLocale } from '../components/grid/localePreload.js';
 
 type Rec = Record<string, unknown>;
 
-beforeAll(() => {
+beforeAll(async () => {
+  // The pack's lazy half is a separate chunk, so it is loaded first to read these strings at once
+  await preloadLocale('de');
   (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 });
 

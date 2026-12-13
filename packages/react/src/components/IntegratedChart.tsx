@@ -2,7 +2,7 @@
 
 import React, { useMemo, useRef, useState } from 'react';
 import { downloadChartPng } from './chartDownload.js';
-import { addLocaleText, createTranslator, type LocaleText } from './grid/locale.js';
+import { addLocaleText, createTranslator, type LocaleText, useLocaleText } from './grid/locale.js';
 import { LAZY_LOCALE_TEXT } from './grid/localeLazy.js';
 import {
   areaPath, barRects, baselineY, bubbleRadius, buildDomain, histogramBins, linePoints, pieShares, radarPoint, scaleY, stackedRects, stackExtent,
@@ -197,7 +197,8 @@ export const IntegratedChart: React.FC<IntegratedChartProps> = ({
   onTypeChange,
   onClose,
 }) => {
-  const t = useMemo(() => createTranslator(localeText), [localeText]);
+  const pack = useLocaleText(localeText);
+  const t = useMemo(() => createTranslator(pack), [pack]);
   const title = titleProp ?? t('chartTitle');
   const plain = (n: number) => n.toLocaleString(locale);
   const fmt = (n: number, s = 0, i?: number) => (formatValue ? formatValue(n, s, i) : plain(n));

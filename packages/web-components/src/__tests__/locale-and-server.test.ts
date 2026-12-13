@@ -32,6 +32,18 @@ describe('fixed text goes through localeText', () => {
     expect(buttons(el).slice(2)).toEqual(['CSV (.csv)', 'Excel', 'PDF (.pdf)']);
   });
 
+  it('adds the lazy half of a split language pack under the pack own strings', async () => {
+    const el = mount();
+    const pack = { exportCsv: 'Kern', [Symbol.for('cobalt-grid.lazy')]: async () => ({ exportCsv: 'Half', exportXlsx: 'Lazy' }) };
+    el.localeText = pack;
+    expect(buttons(el).slice(2)).toEqual(['Kern', 'XLSX', 'PDF']);
+    await new Promise((r) => setTimeout(r, 0));
+    expect(buttons(el).slice(2)).toEqual(['Kern', 'Lazy', 'PDF']);
+    // A newer pack is not overwritten by a half that arrives late
+    el.localeText = { exportXlsx: 'Neu' };
+    expect(buttons(el)[3]).toBe('Neu');
+  });
+
   it('translates the title of a column made from an untitled table header', () => {
     const el = document.createElement('cobalt-grid') as CobaltGridElement<Row>;
     el.localeText = { defaultColumnTitle: 'Spalte {n}' };

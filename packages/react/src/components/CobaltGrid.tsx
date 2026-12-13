@@ -119,7 +119,7 @@ import {
 import { useScrollAnchor } from './grid/useScrollAnchor.js';
 import { useCellEditing, type CellEditing, type CobaltGridEditingProps } from './grid/editing.js';
 import { canSpreadGroup, isImeKey, remapMove } from './grid/editOptions.js';
-import { createTranslator, type LocaleText } from './grid/locale.js';
+import { createTranslator, type LocaleCode, type LocalePack, type LocaleText, useLocaleText } from './grid/locale.js';
 import { themeClassFor, toAutoPair, useResolvedTheme, type CobaltGridThemeSetting } from './autoTheme.js';
 import { canGroupColumn, widestCell, ZOOM_MAX, ZOOM_MIN, clampZoom, drawnScale, wheelZoom } from '@cobalt-grid/core/internal';
 import { useRemoteCursors, type RemoteCursor } from './grid/remoteCursors.js';
@@ -519,7 +519,7 @@ export interface CobaltGridProps<T = Record<string, unknown>>
   autoMergeColumns?: string[];
   /** Show a loading overlay (for data you are fetching yourself) */
   loading?: boolean;
-  localeText?: Partial<LocaleText>;
+  localeText?: LocalePack | LocaleCode;
   /** Other users' active cells. Each gets an outline and a name label. Rows are matched by id. */
   remoteCursors?: RemoteCursor[];
   /**
@@ -900,7 +900,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
     measureRow,
     autoMergeColumns,
     loading = false,
-    localeText,
+    localeText: localeTextProp,
     remoteCursors,
     toolbarExtras,
     renderToolbar,
@@ -1012,6 +1012,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
     densityState.density
   );
 
+  const localeText = useLocaleText(localeTextProp);
   const t = useMemo(() => createTranslator(localeText), [localeText]);
   const groupLabels = useMemo(() => {
     return {

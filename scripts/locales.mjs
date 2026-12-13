@@ -59,18 +59,44 @@ ${lines(keys.lazy, en)}
     check(`${code}.json`, text);
     out.push([
       path.join(reactSrc, 'locales', `${code}.ts`),
-      `${HEADER}import type { LocaleText } from '../components/grid/locale.js';
+      `${HEADER}import type { LocalePack } from '../components/grid/locale.js';
 
 /**
- * ${name} strings for the grid. Pass as \`localeText\`.
- * Not checked by a native speaker. See docs/API.md before you ship it.
+ * ${name} strings for the grid. Pass as \`localeText\`, or pass \`'${code}'\` to load it on demand.
+ * This is the core half, which is what the grid shows before any part has loaded. The strings only the
+ * lazy parts show are in \`./lazy/${code}.ts\`, which loads with the first part. Not checked by a
+ * native speaker. See docs/API.md before you ship it.
  */
-export const ${code}: LocaleText = {
-${lines(all, text)}
+export const ${code}: LocalePack = {
+${lines(keys.core, text)}
+  // The key is written out so this file imports nothing but a type. LAZY_PACK in locale.ts is the same symbol.
+  [Symbol.for('cobalt-grid.lazy')]: () => import('./lazy/${code}.js').then((m) => m.${code}Lazy),
+};
+`,
+    ]);
+    out.push([
+      path.join(reactSrc, 'locales/lazy', `${code}.ts`),
+      `${HEADER}/** The ${name} strings only the lazy parts of the grid show. \`../${code}.ts\` loads this with the first part. */
+export const ${code}Lazy: Readonly<Record<string, string>> = {
+${lines(keys.lazy, text)}
 };
 `,
     ]);
   }
+
+  out.push([
+    path.join(reactSrc, 'components/grid/localePacks.ts'),
+    `${HEADER}import type { LocalePack } from './locale.js';
+
+/** The language packs that \`localeText\` takes by code. */
+export type LocaleCode = ${Object.keys(languages).map((c) => `'${c}'`).join(' | ')};
+
+/** Loads the core half of each pack. Only the pack that is asked for downloads. */
+export const LOCALE_LOADERS: Record<LocaleCode, () => Promise<LocalePack>> = {
+${Object.keys(languages).map((c) => `  ${c}: () => import('../../locales/${c}.js').then((m) => m.${c}),`).join('\n')}
+};
+`,
+  ]);
 
   const el = { ...Object.fromEntries(keys.element.keys.map((k) => [k, en[k]])), ...keys.element.overrides, ...keys.element.extra };
   out.push([

@@ -4,7 +4,7 @@ import React, { useEffect, useId, useMemo, useRef, useState } from 'react';
 import type { AggregationFnName, ColumnDef, GridEngine, PivotConfig } from '@cobalt-grid/core';
 import { themeClassFor, type CobaltGridThemeSetting } from './autoTheme.js';
 import { Icon } from './grid/icons.js';
-import { createTranslator, type LocaleKey, type LocaleText } from './grid/locale.js';
+import { createTranslator, type LocaleKey, type LocaleText, useLocaleText } from './grid/locale.js';
 
 export interface PivotPanelProps<T = Record<string, unknown>> {
   /** The engine of the grid, from `onGridReady` or `apiRef.current.engine` */
@@ -55,7 +55,8 @@ export function PivotPanelView<T = Record<string, unknown>>({
   className,
   style,
 }: PivotPanelProps<T>) {
-  const t = useMemo(() => createTranslator(localeText), [localeText]);
+  const pack = useLocaleText(localeText);
+  const t = useMemo(() => createTranslator(pack), [pack]);
   const [state, setState] = useState(() => engine.getState());
   useEffect(() => {
     setState((prev) => (prev === engine.getState() ? prev : engine.getState()));

@@ -1,4 +1,6 @@
 export * from './components/CobaltGrid.js';
+export { preloadLocale } from './components/grid/localePreload.js';
+export type { LocaleCode, LocalePack } from './components/grid/locale.js';
 export type { CobaltGridAutoTheme, CobaltGridThemeSetting } from './components/autoTheme.js';
 export { preload, type GridPart } from './components/lazyParts.js';
 export * from './components/Sparkline.js';
