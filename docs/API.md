@@ -44,6 +44,8 @@ Related pages: [Getting started](GETTING_STARTED.md), [Architecture](ARCHITECTUR
 | `@cobalt-grid/react/parts` | `parts.ts` | Headless pieces for building your own grid on `useCobaltGrid`. See [Building a grid from parts](#building-a-grid-from-parts). Not loaded by the main entry. |
 | `@cobalt-grid/react/ui` | `ui.ts` | `Menu`, `Dialog`, `Tree`, `GridTheme` and `tidyEntries`, the grid's own menu, dialog and tree for your app. See [Menu, dialog and tree parts](#menu-dialog-and-tree-parts). Not loaded by the main entry. |
 | `@cobalt-grid/react/devtools` | `devtools.ts` | `CobaltGridDevtools`, a panel for development. See [Developer tools](#developer-tools). Not loaded by the main entry. |
+| `@cobalt-grid/react/theme` | `theme.ts` | `createTheme`, `iconSet`, the token names and types, and the DTCG and Tokens Studio export and import. See [Themes in code](#themes-in-code). Not loaded by the main entry. |
+| `@cobalt-grid/react/designer` | `designer.ts` | `ThemeDesigner`, a visual designer for themes and grids. See [Theme designer](#theme-designer). Not loaded by the main entry. |
 | `@cobalt-grid/react/styles.css` | CSS | Required. All grid styling and the `--cg-*` variables. |
 | `@cobalt-grid/web-components` | `index.ts` | `CobaltGridElement`, `defineCobaltGridElement`, `WebComponentTheme`, `LocaleText`. Importing the package registers `<cobalt-grid>`. |
 | `@cobalt-grid/core/filter-sql` | `filter-sql.ts` | `createFilterModel`, `filterModelToAst`, `filterModelToSql`, `filterAstToSql`, `FilterModelError` and their types. Turns the grid's filters into a parameterised SQL WHERE clause. Its own entry, so a page that does not build queries never downloads it. See [Filter model and SQL](#filter-model-and-sql). |
@@ -1570,7 +1572,7 @@ A page pays for a feature when it uses it. The large features (formulas, the exp
 | the same, plus `exportToCSV` | about 28 KB (10 bytes more) | the same |
 | `import { CobaltGrid } from '@cobalt-grid/react'` | about 89 KB, with React left out | formulas, export, row features, menus, filters, charts and the rest, when used |
 
-So an app that never uses formulas, export, pivot or charts does not download them, and no extra import is needed for that. What an import cannot drop: the engine still holds the state of those features (for example `pivot` in `GridState`), and a bundler that cannot split files, such as one that builds a single script, puts the on-demand parts into the one file. Both parts and the first-load size are checked by `scripts/size.mjs`. The open question of separate public entry points for each feature is item 6.2 of the roadmap. `@cobalt-grid/core/legacy-excel`, `@cobalt-grid/core/link`, `@cobalt-grid/react/parts`, `@cobalt-grid/react/ui` and `@cobalt-grid/react/devtools` already are.
+So an app that never uses formulas, export, pivot or charts does not download them, and no extra import is needed for that. What an import cannot drop: the engine still holds the state of those features (for example `pivot` in `GridState`), and a bundler that cannot split files, such as one that builds a single script, puts the on-demand parts into the one file. Both parts and the first-load size are checked by `scripts/size.mjs`. The open question of separate public entry points for each feature is item 6.2 of the roadmap. `@cobalt-grid/core/legacy-excel`, `@cobalt-grid/core/link`, `@cobalt-grid/react/parts`, `@cobalt-grid/react/ui`, `@cobalt-grid/react/devtools`, `@cobalt-grid/react/theme` and `@cobalt-grid/react/designer` already are.
 
 ## Renderer, editor and menu types
 
@@ -3023,6 +3025,100 @@ The parts have only the structure and the styles they need to work: positions, s
 
 What this first version does not have: virtual columns, cell editing, keyboard movement, range selection, column resizing and moving, pinned columns and rows, and grouping rows. The engine does these, so they can be added with your own handlers, for example `api.engine.toggleRowSelection(row.id)` in a row's `onClick`. The `react-parts` starter shows a small grid made this way. It is React only. The custom element does not have the parts.
 
+## Themes in code
+
+`@cobalt-grid/react/theme` builds a theme from typed settings, mixes parts of the built-in themes, swaps icon sets, and reads and writes design token files. The main entry does not load it. See [Theming](THEMING.md#themes-in-code) for the guide.
+
+```tsx
+import { CobaltGrid } from '@cobalt-grid/react';
+import { createTheme } from '@cobalt-grid/react/theme';
+
+const theme = createTheme({ base: 'alpine', colours: 'midnight', icons: 'bold', accent: '#e11d48', density: 'compact' });
+
+<CobaltGrid rows={rows} columns={columns} {...theme.props} />;
+```
+
+`createTheme(options?: CreateThemeOptions): CobaltTheme`. Later steps win: `base`, then `colours`, `inputs` and `density`, then `accent`, `fontFamily`, `fontMono`, `fontSize` and `radius`, then `tokens`. An unknown theme, icon set, density or token name throws.
+
+| Option | Type | Default | Description |
+| --- | --- | --- | --- |
+| `name` | `string` | `'custom'` | The name of the theme. It makes the class `cg-custom-<name>`. |
+| `base` | `BuiltInThemeName` | `'obsidian'` | The built-in theme to start from. It is also the grid's `theme` prop. |
+| `colours` | `BuiltInThemeName` | the base | Take every colour, chart colour, shadow and `color-scheme` of this theme. |
+| `inputs` | `BuiltInThemeName` | the base | Take the control shape of this theme, which is `--cg-radius` and `--cg-radius-sm`. |
+| `icons` | `IconSetName \| IconOverrides` | built-in | An icon set by name, or your own map as for the grid's `icons` prop. |
+| `density` | `ThemeDensity` | `'default'` | `'compact'` (row 28, 12px type, 8px padding), `'comfortable'` (row 44, 14px type, 16px padding) or `'default'`, which keeps the base's. |
+| `rowHeight` | `number` | from `density` | A row height in pixels. It wins over `density`. Must be above 0. |
+| `accent` | `string` | the base's | The accent colour. `--cg-accent-soft` and `--cg-range-bg` become tints of it, and `--cg-accent-contrast` becomes black or white, whichever reads better. A value that is not hex or `rgb()` sets `--cg-accent` alone. |
+| `fontFamily` | `string` | the base's | `--cg-font-family`. |
+| `fontMono` | `string` | the base's | `--cg-font-mono`. |
+| `fontSize` | `string \| number` | the base's | `--cg-font-size`. A number is pixels. |
+| `radius` | `string \| number` | the base's | `--cg-radius`. A number is pixels and also sets `--cg-radius-sm` to 60 percent of it. |
+| `tokens` | `Partial<ThemeTokens>` | none | Any token by name, set last. |
+
+`CobaltTheme` has these members.
+
+| Member | Type | Description |
+| --- | --- | --- |
+| `name`, `base`, `className` | `string`, `BuiltInThemeName`, `string` | As above. |
+| `tokens` | `ThemeTokens` | A value for every token. |
+| `style` | `CSSProperties` | Only the tokens that differ from the base, for the grid's `style` prop. |
+| `icons`, `iconSet` | `IconOverrides \| undefined`, `IconSetName \| undefined` | The icon map, and its set name when it came from one. |
+| `density`, `rowHeight` | `ThemeDensity`, `number \| undefined` | The density, and the row height it implies. |
+| `options` | `CreateThemeOptions` | The options it was made from, with `name` and `base` filled in. |
+| `props` | `ThemeGridProps` | `{ theme, style, icons?, rowHeight? }`. Spread it on `CobaltGrid`. |
+| `css(selector?)` | `string` | A rule with every token. The default selector is `.cg-vars.<className>`. |
+
+Other exports of `@cobalt-grid/react/theme`:
+
+| Name | Description |
+| --- | --- |
+| `builtInTokens(name)` | Every token of a built-in theme. |
+| `builtInThemes()` | Every built-in theme as a `CobaltTheme`, by name. |
+| `THEME_TOKEN_NAMES`, `ThemeTokenName`, `ThemeTokens` | The tokens, as a list, a union type and a record. Generated from `scripts/theme-tokens.json`, so a new token is a new type member. |
+| `BUILT_IN_THEME_NAMES`, `BuiltInThemeName`, `THEME_TITLES` | The built-in themes and their titles. |
+| `TOKEN_PART`, `ThemePart` | The part each token belongs to: `'colours'`, `'typography'`, `'inputs'` or `'density'`. |
+| `iconSet(name)`, `ICON_SET_NAMES`, `IconSetName` | The icon sets: `'cobalt'` (the built-in icons, an empty map), `'bold'` (heavy strokes with square ends) and `'duotone'` (light strokes with a tint inside closed shapes). The map is made once and shared. |
+| `ThemeGridProps`, `ThemeDensity` | The types of `props` and `density`. |
+| `themeToDtcg(theme, options?)` | A theme as a Design Tokens Community Group file. |
+| `themesToDtcg(themes, options?)`, `builtInThemesToDtcg(options?)` | Several themes in one DTCG file, one top-level group each. |
+| `themesToTokensStudio(themes)`, `builtInThemesToTokensStudio()` | A Tokens Studio file: a token set for each theme, with `$themes` and `$metadata`. |
+| `themeFromTokens(file, options?)` | Turns a DTCG or Tokens Studio file, as an object or JSON text, into a `CobaltTheme`. Throws on JSON that does not parse or is not an object. |
+| `TokenFile`, `TokenExportOptions`, `ThemeFromTokensOptions` | The types of those. |
+
+`TokenExportOptions.valueFormat` is `'string'` (default, colours and sizes as CSS text) or `'object'` (the objects of the 2025.10 DTCG draft: `{ colorSpace, components, alpha, hex }` and `{ value, unit }`).
+
+`ThemeFromTokensOptions`:
+
+| Option | Type | Description |
+| --- | --- | --- |
+| `theme` | `string` | Which theme to read from a file that holds several: the top-level group (DTCG) or token set (Tokens Studio). Default the first. Throws if it is not there. |
+| `base` | `BuiltInThemeName` | The built-in theme to start from. Default the one in the file, then `'obsidian'`. |
+| `name` | `string` | The name of the theme. Default the one in the file, then the group or set name. |
+| `map` | `Record<string, ThemeTokenName>` | Your own token paths, such as `Colors.Brand.Primary`, to theme tokens. Not case sensitive. |
+| `onSkip` | `(path, reason) => void` | Called for each token that is not used, because the name is not a theme token or the value cannot be read. |
+
+## Theme designer
+
+`ThemeDesigner` from `@cobalt-grid/react/designer` is a visual designer for themes and grids. The main entry does not load it, and its own code loads when the first one is drawn. It shows a preview grid with a contrast check, and three tabs. Theme has the base, colours, controls, icon set and density, then an editor for every token: a colour picker for hex colours, a number input for pixel sizes and a text box for the rest. Grid has toggles for common options and the props to copy. Export gives CSS, `createTheme` code, DTCG tokens and Tokens Studio tokens, and has a box to import a token file. The interface is in English only. `ThemeDesignerProps` is the type of its props.
+
+```tsx
+import { ThemeDesigner } from '@cobalt-grid/react/designer';
+
+<ThemeDesigner initial={{ base: 'alpine' }} onChange={(theme, gridProps) => save(theme.options, gridProps)} />;
+```
+
+| Prop | Type | Default | Description |
+| --- | --- | --- | --- |
+| `initial` | `CreateThemeOptions` | obsidian | The theme to start from. Read once, when the designer is drawn. |
+| `rows` | `Record<string, unknown>[]` | a sample table | The rows of the preview grid. |
+| `columns` | `CobaltGridColumn[]` | sample columns | The columns of the preview grid. Use with `rows`. |
+| `height` | `number` | `380` | The height of the preview grid in pixels. |
+| `onChange` | `(theme: CobaltTheme, gridProps: Record<string, boolean>) => void` | none | Called when the theme or the grid options change, and once when first drawn. `gridProps` holds only the options that differ from the grid's defaults. |
+| `className`, `style` | `string`, `CSSProperties` | none | For the outer element. |
+
+The grid options it toggles are `showToolbar`, `showStatusBar`, `showFormulaBar`, `showFloatingFilters`, `showGroupPanel`, `enableRowSelection`, `enableColumnTotals`, `rowNumbers`, `showRowLines`, `showColumnLines` and `stripedRows`. Changing the base theme or the colours clears edits to single tokens.
+
 ## Developer tools
 
 `CobaltGridDevtools` is a panel for development that shows what the engine is doing. Import it from `@cobalt-grid/react/devtools`. The main entry does not load it, so an app that does not import it does not ship it.
@@ -4344,6 +4440,7 @@ The grid is built from `div` elements with ARIA roles, not a `<table>`. Code tha
 
 The element does not have these React grid features:
 
+- `createTheme`, the icon sets, the design token files and `ThemeDesigner`, from `@cobalt-grid/react/theme` and `@cobalt-grid/react/designer`. A theme's `css()` text styles the element too, because the element reads the same `--cg-` variables.
 - Renaming from the header or menu (`renameable`, `onColumnRenamed`), `headerStyle`, `headerSummary`, `headerTooltipRenderer`, `columnDragImage`, `onColumnDragOutside` and `undoColumnChanges`. The engine side works: `setColumnTitle`, `headerValueGetter`, `headerClass` and `headerTooltip` as functions, `valueLabels` and `trackColumnHistory`.
 - `filterPills`, the filter expression box, saved filters and `sideBar.savedFilters`. The engine side works: `setCompoundFilter`, `serializeState` and `restoreState`.
 - `groupPanelShow` and `groupPanelPosition`, `renderGroupRow`, `renderExpandIcon`, `renderFindBar` and `renderFloatingFilter`, and `treeData.guideLines`. The grouping, tree and `getChildren` options work in the element, since they are engine settings.

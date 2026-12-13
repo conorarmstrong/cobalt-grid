@@ -35,6 +35,9 @@ const PATHS = {
   pivot: 'M2.5 3h11v10h-11zM2.5 6.5h11M6 6.5v6.5',
 } as const;
 
+/** The path of each built-in icon, on a 16 by 16 grid. The icon sets of `@cobalt-grid/react/theme` draw from it. */
+export const ICON_PATHS: Readonly<Record<string, string>> = PATHS;
+
 export type IconName = keyof typeof PATHS;
 
 export interface IconProps {

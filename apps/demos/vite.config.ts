@@ -20,6 +20,8 @@ export default defineConfig({
         __dirname,
         '../../packages/react/src/styles/cobalt-grid.css'
       ),
+      '@cobalt-grid/react/theme': path.resolve(__dirname, '../../packages/react/src/theme.ts'),
+      '@cobalt-grid/react/designer': path.resolve(__dirname, '../../packages/react/src/designer.ts'),
       '@cobalt-grid/react': path.resolve(__dirname, '../../packages/react/src/index.ts'),
       '@cobalt-grid/web-components': path.resolve(
         __dirname,
