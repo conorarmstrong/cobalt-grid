@@ -1,5 +1,5 @@
 import type { GridEngine, RestoreReport } from './grid-engine.js';
-import { parsePivotDateKey } from './pivot-prefix.js';
+import { parsePivotDateKey } from './pivot-dates.js';
 import type { ColumnKey, PivotChangedEvent, SerializedPivotConfig } from './types.js';
 
 // Saved pivot layouts and the event for a changing pivot. They are functions of an engine, kept in

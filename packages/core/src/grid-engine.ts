@@ -45,7 +45,7 @@ import type { ServerHost } from './server-engine.js';
 import { querySignature } from './server-total.js';
 import { enterprisePart } from './internal/lazy-parts.js';
 import type { ServerFetchOptions, ServerFetchResult } from './server-export.js';
-import { PIVOT_DATE_SUFFIX, PIVOT_GROUP_PREFIX } from './pivot-prefix.js';
+import { PIVOT_GROUP_PREFIX } from './pivot-prefix.js';
 import type { ServerEdits, ServerEditHost } from './server-edits.js';
 import { withGrandTotal } from './totals.js';
 import { TransactionQueue } from './transaction-queue.js';
@@ -426,7 +426,7 @@ export class GridEngine<T = Record<string, unknown>> {
       },
       treeData,
       pivot: {
-        // The settings of the layout, the grand totals, the report filters and the heat map pass as they are
+        // Settings with no default pass as they are
         ...options.pivot,
         enabled: options.pivot?.enabled ?? false,
         rowGroupColumns: options.pivot?.rowGroupColumns ?? [],
@@ -434,13 +434,8 @@ export class GridEngine<T = Record<string, unknown>> {
         valueColumns: options.pivot?.valueColumns ?? [],
         showRowTotals: options.pivot?.showRowTotals ?? true,
         showGrandTotal: options.pivot?.showGrandTotal ?? true,
-        sortColumns: options.pivot?.sortColumns,
-        processColumn: options.pivot?.processColumn,
-        rowSubtotals: options.pivot?.rowSubtotals,
-        columnSubtotals: options.pivot?.columnSubtotals,
         expandedGroups: options.pivot?.expandedGroups ?? {},
         defaultExpanded: options.pivot?.defaultExpanded ?? true,
-        filters: options.pivot?.filters,
       },
       masterDetail: {
         enabled: options.masterDetail?.enabled ?? false,
@@ -4205,18 +4200,18 @@ export class GridEngine<T = Record<string, unknown>> {
     // What a throw while recomputing puts back. Every part of the state is replaced, not changed, so a shallow copy is enough.
     const backup = { state: { ...this.#state }, userSized: this.#userSizedColumns, aggOverrides: this.#aggOverrides };
     const known = new Set(this.#state.columns.map((c) => c.key));
-    const keyList = (path: string, v: unknown, ok: (k: unknown) => boolean = (k) => known.has(k as string)): ColumnKey[] | undefined => {
+    const keyList = (path: string, v: unknown, columns: { has(k: string): boolean } = known): ColumnKey[] | undefined => {
       if (!Array.isArray(v)) {
         drop(path, 'not a list');
         return undefined;
       }
-      const kept = [...new Set(v.filter((k): k is string => typeof k === 'string' && ok(k)))];
+      const kept = [...new Set(v.filter((k): k is string => typeof k === 'string' && columns.has(k)))];
       if (kept.length !== v.length) drop(path, 'unknown or repeated column');
       return kept;
     };
     const isFlag = (v: unknown): v is boolean => typeof v === 'boolean';
     // A field of a pivot is a column, or a part of a date column
-    const isPivotField = (k: unknown): boolean => typeof k === 'string' && (known.has(k) || known.has(k.replace(PIVOT_DATE_SUFFIX, '')));
+    const pivotFields = { has: (k: string): boolean => known.has(k) || known.has(k.split('::')[0]) };
 
     const order = snapshot.columnOrder !== undefined ? keyList('columnOrder', snapshot.columnOrder) : undefined;
     // A column the saved order does not name, such as one added since, goes last so it can still be moved
@@ -4422,7 +4417,7 @@ export class GridEngine<T = Record<string, unknown>> {
           else drop(`pivot.${flag}`, 'not true or false');
         }
         for (const list of ['rowGroupColumns', 'pivotColumns'] as const) {
-          const kept = pv[list] !== undefined ? keyList(`pivot.${list}`, pv[list], isPivotField) : undefined;
+          const kept = pv[list] !== undefined ? keyList(`pivot.${list}`, pv[list], pivotFields) : undefined;
           if (kept) next[list] = kept;
         }
         if (pv.valueColumns !== undefined) {
@@ -4430,14 +4425,14 @@ export class GridEngine<T = Record<string, unknown>> {
           else {
             const values: PivotConfig['valueColumns'] = [];
             pv.valueColumns.forEach((v: unknown, i) => {
-              if (!isRecord(v) || typeof v.colKey !== 'string' || !isPivotField(v.colKey) || typeof v.aggFunc !== 'string' || !AGG_FN_NAMES.has(v.aggFunc)) {
+              if (!isRecord(v) || typeof v.colKey !== 'string' || !pivotFields.has(v.colKey) || typeof v.aggFunc !== 'string' || !AGG_FN_NAMES.has(v.aggFunc)) {
                 drop(`pivot.valueColumns[${i}]`, 'unknown column or aggregation');
               } else values.push(cloneValue(v) as unknown as PivotConfig['valueColumns'][number]);
             });
             next.valueColumns = values;
           }
         }
-        const choice = <K extends 'sortColumns' | 'rowSubtotals' | 'columnSubtotals' | 'layout' | 'grandTotalRow' | 'grandTotalColumn'>(key: K, allowed: ReadonlyArray<NonNullable<PivotConfig[K]>>) => {
+        const choice = <K extends 'sortColumns' | 'rowSubtotals' | 'columnSubtotals'>(key: K, allowed: ReadonlyArray<NonNullable<PivotConfig[K]>>) => {
           const v = pv[key];
           if (v === undefined || v === null) {
             if (whole || v === null) delete next[key];
@@ -4447,15 +4442,10 @@ export class GridEngine<T = Record<string, unknown>> {
         choice('sortColumns', ['asc', 'desc']);
         choice('rowSubtotals', ['top', 'bottom']);
         choice('columnSubtotals', ['start', 'end']);
-        choice('layout', ['compact', 'outline', 'tabular']);
-        choice('grandTotalRow', ['top', 'bottom']);
-        choice('grandTotalColumn', ['left', 'right']);
-        for (const k of ['filterColumns', 'heatMap'] as const) {
-          const v = pv[k];
-          if (v === undefined || v === null) {
-            if (whole || v === null) delete next[k];
-          } else if (k === 'heatMap' ? isFlag(v) || isRecord(v) : Array.isArray(v)) next[k] = cloneValue(v) as never;
-          else drop(`pivot.${k}`, 'not a valid value');
+        // These are copied as they are, so a saved pivot keeps them: the layout, the grand total places, the report filter fields and the heat map
+        for (const k of 'layout grandTotalRow grandTotalColumn filterColumns heatMap'.split(' ') as Array<'heatMap'>) {
+          if (pv[k] != null) next[k] = cloneValue(pv[k]) as never;
+          else if (whole || pv[k] === null) delete next[k];
         }
         if (pv.defaultExpanded !== undefined) {
           if (isFlag(pv.defaultExpanded)) next.defaultExpanded = pv.defaultExpanded;
@@ -4477,7 +4467,7 @@ export class GridEngine<T = Record<string, unknown>> {
           else {
             const kept: PivotFilter[] = [];
             pv.filters.forEach((f: unknown, i) => {
-              if (!isRecord(f) || !isPivotField(f.colKey)) drop(`pivot.filters[${i}]`, 'unknown column');
+              if (!isRecord(f) || typeof f.colKey !== 'string' || !pivotFields.has(f.colKey)) drop(`pivot.filters[${i}]`, 'unknown column');
               else if (f.values !== undefined && !(Array.isArray(f.values) && f.values.every((v) => typeof v === 'string'))) drop(`pivot.filters[${i}].values`, 'not a list of text');
               else if (f.label !== undefined && !(isRecord(f.label) && typeof f.label.operator === 'string' && typeof f.label.value === 'string')) drop(`pivot.filters[${i}].label`, 'needs an operator and a text value');
               else if (f.top !== undefined && !(isRecord(f.top) && typeof f.top.n === 'number' && Number.isFinite(f.top.n) && (f.top.by === undefined || typeof f.top.by === 'number') && (f.top.bottom === undefined || isFlag(f.top.bottom)))) drop(`pivot.filters[${i}].top`, 'needs a finite n');

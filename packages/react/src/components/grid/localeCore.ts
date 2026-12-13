@@ -162,5 +162,4 @@ export const CORE_LOCALE_TEXT = {
   densityStandard: 'Standard',
   densityComfortable: 'Comfortable',
   announceDensity: 'Row density: {name}',
-  pivotRowLabels: 'Row Labels',
 } as const;

@@ -872,9 +872,9 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
       all: t('pivotAll'),
       total: (name: string) => t('pivotTotal', { name }),
       grandTotal: t('pivotGrandTotal'),
-      rowLabels: t('pivotRowLabels'),
+      rowLabels: localeText?.pivotRowLabels,
     };
-  }, [t]);
+  }, [t, localeText]);
 
   const announceChangesRef = useRef<((changes: CellMutation[], source: CellChangeSource) => void) | null>(null);
   const hook = useCobaltGrid<T>({

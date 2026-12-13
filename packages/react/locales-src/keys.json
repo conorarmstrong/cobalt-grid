@@ -156,8 +156,7 @@
     "densityCompact",
     "densityStandard",
     "densityComfortable",
-    "announceDensity",
-    "pivotRowLabels"
+    "announceDensity"
   ],
   "lazy": [
     "clearSort",
@@ -341,6 +340,7 @@
     "pivotAggDistinct",
     "pivotNeedsValue",
     "announcePivotMoved",
+    "pivotRowLabels",
     "pivotFilters",
     "pivotFilterValuesFor",
     "pivotFilterAll",

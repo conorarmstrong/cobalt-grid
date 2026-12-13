@@ -182,6 +182,7 @@ export const LAZY_LOCALE_TEXT = {
   pivotAggDistinct: 'Distinct count',
   pivotNeedsValue: 'Add a field to Values to see the pivot.',
   announcePivotMoved: '{field} moved to {area}',
+  pivotRowLabels: 'Row Labels',
   pivotFilters: 'Filters',
   pivotFilterValuesFor: 'Values for {field}',
   pivotFilterAll: '(All)',
