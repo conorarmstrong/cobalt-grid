@@ -1,6 +1,6 @@
 import React, { createContext, memo, useContext, useRef, useState, useSyncExternalStore } from 'react';
 import { createPortal } from 'react-dom';
-import { formatCellValue, getCellValue, type ColumnDef, type GridEngine, type GridRow, type GridState } from '@cobalt-grid/core';
+import { formatCellValue, getCellValue, type ColumnDef, type GridEngine, type GridRow, type GridState, type GridVirtualizer } from '@cobalt-grid/core';
 import type {
   BodySlotHost,
   CellModel,
@@ -19,6 +19,11 @@ import type { ColumnLayout } from '@cobalt-grid/dom/layout';
 import { useIsomorphicLayoutEffect } from '../../hooks/useIsomorphicLayoutEffect.js';
 import { attrProps, CellShell, styleProps } from './CellShell.js';
 import { renderCellEditor, type CellRendererParams, type CobaltGridColumn, type RowContext } from './GridRow.js';
+import type { CobaltGridProps } from '../CobaltGrid.js';
+import type { UseCobaltGridResult } from '../../hooks/useCobaltGrid.js';
+import { visibleColumnRange, type ScrollEventHandlers, type ScrollPosition } from './scrollEvents.js';
+import { headerSizeStyle } from './headerSizing.js';
+import { wantsRowPart } from './rowDrag.js';
 
 // The body of the grid drawn by the shared renderer, while it is opt-in through the internal `__renderer` option. It loads as its own
 // part when a grid asks for it. Rows are drawn by the view in the viewport. React draws only what the app brings: custom cells, editors.
@@ -103,6 +108,175 @@ function unsupported<T>(i: SupportInput<T>): string | null {
   }
   void engine;
   return null;
+}
+
+
+// ==================== the plan: whether the shared body draws a grid, and with which options ====================
+
+/** What a grid keeps between its renders for the plan: functions whose identity must not change, and the scroll events' memory */
+export interface DomMemo {
+  change?: unknown;
+  rowVersion?: unknown;
+  hook?: unknown;
+  rowCtx?: unknown;
+  scroll?: (v: ViewportSnapshot, o: ScrollArgs<never>) => void;
+}
+
+export interface DomPlanInput<T> {
+  props: CobaltGridProps<T>;
+  engine: GridEngine<T>;
+  state: GridState<T>;
+  layout: ColumnLayout<T>;
+  rowCtx: RowContext<T>;
+  hook: UseCobaltGridResult<T>;
+  gridId: string;
+  gridAttrs: Record<string, unknown>;
+  rowHeight: number;
+  overscan: number;
+  defaultColumnWidth: number;
+  zoom: number;
+  dir: 'ltr' | 'rtl';
+  hideHeader: boolean;
+  t: unknown;
+  pinCaps: ViewOptions<T>['pinCaps'];
+  context: unknown;
+  initialSize: { width: number; height: number };
+  activeDescendant: string | null | undefined;
+  headerSize: { headerHeight?: number | 'auto'; groupHeaderHeight?: number; floatingFilterHeight?: number; measured?: number };
+  busy: boolean;
+  facts: Partial<Record<string, boolean>>;
+  getEvaluatedValue: (rowIndex: number, colIndex: number) => unknown;
+  enableRowSelection: boolean;
+  enableRowDrag: boolean;
+  rangeHandle?: boolean;
+  enableFillHandle: boolean;
+  testIds?: boolean;
+}
+
+/**
+ * Decides whether the shared body draws this grid, and makes the options it draws with. `reason` is null when it can. The options
+ * are only worth reading then.
+ */
+export function plan<T>(memo: DomMemo, i: DomPlanInput<T>): { reason: string | null; options: ViewOptions<T> } {
+  const { props, state, layout, rowCtx, hook } = i;
+  const reason = unsupportedBy<T>({
+    engine: i.engine,
+    state,
+    layout,
+    rowCtx,
+    facts: {
+      ...i.facts,
+      frozen: Boolean(props.frozenRows),
+      sticky: Boolean(props.stickyGroupRows || props.stickyGroupTotals),
+      extras: wantsRowPart(props as never),
+      rowStyling: Boolean(props.getRowClass || props.getRowStyle),
+      caption: Boolean(props.rowCaption),
+      overlays: Boolean(props.overlays?.length),
+      rowDrag: i.enableRowDrag,
+      rowResize: Boolean(props.enableRowResize),
+      pinChoosable: Boolean(props.enableRowPinning),
+      draft: Boolean(props.draftRow),
+      customSelect: Boolean(props.rowSelectColumn?.render || props.rowDragColumn?.render),
+      rowEditing: props.editMode === 'row',
+      notes: i.facts.notes || Boolean(props.colourScales?.length),
+      pinnedSelect: layout.hasRowSelect && (state.pinnedTopRows.length > 0 || state.pinnedBottomRows.length > 0),
+    },
+  });
+  // The marks of changes a server has not accepted. Without any, the view has none to ask about, and a grid with none draws the quick way.
+  const pc = state.pendingChanges;
+  const hasChanges = Object.keys(pc.cells).length > 0 || Object.keys(pc.rows).length > 0 || Object.keys(pc.rejections).length > 0 || Object.keys(pc.elsewhere).length > 0;
+  const m = memo as { hook: UseCobaltGridResult<T>; rowCtx: RowContext<T>; change?: NonNullable<ViewOptions<T>['change']>; rowVersion?: NonNullable<ViewOptions<T>['rowVersion']> };
+  m.hook = hook;
+  m.rowCtx = rowCtx;
+  // These keep their identity for the life of the grid and read the latest hook and context when asked
+  m.change ??= (row, col) => m.rowCtx.getChange(row, col);
+  // A formula result can change with no change of the engine, such as a new name for a range. The rows the view keeps are asked.
+  m.rowVersion ??= (row) => (m.hook.formulaSeen.current ? m.hook.rowDataTick(row) : 0);
+  const attrs: Record<string, string | undefined> = {};
+  for (const k of Object.keys(i.gridAttrs)) {
+    const v = i.gridAttrs[k];
+    if (v !== undefined && v !== null && v !== false && typeof v !== 'function' && typeof v !== 'object') attrs[k] = String(v);
+  }
+  if (i.busy || state.serverSide.showingPrevious) attrs['aria-busy'] = 'true';
+  if (state.serverSide.showingPrevious) attrs['data-cg-previous'] = 'true';
+  return {
+    reason,
+    options: {
+      gridId: i.gridId,
+      rowHeight: i.rowHeight,
+      rowOverscan: i.overscan,
+      columnOverscan: props.columnOverscan === 'all' ? Infinity : (props.columnOverscan ?? 2),
+      defaultColumnWidth: i.defaultColumnWidth,
+      zoom: i.zoom,
+      dir: i.dir,
+      hideHeader: i.hideHeader,
+      testIds: Boolean(i.testIds),
+      t: i.t as ViewOptions<T>['t'],
+      rowDrag: i.enableRowDrag,
+      rowDragRight: props.rowDragColumn?.position === 'right',
+      rowSelect: i.enableRowSelection,
+      rowSelectRight: props.rowSelectColumn?.position === 'right',
+      pinCaps: i.pinCaps,
+      readOnly: state.readOnly,
+      context: i.context,
+      layout,
+      initialSize: i.initialSize,
+      hostAttrs: attrs,
+      activeDescendant: i.activeDescendant ?? null,
+      headerStyle: i.hideHeader ? undefined : (headerSizeStyle(i.headerSize, i.headerSize.measured) as Record<string, string> | undefined),
+      fillHandle: i.rangeHandle ? 'range' : i.enableFillHandle && !state.readOnly ? 'fill' : false,
+      cellValue: i.getEvaluatedValue,
+      change: hasChanges ? m.change : undefined,
+      rowVersion: m.rowVersion,
+    },
+  };
+}
+
+/**
+ * The same three events, for the shared body, which keeps the scroll position in the view and not in state. The returned function
+ * takes the view's snapshot after each frame. The first frame only sets the baseline, as `useScrollEvents` reports the first
+ * viewport and the first draw itself.
+ */
+function createDomScrollEvents<T>() {
+  let last: ScrollPosition | null = null;
+  let lastView = '';
+  return (v: ViewportSnapshot, o: ScrollArgs<T>): void => {
+    const top = v.scale.virtualTop;
+    const left = v.scrollLeft;
+    const prev = last;
+    last = { top, left };
+    if (prev && (prev.top !== top || prev.left !== left)) {
+      o.handlers.onBodyScroll?.({
+        top,
+        left,
+        direction: {
+          vertical: top === prev.top ? null : top > prev.top ? 'down' : 'up',
+          horizontal: left === prev.left ? null : left > prev.left ? 'end' : 'start',
+        },
+      });
+    }
+    if (o.rowCount === 0) return;
+    const firstRow = o.virtualizer.getRowIndexAtOffset(top);
+    const lastRow = Math.max(firstRow, o.virtualizer.getRowIndexAtOffset(top + Math.max(1, v.bodyHeight) - 1));
+    const [firstColumn, lastColumn] = visibleColumnRange(o.layout, left, v.width);
+    const key = `${firstRow}:${lastRow}:${firstColumn}:${lastColumn}`;
+    const first = lastView === '';
+    if (key === lastView) return;
+    lastView = key;
+    if (!first) o.handlers.onViewportChanged?.({ firstRow, lastRow, firstColumn, lastColumn });
+  };
+}
+
+interface ScrollArgs<T> {
+  virtualizer: GridVirtualizer<T>;
+  layout: ColumnLayout<T>;
+  rowCount: number;
+  handlers: ScrollEventHandlers;
+}
+
+/** The scroll events, from the view's snapshot after each frame. The memory of the last one is kept in the grid's memo. */
+export function scrollEvents<T>(memo: DomMemo, v: ViewportSnapshot, o: ScrollArgs<T>): void {
+  (memo.scroll ??= createDomScrollEvents<never>() as never)(v, o as never);
 }
 
 // ==================== the cell bridge ====================
