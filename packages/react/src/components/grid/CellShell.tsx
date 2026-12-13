@@ -3,7 +3,7 @@ import type { CellModel, VNode } from '@cobalt-grid/dom/internal';
 
 // The React writer of the shared cell model. It draws the same element the DOM and HTML writers draw from a model: `div` with the
 // model's class, attributes and style, then its `before` nodes, its content (inside the wrap when there is one) and its `after`
-// nodes. The slot cells of the shared renderer and the static body draw through it. Not used by default paths yet.
+// nodes. The slot cells of the shared renderer and the static body draw through it.
 
 const BOOLEAN_ATTRS = new Set(['disabled', 'hidden', 'readOnly', 'required', 'multiple', 'selected', 'open']);
 const RENAMED: Record<string, string> = { class: 'className', for: 'htmlFor', tabindex: 'tabIndex', readonly: 'readOnly', colspan: 'colSpan', rowspan: 'rowSpan', maxlength: 'maxLength', contenteditable: 'contentEditable', referrerpolicy: 'referrerPolicy' };

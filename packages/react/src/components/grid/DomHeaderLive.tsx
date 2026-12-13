@@ -58,7 +58,7 @@ export function LiveHeader<T>(p: HeaderProps<T>) {
       });
       const handler = more && (type === 'click' ? more.props.onClick : type === 'dblclick' ? more.props.onDoubleClick : more.props.onContextMenu);
       if (!more) return false;
-      if (!handler) return type === 'click' ? false : false;
+      if (!handler) return false;
       // The handlers read `currentTarget`, which here is the cell and not the host of the header
       const synthetic = lastEvent.current as React.MouseEvent;
       const proxy = new Proxy(synthetic, {
@@ -69,7 +69,7 @@ export function LiveHeader<T>(p: HeaderProps<T>) {
         },
       });
       handler(proxy);
-      return type === 'click' ? !band.collapsible && !p.groupHeaders?.onClick : true;
+      return type === 'click' ? !band.collapsible && !cur.groupHeaders?.onClick : true;
     },
     draggingColumn: latest.current.ctx.draggingColumn,
   }));
