@@ -49,7 +49,10 @@ describe('cardView', () => {
   it('shows cards below the breakpoint and the table above it', async () => {
     width(400);
     const m = await mount({ cardView: true });
-    expect(m.container.querySelectorAll('.cg-card').length).toBe(50);
+    // Only the cards in view are drawn
+    expect(m.container.querySelectorAll('.cg-card').length).toBeGreaterThan(5);
+    expect(m.container.querySelectorAll('.cg-card').length).toBeLessThan(30);
+    expect(m.container.querySelector('.cg-cards-list')!.getAttribute('aria-rowcount')).toBe('120');
     expect((m.container.querySelector('.cg-main') as HTMLElement).style.display).toBe('none');
     expect(m.container.querySelector('.cg-card-title')?.textContent).toBe('n1');
     expect(m.container.querySelector('.cg-card-fields')?.textContent).toBe('Qty120');
@@ -98,16 +101,27 @@ describe('cardView', () => {
     await key(cards()[1], ' ');
     expect(m.api().engine.getState().selectedRowIds.size).toBe(0);
     await key(cards()[1], 'End');
-    expect(cards().length).toBe(120);
+    await act(async () => new Promise((r) => requestAnimationFrame(() => r(null))));
+    expect(cards().length).toBeLessThan(30);
+    expect(cards()[cards().length - 1].getAttribute('aria-posinset')).toBe('120');
+    expect(document.activeElement).toBe(cards()[cards().length - 1]);
   });
 
-  it('adds more cards on request and takes renderCard', async () => {
+  it('draws the cards in view as the list scrolls, with spacers for the rest, and takes renderCard', async () => {
     width(400);
-    const m = await mount({ cardView: { pageSize: 10, renderCard: ({ title }) => <b className="mine">{title}!</b> } });
-    expect(m.container.querySelectorAll('.cg-card').length).toBe(10);
+    const m = await mount({ cardView: { renderCard: ({ title }) => <b className="mine">{title}!</b> } });
     expect(m.container.querySelector('.mine')?.textContent).toBe('n1!');
-    await act(async () => m.container.querySelector<HTMLButtonElement>('.cg-cards-more')!.click());
-    expect(m.container.querySelectorAll('.cg-card').length).toBe(20);
+    const list = m.container.querySelector<HTMLElement>('.cg-cards-list')!;
+    expect(list.querySelector('.cg-cards-spacer')).not.toBeNull();
+    // Cards are 96 + 8 tall by default, so 5200 pixels down is card 50
+    await act(async () => {
+      list.scrollTop = 5200;
+      list.dispatchEvent(new Event('scroll', { bubbles: true }));
+    });
+    const at = [...m.container.querySelectorAll<HTMLElement>('.cg-card')].map((c) => Number(c.dataset.card));
+    expect(at).toContain(50);
+    expect(at).not.toContain(0);
+    expect(at.length).toBeLessThan(30);
   });
 
   it('returns to the table when the option goes', async () => {
