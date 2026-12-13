@@ -12,9 +12,9 @@ import {
   type PropType,
 } from 'vue';
 import type { CellAddress, CellChangeSource, CellRange, ColumnDef, CsvExportOptions, ExportShape, JsonExportOptions, PdfExportOptions, XlsxExportOptions, ColumnFilter, GridRow, MasterDetailConfig, RowId, RowsChangedEvent, ServerDataSource, SortModelItem } from '@cobalt-grid/core';
-import type { CobaltGridElement, ContextMenuParams, LocaleText, MenuEntry, PasteResult, WebComponentTheme } from '@cobalt-grid/web-components';
+import type { CellRendererParams, CobaltGridElement, ContextMenuParams, LocaleText, MenuEntry, PasteResult, WebComponentTheme } from '@cobalt-grid/web-components';
 
-export type { ContextMenuParams, LocaleText, MenuEntry, PasteResult, WebComponentTheme };
+export type { CellRendererParams, ContextMenuParams, LocaleText, MenuEntry, PasteResult, WebComponentTheme };
 
 type Data = Record<string, unknown>;
 
@@ -258,6 +258,10 @@ export const CobaltGrid = defineComponent({
     dir: { type: String as PropType<'ltr' | 'rtl' | 'auto'> },
     /** A row of filter inputs under the header. */
     floatingFilters: Boolean,
+    /** Hides the header row. */
+    hideHeader: Boolean,
+    /** A CSP nonce for the element's styles. */
+    nonce: { type: String },
     /** Row height in pixels. The theme's height applies when it is left out. */
     rowHeight: { type: Number },
     /** Overrides for the grid's text. */
@@ -389,10 +393,10 @@ export const CobaltGrid = defineComponent({
       const attrs: Record<string, unknown> = { ref: el };
       // The attribute is the prop name in kebab-case. A flag is present when true. Anything else is set when given.
       const kebab = (name: string) => name.replace(/[A-Z]/g, (c) => '-' + c.toLowerCase());
-      for (const name of ['theme', 'height', 'quickSearch', 'pageSize', 'src', 'rowHeight', 'locale', 'currency', 'dir'] as const) {
+      for (const name of ['theme', 'height', 'quickSearch', 'pageSize', 'src', 'rowHeight', 'locale', 'currency', 'dir', 'nonce'] as const) {
         if (props[name] !== undefined) attrs[kebab(name)] = props[name];
       }
-      for (const name of ['pagination', 'editable', 'zoomControl', 'rowSelection', 'contextMenu', 'formulaBar', 'exportMenu', 'undoButtons', 'noFillHandle', 'groupPanel', 'floatingFilters'] as const) {
+      for (const name of ['pagination', 'editable', 'zoomControl', 'rowSelection', 'contextMenu', 'formulaBar', 'exportMenu', 'undoButtons', 'noFillHandle', 'groupPanel', 'floatingFilters', 'hideHeader'] as const) {
         if (props[name]) attrs[kebab(name)] = '';
       }
       // `^` keeps it an attribute: Vue would set the property, which the element's attribute then overrules
