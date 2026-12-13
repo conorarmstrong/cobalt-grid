@@ -86,7 +86,8 @@ const HEX6 = /^#[0-9a-f]{6}$/i;
 const PX = /^(-?[\d.]+)px$/;
 
 const ui = {
-  root: { display: 'grid', gap: 12, colorScheme: 'light dark', color: 'CanvasText', font: '13px/1.45 system-ui, sans-serif' } as React.CSSProperties,
+  // Its own background, so the system text colour always sits on its matching surface
+  root: { display: 'grid', gap: 12, colorScheme: 'light dark', color: 'CanvasText', background: 'Canvas', padding: 12, borderRadius: 8, font: '13px/1.45 system-ui, sans-serif' } as React.CSSProperties,
   layout: { display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) minmax(280px, 380px)', gap: 12, alignItems: 'start' } as React.CSSProperties,
   panel: { border: '1px solid color-mix(in srgb, CanvasText 18%, transparent)', borderRadius: 8, padding: 12, background: 'Canvas', minWidth: 0 } as React.CSSProperties,
   bar: { display: 'flex', flexWrap: 'wrap', gap: 6, alignItems: 'center' } as React.CSSProperties,
@@ -103,6 +104,8 @@ const ui = {
   input: { font: 'inherit', minWidth: 0, width: '100%', boxSizing: 'border-box', padding: '2px 6px' } as React.CSSProperties,
   code: { margin: 0, padding: 10, maxHeight: 320, overflow: 'auto', fontSize: 12, background: 'color-mix(in srgb, CanvasText 6%, transparent)', borderRadius: 6 } as React.CSSProperties,
   legend: { fontWeight: 650, fontSize: 12, textTransform: 'uppercase', letterSpacing: '0.04em', padding: 0 } as React.CSSProperties,
+  // An app's own code styles must not leave dark text on a dark box here
+  codeText: { color: 'inherit', background: 'transparent' } as React.CSSProperties,
   warn: { color: '#b91c1c' } as React.CSSProperties,
   ok: { color: '#15803d' } as React.CSSProperties,
 };
@@ -207,7 +210,7 @@ export default function ThemeDesignerView({ initial, rows, columns, height = 380
     return (
       <div key={name} style={ui.field}>
         <label htmlFor={`cgd-${name}`}>
-          <code style={{ fontSize: 11 }}>{name}</code>
+          <code style={{ ...ui.codeText, fontSize: 11 }}>{name}</code>
           {overrides[name] !== undefined && <span title="Edited"> *</span>}
         </label>
         <div style={{ display: 'flex', gap: 4 }}>
@@ -334,7 +337,7 @@ export default function ThemeDesignerView({ initial, rows, columns, height = 380
                 </button>
               </div>
               <pre style={ui.code} tabIndex={0}>
-                <code>{gridCode(gridProps)}</code>
+                <code style={ui.codeText}>{gridCode(gridProps)}</code>
               </pre>
             </div>
           )}
@@ -352,7 +355,7 @@ export default function ThemeDesignerView({ initial, rows, columns, height = 380
                 </button>
               </div>
               <pre style={ui.code} tabIndex={0}>
-                <code>{exported}</code>
+                <code style={ui.codeText}>{exported}</code>
               </pre>
               <fieldset style={{ border: 0, padding: 0, margin: '12px 0 0' }}>
                 <legend style={ui.legend}>Import tokens</legend>
