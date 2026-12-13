@@ -1,6 +1,6 @@
 import React, { act, useState } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
-import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { GridEngine } from '@cobalt-grid/core';
 import { createTransposedView } from '@cobalt-grid/core/link';
 import { CobaltGrid, type CobaltGridApi } from '../components/CobaltGrid.js';
@@ -62,7 +62,11 @@ const valueCell = (c: HTMLElement, rowName: string) => {
   const row = [...c.querySelectorAll<HTMLElement>('.cg-body [data-ri]')].find((r) => r.querySelector('[data-ci="0"]')?.textContent === rowName)!;
   return row.querySelector<HTMLElement>('[data-ci="1"]')!;
 };
-const click = (el: Element) => act(async () => void el.dispatchEvent(new MouseEvent('mousedown', { bubbles: true })) || el.dispatchEvent(new MouseEvent('click', { bubbles: true })));
+const click = (el: Element) =>
+  act(async () => {
+    el.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }));
+    el.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+  });
 const setValue = async (el: HTMLInputElement | HTMLSelectElement, v: string) => {
   const proto = el instanceof HTMLSelectElement ? HTMLSelectElement.prototype : HTMLInputElement.prototype;
   await act(async () => {

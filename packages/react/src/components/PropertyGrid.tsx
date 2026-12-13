@@ -3,6 +3,7 @@
 import React, { useEffect, useSyncExternalStore } from 'react';
 import type { LazyStatus } from '@cobalt-grid/core';
 import { themeClassFor } from './autoTheme.js';
+import { CobaltGrid } from './CobaltGrid.js';
 import { propertyGridPart } from './lazyParts.js';
 import type { PropertyGridProps } from './PropertyGridView.js';
 
@@ -30,5 +31,5 @@ export function PropertyGrid(props: PropertyGridProps) {
       />
     );
   }
-  return <View {...props} />;
+  return <View grid={CobaltGrid} {...props} />;
 }

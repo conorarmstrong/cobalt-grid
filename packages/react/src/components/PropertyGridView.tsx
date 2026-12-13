@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import type { CellMutation, GridRow } from '@cobalt-grid/core';
-import { CobaltGrid, type CobaltGridProps } from './CobaltGrid.js';
+import type { CobaltGrid as CobaltGridComponent, CobaltGridProps } from './CobaltGrid.js';
 import type { CellEditorParams, CellRendererParams, CobaltGridColumn } from './grid/GridRow.js';
 
 /** What kind of value a property holds, which picks its editor. */
@@ -222,7 +222,8 @@ function PropertyValue({ value, row }: CellRendererParams<Row>): React.ReactElem
 /**
  * The code of `PropertyGrid`. It loads the first time a property grid shows, with the grid it is built on.
  */
-export function PropertyGridView({ object, schema, onChange, readOnly, nameTitle = 'Property', valueTitle = 'Value', hideHeader, collapsedCategories, nameWidth = 220, ...gridProps }: PropertyGridProps): React.ReactElement {
+/** The grid is given, not imported, so this part is not tied to the first load by it. */
+export function PropertyGridView({ grid: CobaltGrid, object, schema, onChange, readOnly, nameTitle = 'Property', valueTitle = 'Value', hideHeader, collapsedCategories, nameWidth = 220, ...gridProps }: PropertyGridProps & { grid: typeof CobaltGridComponent }): React.ReactElement {
   const [closed, setClosed] = useState<Set<string>>(() => new Set(collapsedCategories));
   const specs = useMemo<PropertySchema>(() => schema ?? Object.fromEntries(Object.keys(object).map((k) => [k, {}])), [schema, object]);
   const objectRef = useRef(object);
