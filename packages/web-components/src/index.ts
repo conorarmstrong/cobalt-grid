@@ -277,14 +277,12 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
       engine: this.engine,
       t: (key, vars) => this.#tr(key, vars),
       num: (n, options) => n.toLocaleString(this.getAttribute('locale') || undefined, options),
-      uid: this.#uid,
       emit: (name, detail) => this.#emit(name, detail),
       evaluateCell: (r, c) => this.#evaluateCell(r, c),
       copyCell: (r, c) => this.#copyCell(r, c),
       isEditable: (col, row) => this.#isEditable(col, row),
       focusGrid: () => this.#focusGrid(),
       isRtl: () => this.#rtl,
-      setCellValue: (row, col, value) => this.#commitValue(row, col, value),
     };
   }
 

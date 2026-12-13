@@ -4,6 +4,7 @@ import { createGridView } from '../view.js';
 import { Dirty, type GridViewInput } from '../contracts/view.js';
 import type { RenderFeature } from '../contracts/feature.js';
 import type { SlotRow } from '../contracts/slots.js';
+import { detailFeature } from '../features/detail.js';
 import { defaultViewOptions, fakeEngine, recordingSlots, testEnv } from '../testing/index.js';
 
 type Rec = Record<string, unknown>;
@@ -217,6 +218,52 @@ describe('createGridView', () => {
     view.update({ features: [wrap] });
     view.flush();
     expect(host.querySelector('.late-tag')).not.toBeNull();
+  });
+
+  it('keeps the first row of a cell that spans rows drawn while the cell is in view', async () => {
+    const { spans } = await import('../features/spans.js');
+    const covered = (ri: number, ci: number) => (ci === 0 ? (ri === 0 ? { colSpan: 1, rowSpan: 50, covered: false } : ri < 50 ? { colSpan: 1, rowSpan: 1, covered: true } : undefined) : undefined);
+    const m = mount({ options: { spans: { get: covered, maxColSpan: 1 } }, input: { features: [spans as never] } });
+    m.host.scrollTop = 36 * 40;
+    m.view.dispatch('scroll', new Event('scroll'));
+    m.env.tick();
+    m.view.flush();
+    const drawn = rowEls(m.host).map((r) => Number(r.getAttribute('data-ri')));
+    expect(drawn).toContain(0);
+    expect(Math.max(...drawn)).toBeGreaterThan(40);
+    // Scrolled past the end of the span, the first row goes
+    m.host.scrollTop = 36 * 60;
+    m.view.dispatch('scroll', new Event('scroll'));
+    m.env.tick();
+    m.view.flush();
+    expect(rowEls(m.host).map((r) => Number(r.getAttribute('data-ri')))).not.toContain(0);
+  });
+
+  it('hands back the panel the app drew in a detail row when the row leaves the window, and asks again when it is back', async () => {
+    const { preload, createEnterprisePipelineHook } = await import('@cobalt-grid/core');
+    await preload('enterprise');
+    const engine = fakeEngine(rows(100), COLS);
+    engine.registerPipelineHook(createEnterprisePipelineHook());
+    engine.setMasterDetail({ enabled: true, detailHeight: 80 });
+    engine.setExpandedMasterRows([2]);
+    const slots = recordingSlots<Rec>({ row: (k) => k === 'detail' });
+    const host = document.createElement('div');
+    document.body.appendChild(host);
+    const env = testEnv();
+    const view = createGridView<Rec>(host, { engine, options: defaultViewOptions<Rec>({ initialSize: { width: 300, height: 108 } }), listen: false, callbacks: { editDeps: () => ({}) as never, clipboard: () => ({}) as never }, features: [detailFeature<Rec>() as never], editors: [], gestures: [], keyHandlers: [], adoptCss: () => undefined, env, slots: slots as never });
+    live.push(() => view.destroy());
+    const log = () => slots.log.filter((l) => l[1].startsWith('detail:')).map((l) => l[0]);
+    expect(log()).toContain('attachRow');
+    host.scrollTop = 36 * 60;
+    view.dispatch('scroll', new Event('scroll'));
+    env.tick();
+    view.flush();
+    expect(log()).toContain('detachRow');
+    host.scrollTop = 0;
+    view.dispatch('scroll', new Event('scroll'));
+    env.tick();
+    view.flush();
+    expect(log().filter((l) => l === 'attachRow').length).toBe(2);
   });
 
   it('detaches every slot row on destroy, and a second destroy does nothing', () => {
