@@ -368,6 +368,8 @@ Open a column's menu (the button in the header, or right-click the header) and c
 | Text | `end$` | `endsWith` |
 | Text | Anything else | `contains` |
 
+In the React grid, conditions on one column can be joined with `AND` or `OR`, in capitals: `>10 AND <20`, `red OR blue`, `1..5 OR >=100`. Each part is read by the table above, and the filter is one column filter with several conditions. Mixing `AND` and `OR` in one box is not read as a join. A trailing `AND` is ignored while you type the next part. The box shows such a filter back as the text, and edits it. The joining words load with the filter menus, just after the grid is drawn. Capitals only, so `Tom and Jerry` is still one text.
+
 On a `percent` column `>10`, `>10%` and `>0.1` all mean above 10%. The stored filter value stays a ratio, `0.1`. The condition boxes in the column menu and the natural-language query work the same way. A filter that does nothing useful, such as a refused regex, turns its input red with a message.
 
 Columns of type `select` or `badge` with `options` show a dropdown instead of a text input. Sparkline columns and columns with `filterable: false` show nothing.

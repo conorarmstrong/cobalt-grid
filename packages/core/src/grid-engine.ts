@@ -1506,6 +1506,8 @@ export class GridEngine<T = Record<string, unknown>> {
   /** Drops the cached search text when the columns or the options it was made with have changed */
   #syncSearchCache(): void {
     const s = this.#state;
+    // Fuzzy search loads its code the first time it is asked for, and filters again when it has arrived
+    if (s.filterOptions?.search?.mode === 'fuzzy' && !enterprisePart.get()) enterprisePart.load().then(() => this.refreshFilters(), () => undefined);
     if (this.#searchCacheCols !== s.columns || this.#searchCacheOptions !== s.filterOptions) {
       this.#searchCache = new WeakMap();
       this.#searchCacheCols = s.columns;

@@ -3,6 +3,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { CobaltGrid, type CobaltGridApi, type CobaltGridProps } from '../components/CobaltGrid.js';
 import type { CobaltGridColumn } from '../components/grid/GridRow.js';
+import { menusPart } from '../components/lazyParts.js';
 
 type Rec = Record<string, unknown>;
 
@@ -122,6 +123,10 @@ describe('floatingFilterComponent', () => {
 });
 
 describe('AND and OR in the floating filter', () => {
+  beforeAll(async () => {
+    await menusPart.load();
+  });
+
   it('filters as you type and keeps the box editable', () => {
     const m = mount({ showFloatingFilters: true });
     setValue(floatBox(m, 'Qty'), '>10 AND <50');

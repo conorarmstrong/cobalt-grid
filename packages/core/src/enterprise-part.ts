@@ -1,5 +1,6 @@
 // The row features that load when an option turns them on: grouping, tree data, pivot, master-detail
-// and the server-side row model.
+// and the server-side row model. Fuzzy quick search is here too, since this part loads on idle anyway.
+export { fuzzyMatcher } from './fuzzy-search.js';
 export { ServerSideRowModel, createEnterprisePipelineHook } from './enterprise-engine.js';
 export { ServerEdits } from './server-edits.js';
 export { fetchAllServerRows } from './server-export.js';

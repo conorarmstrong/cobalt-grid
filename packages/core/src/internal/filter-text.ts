@@ -91,31 +91,17 @@ export function floatingReader<T>(col: ColumnDef<T>, type: 'number' | 'date' | '
  * `<=5`, `=5`, `!=5` and `5..10`. Text accepts `=exact`, `!not containing`, `^prefix` and `suffix$`.
  */
 export function parseFloatingFilter<T>(text: string, col: ColumnDef<T>): ColumnFilter | null {
-  // A trailing AND or OR is a word still being typed
-  const raw = text.trim().replace(/\s+(AND|OR)$/, '');
-  const pieces = raw.split(JOINER);
-  // `a AND b OR c` has no single reading on one column, so it is left as text
-  if (pieces.length > 1 && new Set(pieces.filter((_, i) => i % 2 === 1)).size === 1) {
-    const parts: ColumnFilter[] = [];
-    for (let i = 0; i < pieces.length; i += 2) {
-      const one = parseOne(pieces[i], col);
-      if (one) parts.push(one);
-    }
-    if (parts.length > 1) {
-      const [first, ...more] = parts;
-      return {
-        ...first,
-        extraConditions: more.map(({ operator, value, valueTo }) => (valueTo === undefined ? { operator, value } : { operator, value, valueTo })),
-        extraLogic: pieces[1] as 'AND' | 'OR',
-      };
-    }
-    if (parts.length === 1) return parts[0];
-  }
-  return parseOne(raw, col);
+  return compoundText.parse?.(text.trim(), (one) => parseOne(one, col)) || parseOne(text, col);
 }
 
-/** Words that join conditions typed in one box. Capitals only, so `Tom and Jerry` stays one text. */
-const JOINER = /\s+(AND|OR)\s+/;
+/**
+ * Reading and writing several conditions in one box, such as `>10 AND <20`. The code is in
+ * `filter-compound.ts` and is put here when the menus load, so the first load does not carry it.
+ */
+export const compoundText: {
+  parse?: (raw: string, one: (text: string) => ColumnFilter | null) => ColumnFilter | null | undefined;
+  write?: (filter: ColumnFilter, one: (c: FilterCondition) => string) => string;
+} = {};
 
 function parseOne<T>(text: string, col: ColumnDef<T>): ColumnFilter | null {
   const raw = text.trim();
@@ -146,19 +132,10 @@ function parseOne<T>(text: string, col: ColumnDef<T>): ColumnFilter | null {
   return { colKey, operator: 'contains', value: raw };
 }
 
-/** True when `filterToText` can say every condition of the filter, so the floating box can show and edit it. */
-export function filterFitsText(filter: ColumnFilter): boolean {
-  return [filter, ...(filter.extraConditions ?? [])].every((c) => TEXT_FORM.has(String(c.operator)));
-}
-
-const TEXT_FORM = new Set(['contains', 'equals', 'notEquals', 'notContains', 'startsWith', 'endsWith', 'gt', 'gte', 'lt', 'lte', 'between']);
-
+/** The filter as the floating box writes it. Several conditions give '' unless the box can say them all. */
 export function filterToText<T>(filter: ColumnFilter | undefined, col?: ColumnDef<T>): string {
   if (!filter) return '';
-  const extra = filter.extraConditions ?? [];
-  if (extra.length === 0) return conditionText(filter, col);
-  // Several conditions are written the way they are typed: `>10 AND <20`
-  return [filter, ...extra].map((c) => conditionText(c, col)).join(` ${filter.extraLogic ?? 'AND'} `);
+  return filter.extraConditions?.length ? compoundText.write?.(filter, (c) => conditionText(c, col)) ?? '' : conditionText(filter, col);
 }
 
 function conditionText<T>(filter: FilterCondition, col?: ColumnDef<T>): string {

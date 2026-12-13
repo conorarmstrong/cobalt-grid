@@ -8,6 +8,7 @@
       "@cobalt-grid/core/internal": ["../../packages/core/src/internal.ts"],
       "@cobalt-grid/core/legacy-excel": ["../../packages/core/src/legacy-excel.ts"],
       "@cobalt-grid/core/internal/lazy": ["../../packages/core/src/internal/lazy.ts"],
+      "@cobalt-grid/core/internal/filter-compound": ["../../packages/core/src/internal/filter-compound.ts"],
       "@cobalt-grid/core/internal/formula-edit": ["../../packages/core/src/internal/formula-edit.ts"],
       "@cobalt-grid/react": ["../../packages/react/src/index.ts"],
       "@cobalt-grid/web-components": ["../../packages/web-components/src/index.ts"]

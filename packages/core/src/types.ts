@@ -609,6 +609,13 @@ export interface QuickSearchOptions {
   exclude?: boolean;
   /** Search only these columns. Default every column that has text. */
   columns?: ColumnKey[];
+  /**
+   * `'fuzzy'` finds a word even when it holds typos: letters wrong, missing or added. Default `'exact'`.
+   * The code for it loads on first use, and until it has the search is exact.
+   */
+  mode?: 'exact' | 'fuzzy';
+  /** With `mode: 'fuzzy'`, the most typos one word may hold. Default 0 for under 4 letters, 1 for under 8, else 2. Words of over 30 letters match exactly. */
+  typos?: number;
 }
 
 /** A condition of a column filter. The operator is a built-in one, or the key of a column's own `filterOperators` entry. */

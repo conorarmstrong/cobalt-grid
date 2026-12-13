@@ -8,7 +8,7 @@ import type { GroupHeaderOptions } from './groupHeaders.js';
 import type { Translate } from './locale.js';
 import type { CobaltGridColumn } from './GridRow.js';
 import { filterProblemText } from './filterProblem.js';
-import { COMPONENT_FILTER_OPERATOR, filterConditions, filterFitsText, filterToText, parseFloatingFilter } from '@cobalt-grid/core/internal';
+import { COMPONENT_FILTER_OPERATOR, filterConditions, filterToText, parseFloatingFilter } from '@cobalt-grid/core/internal';
 import { headerCellId, type HeaderFocusTarget } from './headerFocus.js';
 import { selectionSummary } from './rowSelection.js';
 import { HeaderBands } from './HeaderBands.js';
@@ -69,7 +69,7 @@ function lockedFilterText<T>(filters: ColumnFilter[], col: ColumnDef<T>, t: Head
   const own = (op: string) =>
     op === COMPONENT_FILTER_OPERATOR || (col.filterOperators ?? []).some((o) => typeof o === 'object' && o.key === op);
   const first = filters[0];
-  if (filters.length === 1 && (!first.extraConditions?.length || filterFitsText(first)) && !own(String(first.operator))) return null;
+  if (filters.length === 1 && (!first.extraConditions?.length || filterToText(first, col as ColumnDef<unknown>)) && !own(String(first.operator))) return null;
   const word = (logic: 'AND' | 'OR') => ` ${logic === 'OR' ? t('or') : t('and')} `;
   const one = (f: ColumnFilter) => {
     const own1 = (col.filterOperators ?? []).find((o) => typeof o === 'object' && o.key === f.operator);
@@ -129,10 +129,7 @@ function FloatingFilter<T>({
     const external = filterToText(filter, col as ColumnDef<unknown>);
     const mine = parseFloatingFilter(lastApplied.current, col);
     const same =
-      (!filter && !mine) ||
-      (filter && mine && (filter.extraConditions || mine.extraConditions
-        ? filterToText(filter, col as ColumnDef<unknown>) === filterToText(mine, col as ColumnDef<unknown>)
-        : filter.operator === mine.operator && String(filter.value) === String(mine.value)));
+      (!filter && !mine) || (filter && mine && filterToText(filter, col as ColumnDef<unknown>) === filterToText(mine, col as ColumnDef<unknown>));
     if (!same) {
       lastApplied.current = external;
       setText(external);
@@ -143,16 +140,7 @@ function FloatingFilter<T>({
   const opaque = isSetFilter || filter?.operator === 'regex' || filter?.operator === 'isEmpty' || filter?.operator === 'isNotEmpty';
 
   const Custom = (col as CobaltGridColumn<T>).floatingFilterComponent;
-  if (Custom) {
-    return (
-      <Custom
-        column={col}
-        filter={filter}
-        filters={filters}
-        setFilter={(f) => ctx.engine.setColumnFilter(f ? { ...f, colKey: col.key } : null, col.key)}
-      />
-    );
-  }
+  if (Custom) return <Custom column={col} filter={filter} filters={filters} setFilter={(f) => ctx.engine.setColumnFilter(f && { ...f, colKey: col.key }, col.key)} />;
 
   const locked = filters.length > 0 ? lockedFilterText(filters, col, ctx.t) : null;
   if (locked !== null) {

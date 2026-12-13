@@ -1,5 +1,6 @@
-import { describe, expect, it } from 'vitest';
-import { filterFitsText, filterToText, parseFloatingFilter } from '../internal/filter-text.js';
+import { beforeAll, describe, expect, it, vi } from 'vitest';
+import { filterToText, parseFloatingFilter } from '../internal/filter-text.js';
+import { installCompoundText } from '../internal/filter-compound.js';
 import { filterRows } from '../data-pipeline.js';
 import type { ColumnDef, GridRow } from '../types.js';
 
@@ -9,6 +10,8 @@ const text: ColumnDef<R> = { key: 'name', title: 'Name' };
 const date: ColumnDef<R> = { key: 'day', title: 'Day', dataType: 'date' };
 
 describe('AND and OR in a floating filter', () => {
+  beforeAll(() => installCompoundText());
+
   it('reads two number conditions joined by AND', () => {
     expect(parseFloatingFilter('>10 AND <20', num)).toEqual({
       colKey: 'qty',
@@ -68,13 +71,12 @@ describe('AND and OR in a floating filter', () => {
     for (const [src, col] of [['>10 AND <20', num], ['red OR blue', text], ['1..5 OR >10', num]] as const) {
       const f = parseFloatingFilter(src, col)!;
       expect(filterToText(f, col)).toBe(src.replace('1..5', '1..5'));
-      expect(filterFitsText(f)).toBe(true);
     }
   });
 
-  it('does not offer to edit conditions it cannot write', () => {
-    expect(filterFitsText({ colKey: 'name', operator: 'contains', value: 'a', extraConditions: [{ operator: 'isEmpty' }], extraLogic: 'OR' })).toBe(false);
-    expect(filterFitsText({ colKey: 'name', operator: 'in', value: ['a'] })).toBe(false);
+  it('writes nothing for conditions it cannot say', () => {
+    expect(filterToText({ colKey: 'name', operator: 'contains', value: 'a', extraConditions: [{ operator: 'isEmpty' }], extraLogic: 'OR' })).toBe('');
+    expect(filterToText({ colKey: 'name', operator: 'contains', value: 'a', extraConditions: [{ operator: 'in', value: ['b'] }] })).toBe('');
   });
 
   it('filters rows', () => {
@@ -84,5 +86,14 @@ describe('AND and OR in a floating filter', () => {
     expect(run('>10 AND <30', num)).toEqual([1, 2]);
     expect(run('<10 OR >30', num)).toEqual([0, 3]);
     expect(run('red OR blue', text)).toEqual([0, 1, 3]);
+  });
+});
+
+describe('before the menus have loaded', () => {
+  it('reads one condition, leaving AND and OR as text', async () => {
+    vi.resetModules();
+    const fresh = await import('../internal/filter-text.js');
+    expect(fresh.parseFloatingFilter('>10 AND <20', num)).toEqual({ colKey: 'qty', operator: 'gt', value: '10 AND <20' });
+    expect(fresh.filterToText({ colKey: 'qty', operator: 'gt', value: 1, extraConditions: [{ operator: 'lt', value: 2 }] })).toBe('');
   });
 });

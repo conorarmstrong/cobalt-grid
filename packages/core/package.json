@@ -53,6 +53,10 @@
       "types": "./dist/legacy-excel.d.ts",
       "import": "./dist/legacy-excel.js"
     },
+    "./internal/filter-compound": {
+      "types": "./dist/internal/filter-compound.d.ts",
+      "import": "./dist/internal/filter-compound.js"
+    },
     "./internal/formula-edit": {
       "types": "./dist/internal/formula-edit.d.ts",
       "import": "./dist/internal/formula-edit.js"

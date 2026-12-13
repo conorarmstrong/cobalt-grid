@@ -11,6 +11,7 @@ import {
   type PinPosition,
 } from '@cobalt-grid/core';
 import { COMPONENT_FILTER_OPERATOR, filterValueKey, querySignature } from '@cobalt-grid/core/internal';
+import { installCompoundText } from '@cobalt-grid/core/internal/filter-compound';
 import { totalMenuEntries } from './totalMenu.js';
 import { Icon, type IconName } from './icons.js';
 import { ClearButton } from './ClearButton.js';
@@ -28,6 +29,9 @@ import { canGroupColumn, canHideColumn, canPinColumn, DATE_OPS, NUMBER_OPS, TEXT
 import type { Translate } from './locale.js';
 import { portalHost } from './fullScreen.js';
 import { MenuList, type MenuEntry } from './menuTree.js';
+
+// The floating filter boxes read `>10 AND <20` once the menus are here
+installCompoundText();
 
 // ==================== POPOVER ====================
 

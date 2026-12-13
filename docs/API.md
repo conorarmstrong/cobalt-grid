@@ -45,6 +45,7 @@ Related pages: [Getting started](GETTING_STARTED.md), [Architecture](ARCHITECTUR
 | `@cobalt-grid/react/devtools` | `devtools.ts` | `CobaltGridDevtools`, a panel for development. See [Developer tools](#developer-tools). Not loaded by the main entry. |
 | `@cobalt-grid/react/styles.css` | CSS | Required. All grid styling and the `--cg-*` variables. |
 | `@cobalt-grid/web-components` | `index.ts` | `CobaltGridElement`, `defineCobaltGridElement`, `WebComponentTheme`, `LocaleText`. Importing the package registers `<cobalt-grid>`. |
+| `@cobalt-grid/core/filter-sql` | `filter-sql.ts` | `createFilterModel`, `filterModelToAst`, `filterModelToSql`, `filterAstToSql`, `FilterModelError` and their types. Turns the grid's filters into a parameterised SQL WHERE clause. Its own entry, so a page that does not build queries never downloads it. See [Filter model and SQL](#filter-model-and-sql). |
 | `@cobalt-grid/core/legacy-excel` | `legacy-excel.ts` | `importFromXls`, `importFromXlsb` and `importFromExcelFile`, the readers of the older Excel files. Its own entry, so a page that does not read those files never downloads them. See [Older Excel files](#older-excel-files). |
 
 | `@cobalt-grid/vue`, `@cobalt-grid/svelte`, `@cobalt-grid/solid`, `@cobalt-grid/preact`, `@cobalt-grid/angular`, `@cobalt-grid/lit` | `index.ts` | Thin wrappers over `<cobalt-grid>`. See [Framework packages](#framework-packages). |
@@ -603,6 +604,7 @@ The hook behind this is `useControlledGridState(engine, props)`. The component c
 | `isBlank` | `IsBlankFn` | grid's `isBlank` | Column-level predicate deciding which values count as blank for filtering and facets. |
 | `filterOperators` | `Array<FilterOperator \| CustomFilterOperator>` | the usual list for the type | The conditions the filter menu offers. A built-in name keeps that condition, in this order. An object `{ key, label, test(value, filterValue, row), valueless? }` adds your own. `label` is not translated. See [Own conditions and filter components](#own-conditions-and-filter-components). |
 | `filterComponent` | `(params: FilterComponentParams) => ReactNode` | none | React only. Your own filter tab for the column. It gets `{ column, value, onChange, close }`. `onChange(undefined)`, `null` or `''` clears the filter. It stores its value under the operator `custom`, and `filterTest` decides which rows pass. |
+| `floatingFilterComponent` | `(props: FloatingFilterComponentParams) => ReactNode` | none | React only. Your own control for this column's cell in the floating filter row, in place of the box. It is rendered as a component, so hooks work in it. It gets `{ column, filter, filters, setFilter }`. `setFilter(filter)` replaces the column's filter, and `setFilter(null)` clears it. `colKey` is filled in for you. It shows only with `showFloatingFilters`. |
 | `filterTest` | `(value, filterValue, row, context?) => boolean` | none | The test for a `filterComponent` filter. Without it, that filter matches every row and `getFilterProblems` reports an unknown operator. |
 | `filterParams` | `FilterParams` | none | Settings for this column's filter: match rules, allowed characters, date limits, buttons, named date ranges, another control, your own value list and counts. See [Filter settings and search](#filter-settings-and-search). |
 | `suppressMenu` | `boolean` | `false` | Hides the menu button and the header right-click menu. |
@@ -1129,6 +1131,8 @@ The value goes to `onChange`, and is stored as `{ operator: 'custom', value }`. 
 | `control` | `FilterControl` | none | Replaces the condition tab. `'slider'` is two range inputs over the column's lowest and highest number and sets `between`. `'dateRange'` is From and To dates, and a list of named ranges when `relativeDates` is on. `'autocomplete'` is a box with the column's values as suggestions: a name from the list sets `equals` and other text sets `contains`. `'checkbox'` cycles any, ticked and not ticked on a boolean column. The value list tab is not offered. |
 | `values` | `Array<unknown \| FilterValueOption> \| ((params: FilterValuesParams) => Promise<Array<unknown \| FilterValueOption>>)` | the column's values | The value list, in your order and with your labels. An entry is a value, or `{ value, label }`. A function is called when the menu opens and again 250 ms after the user stops typing in the search box, with the text typed. It is meant for a server, which narrows the list. It shows a loading line, and an error line with Retry. An answer to an older call is dropped. Ticking a value keeps the values in the filter that the answer does not list. With `values`, the list tab is always offered, and server-side grids get a list too. |
 | `valueCounts` | `boolean` | `false` | Show how many rows hold each value, among the rows the column's own filter is not hiding. It reads every row when the menu opens and when other filters change. Server-side grids show no counts. |
+| `valuesFollowFilters` | `boolean` | `false` | List only the values that some row passing the other filters and the quick search still holds, so the list shrinks as other filters change. A value the column's own filter names stays listed, so it can be changed. It reads every row when the menu opens and when other filters change. Not for server-side grids or a `values` function. |
+| `valueTree` | `boolean \| ((value: unknown) => string[] \| null)` | `false` | Show the value list as a tree, with a three-state box on every node. `true` groups a date column as year, month and day. A function gives the path of a value from the top down, such as `['Europe', 'Ireland']`, or `null` to list the value at the top by itself. A branch box ticks every value under it. The filter is the same `in` or `notIn` filter. Searching opens the tree and keeps matching branches. With `valueCounts`, a branch shows the rows under it. Not for a `values` function. |
 
 A `relative` condition is stored as `{ operator: 'relative', value: 'thisWeek' }`. It is read when the filter runs, from the local date, as a range of whole days. It works on `date` and `datetime` columns, and a `datetime` compares days. A filter kept over midnight moves to the new day the next time the grid filters or asks for rows. A server-side grid sends it as it is, and your data source works out the dates. A new day counts as a new query, so cached blocks and the data source `cache` are not reused across midnight. `@cobalt-grid/sync` sends the dates the name covers today, counting weeks from the column's `filterParams.weekStartsOn`. A name that is not a `RelativeDate` matches nothing, and `getFilterProblems` reports `unknownRelativeDate`.
 
@@ -1140,6 +1144,8 @@ A `relative` condition is stored as `{ operator: 'relative', value: 'thisWeek' }
 | `phrases` | `boolean` | `false` | Read `"two words"` as one term. Without it quotes are plain characters. |
 | `exclude` | `boolean` | `false` | Read `-word` as a word the row must not hold. `-"two words"` leaves out a phrase. A lone `-` is plain text. A search of exclusions only keeps every other row. |
 | `columns` | `ColumnKey[]` | every column with text | Search only these columns. |
+| `mode` | `'exact' \| 'fuzzy'` | `'exact'` | `'fuzzy'` finds a word that holds typos: letters wrong, missing or added. See [Fuzzy search](#fuzzy-search). |
+| `typos` | `number` | by length | With `mode: 'fuzzy'`, the most typos one word may hold. Default 0 for a word of under 4 letters, 1 for under 8, and 2 for longer. |
 
 Search matches the text the cells show, without case. With `match: 'any'` and exclusions, a row needs one of the words and none of the excluded ones. Server-side grids send the typed text as it is in `quickSearch`, and your data source decides what it means.
 
@@ -1153,6 +1159,74 @@ const onlyRegion = useCallback((row: GridRow<Sale>) => row.data.region === regio
 
 The custom element's filter menu does not show these buttons, controls, value lists or the condition picker. The match rules of a column's `filterParams` still apply to its filters.
 
+### Fuzzy search
+
+`searchOptions={{ mode: 'fuzzy' }}` makes quick search find a word that holds typos. Each word may be found with letters wrong, missing or added, so `alexandar` finds Alexander. A word of under 4 letters must match exactly, one of 4 to 7 letters may hold 1 typo, and a longer one 2. `typos` sets the most for every word. A word of over 30 letters must match exactly. A word never matches across two cells. Words to leave out with `exclude` must still be there exactly, and `match`, `phrases` and `columns` work as before.
+
+The matcher takes one pass over each row's text whatever the word, and runs on 100,000 rows of two short columns in under 100 ms in the tests. Its code loads with the row features, just after the grid is drawn. Until it has loaded the search is exact, and the rows are filtered again when it arrives. It does not order rows by how close they are: rows stay in the grid's own order.
+
+### Filter model and SQL
+
+`@cobalt-grid/core/filter-sql` turns the grid's filters into data a server can read, and into a parameterised SQL WHERE clause. It is not part of the main entry.
+
+A `FilterModel` is `{ version: 1, filters, compoundFilter?, quickSearch? }`. It is plain JSON, and the same shape as the filter part of a `ServerBlockRequest`, so a request body can go straight in. `createFilterModel(query)` makes one from a grid state or any object that holds some of the three. `version` is optional on input and must be `1` when given. A model of another version is refused.
+
+| Function | Signature | Notes |
+| --- | --- | --- |
+| `createFilterModel` | `(query: { filters?, compoundFilter?, quickSearch? }) => FilterModel` | Writes the versioned model. An empty compound filter and an empty search are left out. |
+| `filterModelToAst` | `(model: unknown, options: FilterSqlOptions) => FilterAst \| null` | Checks a model that may be untrusted JSON, and returns a tree of tests a data source can walk. `null` when nothing is filtered. Throws `FilterModelError` for what it cannot trust. |
+| `filterAstToSql` | `(ast: FilterAst \| null, options: { dialect: SqlDialect; paramOffset?: number }) => { sql: string; params: unknown[] }` | Writes the SQL for an AST. |
+| `filterModelToSql` | `(model: unknown, options: FilterSqlOptions & { dialect: SqlDialect; paramOffset?: number }) => { sql: string; params: unknown[] }` | Both steps. `sql` goes after `WHERE`, and is `1 = 1` when nothing is filtered. |
+
+```ts
+import { filterModelToSql } from '@cobalt-grid/core/filter-sql';
+
+const { sql, params } = filterModelToSql(body, {
+  dialect: 'postgres',
+  columns: {
+    name: { type: 'text', searchable: true },
+    qty: { type: 'number' },
+    shipped: { type: 'date', name: 'orders.shipped_on' },
+  },
+});
+const rows = await db.query(`SELECT * FROM orders WHERE ${sql} LIMIT 100`, params);
+```
+
+`FilterSqlOptions`:
+
+| Option | Type | Default | Description |
+| --- | --- | --- | --- |
+| `columns` | `Record<string, FilterSqlColumn>` | required | The columns a model may name, by key. A key that is not here is refused, so list only the columns the caller may read. `FilterSqlColumn` is `{ type: 'text' \| 'number' \| 'boolean' \| 'date', name?, searchable?, weekStartsOn? }`. `name` is the database column, default the key, and may be `table.column`. It must be letters, digits and `_` in dot separated parts, and is quoted for the dialect. `searchable` puts a text column in quick search. |
+| `dialect` | `'postgres' \| 'mysql' \| 'sqlite' \| 'mssql'` | none | Needed by `filterModelToSql`. Sets the quoting and the placeholders: `$1`, `?` or `@p1`. |
+| `allowRegex` | `boolean` | `false` | Allow the `regex` operator, on `postgres` and `mysql` only. The pattern is the database's own, so bound its cost yourself. |
+| `search` | `{ match?: 'all' \| 'any' }` | `'all'` | How quick search combines its words. |
+| `now` | `Date` | now | What counts as today for `relative` filters. |
+| `maxConditions` | `number` | `500` | A model with more conditions is refused. |
+| `maxDepth` | `number` | `16` | A compound filter nested deeper is refused. |
+| `paramOffset` | `number` | `0` | Continues the numbering of placeholders in a query you have started. |
+
+The operators and the column types they take are those of the [operator table](PROTOCOL.md#filtering), and a test keeps the two in step. Rules:
+
+- Every value is a bound parameter. A column name never comes from the model: it comes from `columns`. A `contains`, `startsWith` or `endsWith` value has `%` and `_` escaped.
+- A blank cell is `NULL`, and for a text column also `''`. It passes `isEmpty` and fails the other operators, as in the table. `in` and `notIn` follow the table for `null` members.
+- Values are checked against the column type: a number column takes numbers or numeric text, a date column takes `yyyy-mm-dd` text or a `Date`, a boolean column takes booleans. Databases with no boolean type get `0` and `1`.
+- `between` puts the lower value first. A `relative` filter becomes a `between` over the days it covers today.
+- Text conditions ignore case unless `caseSensitive` is `true`. They use `LOWER` on both sides, so SQLite folds ASCII letters only.
+- Several conditions on one column, and compound filters, become `AND` and `OR` groups with brackets. A column's own operator, `custom` and anything else that is not in the table is refused.
+- Quick search is each word matched against every `searchable` column with `LIKE`, words joined by `AND` or `OR`.
+
+`FilterModelError` carries a message that is safe to return to the caller as a `400`.
+
+| Name | Description |
+| --- | --- |
+| `FILTER_MODEL_VERSION` | The version `createFilterModel` writes, `1`. |
+| `FILTER_SQL_OPERATORS` | The operators and the column types each takes, as in the protocol's operator table. |
+| `FilterSqlType` | `'text' \| 'number' \| 'boolean' \| 'date'`. |
+| `FilterSql` | `{ sql: string; params: unknown[] }`. |
+| `FilterAst` | A `FilterAstCondition`, a `FilterAstSearch` or a `FilterAstGroup`. |
+| `FilterAstCondition` | `{ kind: 'condition', colKey, column, type, operator, value?, valueTo?, caseSensitive }`. `column` is the database name. A `relative` operator is already a `between`. `in` and `notIn` hold an array. |
+| `FilterAstSearch` | `{ kind: 'search', words: string[], match: 'all' \| 'any', columns: string[] }`. `columns` are database names. |
+| `FilterAstGroup` | `{ kind: 'and' \| 'or', nodes: FilterAst[] }`. |
 ## Renderer, editor and menu types
 
 ### CellRendererParams
@@ -1712,6 +1786,7 @@ Plain records passed as `rows` are wrapped. The id comes from `getRowId`, then `
 | `FilterCondition` | `operator`, `value?`, `valueTo?`, `caseSensitive?`. One condition of a `ColumnFilter`, without its column. |
 | `CustomFilterOperator` | `key: string`, `label: string`, `test: (value, filterValue, row) => boolean`, `valueless?: boolean`. A column's own condition. See `ColumnDef.filterOperators`. |
 | `FilterComponentParams` | `column`, `value`, `onChange(value)`, `close()`. What a React `filterComponent` is given. |
+| `FloatingFilterComponentParams` | `column`, `filter?: ColumnFilter`, `filters: ColumnFilter[]`, `setFilter(filter: Omit<ColumnFilter, 'colKey'> \| null)`. What a React `floatingFilterComponent` is given. |
 | `CompoundFilter` | `logic: 'AND' \| 'OR'`, `conditions: Array<ColumnFilter \| CompoundFilter>`. Nests to any depth. The [FilterBuilder](#filterspanel-and-filterbuilder) edits it, and the grid menus do not. Set one with `setCompoundFilter`. To tell the two apart in a `conditions` list, test `'logic' in condition`. A `ColumnFilter` has `extraLogic`, not `logic`. |
 | `PaginationState` | `enabled: boolean`, `pageIndex: number` (zero based), `pageSize: number`. |
 | `FilterParams` | The settings of `ColumnDef.filterParams`. See [Filter settings and search](#filter-settings-and-search). |
@@ -1720,7 +1795,7 @@ Plain records passed as `rows` are wrapped. The id comes from `getRowId`, then `
 | `FilterValueOption` | `value: unknown`, `label?: string`. One entry of `FilterParams.values`. |
 | `FilterValuesParams` | `column`, `search: string`. What a `FilterParams.values` function is given. |
 | `RelativeDate` | `'today' \| 'yesterday' \| 'tomorrow' \| 'thisWeek' \| 'lastWeek' \| 'nextWeek' \| 'thisMonth' \| 'lastMonth' \| 'nextMonth' \| 'thisQuarter' \| 'lastQuarter' \| 'nextQuarter' \| 'thisYear' \| 'lastYear' \| 'nextYear' \| 'last7Days' \| 'last30Days' \| 'next7Days' \| 'next30Days'`. The value of a `relative` condition. |
-| `QuickSearchOptions` | `match?: 'all' \| 'any'`, `phrases?: boolean`, `exclude?: boolean`, `columns?: ColumnKey[]`. See `GridOptions.searchOptions`. |
+| `QuickSearchOptions` | `match?: 'all' \| 'any'`, `phrases?: boolean`, `exclude?: boolean`, `columns?: ColumnKey[]`, `mode?: 'exact' \| 'fuzzy'`, `typos?: number`. See `GridOptions.searchOptions`. |
 | `FilterFacets` | `counts: Map<unknown, number>`, `min: number \| string \| null`, `max: number \| string \| null`. What `engine.getFilterFacets` returns. |
 
 `FilterOperator` is `'contains' \| 'notContains' \| 'equals' \| 'notEquals' \| 'startsWith' \| 'endsWith' \| 'gt' \| 'gte' \| 'lt' \| 'lte' \| 'between' \| 'in' \| 'notIn' \| 'isEmpty' \| 'isNotEmpty' \| 'regex' \| 'relative'`.
@@ -3471,6 +3546,7 @@ The element does not have these React grid features:
 - Charts (`enableCharts`) and the multi views.
 - `PivotPanel`, `enablePivotSwitch` and `onPivotDrillDown`. Pivot settings, subtotals, filters and `getPivotRecords` work, and subtotal rows open and close in the element as grouped rows do.
 - Formula help, formula previews and checks (`validateFormula`), cell notes, merging cells by hand, `namedRanges`, conditional formatting rules, colour scales, `overlays`, and the `cellClassRules` and `editableWhen` column settings. See [Sheet tools](#sheet-tools).
+- The column option `floatingFilterComponent`, the filter settings `valuesFollowFilters` and `valueTree`, and `AND` and `OR` typed in a floating filter box. The element's filter menu has no such value lists, and its floating filter box reads one condition. The element has no `searchOptions`, so no fuzzy search; call `engine.setFilterOptions` on its engine.
 - `onFilterOpened` and `onFilterClosed`. The filter box is part of the column menu, so use `cobalt-menu-open` with `menu: 'column'` and `cobalt-menu-close`. The element has no side bar.
 - `getCellAtPoint` and `getCellRect`.
 - The aggregate row of the status bar beyond count, sum, average, minimum and maximum.
