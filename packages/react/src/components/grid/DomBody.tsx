@@ -71,7 +71,6 @@ function unsupported<T>(i: SupportInput<T>): string | null {
   if (state.grouping.columns.length > 0 || state.pivot.enabled) return 'grouping: group and total rows (step 5)';
   if (state.treeData.enabled) return 'tree: tree cells (step 5)';
   if (state.masterDetail.enabled) return 'masterDetail: detail rows (step 5)';
-  if (f.spans) return 'spans: cell spans and merges (step 5)';
   if (f.frozen || f.sticky) return 'frozenRows: frozen rows and sticky group blocks (step 5)';
   if (f.autoHeight) return 'autoHeight: auto row height and the scroll anchor (step 5)';
   if (layout.rowNumberWidth > 0) return 'rowNumbers: the row numbers column (step 5)';
@@ -122,6 +121,7 @@ export interface DomMemo {
   change?: unknown;
   rowVersion?: unknown;
   cellButtons?: unknown;
+  spans?: { map: unknown; value: NonNullable<ViewOptions<never>['spans']> };
   hook?: unknown;
   rowCtx?: unknown;
   scroll?: (v: ViewportSnapshot, o: ScrollArgs<never>) => void;
@@ -164,7 +164,6 @@ export function plan<T>(memo: DomMemo, i: DomPlanInput<T>): { reason: string | n
     layout,
     rowCtx,
     facts: {
-      spans: Boolean(i.spans),
       autoHeight: Boolean((props as { autoHeight?: boolean }).autoHeight),
       footers: state.visibleColumns.some((c) => c.footer !== undefined && c.footer !== null),
       flash: i.flash.size > 0,
@@ -193,7 +192,7 @@ export function plan<T>(memo: DomMemo, i: DomPlanInput<T>): { reason: string | n
   // The marks of changes a server has not accepted. Without any, the view has none to ask about, and a grid with none draws the quick way.
   const pc = state.pendingChanges;
   const hasChanges = Object.keys(pc.cells).length > 0 || Object.keys(pc.rows).length > 0 || Object.keys(pc.rejections).length > 0 || Object.keys(pc.elsewhere).length > 0;
-  const m = memo as { hook: UseCobaltGridResult<T>; rowCtx: RowContext<T>; change?: NonNullable<ViewOptions<T>['change']>; rowVersion?: NonNullable<ViewOptions<T>['rowVersion']>; cellButtons?: NonNullable<ViewOptions<T>['cellButtons']> };
+  const m = memo as { hook: UseCobaltGridResult<T>; rowCtx: RowContext<T>; change?: NonNullable<ViewOptions<T>['change']>; rowVersion?: NonNullable<ViewOptions<T>['rowVersion']>; cellButtons?: NonNullable<ViewOptions<T>['cellButtons']>; spans?: DomMemo['spans'] };
   m.hook = hook;
   m.rowCtx = rowCtx;
   // These keep their identity for the life of the grid and read the latest hook and context when asked
@@ -201,6 +200,13 @@ export function plan<T>(memo: DomMemo, i: DomPlanInput<T>): { reason: string | n
   // A formula result can change with no change of the engine, such as a new name for a range. The rows the view keeps are asked.
   m.rowVersion ??= (row) => (m.hook.formulaSeen.current ? m.hook.rowDataTick(row) : 0);
   m.cellButtons ??= { copy: (ri, ci) => m.rowCtx.copyCell?.(ri, ci), read: (ri, ci, anchor) => m.rowCtx.openReader?.(ri, ci, anchor) };
+  // The spans change with the rows, and the wrapper changes with them so the view draws again
+  const spanMap = i.spans as Map<string, { colSpan: number; rowSpan: number; covered: boolean }> | null;
+  if (spanMap && m.spans?.map !== spanMap) {
+    let widest = 1;
+    for (const v of spanMap.values()) if (v.colSpan > widest) widest = v.colSpan;
+    m.spans = { map: spanMap, value: { get: (ri, ci) => spanMap.get(`${ri}:${ci}`), maxColSpan: widest } };
+  }
   const attrs: Record<string, string | undefined> = {};
   for (const k of Object.keys(i.gridAttrs)) {
     const v = i.gridAttrs[k];
@@ -240,6 +246,7 @@ export function plan<T>(memo: DomMemo, i: DomPlanInput<T>): { reason: string | n
       change: hasChanges ? m.change : undefined,
       rowVersion: m.rowVersion,
       cellButtons: rowCtx.copyCell || rowCtx.openReader ? m.cellButtons : undefined,
+      spans: spanMap ? (m.spans!.value as ViewOptions<T>['spans']) : undefined,
     },
   };
 }

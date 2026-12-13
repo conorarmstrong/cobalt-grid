@@ -88,6 +88,8 @@ export interface FeatureViewOptions<T> {
   cardView?: boolean | Record<string, unknown>;
   /** The handle at the corner of the last range: 'fill' drags a fill, 'range' grows the range. False for none. Drawn by the view, worked by the gestures. */
   fillHandle?: 'fill' | 'range' | false;
+  /** The spans of the cells as the adapter resolves them (column rules, auto merge, sheet merges), by body row and column index. Absent: no spans. */
+  spans?: { get(ri: number, ci: number): { colSpan: number; rowSpan: number; covered: boolean } | undefined; maxColSpan: number };
   /** What the copy and read-more buttons of a cell do. Absent: the grid draws no such buttons. */
   cellButtons?: { copy(ri: number, ci: number): void; read(ri: number, ci: number, anchor: HTMLElement): void };
   /** Anything a feature needs that has no typed key yet. Not for adapters to rely on. */

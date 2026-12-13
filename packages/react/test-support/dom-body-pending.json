@@ -152,17 +152,6 @@
         "selection-tools.test.tsx": 11
       }
     },
-    "spans": {
-      "step": 5,
-      "needs": "cell spans and merges",
-      "tests": 11,
-      "files": {
-        "sheet-tools.test.tsx": 5,
-        "dom-contract.test.tsx": 3,
-        "p3-columns-c.test.tsx": 2,
-        "export-shaping.test.tsx": 1
-      }
-    },
     "notes": {
       "step": 5,
       "needs": "notes and conditional formats",
