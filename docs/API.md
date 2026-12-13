@@ -96,6 +96,7 @@ Formulas, Excel and PDF export, menus, charts and the searchable drop-down edito
 | `showGroupPanel` | `boolean` | `false` | A bar above the header. Drop a column header on it to group by that column. |
 | `enableContextMenu` | `boolean` | `true` | Right-click menu on body cells. |
 | `enableColumnMenu` | `boolean` | `true` | Menu button on each header, and right-click on a header. |
+| `userColumns` | `boolean` | `false` | Adds Add column, Duplicate column and Remove column to the column menu (keys `addColumn`, `duplicateColumn`, `removeColumn`, with `separatorColumns` before them). See [Adding, duplicating and removing columns](#adding-duplicating-and-removing-columns). React only. |
 | `enableColumnTotals` | `boolean` | `false` | Adds a Total entry (key `columnTotal`, with `separatorTotal` before it) to the column menu. It lists the functions that suit the column, with the current one ticked: for a numeric column sum, average, min, max, count, median, standard deviation, variance, range and distinct count, for any other count, distinct count and unique values. The names of the first five are the status bar's `sum`, `avg`, `min`, `max` and `count`. It sets what the column shows on group rows, totals rows and the grand total. Shown only when grouping, `groupTotals`, `grandTotal` or an aggregating tree shows totals, and not for server-side rows or a pivot. Calls `engine.setColumnAggFunc`. |
 | `enableCharts` | `boolean` | `true` | Shows the Chart toolbar button and the "Chart selection" menu entry. |
 | `enableRowSelection` | `boolean` | `false` | Adds a checkbox column. 38 px wide. The checkbox is disabled for a row `isRowSelectable` refuses, and the header box is left out in `selectionMode: 'single'`. |
@@ -137,6 +138,9 @@ Formulas, Excel and PDF export, menus, charts and the searchable drop-down edito
 | `onDensityChange` | `(density: GridDensity) => void` | none | After a user steps to another density with the toolbar button. |
 | `showDensityToggle` | `boolean` | `false` | Adds a toolbar button that shows the density and steps standard, compact, comfortable. The change is announced. |
 | `columnOverscan` | `number \| 'all'` | `2` | Columns drawn left and right of the visible ones. `'all'` draws every column, so keep it for few columns. The React grid only. |
+| `pinnedMaxWidth` | `number \| { left?: number; right?: number }` | none | The most width, in pixels, a pinned area takes. Pinned columns that come to more scroll inside it. One number holds both areas. See [Pinned areas](#pinned-areas). React only, and not in right-to-left grids. |
+| `resizablePinnedAreas` | `boolean` | `false` | Draws a handle on the inner edge of each pinned area, in the header. Drag it to set the width, double click to collapse or open the area. See [Pinned areas](#pinned-areas). React only. |
+| `onPinnedAreaChange` | `(event: PinnedAreaChangeEvent) => void` | none | A pinned area was resized or collapsed, by its handle or `api.setPinnedArea`. The event is `{ side: 'left' \| 'right', width: number \| null, collapsed: boolean }`. |
 | `enableRowPinning` | `boolean` | `false` | Adds Pin to top and Pin to bottom to the row menu (Unpin all rows too, once any row is pinned), and a menu on a pinned row with Unpin row. Acts on the selected rows when the row is selected. See [Pinning rows](#pinning-rows). |
 | `pinSelectedRows` | `'top' \| 'bottom'` | none | Selected rows stay pinned to the top or bottom while they are selected. Unselecting a row in the pinned zone puts it back. |
 | `onRowsPinned` | `(params: { rowIds: RowId[]; position: 'top' \| 'bottom' \| null }) => void` | none | After a user pins or unpins rows with the menu. `null` means unpinned. |
@@ -232,6 +236,7 @@ Formulas, Excel and PDF export, menus, charts and the searchable drop-down edito
 | `onColumnPinned` | `(event: ColumnPinnedEvent) => void` | none | A column is pinned or unpinned. |
 | `onColumnVisibilityChanged` | `(event: ColumnVisibilityEvent) => void` | none | A column is hidden or shown. |
 | `onColumnRenamed` | `(event: ColumnRenamedEvent) => void` | none | A column's title changes: the user renames it, `engine.setColumnTitle` is called, or new `columns` come with another title. The event is `{ colKey, title, previousTitle }`. See [Renaming columns](#renaming-columns). |
+| `onColumnsEdited` | `(event: ColumnsEditedEvent) => void` | none | A user column was added, duplicated or removed, from the menu, the api or by undo and redo. The event is `{ kind: 'added' \| 'duplicated' \| 'removed', colKey, copyOf? }`. See [Adding, duplicating and removing columns](#adding-duplicating-and-removing-columns). |
 | `onColumnDragOutside` | `(event: ColumnDragOutsideEvent) => void` | none | A column header is dropped outside the grid. The event is `{ colKey, clientX, clientY }`. It is sent with or without `dragToHide`. Mouse and pen only. |
 | `columnDragImage` | `(params: { column: ColumnDef<T> }) => HTMLElement \| string \| null \| undefined` | none | The picture shown under the pointer while a header is dragged, in place of the browser's. Text is drawn in a small label. An element is used as it is, and does not need to be in the page. `null` keeps the browser's picture. Mouse and pen only. |
 | `undoColumnChanges` | `boolean` | `false` | Records resizing, moving, pinning, hiding and showing columns as undo steps. See [Undoing column changes](#undoing-column-changes). |
@@ -245,7 +250,7 @@ Formulas, Excel and PDF export, menus, charts and the searchable drop-down edito
 | `cellNotes` | `CellNote[]` | none | Notes on cells, each `{ rowId, colKey, text }`. A cell with a note has a coloured corner, a tooltip and an `aria-description`. Controlled with `onCellNotesChange`. With only `cellNotes` it is applied again when it changes by value. |
 | `onCellNotesChange` | `(notes: CellNote[], change: { rowId: RowId; colKey: ColumnKey; text: string \| null }) => void` | none | A note is added, changed or removed. `notes` is the whole list. `change` names the note that moved, and its `text` is `null` for a removed note. |
 | `enableCellNotes` | `boolean` | `false` | Adds Add note, Edit note and Delete note to the cell menu, and opens the note editor with Shift+F2 on the active cell. Notes in `cellNotes` are drawn whatever this is set to. |
-| `mergedCells` | `CellMerge[]` | none | Cells drawn as one. Each is `{ rowId, colKey, rowSpan, colSpan }`, with the top left cell named and the block running over the rows and columns that follow it in the current view. Covered cells keep their data and are not drawn. Controlled with `onMergedCellsChange`. With only `mergedCells` it is applied again when it changes by value. An XLSX export with `mergeCells` on writes them as merged cells. A grid with merges draws every centre column, as one with `colSpan` does. Not used in server-side mode. |
+| `mergedCells` | `CellMerge[]` | none | Cells drawn as one. Each is `{ rowId, colKey, rowSpan, colSpan }`, with the top left cell named and the block running over the rows and columns that follow it in the current view. Covered cells keep their data and are not drawn. Controlled with `onMergedCellsChange`. With only `mergedCells` it is applied again when it changes by value. An XLSX export with `mergeCells` on writes them as merged cells. Column virtualisation stays on: a merged cell whose first column is scrolled out of view is still drawn. Not used in server-side mode. |
 | `onMergedCellsChange` | `(merges: CellMerge[]) => void` | none | The user merged or unmerged cells. `merges` is the whole list. |
 | `enableMergeCells` | `boolean` | `false` | Adds Merge cells and Unmerge cells to the cell menu, for the selected range. |
 | `conditionalFormats` | `ConditionalFormat[]` | none | Rules that style cells by their value. Controlled with `onConditionalFormatsChange`. With only `conditionalFormats` it is applied again when it changes by value. |
@@ -602,6 +607,7 @@ The hook behind this is `useControlledGridState(engine, props)`. The component c
 | `headerTooltip` | `string \| ((params: HeaderParams<T>) => string \| undefined)` | none | The tooltip of the header cell, in place of `description`. A function gets `{ column, context }`. |
 | `description` | `string` | none | Header `title` text. Falls back to `title`. |
 | `renameable` | `boolean` | `false` | Lets the user rename the column: double click its header, or choose Rename column in its menu. See [Renaming columns](#renaming-columns). React only. |
+| `responsive` | `ColumnResponsive` | none | Lets the column give way when the grid is narrow: `{ minWidth?, hide?, priority? }`. See [Responsive columns](#responsive-columns). React only. |
 | `headerSummary` | `ColumnFooter<T>` | none | A value worked out over the rows that pass the filters and shown under the title in the header. It takes the settings of `footer`. See [Column footers](#column-footers). React only. |
 | `valueLabels` | `Record<string, string> \| ((value: unknown) => string \| undefined)` | none | Names for the codes in the column. Cells, the set filter, copy, find and the grid's exports show the label, and a code with no label shows as it is. `valueFormatter` still wins. Sorting, filtering and the stored value keep using the codes. |
 | `exportLabels` | `boolean` | `true` | With `valueLabels`: set `false` to write the codes, not the labels, in exports. |
@@ -762,7 +768,7 @@ type RowMeasurer<T> = (
 
 The core exports the pieces: `isAutoHeightColumn`, `isWrapColumn`, `RowHeightCache`, `rowValueSignature`, `virtualToScrollTop` and `scrollTopToVirtual`. The React package exports `useAutoRowHeight` and `measureRowFromDom`.
 
-Using `colSpan`, `rowSpan` or `autoMergeColumns` switches off column virtualisation, because a span may start off screen. Spans are not resolved in server-side mode.
+Column virtualisation stays on with `colSpan`, `rowSpan` and `autoMergeColumns`. A spanning cell whose first column is scrolled out of view is drawn too, so the widest `colSpan` sets how many extra columns a row draws. The element still draws every centre column in a grid with spans. Spans are not resolved in server-side mode.
 
 Validators return `ValidationResult \| boolean \| string`. `true`, `undefined` and `null` pass. `false` fails with the message "Invalid value for <title>". A string fails with that message. An object fails when `valid` is `false` and may set `severity: 'warning'`. A validator that throws is treated as a failure. Validation runs over all rows on mount, whenever the `rows` or `columns` prop changes identity, and after each committed edit, paste, fill, clear, undo and redo. Changes made directly through `engine` calls such as `applyTransaction` do not trigger it.
 
@@ -1321,7 +1327,7 @@ Changes that are refused or invalid are left out and the rest are written. `ok` 
 Keys of the cell menu: `copy`, `copyWithHeaders`, `cut`, `paste`, `clearCells`, `insertRowAbove`, `insertRowBelow`, `deleteRows`, `chartRange`, `pivotShowRecords`, `exportXlsx`, `exportCsv`, and the separators `separatorRows`, `separatorPivot`, `separatorChart`, `separatorExport` and `separatorCustom`. Entries are present only when they apply: the row entries are missing for group rows and server-side data, and `chartRange` needs `enableCharts`.
 Keys of the cell menu: `copy`, `copyWithHeaders`, `copyRows`, `cut`, `paste`, `clearCells`, `insertRowAbove`, `insertRowBelow`, `deleteRows`, `chartRange`, `exportXlsx`, `exportCsv`, and the separators `separatorRows`, `separatorChart`, `separatorExport` and `separatorCustom`. Entries are present only when they apply: the row entries are missing for group rows and server-side data, and `chartRange` needs `enableCharts`.
 
-Keys of the column menu: `sortAsc`, `sortDesc`, `clearSort`, `pinLeft`, `pinRight`, `unpin`, `autosizeColumn`, `autosizeAll`, `renameColumn` (only for a `renameable` column), `groupBy`, `ungroup`, `hideColumn`, and the separators `separatorSort`, `separatorSize`, `separatorGroup` and `separatorHide`.
+Keys of the column menu: `sortAsc`, `sortDesc`, `clearSort`, `pinLeft`, `pinRight`, `unpin`, `autosizeColumn`, `autosizeAll`, `renameColumn` (only for a `renameable` column), `addColumn`, `duplicateColumn` and `removeColumn` (with `userColumns`, after `separatorColumns`), `groupBy`, `ungroup`, `hideColumn`, and the separators `separatorSort`, `separatorSize`, `separatorGroup` and `separatorHide`.
 
 A submenu opens with a click, the pointer, Enter, Space or the arrow key that points away from the start edge: Right in a left-to-right grid and Left in a right-to-left grid. The other arrow, or Escape, closes it and puts focus back on its parent entry. A submenu opens beside its parent, switches sides and moves up or down to stay on screen. Menus use the ARIA menu pattern: `role="menu"`, `role="menuitem"`, and `aria-haspopup`, `aria-expanded` and `aria-controls` on entries with a submenu. See [Keyboard](./KEYBOARD.md).
 
@@ -1515,6 +1521,34 @@ expect(getGridCellText(container, 7, 'name')).toBe('Ada');
 
 A column with `renameable: true` turns its header title into a box on a double click, and its menu gets Rename column. Enter or leaving the box saves, Escape cancels, and empty text goes back to the column's own title. The name is the column's `title` everywhere, which includes the header, menus, aria labels and exports. It is kept when `columns` change and is saved by `serializeState` as `columnTitles`. `onColumnRenamed` reports it. `onBeforeAction` is asked first, as `'columnRename'`. A double click also sorts twice, because it is two clicks, so give a renameable column `sortable: false` or use the menu where that matters. `engine.setColumnTitle` renames any column from code.
 
+### Adding, duplicating and removing columns
+
+With `userColumns`, the column menu gets Add column, Duplicate column and Remove column. The same is done from code, for any engine, with `addColumn(engine, options)`, `duplicateColumn(engine, colKey, options)` and `removeColumn(engine, colKey)`, which give promises because the code loads when first used. The React `api` has the same three methods without the engine.
+
+- `addColumn` makes an empty, editable and renameable column that keeps its values in the rows, under its key. Options: `key` (made up as `column1`, `column2` when left out or taken), `title`, `dataType` (text when left out), `width`, `after` (a column key, last when left out) and `initialValue` (written to every row). It resolves with the key.
+- `duplicateColumn` copies a column, its values and its place beside it. A column worked out by a `valueGetter` is copied as it is, without values. Options: `key` and `title` (the source's title and " copy" when left out). It resolves with the new key, or null when the column is not there.
+- `removeColumn` takes a column away, whether the app gave it or a user added it. Its values stay in the rows. Sorting, filters and grouping on it are dropped, and undo does not bring them back. Removing a user column removes its copies. It resolves with false when the column is not there.
+
+Each call is one undo step, which brings the column back in its place. The columns the app gives in `columns` keep their definitions: user columns are added after them each time `columns` are set, and removed columns stay removed. `serializeState` saves them as `columnEdits`, which is `{ added: UserColumnSpec[], removed: ColumnKey[] }`. A `UserColumnSpec` is `{ key, title?, dataType?, width?, copyOf? }`. `restoreState` reads it, leaves out what is not valid and reports it in `dropped`. The values live in the rows, so save the rows to keep them. `engine.getColumnEdits()` gives the edits, or null, and `engine.setColumnEdits(edits)` sets them without undo. `onColumnsEdited` reports changes. Not for server-side grids, which have no rows here to hold the values.
+
+### Responsive columns
+
+`responsive` on a column lets it give way when the grid is narrow. The grid's own width is used, as the grid measures it, so a grid in a narrow panel reacts too. `ColumnResponsive` is:
+
+| Field | Type | Description |
+| --- | --- | --- |
+| `minWidth` | `number` | The column leaves the grid while the grid is narrower than this many pixels. |
+| `hide` | `boolean` | Hides the column for good while it is left out. Without it the column is collapsed: its value shows in the row's detail. |
+| `priority` | `number` | Leaves columns out, highest number first, until the rest fit the grid. 0 or missing means the column is never left out for lack of room. When numbers repeat, the column further along goes first. |
+
+A column that is left out is not in `visibleColumns`, so cell positions, keyboard moves and selection follow the columns on show. What the user hid, and what `serializeState` saves, are not touched. Columns that are collapsed are listed, with their titles and formatted values, in a detail row under each row, which a toggle in the first column opens. The grid turns detail rows on for this, unless the app has them on. When the app has `renderDetailRow` too, the collapsed columns come first and the app's content follows. The rules run in a part that loads when a column has `responsive`. `responsiveColumns(columns, gridWidth, available, widthOf, skip)` from core works out the same for your own use. React only.
+
+### Pinned areas
+
+A pinned area is the group of columns pinned to one side. `pinnedMaxWidth` holds each area to a width. Pinned columns that come to more scroll inside it: with the wheel sideways or with Shift, and to the active cell when the keyboard moves into the area. The centre then starts where the area ends.
+
+`resizablePinnedAreas` draws a handle on the inner edge of each area, in the header. Drag it to set the width of the area, up to its columns. Arrow keys move it 16 pixels. A double click, or Enter, collapses the area, and does the same again to open it. A collapsed area shows none of its columns and the handle stays. `api.setPinnedArea(side, { width, collapsed })` does the same from code: `width` is pixels, or null to go back to `pinnedMaxWidth`. `onPinnedAreaChange` reports every change. The widths the user sets are not saved by `serializeState`. The group header bands above a pinned area are not cut to the area. Not in right-to-left grids, where `pinnedMaxWidth` is ignored. React only.
+
 ### Undoing column changes
 
 `undoColumnChanges` records resizing, moving, pinning, hiding and showing columns as steps in the same history as cell edits, so Ctrl+Z, `undo` and the toolbar put the layout back. A drag of a resize handle is one step, as width changes of one column less than a second apart are merged. A move that also changes the zone of a column is one step. Changes made while `columns` are replaced, and the changes undo and redo make, are not recorded. The history is shared, so a column change ends any redo of earlier cell edits. Outside React, call `trackColumnHistory(engine)`. It returns a `ColumnHistoryTracker`, which is `{ dispose }`. Width changes of one column less than a second apart make one step.
@@ -1649,6 +1683,10 @@ With `enableFind`, Ctrl or Cmd+F while the grid has focus opens a small bar over
 | `exportAs` | `(format: ExportFormat, filenameOrOptions?: string \| ExportOptions) => Promise<void>` | Downloads a file. A string is the filename without extension, default `grid-export`. With no options it exports all processed rows, not only the current page, and the visible columns. Pass `ExportOptions` to choose rows and columns. See [Choosing what to export](#choosing-what-to-export). CSV uses formatted values. The XLSX sheet is named `Data`. | The format `'xml2003'` writes the older Excel XML, as `.xml`, from values: a formula is written as what it computes.
 | `importFile` | `(file: Blob, options?: GridImportOptions<T>) => Promise<GridImportResult<T>>` | Reads a CSV, TSV, JSON or XLSX file, or an `.xls` or `.xlsb` file with `options.readers`, into the grid's rows. The `fileImport` options are the defaults. Rejects when the file cannot be read, no header matches a column, or the grid is read only or fed by a server. See [Importing a file](#importing-a-file). || `autoSizeColumns` | `(colKeys?: string[], options?: AutoSizeOptions) => void` | Fits columns to content. Omit `colKeys` to fit every visible column. `options` overrides the grid's `autoSizeOptions` for this call. Measures the header and up to 300 visible rows plus pinned rows. Skips `sparkline`, `progress` and `actions`. Capped at 640 px. |
 | `fitColumns` | `(mode?: 'width' \| 'content') => void` | Fits the columns once. `'width'` scales the columns that can be resized to fill the grid, and `'content'` fits them to what they hold. Without `mode` it uses the grid's `fitColumns`, else `'width'`. Columns the user resized, columns with `flex` and, for `'width'`, columns with `resizable: false` are left alone. The widths are not counted as the user's own. |
+| `addColumn` | `(options?: AddColumnOptions) => Promise<ColumnKey>` | Adds an empty column of the user's. See [Adding, duplicating and removing columns](#adding-duplicating-and-removing-columns). |
+| `duplicateColumn` | `(colKey: ColumnKey, options?: DuplicateColumnOptions) => Promise<ColumnKey \| null>` | Copies a column with its values, beside it. Null when the column is not there. |
+| `removeColumn` | `(colKey: ColumnKey) => Promise<boolean>` | Removes a column, with one undo step. False when the column is not there. |
+| `setPinnedArea` | `(side: 'left' \| 'right', change: { width?: number \| null; collapsed?: boolean }) => void` | Sets the width of a pinned area or collapses it. See [Pinned areas](#pinned-areas). |
 | `exportAs` | `(format: ExportFormat, filename?: string) => Promise<void>` | Downloads a file. Filename without extension, default `grid-export`. Exports all processed rows, not only the current page, and the visible columns. CSV uses formatted values. The XLSX sheet is named `Data`. |
 | `startEditing` | `(rowIndex: number, colIndex: number) => void` | Opens the editor if the cell is editable. Boolean and sparkline cells never open an editor. |
 | `editRecord` | `(rowId: RowId) => void` | Opens the record form for a row. See [Edits that wait](#edits-that-wait). |
@@ -1873,7 +1911,7 @@ These never enter the undo stack:
 
 ### SerializedGridState
 
-Returned by `serializeState`. Fields: `version` (currently `2`), `columnOrder`, `columnWidths`, `hiddenColumns`, `pinnedColumns`, `sortModel`, `filters`, `compoundFilter`, `quickSearch`, `pagination`, `grouping`, `treeData` (`expandedIds`, `defaultExpanded`, `expandLevel`), `columnTotals`, `columnTitles` (only when a column was renamed) and `pivot`. `pivot` is a `SerializedPivotConfig`, which is `PivotConfig` without `processColumn`, so the snapshot survives `structuredClone` and JSON. It does not include selection, expanded master rows or the rows. `restoreState` accepts older versions and reports a newer one in `dropped`, applying the parts it knows.
+Returned by `serializeState`. Fields: `version` (currently `2`), `columnOrder`, `columnWidths`, `hiddenColumns`, `pinnedColumns`, `sortModel`, `filters`, `compoundFilter`, `quickSearch`, `pagination`, `grouping`, `treeData` (`expandedIds`, `defaultExpanded`, `expandLevel`), `columnTotals`, `columnTitles` (only when a column was renamed), `columnEdits` (only when users added, duplicated or removed a column) and `pivot`. `pivot` is a `SerializedPivotConfig`, which is `PivotConfig` without `processColumn`, so the snapshot survives `structuredClone` and JSON. It does not include selection, expanded master rows or the rows. `restoreState` accepts older versions and reports a newer one in `dropped`, applying the parts it knows.
 
 ## GridState
 
@@ -2139,6 +2177,8 @@ While a held value exists, the grid keeps the editor's text. When the editor clo
 | `toggleGroupExpanded` | `(groupKey: string) => void` | Flips one group. |
 | `setColumnTitle` | `(colKey: ColumnKey, title: string \| null) => void` | Gives a column a title of the user's, over `title` and `headerValueGetter`. `null` or empty text goes back to them. Kept when the columns are set again, and saved by `serializeState` as `columnTitles`. |
 | `getColumnTitles` | `() => Record<ColumnKey, string>` | The titles set with `setColumnTitle`. The same object until one changes. |
+| `getColumnEdits` | `() => ColumnEdits \| null` | The columns users added, duplicated and removed, or null while there are none. The same object until they change. |
+| `setColumnEdits` | `(edits: ColumnEdits \| null) => void` | Sets those columns over the app's, without an undo step. Kept when the columns are set again. Use `addColumn`, `duplicateColumn` and `removeColumn` for undo. |
 | `setColumnAggFunc` | `(colKey: ColumnKey, aggFunc: AggregationFnName \| null \| undefined) => void` | Sets the total a column shows on group rows, totals rows and the grand total, over the column's own `aggFunc`. `null` shows none, `undefined` goes back to the column's own. The choice is kept when the columns are set again, and is saved by `serializeState` as `columnTotals`. |
 | `expandAll` | `() => void` | Opens every group, or every tree node when tree data is on. Forgets what the user opened or closed before. Does nothing for server-side groups, whose keys are not all known. |
 | `collapseAll` | `() => void` | Closes every group or tree node. |
@@ -3519,6 +3559,7 @@ The element does not have these React grid features:
 
 - Renaming from the header or menu (`renameable`, `onColumnRenamed`), `headerStyle`, `headerSummary`, `headerTooltipRenderer`, `columnDragImage`, `onColumnDragOutside` and `undoColumnChanges`. The engine side works: `setColumnTitle`, `headerValueGetter`, `headerClass` and `headerTooltip` as functions, `valueLabels` and `trackColumnHistory`.
 
+- Adding, duplicating and removing columns from the menu and `api` (`userColumns`, `onColumnsEdited`), responsive columns (`responsive`), and pinned areas that scroll, resize and collapse (`pinnedMaxWidth`, `resizablePinnedAreas`, `onPinnedAreaChange`, `api.setPinnedArea`). The engine side of the first works: `addColumn`, `duplicateColumn`, `removeColumn` and `columnEdits` in `serializeState`.
 - The headless parts (`@cobalt-grid/react/parts`) and the developer tools panel. `linkGrids` and `engine.refreshRows` work on its engine. Its option `trackDataMutations` is not read from an attribute.
 - Row drag (`enableRowDrag`).
 - The column options `editInPlace` and `editorPlacement`.
@@ -3811,6 +3852,10 @@ The chart, Kanban, Gantt and calendar keys also apply when those components are 
 | `autosizeColumn` | Autosize this column |
 | `autosizeAll` | Autosize all columns |
 | `renameColumn` | Rename column |
+| `addColumn` | Add column |
+| `duplicateColumn` | Duplicate column |
+| `removeColumn` | Remove column |
+| `pinnedAreaSplitter` | Resize pinned columns |
 | `groupBy` | Group by |
 | `ungroup` | Remove grouping |
 | `hideColumn` | Hide column |
