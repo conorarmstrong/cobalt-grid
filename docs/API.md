@@ -49,7 +49,7 @@ Related pages: [Getting started](GETTING_STARTED.md), [Architecture](ARCHITECTUR
 | `@cobalt-grid/react/styles.css` | CSS | Required. All grid styling and the `--cg-*` variables. |
 | `@cobalt-grid/web-components` | `index.ts` | `CobaltGridElement`, `defineCobaltGridElement`, `WebComponentTheme`, `LocaleText`. Importing the package registers `<cobalt-grid>`. |
 | `@cobalt-grid/core/filter-sql` | `filter-sql.ts` | `createFilterModel`, `filterModelToAst`, `filterModelToSql`, `filterAstToSql`, `FilterModelError` and their types. Turns the grid's filters into a parameterised SQL WHERE clause. Its own entry, so a page that does not build queries never downloads it. See [Filter model and SQL](#filter-model-and-sql). |
-| `@cobalt-grid/core/data-worker` | `data-worker.ts` | The module a Web Worker runs for `sortWorker`. See [Sorting in a worker](#sorting-in-a-worker). |
+| `@cobalt-grid/core/data-worker` | `data-worker.ts` | The module a Web Worker runs for `sortWorker`. See [Sorting, filtering and grouping in a worker](#sorting-filtering-and-grouping-in-a-worker). |
 | `@cobalt-grid/core/legacy-excel` | `legacy-excel.ts` | `importFromXls`, `importFromXlsb` and `importFromExcelFile`, the readers of the older Excel files. Its own entry, so a page that does not read those files never downloads them. See [Older Excel files](#older-excel-files). |
 
 | `@cobalt-grid/vue`, `@cobalt-grid/svelte`, `@cobalt-grid/solid`, `@cobalt-grid/preact`, `@cobalt-grid/angular`, `@cobalt-grid/lit` | `index.ts` | Thin wrappers over `<cobalt-grid>`. See [Framework packages](#framework-packages). |
@@ -570,7 +570,7 @@ interface RemoteCursor {
 | `rowOverscan` | `number \| 'all'` | `6` | Live. Rows drawn above and below the visible ones. A larger number draws more at once and shows fewer blank rows in a fast scroll. `'all'` draws every row and turns row virtualization off, so keep it for small sets. See [Scrolling](#scrolling). |
 | `sortTypes` | `Record<string, (a, b, rowA, rowB) => number>` | none | Live. Your own named sort types. A column picks one with `sortType`. See [Sort types and the step after sorting](#sort-types-and-the-step-after-sorting). |
 | `postSort` | `(rows: GridRow<T>[], context: PostSortContext<T>) => GridRow<T>[]` | none | Live. Runs after sorting and gives back the rows in the order to show. See [Sort types and the step after sorting](#sort-types-and-the-step-after-sorting). |
-| `sortWorker` | `SortWorkerOptions` | none | Sorts large row sets in a Web Worker. See [Sorting in a worker](#sorting-in-a-worker). |
+| `sortWorker` | `SortWorkerOptions` | none | Sorts large row sets in a Web Worker, and with `filter` and `group` filters and groups them there too. See [Sorting, filtering and grouping in a worker](#sorting-filtering-and-grouping-in-a-worker). |
 | `selectionMode` | `'single' \| 'multiple'` | `'multiple'` | Live. `'single'` keeps at most one row selected. See [Row selection](#row-selection). |
 | `isRowSelectable` | `(row: GridRow<T>) => boolean` | none | Live. Return `false` to stop a row being selected. See [Row selection](#row-selection). |
 | `enableFormulas` | `boolean` | on | Live. Formula evaluation is skipped only when this is exactly `false`. |
@@ -1553,32 +1553,48 @@ With `searchOptions: { rank: true }`, the rows that match a quick search are ord
 
 A column with `cacheValue: true` keeps what its `valueGetter` (or `expression`) gives for each row until that row changes. Sorting, filtering, drawing and export then read it from memory. An edit replaces the row, so only that row is worked out again. Use it only when the value depends on the row alone. A value that reads other rows, a `context` that changes without `setContext`, or anything outside the grid goes stale, so call `engine.invalidateCaches()` after such a change. It pays when the getter costs more than about a microsecond: `scripts/benchmark.mjs` sorts and filters 100,000 rows four times on a getter of about that cost and takes 280 ms without it and 120 ms with it. A getter that costs less is faster without the cache.
 
-### Sorting in a worker
+### Sorting, filtering and grouping in a worker
 
-`sortWorker` moves a sort of a large row set off the page. Opt in with a worker that runs `@cobalt-grid/core/data-worker`:
+`sortWorker` moves the sort of a large row set off the page, and with `filter` and `group` its filters and groups too. Opt in with a worker that runs `@cobalt-grid/core/data-worker`:
 
 ```ts
 const worker = () => new Worker(new URL('@cobalt-grid/core/data-worker', import.meta.url), { type: 'module' });
-<CobaltGrid rows={rows} columns={columns} sortWorker={{ worker, minRows: 50000 }} />
+<CobaltGrid rows={rows} columns={columns} sortWorker={{ worker, minRows: 50000, filter: true, group: true }} />
 ```
 
 | Option | Type | Description |
 | --- | --- | --- |
 | `worker` | `Worker \| (() => Worker)` | The worker, or a function that makes it. |
 | `minRows` | `number` | The fewest rows worth sending away. Default 50000. |
+| `filter` | `boolean` | Also filter and search in the worker. Default `false`. |
+| `group` | `boolean` | Also work out groups and their aggregates in the worker. Default `false`. |
 
-The sort goes to the worker when there are at least `minRows` rows and every sorted column reads a field with the built-in order: no `valueGetter`, `comparator`, `sortType`, `tags` or `masked` type. Anything else sorts on the page as before, and so does a sort after the worker fails or the rows cannot be copied to it. The rows go to the worker once, and again when the rows being sorted change, such as after a filter. The sorted order comes back as a list of positions.
+State updates are asynchronous in this mode. After `setSortModel`, `setFilters`, `setQuickSearch` or `setGrouping` the setting changes at once, but the rows keep their last order, filter and groups until the worker answers, and the grid draws again then. Code that reads `visibleRows` or `filteredRowCount` straight after the call sees the old rows. The default is the synchronous path, and any job the worker cannot take runs on the page as before.
 
-State updates are asynchronous in this mode. After `setSortModel` the sort model changes at once, but the rows keep their last order until the worker answers, and the grid draws again then. Code that reads `visibleRows` straight after `setSortModel` sees the old order. The default is the synchronous sort. Filtering, grouping and the step after sorting stay on the page. A later version could run filters and grouping in the worker as well, and keep the row data there between sorts.
+A job goes to the worker when there are at least `minRows` rows and every column it reads has a plain field and the built-in behaviour:
 
-Measured with `node scripts/bench-sort-worker.mjs 1000000` on 1,000,000 rows of three fields, in Node with a worker thread. Milliseconds the main thread was blocked, and until the sorted rows were in place:
+- Sort: no `valueGetter`, `comparator`, `sortType`, `tags` or `masked` type in the sorted columns.
+- Filter: also no `valueFormatter`, `filterTest`, `isBlank` or `valueLabels` function, for the filtered columns, or for every column when there is a quick search. No `externalFilter` or `isBlank` grid option, and no fuzzy search. A column setting that is a function and does not affect what a cell holds is left out of the copy sent to the worker.
+- Group: group columns with no `groupBy`, the same plain columns, and aggregate columns whose `aggFunc` is a name and that have no `totalAs`. `groupOrder`, `groupComparator`, `groupFilter`, `hideSingleRowGroups`, `groupTotals` and the open and closed state still run on the page, from the groups the worker made.
 
-| Sort | On the page | Worker, first sort | Worker, later sorts |
+The rows go to the worker once, and again when the rows being worked on change, such as after an edit. An answer to a filter or a sort is a list of positions in rows the worker holds already, so a sort of the rows that match, and a grouping of the rows that match and are sorted, send no rows. The worker does the bucketing and the aggregates of a grouping, and the page builds the group rows from the answer. If the rows cannot be copied to the worker, or a setting of a job cannot, that job stays on the page.
+
+While a new answer is on its way, a filter shows its last result, or all the rows before there is one, and grouping shows its last groups, or the rows ungrouped.
+
+Measured with `node scripts/bench-sort-worker.mjs 1000000` on 1,000,000 rows of four fields, in Node with a worker thread. Milliseconds the main thread was blocked by the call, then until the rows were in place, which includes the time the main thread spent taking the answer in:
+
+| Job | On the page, blocked | Worker, blocked | Worker, until placed (taking the answer in) |
 | --- | --- | --- | --- |
-| A number column | 246 blocked | 577 blocked, 1741 until placed | 6 blocked, 410 until placed |
-| A text column | 486 blocked | 550 blocked, 1747 until placed | 9 blocked, 410 until placed |
+| Sort, a number column, first | 174 | 408 | 1261 (18) |
+| Sort, a number column, later | 174 | 5 | 273 (11) |
+| Sort, a text column, first | 242 | 374 | 1259 (15) |
+| Sort, a text column, later | 242 | 7 | 296 (13) |
+| Filter, a number, half the rows match, first | 29 | 368 | 1016 (5) |
+| Sort the rows that match | 95 | 2 | 147 (7) |
+| Group the rows that match by region, closed | 194 | 6 | 299 (2) |
+| Filter, a second condition on text | 98 | 2 | 180 (1) |
 
-The first sort pays for copying the rows to the worker, which blocks the page for about as long as the sort itself would. After that the page is free while the worker sorts, and a sort blocks it for under 10 ms. Use it for grids that are sorted again and again, and not for a single sort. A browser copies rows at a similar speed.
+The first job pays for copying the rows to the worker, which blocks the page for longer than a quick filter would take on the page. After that the page is free while the worker works. A number filter that takes 30 ms on the page is not worth sending away, so use the worker for rows you filter and sort more than once, and for text and compound filters.
 
 ### Scrolling
 
