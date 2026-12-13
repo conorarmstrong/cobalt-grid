@@ -1,0 +1,27 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "cobalt-grid-dash"
+version = "1.6.5"
+description = "Cobalt Grid as a Dash component"
+readme = "README.md"
+license = { text = "MIT" }
+authors = [{ name = "Conor Armstrong" }]
+requires-python = ">=3.9"
+dependencies = ["dash>=2.9"]
+keywords = ["dash", "plotly-dash", "data-grid", "spreadsheet"]
+
+[project.urls]
+Homepage = "https://github.com/conorarmstrong/cobalt-grid#readme"
+Repository = "https://github.com/conorarmstrong/cobalt-grid"
+
+[tool.setuptools]
+include-package-data = true
+
+[tool.setuptools.packages.find]
+include = ["cobalt_grid_dash*"]
+
+[tool.setuptools.package-data]
+cobalt_grid_dash = ["*.js", "*.map", "*.json", "*.py"]
