@@ -19,17 +19,15 @@ export interface SpreadHost<T> {
 const places = (n: number) => (String(n).split('.')[1] ?? '').length;
 
 /**
- * Splits a number into `weights.length` parts that add up to it, each rounded to `decimals`. The last
- * part takes the rounding, so the parts always add up to the total.
+ * Splits a number into parts in the ratio of `weights`, each rounded to `decimals`. The last part
+ * takes the rounding, so the parts always add up to the total.
  */
 export function splitTotal(total: number, weights: number[], decimals: number): number[] {
-  const scale = 10 ** decimals;
+  const k = 10 ** decimals;
   const sum = weights.reduce((a, b) => a + b, 0);
-  const shares = weights.map((w) => (sum === 0 ? 1 / weights.length : w / sum));
   let used = 0;
-  return shares.map((share, i) => {
-    if (i === shares.length - 1) return Math.round((total - used) * scale) / scale;
-    const part = Math.round(total * share * scale) / scale;
+  return weights.map((w, i) => {
+    const part = Math.round((i === weights.length - 1 ? total - used : total * (sum === 0 ? 1 / weights.length : w / sum)) * k) / k;
     used += part;
     return part;
   });
@@ -41,21 +39,17 @@ export function splitTotal(total: number, weights: number[], decimals: number): 
  * checks with source `'spread'`, and one refusal stops the whole edit.
  */
 export function spreadGroup<T>(host: SpreadHost<T>): SpreadOutcome {
-  const { engine, hook, row, col } = host;
-  const total = host.value;
+  const { engine, hook, row, col, value: total } = host;
   if (typeof total !== 'number' || !Number.isFinite(total)) return { status: 'blocked', message: host.unreadable };
   const s = engine.getState();
   const leaves = engine.getGroupRows(row);
   const open = leaves.filter((r) => isCellEditable(col, r, s.treeData, s.readOnly));
   if (open.length === 0) return { status: 'refused' };
-  const num = (r: GridRow<T>) => {
-    const v = Number(getCellValue(r, col));
-    return Number.isFinite(v) ? v : 0;
-  };
-  const fixed = leaves.reduce((a, r) => (open.includes(r) ? a : a + num(r)), 0);
-  const target = total - fixed;
+  const num = (r: GridRow<T>) => Number(getCellValue(r, col)) || 0;
   const current = open.map(num);
-  const decimals = (col as ColumnDef<T> & { editDecimals?: number }).editDecimals ?? Math.max(0, ...current.map(places), places(total));
+  // What the rows the user cannot edit hold stays, and the rest take what is left
+  const target = total - leaves.reduce((a, r) => (open.includes(r) ? a : a + num(r)), 0);
+  const decimals = (col as { editDecimals?: number }).editDecimals ?? Math.max(places(total), ...current.map(places));
   // Shares of a total with a negative row are meaningless, so that group splits evenly
   const proportional = col.spreadGroupEdit !== 'even' && current.every((v) => v >= 0);
   const parts = splitTotal(target, proportional ? current : current.map(() => 1), decimals);

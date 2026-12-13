@@ -126,16 +126,6 @@ export interface ApplyEditsOptions {
   validate?: boolean;
   /** The name of the undo step. Default `'Bulk Edit'`. */
   undoLabel?: string;
-  /** With `true`, one refused or invalid change stops the whole call and nothing is written. Default `false`: the other changes are written. */
-  atomic?: boolean;
-}
-
-/** What `applyEdits` did. */
-export interface ApplyEditsResult extends CellEditsResult {
-  /** How many cells were written. Changes that held the value already are not counted. */
-  applied: number;
-  /** Changes that named a row or column the grid does not have */
-  missing: number;
 }
 
 export interface UseCobaltGridResult<T = Record<string, unknown>> {
@@ -200,10 +190,10 @@ export interface UseCobaltGridResult<T = Record<string, unknown>> {
    * Writes cells from code as one undoable step, one audit entry and one `onCellValueChanged` with
    * source `'api'`. By default each change goes through the same checks as a user edit, and
    * the ones that fail are left out and reported in `refused` and `invalid`. `ok` is true when nothing
-   * was refused or invalid. Formulas typed as A1 text are bound as in the editor. Needs no edit to be
-   * open. Column `onEditCascade` does not run.
+   * was refused or invalid. Formulas typed as A1 text are bound as in the editor. Column
+   * `onEditCascade` does not run.
    */
-  applyEdits: (changes: { rowId: RowId; colKey: ColumnKey; value: unknown }[], options?: ApplyEditsOptions) => ApplyEditsResult;
+  applyEdits: (changes: { rowId: RowId; colKey: ColumnKey; value: unknown }[], options?: ApplyEditsOptions) => CellEditsResult;
   /** Fills a range. The result counts cells left out by `onBeforeCellChange` or `invalidEdits` as `skipped`. */
   applySmartFill: (sourceRange: CellRange, targetRange: CellRange) => PasteResult;
   /**
@@ -825,113 +815,36 @@ export function useCobaltGrid<T = Record<string, unknown>>(
     [bindEntry, engine]
   );
 
-  const commitCellEdit = useCallback(
-    (rowId: RowId, colKey: ColumnKey, typedValue: unknown, label = 'Cell Edit', source: CellChangeSource = 'edit'): EditOutcome => {
-      const s = engine.getState();
-      const row = engine.getRowById(rowId);
-      const col = s.columns.find((c) => c.key === colKey);
-      if (!row || !col) return { status: 'unchanged' };
-
-      let nextValue = bindEntry(typedValue, col);
-      const before = row.formulas?.[col.key] ?? getCellValue(row, col);
-      if (before === nextValue) return { status: 'unchanged' };
-      // An unchanged formula shown as A1 text binds to what is already stored
-      if (stable && col.formulas !== false && typeof nextValue === 'string' && nextValue.startsWith('=')) {
-        sheet.setData(s.rawRows, s.columns);
-        if (sheet.stored(row, col) === nextValue) return { status: 'unchanged' };
-      }
-
-      // With a cascade, the app is asked once the whole edit is known to go ahead
-      const cascades = col.onEditCascade !== undefined;
-      const gated = gateCellChanges([{ row, col, before, value: typedValue }], source, !cascades);
-      if (gated.refused.length > 0) return { status: 'refused' };
-      if (gated.invalid.length > 0) {
-        return { status: invalidEditsRef.current === 'revert' ? 'reverted' : 'blocked', message: gated.invalid[0].message };
-      }
-      // Request mode: the app was told, and nothing is written here
-      const first = gated.accepted[0] ?? (cascades ? gated.requested?.[0] : undefined);
-      if (!first) return { status: 'unchanged' };
-      if (first.value !== typedValue) {
-        nextValue = bindEntry(first.value, col);
-        if (before === nextValue) return { status: 'unchanged' };
-      }
-
-      let extra: ReturnType<typeof gateCellChanges<PendingCellEdit<T>>> | null = null;
-      if (cascades) {
-        const others = cascadeEdits([{ row, col, before, value: nextValue }]);
-        if (others.length > 0) {
-          extra = gateCellChanges(others, 'cascade', false);
-          if (extra.refused.length > 0) return { status: 'refused' };
-          if (extra.invalid.length > 0) {
-            return { status: invalidEditsRef.current === 'revert' ? 'reverted' : 'blocked', message: extra.invalid[0].message };
-          }
-        }
-        gated.request?.();
-        extra?.request?.();
-        if (gated.requested) return { status: 'unchanged' };
-      }
-
-      const mutation: CellMutation = { rowId, colKey, before, after: nextValue };
-      const mutations: CellMutation[] = [mutation];
-      if (extra && extra.accepted.length > 0) {
-        for (const e of extra.accepted) {
-          const after = bindEntry(e.value, e.col);
-          if (e.before !== after) mutations.push({ rowId: e.row.id, colKey: e.col.key, before: e.before, after });
-        }
-        if (engine.updateCells(mutations.map((m) => ({ rowId: m.rowId, colKey: m.colKey, value: m.after }))) === 0) return { status: 'unchanged' };
-      } else if (!engine.updateCell(rowId, colKey, nextValue)) {
-        // A server-side source that takes no edits changes nothing
-        return { status: 'unchanged' };
-      }
-      trackUnreadable(mutations, 'after');
-      recordHistory(label, mutations);
-      audit.record({
-        actor: 'user',
-        action: isColumnFormulaEnabled(col, options.enableFormulas !== false) && typeof nextValue === 'string' && nextValue.startsWith('=') ? 'formula-edit' : 'cell-edit',
-        summary: `${label} (${String(rowId)}.${colKey})`,
-        changes: mutations,
-      });
-      runValidation(mutations.map((m) => m.rowId));
-      notifyChanged(mutations, source);
-      return { status: 'applied' };
-    },
-    [audit, bindEntry, cascadeEdits, engine, gateCellChanges, notifyChanged, options.enableFormulas, recordHistory, runValidation, sheet, stable, trackUnreadable]
-  );
-
   /**
-   * The write behind `commitCellEdits` and `applyEdits`. With `partial`, cells that are refused or
-   * invalid are left out and the rest are written. Without it one invalid cell stops the write.
+   * Writes several cells as one step. This is `commitCellEdits`, and `applyEdits` is the `partial` case:
+   * cells that are refused or invalid are left out and the rest are written. Without `partial` one
+   * invalid cell stops the write.
    */
-  const writeCellEdits = useCallback(
+  const commitCellEdits = useCallback(
     (
       edits: { rowId: RowId; colKey: ColumnKey; value: unknown }[],
       label: string,
       confirm: ((mutations: CellMutation[]) => boolean) | undefined,
-      source: CellChangeSource,
-      extra?: { partial?: boolean; validate?: boolean; atomic?: boolean }
-    ): CellEditsResult & { missing: number } => {
+      source: CellChangeSource = 'rowEdit',
+      extra?: { partial?: boolean; validate?: boolean }
+    ): CellEditsResult => {
       const s = engine.getState();
       const pending: PendingCellEdit<T>[] = [];
-      let missing = 0;
       for (const e of edits) {
         const row = engine.getRowById(e.rowId);
         const col = s.columns.find((c) => c.key === e.colKey);
-        if (!row || !col) {
-          missing++;
-          continue;
-        }
+        if (!row || !col) continue;
         const before = row.formulas?.[col.key] ?? getCellValue(row, col);
         if (before === bindEntry(e.value, col)) continue;
         pending.push({ row, col, before, value: e.value });
       }
       // In request mode the app is asked only once the whole edit is known to go ahead
       const gated = gateCellChanges(pending, source, false, extra?.partial ? { mode: 'block', unchecked: extra.validate === false } : undefined);
-      const result: CellEditsResult & { missing: number } = {
+      const result: CellEditsResult = {
         ok: false,
         mutations: [],
         invalid: gated.invalid.map((i) => ({ rowId: i.edit.row.id, colKey: i.edit.col.key, message: i.message })),
         refused: gated.refused.length,
-        missing,
       };
       const mode = extra?.partial ? 'block' : invalidEditsRef.current;
       if (gated.invalid.length > 0 && mode !== 'revert' && !extra?.partial) return result;
@@ -947,7 +860,6 @@ export function useCobaltGrid<T = Record<string, unknown>>(
           if (more.refused.length > 0 || more.invalid.length > 0) return result;
         }
       }
-      if (extra?.atomic && (result.refused > 0 || result.invalid.length > 0)) return result;
       const updates: CellUpdate[] = [];
       const wanted: CellMutation[] = [];
       for (const e of [...base, ...(more?.requested ?? more?.accepted ?? [])]) {
@@ -982,25 +894,63 @@ export function useCobaltGrid<T = Record<string, unknown>>(
     [audit, bindEntry, cascadeEdits, engine, gateCellChanges, notifyChanged, recordHistory, runValidation, trackUnreadable]
   );
 
-  const commitCellEdits = useCallback(
-    (
-      edits: { rowId: RowId; colKey: ColumnKey; value: unknown }[],
-      label: string,
-      confirm?: (mutations: CellMutation[]) => boolean,
-      source: CellChangeSource = 'rowEdit'
-    ): CellEditsResult => {
-      const { missing: _missing, ...result } = writeCellEdits(edits, label, confirm, source);
-      return result;
+  const commitCellEdit = useCallback(
+    (rowId: RowId, colKey: ColumnKey, typedValue: unknown, label = 'Cell Edit', source: CellChangeSource = 'edit'): EditOutcome => {
+      const s = engine.getState();
+      const row = engine.getRowById(rowId);
+      const col = s.columns.find((c) => c.key === colKey);
+      if (!row || !col) return { status: 'unchanged' };
+
+      let nextValue = bindEntry(typedValue, col);
+      const before = row.formulas?.[col.key] ?? getCellValue(row, col);
+      if (before === nextValue) return { status: 'unchanged' };
+      // An unchanged formula shown as A1 text binds to what is already stored
+      if (stable && col.formulas !== false && typeof nextValue === 'string' && nextValue.startsWith('=')) {
+        sheet.setData(s.rawRows, s.columns);
+        if (sheet.stored(row, col) === nextValue) return { status: 'unchanged' };
+      }
+
+      // An edit that cascades is written with the cells it changes, as one step
+      if (col.onEditCascade) {
+        const r = commitCellEdits([{ rowId, colKey, value: typedValue }], label, undefined, source);
+        if (r.refused > 0) return { status: 'refused' };
+        if (r.invalid.length > 0) return { status: invalidEditsRef.current === 'revert' ? 'reverted' : 'blocked', message: r.invalid[0].message };
+        return { status: r.mutations.length > 0 ? 'applied' : 'unchanged' };
+      }
+      const gated = gateCellChanges([{ row, col, before, value: typedValue }], source);
+      if (gated.refused.length > 0) return { status: 'refused' };
+      if (gated.invalid.length > 0) {
+        return { status: invalidEditsRef.current === 'revert' ? 'reverted' : 'blocked', message: gated.invalid[0].message };
+      }
+      // Request mode: the app was told, and nothing is written here
+      if (gated.accepted.length === 0) return { status: 'unchanged' };
+      if (gated.accepted[0].value !== typedValue) {
+        nextValue = bindEntry(gated.accepted[0].value, col);
+        if (before === nextValue) return { status: 'unchanged' };
+      }
+
+      // A server-side source that takes no edits changes nothing
+      if (!engine.updateCell(rowId, colKey, nextValue)) return { status: 'unchanged' };
+      const mutation: CellMutation = { rowId, colKey, before, after: nextValue };
+      trackUnreadable([mutation], 'after');
+      recordHistory(label, [mutation]);
+      audit.record({
+        actor: 'user',
+        action: isColumnFormulaEnabled(col, options.enableFormulas !== false) && typeof nextValue === 'string' && nextValue.startsWith('=') ? 'formula-edit' : 'cell-edit',
+        summary: `${label} (${String(rowId)}.${colKey})`,
+        changes: [mutation],
+      });
+      runValidation([rowId]);
+      notifyChanged([mutation], source);
+      return { status: 'applied' };
     },
-    [writeCellEdits]
+    [audit, bindEntry, engine, gateCellChanges, notifyChanged, options.enableFormulas, recordHistory, runValidation, sheet, stable, trackUnreadable, commitCellEdits]
   );
 
   const applyEdits = useCallback(
-    (changes: { rowId: RowId; colKey: ColumnKey; value: unknown }[], opts: ApplyEditsOptions = {}): ApplyEditsResult => {
-      const r = writeCellEdits(changes, opts.undoLabel ?? 'Bulk Edit', undefined, 'api', { partial: true, validate: opts.validate, atomic: opts.atomic });
-      return { ...r, applied: r.mutations.length };
-    },
-    [writeCellEdits]
+    (changes: { rowId: RowId; colKey: ColumnKey; value: unknown }[], opts: ApplyEditsOptions = {}): CellEditsResult =>
+      commitCellEdits(changes, opts.undoLabel ?? 'Bulk Edit', undefined, 'api', { partial: true, validate: opts.validate }),
+    [commitCellEdits]
   );
 
   const flowRevert = flow.revertEdits;

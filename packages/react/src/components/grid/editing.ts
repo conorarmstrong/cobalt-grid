@@ -523,7 +523,7 @@ export function useCellEditing<T>(args: CellEditingArgs<T>): CellEditing<T> {
       if (props.invalidEdits !== 'block') return 'close';
       // The editor commits when it loses focus. If it stays open, the entry was refused.
       const el = document.activeElement;
-      if (el instanceof HTMLElement && el.closest('.cg-cell-editing, .cg-editor-pop, .cg-editor-dialog')) el.blur();
+      if (el instanceof HTMLElement && el.closest('.cg-cell-editing, .cg-editor-pop')) el.blur();
       return engine.getState().editingCell ? 'stay' : 'close';
     },
     [saveRow]
@@ -543,7 +543,7 @@ export function useCellEditing<T>(args: CellEditingArgs<T>): CellEditing<T> {
       // The editor commits when it loses focus
       const el = document.activeElement;
       forceCommit.current = true;
-      if (el instanceof HTMLElement && el.closest('.cg-cell-editing, .cg-editor-pop, .cg-editor-dialog')) el.blur();
+      if (el instanceof HTMLElement && el.closest('.cg-cell-editing, .cg-editor-pop')) el.blur();
       forceCommit.current = false;
       return !engine.getState().editingCell;
     },

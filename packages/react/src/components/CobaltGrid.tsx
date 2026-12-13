@@ -51,7 +51,7 @@ import { useResolvedColumns } from '../hooks/useColumnSettings.js';
 import { useInferredColumns } from '../hooks/useInferredColumns.js';
 import { useCalculatedColumns, type AddCalculatedColumnResult } from '../hooks/useCalculatedColumns.js';
 import type { ChartDatum, ChartSeries, ChartType } from './IntegratedChart.js';
-import { chartPart, exportRunPart, fillPart, findPart, remoteCursorsPart, menusPart, panelsPart, touchPart, expressionPart } from './lazyParts.js';
+import { chartPart, exportRunPart, fillPart, findPart, remoteCursorsPart, menusPart, panelsPart, touchPart, expressionPart, editorsPart } from './lazyParts.js';
 import type { ExportHost } from './grid/exportRun.js';
 import type { PopupHost } from './grid/popupMenus.js';
 import type { EditFlowOptions } from '../hooks/editFlow.js';
@@ -106,7 +106,6 @@ import {
 } from './grid/layout.js';
 import { useScrollAnchor } from './grid/useScrollAnchor.js';
 import { useCellEditing, type CellEditing, type CobaltGridEditingProps } from './grid/editing.js';
-import { inPlaceKeyValue } from './grid/inPlaceEdit.js';
 import { canSpreadGroup, isImeKey, remapMove } from './grid/editOptions.js';
 import { createTranslator, type LocaleText } from './grid/locale.js';
 import { themeClassFor, toAutoPair, useResolvedTheme, type CobaltGridThemeSetting } from './autoTheme.js';
@@ -2307,9 +2306,9 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
     }
     const row = stateRef.current.visibleRows[hit.ri];
     if (row && onRowDoubleClicked) onRowDoubleClicked(row, hit.ri);
-    const hitCol = stateRef.current.visibleColumns[hit.ci];
-    const spreads = !!row && !!hitCol && canSpreadGroup(hitCol, row, stateRef.current.readOnly);
-    if (row && !row.total && !spreads && (row.kind === 'group' || (row.hasChildren && hit.ci === 0))) {
+    // A group total that spreads opens an editor in place of toggling the group
+    if (row?.kind === 'group' && (props.editTrigger ?? 'doubleClick') === 'doubleClick' && startEditing(hit.ri, hit.ci)) return;
+    if (row && !row.total && (row.kind === 'group' || (row.hasChildren && hit.ci === 0))) {
       rowCtx.toggleExpand(row);
       return;
     }
@@ -2591,7 +2590,8 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
     }
     if (act('startEdit', key === 'Enter' || key === 'F2')) {
       e.preventDefault();
-      if (row && !row.total && !(col && canSpreadGroup(col, row, s.readOnly)) && (row.kind === 'group' || (row.hasChildren && active.colIndex === 0 && key === 'Enter' && !col?.editable))) {
+      if (row?.kind === 'group' && startEditing(active.rowIndex, active.colIndex)) return;
+      if (row && !row.total && (row.kind === 'group' || (row.hasChildren && active.colIndex === 0 && key === 'Enter' && !col?.editable))) {
         rowCtx.toggleExpand(row);
       } else if (!startEditing(active.rowIndex, active.colIndex) && key === 'Enter') {
         selectCell(active.rowIndex + (e.shiftKey ? -1 : 1), active.colIndex);
@@ -2652,15 +2652,11 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
       }
     }
     // A rating or progress cell edited in place takes its own keys
-    if (row && col && !mod && !e.altKey && key.length === 1 && (col as CobaltGridColumn<T>).editInPlace && (col.dataType === 'rating' || col.dataType === 'progress') && !row.total && row.kind !== 'group') {
-      const next = isCellEditable(col, row, stateRef.current.treeData, stateRef.current.readOnly)
-        ? inPlaceKeyValue(col as CobaltGridColumn<T>, getCellValue(row, col), key)
-        : undefined;
-      if (next !== undefined) {
-        e.preventDefault();
-        rowCtx.setInPlace(row, col, next);
-        return;
-      }
+    const placed = row && col && !mod && !e.altKey && !row.total && row.kind !== 'group' ? editorsPart.get()?.inPlaceKeyValue(col, getCellValue(row, col), key) : undefined;
+    if (row && col && placed !== undefined && isCellEditable(col, row, stateRef.current.treeData, stateRef.current.readOnly)) {
+      e.preventDefault();
+      rowCtx.setInPlace(row, col, placed);
+      return;
     }
     // Typing replaces the cell content, like a spreadsheet
     if (key.length === 1 && !mod && !e.altKey) {

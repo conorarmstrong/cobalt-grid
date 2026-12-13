@@ -1,4 +1,4 @@
-import React, { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import React, { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import {
   findCellText,
   formatCellValue,
@@ -31,7 +31,7 @@ import type { MenuEntry } from './Menus.js';
 import { LazyFormulaAssist, type FormulaAssistContext } from './formulaPoint.js';
 import { percentEditText } from '@cobalt-grid/core/internal';
 import { LazyEditor } from './LazyEditor.js';
-import { ProgressEdit, RatingEdit, type InPlaceSet } from './inPlaceEdit.js';
+import type { InPlaceSet } from './inPlaceEdit.js';
 import { editorsPart, searchPart } from '../lazyParts.js';
 import { rowColumn, stepEditText } from './editOptions.js';
 import {
@@ -323,6 +323,16 @@ const pickSearchEditor = (m: typeof import('./SearchSelectEditor.js')) => m.Sear
 const pickExtraEditor = (m: typeof import('./ExtraEditors.js')) => m.ExtraEditor;
 const pickPlacedEditor = (m: typeof import('./ExtraEditors.js')) => m.PlacedEditor;
 
+/** A rating or progress cell that edits in place. It shows as plain until the code for editing it has loaded. */
+function InPlace({ fallback, render }: { fallback: React.ReactNode; render: (m: typeof import('./ExtraEditors.js')) => React.ReactNode }) {
+  useSyncExternalStore(editorsPart.subscribe, editorsPart.status, () => 'idle' as const);
+  useEffect(() => {
+    editorsPart.request();
+  }, []);
+  const part = editorsPart.get();
+  return <>{part ? render(part) : fallback}</>;
+}
+
 function toEditText(value: unknown, col: ColumnDef<unknown>): string {
   if (value === null || value === undefined) return '';
   if (col.dataType === 'date') {
@@ -587,10 +597,7 @@ function renderBuiltIn<T>(
     case 'progress': {
       if (value === null || value === undefined || value === '') return null;
       const pct = Math.max(0, Math.min(100, Number(value) || 0));
-      if (interactive && (col as CobaltGridColumn<T>).editInPlace && isCellEditable(col, row, { enabled: ctx.treeEnabled, aggregate: ctx.treeAggregate }, ctx.readOnly)) {
-        return <ProgressEdit pct={pct} label={col.title} onSet={(v) => ctx.setInPlace(row, col, v)} />;
-      }
-      return (
+      const plain = (
         <span className="cg-progress" role="img" aria-label={`${pct}%`}>
           <span className="cg-progress-track">
             <span className="cg-progress-fill" style={{ width: `${pct}%` }} />
@@ -598,18 +605,25 @@ function renderBuiltIn<T>(
           <span className="cg-progress-label">{pct}%</span>
         </span>
       );
+      return interactive && (col as CobaltGridColumn<T>).editInPlace && isCellEditable(col, row, { enabled: ctx.treeEnabled, aggregate: ctx.treeAggregate }, ctx.readOnly) ? (
+        <InPlace fallback={plain} render={(m) => <m.ProgressEdit pct={pct} label={col.title} onSet={(v) => ctx.setInPlace(row, col, v)} />} />
+      ) : (
+        plain
+      );
     }
     case 'rating': {
       if (value === null || value === undefined || value === '') return null;
       const stars = Math.max(0, Math.min(5, Math.round(Number(value) || 0)));
-      if (interactive && (col as CobaltGridColumn<T>).editInPlace && isCellEditable(col, row, { enabled: ctx.treeEnabled, aggregate: ctx.treeAggregate }, ctx.readOnly)) {
-        return <RatingEdit stars={stars} label={col.title} valueText={ctx.t('ratingLabel', { n: stars })} onSet={(v) => ctx.setInPlace(row, col, v)} />;
-      }
-      return (
+      const plain = (
         <span className="cg-rating" role="img" aria-label={ctx.t('ratingLabel', { n: stars })}>
           <span className="cg-rating-on">{'★'.repeat(stars)}</span>
           <span className="cg-rating-off">{'★'.repeat(5 - stars)}</span>
         </span>
+      );
+      return interactive && (col as CobaltGridColumn<T>).editInPlace && isCellEditable(col, row, { enabled: ctx.treeEnabled, aggregate: ctx.treeAggregate }, ctx.readOnly) ? (
+        <InPlace fallback={plain} render={(m) => <m.RatingEdit stars={stars} label={col.title} onSet={(v) => ctx.setInPlace(row, col, v)} />} />
+      ) : (
+        plain
       );
     }
     case 'boolean': {

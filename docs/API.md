@@ -1120,7 +1120,7 @@ A time of day already has an editor: use `dataType: 'time'`, which opens the bro
 
 ### Bulk edits from code
 
-`api.applyEdits(changes, options?)` writes many cells at once, checked as a user edit would be and as one undo step. Each change is `{ rowId, colKey, value }`. A value is parsed as typed text is, so a formula can be given as A1 text. A change that holds the value already is left out.
+`api.applyEdits(changes, options?)` writes many cells at once, checked as a user edit would be and as one undo step. Each change is `{ rowId, colKey, value }`. A value is parsed as typed text is, so a formula can be given as A1 text. A change that holds the value already, or names a row or column the grid does not have, is left out.
 
 ```ts
 const result = api.applyEdits(
@@ -1139,16 +1139,10 @@ const result = api.applyEdits(
 | --- | --- | --- |
 | `validate` | `boolean` | Default `true`. Each change goes through `onBeforeCellChange` with source `'api'`, then the column validators and the unreadable-entry check, whatever `invalidEdits` says. A read-only grid refuses every change. With `false` the changes are written as they are, still as one undo step. |
 | `undoLabel` | `string` | The name of the undo step. Default `'Bulk Edit'`. |
-| `atomic` | `boolean` | Default `false`: changes that are refused or invalid are left out and the rest are written. With `true` one such change stops the call and nothing is written. |
 
-`ApplyEditsResult` has the fields of `CellEditsResult` (`ok`, `mutations`, `invalid`, `refused`, `requested`) and:
+The result is a `CellEditsResult`: `{ ok, mutations, invalid, refused, requested }`.
 
-| Field | Type | Description |
-| --- | --- | --- |
-| `applied` | `number` | How many cells were written. |
-| `missing` | `number` | Changes that named a row or column the grid does not have. |
-
-`ok` is true when no change was refused or invalid. `refused` counts the cells `onBeforeCellChange` refused. `invalid` lists the cells that failed a check, each with `rowId`, `colKey` and `message`. One `onCellValueChanged` and one audit entry cover the whole call. With `onCellEditRequest` the app gets one request and nothing is written, and `requested` is true. With `holdEdits` the cells are held. Column `onEditCascade` does not run.
+Changes that are refused or invalid are left out and the rest are written. `ok` is true when none was refused or invalid. `mutations` lists the cells written. `refused` counts the cells `onBeforeCellChange` refused. `invalid` lists the cells that failed a check, each with `rowId`, `colKey` and `message`. One `onCellValueChanged` and one audit entry cover the whole call. With `onCellEditRequest` the app gets one request and nothing is written, and `requested` is true. With `holdEdits` the cells are held. Column `onEditCascade` does not run.
 
 ### ContextMenuParams
 
@@ -1547,7 +1541,7 @@ With `enableFind`, Ctrl or Cmd+F while the grid has focus opens a small bar over
 | `getRawFormulaOrValue` | `(rowIndex: number, colIndex: number) => unknown` | The stored value, or the formula text. |
 | `commitCellEdit` | `(rowId: RowId, colKey: ColumnKey, nextValue: unknown, label?: string, source?: CellChangeSource) => EditOutcome` | Writes one cell, records history and an audit entry, runs validation and fires `onCellValueChanged` with the same `source`. Asks `onBeforeCellChange` with `source`, default `'edit'`, and applies `invalidEdits` for sources that are typed. Does nothing when the value is unchanged or the row is not in the client-side row array. Returns `{ status }`: `'applied'`, `'unchanged'`, `'refused'`, or `'blocked'` or `'reverted'` with a `message`. |
 | `commitCellEdits` | `(edits: { rowId: RowId; colKey: ColumnKey; value: unknown }[], label: string, confirm?: (mutations: CellMutation[]) => boolean, source?: 'rowEdit' \| 'revert') => CellEditsResult` | Writes several cells as one undo step and one `onCellValueChanged`, with source `'rowEdit'` for `onBeforeCellChange`. `confirm` sees the cells that will be written and can stop the write by returning `false`. Returns `{ ok, mutations, invalid, refused }`, where each `invalid` entry has `rowId`, `colKey` and `message`. With `invalidEdits="block"` nothing is written when a cell is invalid. The row editor uses it. |
-| `applyEdits` | `(changes: { rowId: RowId; colKey: ColumnKey; value: unknown }[], options?: ApplyEditsOptions) => ApplyEditsResult` | Writes cells from code as one undo step, one audit entry and one `onCellValueChanged` with source `'api'`. See [Bulk edits from code](#bulk-edits-from-code). |
+| `applyEdits` | `(changes: { rowId: RowId; colKey: ColumnKey; value: unknown }[], options?: ApplyEditsOptions) => CellEditsResult` | Writes cells from code as one undo step, one audit entry and one `onCellValueChanged` with source `'api'`. See [Bulk edits from code](#bulk-edits-from-code). |
 | `heldEdits` | `HeldEditsState` | `{ count, saving, failed }` for `holdEdits`. |
 | `getHeldEdits` | `() => HeldEdit<T>[]` | The cells changed and not saved, each with what it held before its first change. |
 | `isEditHeld` | `(rowId: RowId, colKey: ColumnKey) => boolean` | True when the cell is held. |

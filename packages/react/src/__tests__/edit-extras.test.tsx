@@ -104,7 +104,8 @@ describe('applyEdits (7.233)', () => {
         { undoLabel: 'Import' }
       );
     });
-    expect(result).toMatchObject({ ok: true, applied: 2, refused: 0, missing: 0, invalid: [] });
+    expect(result).toMatchObject({ ok: true, refused: 0, invalid: [] });
+    expect(result.mutations).toHaveLength(2);
     expect(data(m, 1).name).toBe('A2');
     expect(data(m, 2).qty).toBe(99);
     expect(onCellValueChanged).toHaveBeenCalledTimes(1);
@@ -126,7 +127,8 @@ describe('applyEdits (7.233)', () => {
       ]);
     });
     expect(onBeforeCellChange).toHaveBeenCalledWith(expect.objectContaining({ source: 'api' }));
-    expect(result).toMatchObject({ ok: false, applied: 1, refused: 1 });
+    expect(result).toMatchObject({ ok: false, refused: 1 });
+    expect(result.mutations).toHaveLength(1);
     expect(data(m, 1).qty).toBe(11);
     expect(data(m, 2).qty).toBe(20);
   });
@@ -148,23 +150,6 @@ describe('applyEdits (7.233)', () => {
     expect(data(m, 2).qty).toBe(5);
   });
 
-  it('writes nothing with atomic when one change is refused', () => {
-    const m = mount({ onBeforeCellChange: ({ row }) => (row.id === 2 ? false : undefined) });
-    let result!: ReturnType<typeof m.api.applyEdits>;
-    act(() => {
-      result = m.api.applyEdits(
-        [
-          { rowId: 1, colKey: 'qty', value: 11 },
-          { rowId: 2, colKey: 'qty', value: 22 },
-        ],
-        { atomic: true }
-      );
-    });
-    expect(result).toMatchObject({ ok: false, applied: 0, refused: 1 });
-    expect(data(m, 1).qty).toBe(10);
-    expect(m.api.history.getUndoCount()).toBe(0);
-  });
-
   it('with validate false skips the checks but is still one undo step', () => {
     const onBeforeCellChange = vi.fn(() => false as const);
     const m = mount({ onBeforeCellChange });
@@ -182,7 +167,7 @@ describe('applyEdits (7.233)', () => {
     expect(m.api.history.getUndoCount()).toBe(1);
   });
 
-  it('counts unknown rows and columns as missing, and leaves unchanged cells out', () => {
+  it('leaves out unknown rows and columns, and cells that hold the value already', () => {
     const m = mount();
     let result!: ReturnType<typeof m.api.applyEdits>;
     act(() => {
@@ -192,7 +177,7 @@ describe('applyEdits (7.233)', () => {
         { rowId: 1, colKey: 'qty', value: 10 },
       ]);
     });
-    expect(result).toMatchObject({ ok: true, applied: 0, missing: 2 });
+    expect(result).toMatchObject({ ok: true, mutations: [] });
     expect(m.api.history.getUndoCount()).toBe(0);
   });
 
@@ -202,7 +187,7 @@ describe('applyEdits (7.233)', () => {
     act(() => {
       result = m.api.applyEdits([{ rowId: 1, colKey: 'qty', value: 1 }]);
     });
-    expect(result).toMatchObject({ ok: false, applied: 0, refused: 1 });
+    expect(result).toMatchObject({ ok: false, refused: 1, mutations: [] });
     expect(data(m, 1).qty).toBe(10);
   });
 });
@@ -505,11 +490,12 @@ describe('edit ratings and progress in place (7.186)', () => {
   });
 
   it('works out the value a key sets', () => {
-    expect(inPlaceKeyValue({ dataType: 'rating' }, 2, '0')).toBe(0);
-    expect(inPlaceKeyValue({ dataType: 'rating' }, 5, '+')).toBe(5);
-    expect(inPlaceKeyValue({ dataType: 'progress', step: 25 }, 90, '+')).toBe(100);
-    expect(inPlaceKeyValue({ dataType: 'progress' }, 5, '-')).toBe(0);
-    expect(inPlaceKeyValue({ dataType: 'progress' }, 5, '7')).toBeUndefined();
+    expect(inPlaceKeyValue({ dataType: 'rating', editInPlace: true }, 2, '0')).toBe(0);
+    expect(inPlaceKeyValue({ dataType: 'rating', editInPlace: true }, 5, '+')).toBe(5);
+    expect(inPlaceKeyValue({ dataType: 'progress', editInPlace: true, step: 25 }, 90, '+')).toBe(100);
+    expect(inPlaceKeyValue({ dataType: 'progress', editInPlace: true }, 5, '-')).toBe(0);
+    expect(inPlaceKeyValue({ dataType: 'progress', editInPlace: true }, 5, '7')).toBeUndefined();
+    expect(inPlaceKeyValue({ dataType: 'rating' }, 2, '4')).toBeUndefined();
   });
 });
 
