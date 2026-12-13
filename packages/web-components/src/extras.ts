@@ -26,7 +26,6 @@ const isMac = (): boolean => typeof navigator !== 'undefined' && /Mac|iPhone|iPa
 
 /** The menus and the formula bar of one element. */
 export class Extras<T extends Record<string, unknown>> {
-  #style: HTMLStyleElement;
   #bar: HTMLDivElement | null = null;
   #address!: HTMLSpanElement;
   #input!: HTMLInputElement;
@@ -38,9 +37,7 @@ export class Extras<T extends Record<string, unknown>> {
 
   constructor(h: ExtrasHost<T>) {
     this.#h = h;
-    this.#style = el('style');
-    this.#style.textContent = EXTRAS_CSS;
-    h.element.shadowRoot?.appendChild(this.#style);
+    h.addCss(EXTRAS_CSS);
   }
 
   // ---------- Menus ----------
@@ -263,7 +260,6 @@ export class Extras<T extends Record<string, unknown>> {
   }
 
   public destroy(): void {
-    this.#style.remove();
     this.#bar?.remove();
   }
 }

@@ -101,7 +101,7 @@ export class ElementSlots<T> implements BodySlotHost<T> {
       const p = slot.params;
       // An editor is made again when the cell is another one. Custom content stays while the column does, and is drawn again for new data.
       const kind = slot.kind === 'editor' ? 'editor' : 'custom';
-      if (have && (have.kind !== kind || (kind === 'editor' && (have.row !== (p.row as unknown) || have.ri !== p.rowIndex || have.ci !== p.colIndex)))) this.#drop(mine, key);
+      if (have && (have.kind !== kind || (kind === 'editor' && (have.row?.id !== (p.row as { id?: unknown } | undefined)?.id || have.ri !== p.rowIndex || have.ci !== p.colIndex)))) this.#drop(mine, key);
       let m = mine.get(key);
       if (!m) {
         const rec = S.createCellRec(row.host.ownerDocument);

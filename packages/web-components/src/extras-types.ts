@@ -40,6 +40,8 @@ export interface ExtrasHost<T extends Record<string, unknown>> {
   menu: MenuController<T>;
   selection: SelectionController<T>;
   element: HTMLElement;
+  /** Adds a style sheet to the shadow root, as the element adds its own */
+  addCss(css: string): void;
   wrap: HTMLElement;
   /** The formula bar goes before this node */
   before: HTMLElement;
