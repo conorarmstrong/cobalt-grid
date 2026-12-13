@@ -315,7 +315,7 @@ Each cell is asked on its own. A refused cell is left out and the others go ahea
 
 `invalidEdits` uses the column `validators` and the unreadable-entry check (text a number or date column cannot read). A validator with severity `'warning'` never counts as invalid. The mode applies to the editor, the formula bar, paste, fill and row edit. It does not apply to the toggle, cut, clear, undo or redo, which write values the user did not type.
 
-**Checking a formula.** With `enableFormulas`, a typed or pasted entry that starts with `=` is also read before it is saved. A formula that cannot be read, such as `=(1+`, counts as invalid, and the message says why: `The formula cannot be read: Expected closing parenthesis`. `invalidEdits` then decides what happens, as for a validator: with `'keep'` it is stored, with `'block'` the editor or formula bar stays open with the message, and with `'revert'` the old value comes back. Reading needs the formula code, so a formula entered before it has loaded is not read. `validateFormula` adds your own check. It gets `{ formula, row, column }`, where `formula` is the text as typed, with `A1` references. Return a message, or `false`, to refuse it. Anything else passes it. A check that throws refuses. It runs after the built-in reading, and only for text that starts with `=` in a column where formulas are on. `ValidateFormulaParams` is the type of its argument. The messages are the `formulaProblem` and `formulaRefused` keys, or `formulaProblemMessage` on `useCobaltGrid`.
+**Checking a formula.** With `enableFormulas`, a typed or pasted entry that starts with `=` is also read before it is saved. A formula that cannot be read, such as `=(1+`, counts as invalid, and the message says why: `The formula cannot be saved. Expected closing parenthesis`. `invalidEdits` then decides what happens, as for a validator: with `'keep'` it is stored, with `'block'` the editor or formula bar stays open with the message, and with `'revert'` the old value comes back. Reading needs the formula code, so a formula entered before it has loaded is not read. `validateFormula` adds your own check. It gets `{ formula, row, column }`, where `formula` is the text as typed, with `A1` references. Return a message, or `false`, to refuse it. Anything else passes it. A check that throws refuses. It runs after the built-in reading, and only for text that starts with `=` in a column where formulas are on. `ValidateFormulaParams` is the type of its argument. The message is the `formulaProblem` key with the reason as `{detail}`, or `formulaProblemMessage` on `useCobaltGrid`. A refusal with no message has an empty reason.
 
 - `'keep'` stores the value and marks the cell, as before.
 - `'block'` keeps the editor open, marks it `aria-invalid`, shows the message in the grid notice and announces it. Enter or Tab tries again. Escape cancels. A click on another cell does not leave the editor. In the formula bar the text stays and focus stays. In a row edit the row stays open with the bad editors marked. The first one takes focus.
@@ -3463,8 +3463,7 @@ The chart, Kanban, Gantt and calendar keys also apply when those components are 
 | `toolbarLabel` | Grid toolbar |
 | `defaultColumnTitle` | Col {n} |
 | `formulaLabel` | Formula |
-| `formulaProblem` | The formula cannot be read: {detail} |
-| `formulaRefused` | The formula is not allowed. |
+| `formulaProblem` | The formula cannot be saved. {detail} |
 | `sheetTabsLabel` | Sheets |
 | `addSheet` | Add sheet |
 | `sheetActions` | Sheet actions |

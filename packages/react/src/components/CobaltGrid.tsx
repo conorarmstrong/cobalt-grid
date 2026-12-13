@@ -852,7 +852,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
     onUndo,
     onRedo,
     unreadableMessage: (col) => t(unreadableKey(col)),
-    formulaProblemMessage: (detail) => (detail ? t('formulaProblem', { detail }) : t('formulaRefused')),
+    formulaProblemMessage: (detail) => t('formulaProblem', { detail }).trim(),
   });
   const {
     engine,

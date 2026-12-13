@@ -145,7 +145,7 @@ describe('formula check', () => {
     press(input, 'Enter');
     expect(data(m, 1).a).toBe(4);
     expect(editor(m)).not.toBeNull();
-    expect(notice(m)).toMatch(/^The formula cannot be read: /);
+    expect(notice(m)).toMatch(/^The formula cannot be saved\. \S/);
     setValue(editor(m) as HTMLInputElement, '=B1+1');
     press(editor(m) as HTMLInputElement, 'Enter');
     expect(editor(m)).toBeNull();
@@ -157,7 +157,7 @@ describe('formula check', () => {
     press(open(m, 0, 0, '=(1+'), 'Enter');
     expect(data(m, 1).a).toBe(4);
     expect(editor(m)).toBeNull();
-    expect(notice(m)).toMatch(/^Not saved\. The formula cannot be read/);
+    expect(notice(m)).toMatch(/^Not saved\. The formula cannot be saved\. \S/);
   });
 
   it('keep stores a formula that cannot be read, as before', () => {
@@ -180,7 +180,7 @@ describe('formula check', () => {
     expect(data(m, 1).a).toBe(4);
     setValue(editor(m) as HTMLInputElement, '=NOW()');
     press(editor(m) as HTMLInputElement, 'Enter');
-    expect(notice(m)).toBe('The formula is not allowed.');
+    expect(notice(m)).toBe('The formula cannot be saved.');
     setValue(editor(m) as HTMLInputElement, '=B1+1');
     press(editor(m) as HTMLInputElement, 'Enter');
     expect(cell(m, 0, 0).textContent).toBe('6');
@@ -206,7 +206,7 @@ describe('formula check', () => {
     setValue(bar, '=(1+');
     press(bar, 'Enter');
     expect(data(m, 1).a).toBe(4);
-    expect(notice(m)).toMatch(/^The formula cannot be read/);
+    expect(notice(m)).toMatch(/^The formula cannot be saved\. \S/);
   });
 
   it('works with positional references too', () => {

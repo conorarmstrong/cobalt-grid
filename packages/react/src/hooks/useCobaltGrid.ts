@@ -767,15 +767,14 @@ export function useCobaltGrid<T = Record<string, unknown>>(
   const probeFormula = useCallback(
     (text: string, row: GridRow<T> | undefined, col: ColumnDef<T> | undefined, evaluate: boolean): FormulaPreview | null => {
       if (!formulaEngine || !row || !col || options.enableFormulas === false || col.formulas === false || !text.startsWith('=')) return null;
-      if (!stable) {
-        return formulaEngine.probe(text, provider, { row: state.visibleRows.indexOf(row), col: state.visibleColumns.indexOf(col) }, evaluate);
-      }
+      // Positional references are read against the view, where the cell has no place of its own
+      if (!stable) return formulaEngine.probe(text, provider, undefined, evaluate);
       const s = engine.getState();
       sheet.setData(s.rawRows, s.columns);
       sheet.setView(s.visibleRows, s.visibleColumns);
       return sheet.probe(text, row, col, evaluate);
     },
-    [engine, formulaEngine, options.enableFormulas, provider, sheet, stable, state.visibleRows, state.visibleColumns]
+    [engine, formulaEngine, options.enableFormulas, provider, sheet, stable]
   );
   const previewFormula = useCallback(
     (text: string, rowIndex: number, colIndex: number) => probeFormula(text, state.visibleRows[rowIndex], state.visibleColumns[colIndex], true),
@@ -785,8 +784,7 @@ export function useCobaltGrid<T = Record<string, unknown>>(
   /** The reason typed formula text is invalid, or null. Reading it needs the formula code, so before that only `validateFormula` speaks. */
   const formulaProblem = useCallback(
     (text: string, row: GridRow<T>, col: ColumnDef<T>): string | null => {
-      if (options.enableFormulas === false || col.formulas === false) return null;
-      const say = (detail: string) => formulaProblemRef.current?.(detail) ?? createTranslator()(detail ? 'formulaProblem' : 'formulaRefused', { detail });
+      const say = (detail: string) => formulaProblemRef.current?.(detail) ?? createTranslator()('formulaProblem', { detail }).trim();
       const read = probeFormula(text, row, col, false);
       if (read && !read.ok) return say(read.message);
       let answer: string | false | null | void;
@@ -798,7 +796,7 @@ export function useCobaltGrid<T = Record<string, unknown>>(
       }
       return answer === false || answer === '' ? say('') : typeof answer === 'string' ? answer : null;
     },
-    [options.enableFormulas, probeFormula]
+    [probeFormula]
   );
 
   const flowGate = flow.gate;
