@@ -1,5 +1,5 @@
 import { canHideColumn, canPinColumn } from '@cobalt-grid/core/internal';
-import type { ColumnDef, GridEngine } from '@cobalt-grid/core';
+import type { GridEngine } from '@cobalt-grid/core';
 
 /** How close to the start or end edge of the grid a header must be dragged to pin, in pixels */
 export const PIN_EDGE_ZONE = 40;
@@ -7,9 +7,9 @@ export const PIN_EDGE_ZONE = 40;
 /** What a header drag can do for the app. Read when a drag starts and ends, so they may change between renders. */
 export interface DragHooks {
   /** A picture to show under the pointer in place of the browser's. Text or an element. Nothing keeps the browser's. */
-  dragImage?: (params: { column: ColumnDef<unknown> }) => HTMLElement | string | null | undefined;
+  columnDragImage?: (params: { column: never }) => HTMLElement | string | null | undefined;
   /** Called when a header is dropped outside the grid. */
-  onOutside?: (event: { colKey: string; clientX: number; clientY: number }) => void;
+  onColumnDragOutside?: (event: { colKey: string; clientX: number; clientY: number }) => void;
 }
 
 interface Options<T> {
@@ -59,7 +59,7 @@ export function attachColumnDragActions<T>({ root, engine, dragToPin, dragToHide
     const cell = e.target instanceof Element ? e.target.closest<HTMLElement>('.cg-header-cell[data-col-key]') : null;
     key = cell && root.contains(cell) ? (cell.dataset.colKey ?? null) : null;
     const col = key ? engine.getState().columns.find((c) => c.key === key) : undefined;
-    const picture = col ? hooks?.current.dragImage?.({ column: col as ColumnDef<unknown> }) : undefined;
+    const picture = col ? hooks?.current.columnDragImage?.({ column: col as never }) : undefined;
     const dt = (e as DragEvent).dataTransfer;
     if (picture && dt?.setDragImage) {
       let node: HTMLElement;
@@ -124,7 +124,7 @@ export function attachColumnDragActions<T>({ root, engine, dragToPin, dragToHide
     const away = outside || !at || at.x < r.left || at.x > r.right || at.y < r.top || at.y > r.bottom;
     reset();
     if (!wasKey || !nowhere || !away) return;
-    hooks?.current.onOutside?.({ colKey: wasKey, clientX: at?.x ?? 0, clientY: at?.y ?? 0 });
+    hooks?.current.onColumnDragOutside?.({ colKey: wasKey, clientX: at?.x ?? 0, clientY: at?.y ?? 0 });
     if (!dragToHide) return;
     const s = engine.getState();
     const col = s.columns.find((c) => c.key === wasKey);

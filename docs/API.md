@@ -223,7 +223,7 @@ Formulas, Excel and PDF export, menus, charts and the searchable drop-down edito
 | `onColumnResized` | `(event: ColumnResizedEvent) => void` | none | A column changes width. |
 | `onColumnPinned` | `(event: ColumnPinnedEvent) => void` | none | A column is pinned or unpinned. |
 | `onColumnVisibilityChanged` | `(event: ColumnVisibilityEvent) => void` | none | A column is hidden or shown. |
-| `onColumnRenamed` | `(event: ColumnRenamedEvent) => void` | none | A column gets a new title from the user or `engine.setColumnTitle`. The event is `{ colKey, title, previousTitle }`. See [Renaming columns](#renaming-columns). |
+| `onColumnRenamed` | `(event: ColumnRenamedEvent) => void` | none | A column's title changes: the user renames it, `engine.setColumnTitle` is called, or new `columns` come with another title. The event is `{ colKey, title, previousTitle }`. See [Renaming columns](#renaming-columns). |
 | `onColumnDragOutside` | `(event: ColumnDragOutsideEvent) => void` | none | A column header is dropped outside the grid. The event is `{ colKey, clientX, clientY }`. It is sent with or without `dragToHide`. Mouse and pen only. |
 | `columnDragImage` | `(params: { column: ColumnDef<T> }) => HTMLElement \| string \| null \| undefined` | none | The picture shown under the pointer while a header is dragged, in place of the browser's. Text is drawn in a small label. An element is used as it is, and does not need to be in the page. `null` keeps the browser's picture. Mouse and pen only. |
 | `undoColumnChanges` | `boolean` | `false` | Records resizing, moving, pinning, hiding and showing columns as undo steps. See [Undoing column changes](#undoing-column-changes). |
@@ -578,7 +578,7 @@ The hook behind this is `useControlledGridState(engine, props)`. The component c
 | `fillable` | `boolean` | `true` | Set `false` to skip the column when filling with the fill handle or the keyboard. |
 | `columnGroupShow` | `'open' \| 'closed'` | none | With `groupHeader`: show the column only while its innermost group is open, or only while it is collapsed. Columns of that group with neither setting always show. A group with any such column does not keep its first column when it collapses, so leave at least one column that always shows. A `'closed'` column starts hidden, as groups start open. It uses the same hidden state as the columns panel. React only. |
 | `tooltip` | `(value: unknown, row: GridRow<T>) => string \| undefined` | none | Native `title` text for the cell. A validation message takes priority. |
-| `headerClass` | `string \| ((params: HeaderParams<T>) => string \| undefined)` | none | Extra class on the header cell. A function gets `{ column, context }`. One that throws gives no class. |
+| `headerClass` | `string \| ((params: HeaderParams<T>) => string \| undefined)` | none | Extra class on the header cell. A function gets `{ column, context }`. |
 | `headerStyle` | `Record<string, string \| number> \| ((params: HeaderParams<T>) => Record<string, string \| number> \| undefined)` | none | Inline style on the header cell. The grid's own width and position win over it. React only. |
 | `headerValueGetter` | `(params: HeaderParams<T>) => string` | none | Works out the header text in place of `title`. The result is the column's title in the header, menus, aria labels and exports. It runs again when `context` or the columns change. A title the user typed with `renameable` wins over it. |
 | `headerTooltip` | `string \| ((params: HeaderParams<T>) => string \| undefined)` | none | The tooltip of the header cell, in place of `description`. A function gets `{ column, context }`. |
@@ -753,7 +753,7 @@ Validators return `ValidationResult \| boolean \| string`. `true`, `undefined` a
 | `cellRenderer` | `(params: CellRendererParams<T>) => React.ReactNode` | Replaces the built-in rendering for the column. Not called for group rows. |
 | `groupCellRenderer` | `(params: CellRendererParams<T>) => React.ReactNode` | Draws this column's cell on group rows, where `row` is the group row and `value` its aggregate. Not used for the cell that holds the group label, which `groupRowRenderer` draws, or for totals rows. |
 | `cellEditor` | `(params: CellEditorParams<T>) => React.ReactNode` | Replaces the built-in editor. You must call `commit` or `cancel`. |
-| `headerTooltipRenderer` | `(params: { column: ColumnDef<T>; text: string; context?: unknown }) => React.ReactNode` | Draws the tooltip of this column's header in place of its text. `text` is what the tooltip would say. The grid draws its own tooltips for the column, as `tooltips` does. A renderer that throws is not caught. |
+| `headerTooltipRenderer` | `(params: { column: ColumnDef<T>; text: string; context?: unknown }) => React.ReactNode` | Draws the tooltip of this column's header in place of its text. `text` is what the tooltip would say. Needs the `tooltips` prop. A renderer that throws is not caught. |
 | `headerRenderer` | `(column: ColumnDef<T>) => React.ReactNode` | Replaces the header label. Sorting, menu and resize still work. |
 | `editor` | `'largeText' \| 'slider' \| 'stepper' \| 'color' \| 'mask' \| 'multiSelect'` | A ready-made editor in place of the plain box. See [Ready-made editors](#ready-made-editors). Ignored when `cellEditor` is set or the column is `searchable`. |
 | `optionsFor` | `(row: GridRow<T>) => SelectOption[]` | Options that depend on the row. Used in place of `options` for that row: in the cell label, the drop-down, the searchable drop-down and the `'multiSelect'` editor. Called for each drawn cell, so keep it quick. It does not check that a pasted value is one of the row's options. |
@@ -1375,7 +1375,7 @@ expect(getGridCellText(container, 7, 'name')).toBe('Ada');
 
 ### Renaming columns
 
-A column with `renameable: true` turns its header title into a box on a double click, and its menu gets Rename column. Enter or leaving the box saves, Escape cancels, and empty text goes back to the column's own title. The name is the column's `title` everywhere, which includes the header, menus, aria labels and exports. It is kept when `columns` change and is saved by `serializeState` as `columnTitles`. `onColumnRenamed` reports it, whoever caused it. `onBeforeAction` is asked first, as `'columnRename'`. A double click also sorts twice, because it is two clicks, so give a renameable column `sortable: false` or use the menu where that matters. `engine.setColumnTitle` renames any column from code.
+A column with `renameable: true` turns its header title into a box on a double click, and its menu gets Rename column. Enter or leaving the box saves, Escape cancels, and empty text goes back to the column's own title. The name is the column's `title` everywhere, which includes the header, menus, aria labels and exports. It is kept when `columns` change and is saved by `serializeState` as `columnTitles`. `onColumnRenamed` reports it. `onBeforeAction` is asked first, as `'columnRename'`. A double click also sorts twice, because it is two clicks, so give a renameable column `sortable: false` or use the menu where that matters. `engine.setColumnTitle` renames any column from code.
 
 ### Undoing column changes
 

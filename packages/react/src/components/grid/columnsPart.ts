@@ -6,5 +6,5 @@ export { measureHeaderHeight } from './headerMeasure.js';
 export { renderHeaderComponent } from './HeaderComponent.js';
 export { hideClosedGroupColumns, startGroupShow, toggleGroupShow } from './groupShow.js';
 export { createRowNumbers } from './rowNumbersLogic.js';
-export { headerSummaryTexts, RenameBox } from './headerExtras.js';
+export { HeaderSummary, RenameBox } from './headerExtras.js';
 export { trackColumnHistory } from '@cobalt-grid/core';

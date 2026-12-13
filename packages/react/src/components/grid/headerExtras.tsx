@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { computeColumnFooters, type ColumnDef, type GridRow } from '@cobalt-grid/core';
-import type { Translate } from './locale.js';
+import { computeColumnFooters, type ColumnDef, type GridRow, type GridState } from '@cobalt-grid/core';
+import type { HeaderContext } from './Header.js';
 
 // The parts of the header that load the first time a grid uses one: renaming a column and the
 // values shown under header titles.
@@ -8,15 +8,16 @@ import type { Translate } from './locale.js';
 let lastSummary: { key: unknown[]; texts: Map<string, string> } | undefined;
 
 /**
- * The text of each column's `headerSummary`, by column key. Columns without one are left out. The
- * last answer is kept, so a header that draws again for a scroll does not add the rows up again.
+ * The value a column's `headerSummary` shows under its title. The answer for every column is kept, so a
+ * header that draws again for a scroll does not add the rows up again.
  */
-export function headerSummaryTexts<T>(columns: ColumnDef<T>[], rows: GridRow<T>[], aggregate: boolean, version: number): Map<string, string> {
-  const key = [columns, rows, aggregate, version];
-  if (lastSummary && lastSummary.key.every((k, i) => k === key[i])) return lastSummary.texts;
-  const texts = summaryTexts(columns, rows, aggregate);
-  lastSummary = { key, texts };
-  return texts;
+export function HeaderSummary<T>({ col, state, columns }: { col: ColumnDef<T>; state: GridState<T>; columns: ColumnDef<T>[] }) {
+  const key = [columns, state.processedRows, state.serverSide.enabled, state.dataVersion];
+  if (!lastSummary || !lastSummary.key.every((k, i) => k === key[i])) {
+    lastSummary = { key, texts: summaryTexts(columns, state.processedRows, !state.serverSide.enabled) };
+  }
+  const text = lastSummary.texts.get(col.key);
+  return text ? <span className="cg-header-summary">{text}</span> : null;
 }
 
 function summaryTexts<T>(columns: ColumnDef<T>[], rows: GridRow<T>[], aggregate: boolean): Map<string, string> {
@@ -29,7 +30,9 @@ function summaryTexts<T>(columns: ColumnDef<T>[], rows: GridRow<T>[], aggregate:
 }
 
 /** The box that takes the place of a header title while the user renames the column. */
-export function RenameBox({ title, t, onDone }: { title: string; t: Translate; onDone: (title: string | null | undefined) => void }) {
+export function RenameBox<T>({ col, ctx }: { col: ColumnDef<T>; ctx: HeaderContext<T> }) {
+  const { t } = ctx;
+  const title = col.title;
   const [text, setText] = useState(title);
   const ref = useRef<HTMLInputElement | null>(null);
   const finished = useRef(false);
@@ -37,10 +40,13 @@ export function RenameBox({ title, t, onDone }: { title: string; t: Translate; o
     ref.current?.focus();
     ref.current?.select();
   }, []);
-  const done = (value: string | null | undefined) => {
+  const done = (value: string | undefined) => {
     if (finished.current) return;
     finished.current = true;
-    onDone(value);
+    // The box is about to go, so focus moves to the grid first
+    if (value !== undefined) ctx.engine.setColumnTitle(col.key, value);
+    ctx.startRename?.(null);
+    ref.current?.closest<HTMLElement>('[role="grid"]')?.focus();
   };
   return (
     <input

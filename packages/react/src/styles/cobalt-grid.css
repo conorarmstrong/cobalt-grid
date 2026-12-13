@@ -1419,11 +1419,11 @@
 }
 
 /* A value under the title, from a column's headerSummary */
-.cg-header-row-summary {
+.cg-header-row:has(.cg-header-summary) {
   height: calc(var(--cg-header-height) + 18px);
 }
 
-.cg-header-row-summary .cg-header-cell {
+.cg-header-row:has(.cg-header-summary) .cg-header-cell {
   padding-bottom: 18px;
 }
 

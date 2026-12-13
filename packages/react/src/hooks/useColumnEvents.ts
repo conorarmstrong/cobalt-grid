@@ -27,9 +27,10 @@ export interface ColumnVisibilityEvent {
   visible: boolean;
 }
 
+/** A column's title changed: the user renamed it, `setColumnTitle` was called, or new columns came with another title. */
 export interface ColumnRenamedEvent {
   colKey: ColumnKey;
-  /** The new title. It is the column's own title when the name was cleared. */
+  /** The new title. It is the column's own title when a name was cleared. */
   title: string;
   previousTitle: string;
 }
@@ -49,7 +50,6 @@ interface Snapshot {
   hidden: ReadonlySet<ColumnKey>;
   pinnedRef: unknown;
   pins: Record<ColumnKey, PinPosition>;
-  typed: unknown;
 }
 
 function effectivePins<T>(s: GridState<T>): Record<ColumnKey, PinPosition> {
@@ -61,9 +61,8 @@ function effectivePins<T>(s: GridState<T>): Record<ColumnKey, PinPosition> {
   return out;
 }
 
-function snapshot<T>(s: GridState<T>, typed: unknown): Snapshot {
+function snapshot<T>(s: GridState<T>): Snapshot {
   return {
-    typed,
     columns: s.columns,
     order: s.columnOrder,
     widths: s.columnWidths,
@@ -112,15 +111,15 @@ export function useColumnEvents<T>(engine: GridEngine<T>, handlers: ColumnEventH
   const resizing = useRef<ColumnKey | null>(null);
 
   useEffect(() => {
-    let last = snapshot(engine.getState(), engine.getColumnTitles());
+    let last = snapshot(engine.getState());
     return engine.subscribe((s) => {
       const h = ref.current;
       const prev = last;
-      const next = snapshot(s, engine.getColumnTitles());
+      const next = snapshot(s);
       last = next;
       // A new set of columns is a new grid, not a change the user made
       if (prev.columns !== next.columns && !sameKeys(prev.order, next.order)) return;
-      if (next.typed !== prev.typed && h.onColumnRenamed) {
+      if (next.columns !== prev.columns && h.onColumnRenamed) {
         for (const c of s.columns) {
           const was = (prev.columns as GridState<T>['columns']).find((p) => p.key === c.key);
           if (was && was.title !== c.title) h.onColumnRenamed({ colKey: c.key, title: c.title, previousTitle: was.title });

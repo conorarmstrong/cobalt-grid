@@ -51,7 +51,7 @@ import { useResolvedColumns } from '../hooks/useColumnSettings.js';
 import { useInferredColumns } from '../hooks/useInferredColumns.js';
 import { useCalculatedColumns, type AddCalculatedColumnResult } from '../hooks/useCalculatedColumns.js';
 import type { ChartDatum, ChartSeries, ChartType } from './IntegratedChart.js';
-import { columnsPart, chartPart, exportRunPart, fillPart, findPart, remoteCursorsPart, menusPart, panelsPart, touchPart, expressionPart } from './lazyParts.js';
+import { chartPart, exportRunPart, fillPart, findPart, remoteCursorsPart, menusPart, panelsPart, touchPart, expressionPart } from './lazyParts.js';
 import type { ExportHost } from './grid/exportRun.js';
 import type { PopupHost } from './grid/popupMenus.js';
 import type { EditFlowOptions } from '../hooks/editFlow.js';
@@ -1643,8 +1643,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
     return () => events.current.onFilterClosed?.({ ui: 'sideBar' });
   }, [filtersShown, filterGroupEvents]);
   // Tooltips, full screen and saved layouts run from one small part, loaded only when one is asked for
-  const hasHeaderTips = state.visibleColumns.some((c) => (c as CobaltGridColumn<T>).headerTooltipRenderer);
-  const wantsPanels = !!tooltips || hasHeaderTips || enableFullScreen || !!persistState;
+  const wantsPanels = !!tooltips || enableFullScreen || !!persistState;
   // The status is read from the store, so a server render and a hydration agree on it even when the part is already loaded
   const panelsStatus = useSyncExternalStore(panelsPart.subscribe, panelsPart.status, loadStatus);
   useEffect(() => {
@@ -2012,8 +2011,8 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
 
   // The engine as the grid's own controls use it, so `onBeforeAction` can stop what the user does
   const controlEngine = useMemo(() => guardEngine(engine, () => beforeActionRef.current), [engine]);
-  const dragHooks = useRef<DragHooks>({});
-  dragHooks.current = { dragImage: props.columnDragImage as DragHooks['dragImage'], onOutside: props.onColumnDragOutside };
+  const dragHooks = useRef<DragHooks>(props);
+  dragHooks.current = props;
   useColumnDragActions({ rootRef, engine: controlEngine, dragToPin, dragToHide, rtl, hooks: dragHooks, hooked: Boolean(props.columnDragImage || props.onColumnDragOutside) });
   useColumnUndo(engine, Boolean(props.undoColumnChanges));
   const [renamingKey, setRenamingKey] = useState<string | null>(null);
@@ -2042,15 +2041,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
   };
   headerCtx.autoSize = (key) => autoSizeAsked([key]);
   headerCtx.context = context;
-  headerCtx.startRename = (key) => {
-    // The box is drawn by code that loads on first use
-    void columnsPart.load().then(() => setRenamingKey(key), () => undefined);
-  };
-  headerCtx.endRename = (key, title) => {
-    setRenamingKey(null);
-    if (title !== undefined) controlEngine.setColumnTitle(key, title);
-    focusGrid();
-  };
+  headerCtx.startRename = setRenamingKey;
   headerCtx.openMenu = (column, anchor, tab) =>
     setPopover({ kind: 'column', x: rtl ? anchor.right : anchor.left, y: anchor.bottom + 4, column, tab });
   headerCtx.groupKeys = (key, level) => {
@@ -3229,9 +3220,9 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
       )}
       {panelsRuntime && persistState && <panelsRuntime.PersistState engine={engine} option={persistState} />}
       {panelsRuntime && enableFullScreen && <panelsRuntime.FullScreenRuntime rootRef={rootRef} control={fullScreen} onChange={onFullScreenChange} />}
-      {panelsRuntime && (tooltips || hasHeaderTips) && (
+      {panelsRuntime && tooltips && (
         <panelsRuntime.Tooltips
-          options={tooltips || true}
+          options={tooltips}
           host={{
             rootRef,
             themeClass,
@@ -3254,7 +3245,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
             initialTab={popover.tab}
             onAutoSize={(key) => autoSizeAsked([key])}
             onAutoSizeAll={() => autoSizeAsked()}
-            onRename={(key) => headerCtx.startRename?.(key)}
+            onRename={setRenamingKey}
             onFilterShown={(shown) => filterGroupEvents.current[shown ? 'onFilterOpened' : 'onFilterClosed']?.({ ui: 'columnMenu', colKey: popover.column.key })}
             onClose={closePopover}
             chooseTotal={enableColumnTotals}

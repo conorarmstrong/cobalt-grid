@@ -1,13 +1,8 @@
 import type { ColumnDef } from './types.js';
 
-/** Runs a header setting that may be a function. A function that throws gives undefined. */
-function resolve<R>(value: R | ((p: { column: never; context?: unknown }) => R), column: unknown, context?: unknown): R | undefined {
-  if (typeof value !== 'function') return value;
-  try {
-    return (value as (p: { column: unknown; context?: unknown }) => R)({ column, context });
-  } catch {
-    return undefined;
-  }
+/** Runs a header setting that may be a function. */
+function resolve<R>(value: R | ((p: { column: never; context?: unknown }) => R), column: unknown, context?: unknown): R {
+  return typeof value === 'function' ? (value as (p: { column: unknown; context?: unknown }) => R)({ column, context }) : value;
 }
 
 /** The CSS class a column's header takes, from `headerClass`. */

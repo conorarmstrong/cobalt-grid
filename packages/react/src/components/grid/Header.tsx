@@ -42,10 +42,8 @@ export interface HeaderContext<T> {
   checkAll?: (col: ColumnDef<T>, checked: boolean) => void;
   /** The grid's `context`, for `headerClass`, `headerStyle` and `headerTooltip` functions */
   context?: unknown;
-  /** Turns a header title into a box, for a `renameable` column. Called by a double click and by the menu. */
-  startRename?: (colKey: string) => void;
-  /** Called when the rename box closes. A text renames, `null` clears the name, `undefined` leaves it. */
-  endRename?: (colKey: string, title: string | null | undefined) => void;
+  /** Turns a header title into a box, for a `renameable` column, or with `null` takes it back. Called by a double click, the menu and the box. */
+  startRename?: (colKey: string | null) => void;
 }
 
 export interface HeaderProps<T> {
@@ -253,9 +251,7 @@ function HeaderInner<T>({
   // A header component builds its controls with code that loads on first use. The title shows until then.
   useSyncExternalStore(columnsPart.subscribe, columnsPart.status, () => 'idle' as const);
   const extras = columnsPart.get();
-  const hasSummary = layout.columns.some((c) => c.headerSummary);
-  const summaries = hasSummary ? extras?.headerSummaryTexts(layout.columns, state.processedRows, !state.serverSide.enabled, state.dataVersion) : undefined;
-  if (hasSummary && !extras) columnsPart.request();
+  if (renamingKey && !extras) columnsPart.request();
   const customHeader = (col: CobaltGridColumn<T>, sort: { direction: SortDirection; order: number } | null, filtered: boolean) => {
     const loaded = columnsPart.get();
     if (!loaded || !col.headerComponent) {
@@ -289,7 +285,6 @@ function HeaderInner<T>({
     const userClass = headerClassOf(col, ctx.context);
     const userStyle = headerStyleOf(col, ctx.context);
     const renaming = renamingKey === col.key ? extras : undefined;
-    const summary = summaries?.get(col.key);
 
     return (
       <div
@@ -370,14 +365,14 @@ function HeaderInner<T>({
         })()}
         <span className={`cg-header-label${col.wrapHeader ? ' cg-header-wrap' : ''}`}>
           {renaming ? (
-            <renaming.RenameBox title={col.title} t={t} onDone={(title) => ctx.endRename?.(col.key, title)} />
+            <renaming.RenameBox col={col} ctx={ctx} />
           ) : col.headerComponent
             ? customHeader(col, sortItem ? { direction: sortItem.direction, order: sortIdx + 1 } : null, hasFilter)
             : col.headerRenderer
               ? col.headerRenderer(col)
               : col.title}
         </span>
-        {summary && <span className="cg-header-summary">{summary}</span>}
+        {col.headerSummary && (extras ? <extras.HeaderSummary col={col} state={state} columns={layout.columns} /> : (columnsPart.request(), null))}
         {!col.headerComponent && sortItem && (
           <span className="cg-sort-indicator">
             <Icon name={sortItem.direction === 'asc' ? 'sortAsc' : 'sortDesc'} size={12} />
@@ -522,7 +517,7 @@ function HeaderInner<T>({
           leading={() => leading('cg-header-cell')}
         />
       )}
-      <div className={`cg-header-row${hasSummary ? ' cg-header-row-summary' : ''}`} role="row" aria-rowindex={layout.bandRows + 1}>
+      <div className="cg-header-row" role="row" aria-rowindex={layout.bandRows + 1}>
         {leading('cg-header-cell', {
           corner: (
             <button type="button" className="cg-rn-corner" tabIndex={-1} aria-label={t('rowNumbersCorner')} title={t('rowNumbersCorner')} onClick={() => ctx.selectAllCells?.()} />

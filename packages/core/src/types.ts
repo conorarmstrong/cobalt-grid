@@ -1077,7 +1077,7 @@ export interface SerializedGridState {
   treeData?: Pick<TreeDataConfig, 'expandedIds' | 'defaultExpanded' | 'expandLevel'>;
   /** Totals chosen from the column menu, by column. `null` is no total. See `setColumnAggFunc`. */
   columnTotals?: Record<ColumnKey, AggregationFnName | null>;
-  /** Titles the user typed for `renameable` columns, by column. Absent for none. See `setColumnTitle`. */
+  /** Titles the user typed for `renameable` columns, by column. See `setColumnTitle`. */
   columnTitles?: Record<ColumnKey, string>;
   /** Row ids hidden without a filter. Absent when none are hidden. */
   hiddenRowIds?: RowId[];

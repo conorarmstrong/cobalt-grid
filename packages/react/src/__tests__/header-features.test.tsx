@@ -101,7 +101,7 @@ it('works out header text, class, style and tooltip from functions', async () =>
 it('shows a custom header tooltip', async () => {
   vi.useFakeTimers();
   try {
-    const { el } = await mount([{ key: 'code', title: 'Code', headerTooltipRenderer: ({ text }) => <b className="mine">{`custom ${text}`}</b> }]);
+    const { el } = await mount([{ key: 'code', title: 'Code', headerTooltipRenderer: ({ text }) => <b className="mine">{`custom ${text}`}</b> }], { tooltips: true });
     await act(async () => {
       await vi.advanceTimersByTimeAsync(10);
     });
@@ -124,7 +124,6 @@ it('shows a value under the title that follows the filters', async () => {
   ]);
   expect(header(el, 'amount').querySelector('.cg-header-summary')?.textContent).toBe('Sum 35');
   expect(header(el, 'code').querySelector('.cg-header-summary')).toBeNull();
-  expect(el.querySelector('.cg-header-row-summary')).not.toBeNull();
   act(() => api().engine.setColumnFilter({ colKey: 'code', operator: 'equals', value: 'O' }, 'code'));
   expect(header(el, 'amount').querySelector('.cg-header-summary')?.textContent).toBe('Sum 15');
 });
