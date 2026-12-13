@@ -7,7 +7,7 @@ npm install
 npm run dev
 ```
 
-The packages are not on npm yet, so `npm install` works only after the first release. The code is in `src/App.tsx`.
+The code is in `src/App.tsx`.
 
 What it shows:
 

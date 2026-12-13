@@ -7,7 +7,7 @@ npm install
 npm run dev
 ```
 
-The packages are not on npm yet, so `npm install` works only after the first release. The code is in `src/App.tsx`. The mock server is in `src/api.ts`.
+The code is in `src/App.tsx`. The mock server is in `src/api.ts`.
 
 How it fits together:
 

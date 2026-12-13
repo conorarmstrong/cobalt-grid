@@ -2,7 +2,7 @@
 
 This page lists what Cobalt Grid plans to do next, in priority order. It is a statement of intent, not a promise of dates. Each item says why it matters and how to tell when it is done.
 
-The order follows one rule: trust before features. The grid already has a wide feature set. What it lacks is a published package and a production track record. Those come first.
+The order follows one rule: trust before features. The grid already has a wide feature set and is on npm. What it lacks is a production track record. That comes first.
 
 Finished items are removed from this page. Item numbers are kept, so gaps in the numbering are items that are done. What was built is in [CHANGELOG.md](CHANGELOG.md).
 
@@ -12,23 +12,15 @@ To propose a change to this page, open an issue. See [CONTRIBUTING.md](CONTRIBUT
 
 | Area | State |
 | --- | --- |
-| Release | 2.0.0. Not on npm. |
+| Release | 2.0.0, on npm since 13 December 2026. |
 | Tests | About 7,000 unit and component tests in jsdom, run in three time zones in CI, 876 Playwright tests across three browsers (843 passed and 33 skipped in the last run), 119 protocol conformance checks and the reference servers' own tests. |
-| CI | Lint, build, size budget, typecheck, coverage, benchmarks, package checks, and consumer smoke tests for Vite and Next.js. A release workflow runs on each tag. It builds and tests, and publishes nothing until an npm token is set. |
+| CI | Lint, build, size budget, typecheck, coverage, benchmarks, package checks, and consumer smoke tests for Vite and Next.js. A release workflow runs on each tag. It builds and tests, and publishes to npm with provenance. |
 | Packages | Thirteen, ESM only: core, dom, react, web-components, vue, svelte, solid, preact, lit, angular, sync, codemod and mcp. The custom element also ships as one bundled file. |
 | Renderers | One shared renderer, `@cobalt-grid/dom`, draws the body and header of the React grid, the custom element and the wrappers. The element lacks some React features, listed in [Not in the element](docs/API.md#not-in-the-element). |
 | Live data | Protocol version 1, the `@cobalt-grid/sync` client, and Node and PHP reference servers. New and not used in production. |
 | Demo site | 22 demos. Pages deploys on push to `main`. |
 
 None of the finished work has had a human review yet.
-
-## Phase 1: Ship it
-
-Goal: a stranger can install the grid, trust the build and report a bug.
-
-| # | Item | Why | Done when |
-| --- | --- | --- | --- |
-| 1.1 | Publish the packages to npm | Nobody can adopt a grid they must clone. This blocks everything else. It is the owner's to do. The first publish will be 1.6.0 or later. The API was settled for it in 1.6.0. | `npm install @cobalt-grid/react` works. The "not on npm yet" notes are gone from the README, the package READMEs and Getting started. |
 
 ## Phase 2: Prove it
 
@@ -44,7 +36,7 @@ Goal: make the grid easy to find, evaluate and switch to.
 
 | # | Item | Why | Done when |
 | --- | --- | --- | --- |
-| 5.2 | Editable examples | Each demo has a StackBlitz link, but the links work only after the first npm release. | The links open working examples. Depends on 1.1. |
+| 5.2 | Editable examples | Each demo has a StackBlitz link, and the packages are on npm, so the links can open working examples. Nobody has opened them in StackBlitz yet. | The links open working examples. |
 | 5.7 | Check the locale packs | Fifteen language packs ship. None has been checked by a native speaker. 1.7.0 added machine translations for every string that was still English, so more text is unchecked. | Each pack is reviewed by a native speaker, or marked as unchecked in its file. |
 
 ## Phase 6: Decisions to make

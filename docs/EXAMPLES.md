@@ -2,7 +2,7 @@
 
 Nine starter projects live in [`examples/starters`](../examples/starters). Each is a complete Vite project that depends on the published package names. The StackBlitz links below open them in the browser, where you can change the code and see the result.
 
-**The links work only after the first npm release.** The packages are not on npm yet, so StackBlitz cannot install them and the projects will not start today.
+The packages are on npm, so StackBlitz installs them and the projects start.
 
 | Starter | Shows | Open |
 | --- | --- | --- |
@@ -17,8 +17,6 @@ Nine starter projects live in [`examples/starters`](../examples/starters). Each 
 | vanilla-web-component | Plain HTML and the bundled `<cobalt-grid>` element. | [Open in StackBlitz](https://stackblitz.com/github/conorarmstrong/cobalt-grid/tree/main/examples/starters/vanilla-web-component) |
 
 ## Run one locally
-
-After the first release:
 
 ```bash
 cd examples/starters/react-basic

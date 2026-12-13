@@ -305,7 +305,7 @@ The new renderer has to fit the first-load budgets above, and it counts as lazy 
 
 ### First step
 
-Roadmap item 3.5, the shared controller. Then step 0: add a mount function for the element to the interaction test harness and record how many of the 154 tests it passes today. Do not start before item 1.1 has published the packages.
+Roadmap item 3.5, the shared controller. Then step 0: add a mount function for the element to the interaction test harness and record how many of the 154 tests it passes today. The packages are on npm, so this can start.
 
 ---
 
@@ -538,7 +538,7 @@ Add the short merge window to the sync client. Then add a load script to `exampl
 | When | Decisions |
 | --- | --- |
 | Done | 6.1, accepted on 13 December 2026. 6.3, adopted, with its floors raised before the first publish. |
-| Before item 1.1, the first publish | 6.5, which only changes examples and docs. |
+| Soon | 6.5, which only changes examples and docs. |
 | Now, by writing them down | 6.6 and 6.7 confirm what the code already does. 6.2 needs no work yet. |
 | Small next item | 6.4: export `GridCommand` and `applyGridCommands`. |
 | Before roadmap item 3.9 | 6.1 step 0 and roadmap item 3.5, the shared controller. |

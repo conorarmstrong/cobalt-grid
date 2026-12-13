@@ -7,7 +7,7 @@ npm install
 npm run dev
 ```
 
-The packages are not on npm yet, so `npm install` works only after the first release. The code is in `src/App.tsx`.
+The code is in `src/App.tsx`.
 
 Cell references follow the visible grid. Column letters follow the column order and row numbers start at 1 for the first row. Sorting, filtering and reordering are turned off in this starter so the references stay put. See the formulas section of [Getting started](../../../docs/GETTING_STARTED.md#formulas) and the [formula reference](../../../docs/FORMULA_REFERENCE.md).
 

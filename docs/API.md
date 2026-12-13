@@ -56,7 +56,7 @@ Related pages: [Getting started](GETTING_STARTED.md), [Architecture](ARCHITECTUR
 | `@cobalt-grid/web-components/standalone` | `cobalt-grid.js` | The element and core for a page with no bundler. It fetches other parts from the `chunks` folder beside it. |
 | `@cobalt-grid/web-components/bundle` | `cobalt-grid.bundle.js` | The element and core in one file. |
 
-The packages are not on npm yet. See [Getting started](GETTING_STARTED.md#install).
+Install a package with `npm install @cobalt-grid/react`, or the name of the package you need. See [Getting started](GETTING_STARTED.md#install).
 
 ### Loading parts on demand
 

@@ -14,6 +14,6 @@ Nine small Vite projects, one per way of using Cobalt Grid. Each depends on the 
 | [react-parts](react-parts) | A grid built from the headless parts in `@cobalt-grid/react/parts`. |
 | [vanilla-web-component](vanilla-web-component) | Plain HTML and the bundled `<cobalt-grid>` element. |
 
-The packages are not on npm yet. Until the first release, `npm install` in a starter fails. `npm run check:starters` builds every starter against the local packages instead. See [docs/EXAMPLES.md](../../docs/EXAMPLES.md).
+Each starter installs the published packages with `npm install`. `npm run check:starters` builds every starter against the local packages instead. See [docs/EXAMPLES.md](../../docs/EXAMPLES.md).
 
 The React starters each keep their own `vite.config.ts` and `tsconfig.json` so a single folder can be copied out or opened in StackBlitz. [shared](shared) holds the master copy, and `npm run check:starters` fails if a starter's copy differs.

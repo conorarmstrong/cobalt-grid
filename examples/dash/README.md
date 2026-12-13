@@ -17,7 +17,7 @@ pip install -e .                        # or: pip wheel . --no-deps
 
 `npm run build:js` bundles `src/lib` into `cobalt_grid_dash/cobalt_grid_dash.min.js`. It bundles the single-file build of the element and core, so the page loads one file and no chunks. React comes from Dash. `npm run build:backends` runs `dash-generate-components`, which writes `CobaltGrid.py` and the metadata from the prop types in `src/lib/components/CobaltGrid.react.js`.
 
-`@cobalt-grid/web-components` is a `file:` dependency on the packages folder because the packages are not on npm yet. Point it at a version number once they are.
+`@cobalt-grid/web-components` is a `file:` dependency on the packages folder, so the build uses the code in this clone. The package is also on npm, so you can point it at a version number such as `2.0.0`.
 
 ## Use
 

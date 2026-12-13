@@ -6,7 +6,7 @@ The package carries its own copy of the docs, so it works offline and matches th
 
 ## Install
 
-The packages are not on npm yet. Until the first release, use [a clone](#run-it-from-a-clone). After it, nothing needs installing, because `npx` fetches the server:
+Nothing needs installing, because `npx` fetches the server from npm. To use a clone instead, see [run it from a clone](#run-it-from-a-clone):
 
 ```sh
 npx @cobalt-grid/mcp

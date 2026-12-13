@@ -26,7 +26,15 @@ This guide takes you from an empty page to a grid with editing, filtering, group
 
 ## Install
 
-The packages are not on npm yet. To run the demos from a clone:
+Every package is on npm at 2.0.0. Install the one you need:
+
+```bash
+npm install @cobalt-grid/react        # React 18 or 19
+npm install @cobalt-grid/web-components   # custom element
+npm install @cobalt-grid/core         # engine only
+```
+
+To run the demos from a clone:
 
 ```bash
 git clone https://github.com/conorarmstrong/cobalt-grid.git
@@ -37,13 +45,7 @@ npm run dev
 
 You need Node 22 or later. `npm run dev` starts the demo site from `apps/demos`. The npm workspaces link the packages into it, so a new file under `apps/demos/src/demos` can import `@cobalt-grid/react` and try any example below.
 
-Once the packages are published, the imports in this guide will work as written:
-
-```bash
-npm install @cobalt-grid/react        # React 18 or 19
-npm install @cobalt-grid/web-components   # custom element
-npm install @cobalt-grid/core         # engine only
-```
+The imports in this guide work as written once the package is installed.
 
 The React package needs one stylesheet import. Without it the grid is unstyled.
 
@@ -1268,7 +1270,6 @@ The React grid renders on the server and hydrates without warnings. See [Server-
 
 ## Known limits
 
-- The packages are not published to npm yet.
 - The custom element draws with the same renderer as the React grid. It has row checkboxes, a context menu, undo and redo, paste, the fill handle, cell renderers and a group panel, each switched on by an attribute where there is one. It does not have charts and some other React features. See [Not in the element](API.md#not-in-the-element).
 - Formula references bind to row and column keys by default. With `formulaReferences="positional"` they address the visible grid, and sorting changes what a reference points at.
 - Formulas have no R1C1 style references or named ranges. `OFFSET` and `INDIRECT` return values, not references. Whole-column and sheet-qualified references need the provider to implement `getUsedRange` and `resolveSheet`. With `formulaReferences="positional"` a reference to another sheet counts rows and columns in the order that sheet stores them and is not bound to records.

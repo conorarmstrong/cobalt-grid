@@ -16,7 +16,7 @@ claude mcp add cobalt-grid -- npx -y @cobalt-grid/mcp
 
 For Cursor and other clients, add the command `npx -y @cobalt-grid/mcp` to the `mcpServers` setting. The [package README](../packages/mcp/README.md) has the JSON.
 
-The packages are not on npm yet. Until the first release, run the server from a clone, as the package README describes.
+The server is on npm, so `npx` needs no clone. To run it from a clone instead, see the package README.
 
 ## Skill file
 

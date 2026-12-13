@@ -7,7 +7,7 @@ npm install
 npm run dev
 ```
 
-The packages are not on npm yet, so `npm install` works only after the first release. The code is in `index.html` and `src/main.js`.
+The code is in `index.html` and `src/main.js`.
 
 The page imports `@cobalt-grid/web-components/bundle`. That file registers the element and has `@cobalt-grid/core` built in. Set `columns` and `rows` as properties, and write `height` as a CSS length such as `360px`. The element reports edits with the `cobalt-cell-edit` event.
 

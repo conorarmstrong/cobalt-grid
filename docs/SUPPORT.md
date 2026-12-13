@@ -48,4 +48,4 @@ The packages release together at one version. `@cobalt-grid/react`, `@cobalt-gri
 
 ## Status
 
-Nothing is published to npm yet. The floors above were raised before the first publish, so they do not need a major version.
+All packages are on npm at 2.0.0. The floors above were raised before the first publish, so they do not need a major version.

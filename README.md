@@ -10,6 +10,7 @@
 </p>
 
 <p align="center">
+  <img alt="npm version 2.0.0" src="https://img.shields.io/npm/v/@cobalt-grid/react?color=2f55f4">
   <img alt="MIT licence" src="https://img.shields.io/badge/licence-MIT-2f55f4">
   <img alt="TypeScript strict" src="https://img.shields.io/badge/TypeScript-strict-2f55f4">
   <img alt="Zero runtime dependencies in core" src="https://img.shields.io/badge/core%20dependencies-0-2f55f4">
@@ -43,7 +44,15 @@ Cobalt Grid is one headless core with packages built on it:
 
 Try the [live demos](https://conorarmstrong.github.io/cobalt-grid/).
 
-The packages are not on npm yet. To run the demos on your own machine:
+Install from npm. React apps use `@cobalt-grid/react`:
+
+```bash
+npm install @cobalt-grid/react
+```
+
+For the custom element, use `@cobalt-grid/web-components`. For the engine alone, use `@cobalt-grid/core`. Every package is on npm at 2.0.0 with provenance.
+
+To run the demos on your own machine:
 
 ```bash
 git clone https://github.com/conorarmstrong/cobalt-grid.git
@@ -288,7 +297,6 @@ The packages run on Node 22 or later. The [support policy](docs/SUPPORT.md) list
 
 ## Known limits
 
-- The packages are not published to npm yet.
 - The `<cobalt-grid>` custom element draws with the same renderer as the React grid, but it has fewer features. It has virtualisation, menus, filters, paging, range selection and every theme, but it lacks charts, row drag and some newer React options.
 - `INDIRECT` reads `A1` text only, not named ranges.
 - PDF export needs a TrueType font from you for text beyond Western European. With one, Hebrew and Arabic are reordered and Arabic is joined, and a right-to-left grid is laid out from the right. Other complex scripts, such as Devanagari and Thai, are not shaped.
