@@ -1501,6 +1501,8 @@ const rows = await db.query(`SELECT * FROM orders WHERE ${sql} LIMIT 100`, param
 | `maxDepth` | `number` | `16` | A compound filter nested deeper is refused. |
 | `paramOffset` | `number` | `0` | Continues the numbering of placeholders in a query you have started. |
 
+A model that binds more than 2000 values in all, such as several long lists, is refused. This limit is fixed.
+
 The operators and the column types they take are those of the [operator table](PROTOCOL.md#filtering), and a test keeps the two in step. Rules:
 
 - Every value is a bound parameter. A column name never comes from the model: it comes from `columns`. A `contains`, `startsWith` or `endsWith` value has `%` and `_` escaped.
@@ -4357,7 +4359,7 @@ With it, `GanttView` counts a task in working minutes. The `startField` and `end
 | `hasWorkHours(calendar?)` | Whether the calendar sets working hours that leave time to work. |
 | `workingMinutesPerDay(calendar?)` | Minutes worked in a working day: 1440 without `workHours`. |
 | `workingPosition(ms, calendar?)` | Working minutes from 1970-01-01 to a moment, given as wall clock milliseconds. It only grows while work happens, so durations add up on it. |
-| `workingInstant(position, edge, calendar?)` | The moment a count of working minutes falls on. `edge` is `'start'` for when work next begins, or `'end'` for when the work before it stopped. Throws a `RangeError` when the calendar has no working day for that count within about 550 years of 1970. |
+| `workingInstant(position, edge, calendar?)` | The moment a count of working minutes falls on. `edge` is `'start'` for when work next begins, or `'end'` for when the work before it stopped. Throws a RangeError when the calendar has no working day for that count within about 550 years of 1970. |
 | `snapToWorkingTime(ms, 'forward' \| 'back', calendar?)` | A moment moved to when work next starts, or when it last stopped. A moment in working time is kept. |
 | `addWorkingMinutes(ms, minutes, calendar?)`, `workingMinutesBetween(from, to, calendar?)` | The moment some working minutes on, and the working minutes between two moments. |
 | `scheduleTimedTasks(tasks, links, options?)` | `scheduleTasks` for working minutes. `tasks` are `TimedScheduleTask` (`id`, `minutes`, optional `start` as wall clock milliseconds, optional `constraint`), `links` and `options` as for `scheduleTasks`. Returns a `TimedScheduleResult` of `TimedScheduledTask` (`start`, `finish`, `lateStart`, `lateFinish`, `totalFloat` in minutes, `critical`), with `conflicts` as `TimedConflict` and the types `TimedConstraintType` and `TimedScheduleOptions`. |
