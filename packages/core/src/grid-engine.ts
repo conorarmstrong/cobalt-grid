@@ -4680,10 +4680,9 @@ export class GridEngine<T = Record<string, unknown>> {
           if (kept) next.filterColumns = kept;
         } else if (whole || pv.filterColumns === null) delete next.filterColumns;
         const heat = pv.heatMap;
-        const hc = isRecord(heat) ? heat.colours : undefined;
         if (heat == null) {
           if (whole || heat === null) delete next.heatMap;
-        } else if (isFlag(heat) || (isRecord(heat) && (hc === undefined || (Array.isArray(hc) && hc.length > 1 && hc.length < 4 && hc.every((c) => typeof c === 'string'))) && [undefined, 'table', 'column'].includes(heat.scope as string))) {
+        } else if (isFlag(heat) || (isRecord(heat) && (heat.colours === undefined || (Array.isArray(heat.colours) && heat.colours.length - 2 < 2 && heat.colours.length > 1)) && [undefined, 'table', 'column'].includes(heat.scope as string))) {
           next.heatMap = cloneValue(heat) as PivotConfig['heatMap'];
         } else drop('pivot.heatMap', 'not true, false or an object with two or three colours and a scope');
         if (pv.defaultExpanded !== undefined) {
