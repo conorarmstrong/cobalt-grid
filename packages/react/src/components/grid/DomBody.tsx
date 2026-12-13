@@ -15,7 +15,7 @@ import type {
 } from '@cobalt-grid/dom/internal';
 import { createGridView } from '@cobalt-grid/dom/view';
 import { buildRowModel, createModelEnv } from '@cobalt-grid/dom/models';
-import type { ColumnLayout } from '@cobalt-grid/dom/layout';
+import { computeCenterColumnRange, computeRowScale, type ColumnLayout } from '@cobalt-grid/dom/layout';
 import { useIsomorphicLayoutEffect } from '../../hooks/useIsomorphicLayoutEffect.js';
 import { attrProps, CellShell, styleProps } from './CellShell.js';
 import { renderCellEditor, type CellRendererParams, type CobaltGridColumn, type RowContext } from './GridRow.js';
@@ -129,28 +129,22 @@ export interface DomPlanInput<T> {
   layout: ColumnLayout<T>;
   rowCtx: RowContext<T>;
   hook: UseCobaltGridResult<T>;
-  gridId: string;
   gridAttrs: Record<string, unknown>;
   rowHeight: number;
-  overscan: number;
-  defaultColumnWidth: number;
   zoom: number;
   dir: 'ltr' | 'rtl';
-  hideHeader: boolean;
-  t: unknown;
   pinCaps: ViewOptions<T>['pinCaps'];
-  context: unknown;
   initialSize: { width: number; height: number };
   activeDescendant: string | null | undefined;
-  headerSize: { headerHeight?: number | 'auto'; groupHeaderHeight?: number; floatingFilterHeight?: number; measured?: number };
-  busy: boolean;
-  facts: Partial<Record<string, boolean>>;
-  getEvaluatedValue: (rowIndex: number, colIndex: number) => unknown;
-  enableRowSelection: boolean;
-  enableRowDrag: boolean;
-  rangeHandle?: boolean;
-  enableFillHandle: boolean;
-  testIds?: boolean;
+  headerMeasured?: number;
+  partsLoading: boolean;
+  spans: unknown;
+  flash: ReadonlyMap<unknown, unknown>;
+  sheet: { notes: unknown[]; formats: unknown[] };
+  find: { highlight?: unknown };
+  remote: ReadonlyMap<unknown, unknown>;
+  marks?: readonly unknown[];
+  touch: boolean;
 }
 
 /**
@@ -158,27 +152,37 @@ export interface DomPlanInput<T> {
  * are only worth reading then.
  */
 export function plan<T>(memo: DomMemo, i: DomPlanInput<T>): { reason: string | null; options: ViewOptions<T> } {
-  const { props, state, layout, rowCtx, hook } = i;
+  const { props, engine, state, layout, rowCtx, hook } = i;
   const reason = unsupportedBy<T>({
-    engine: i.engine,
+    engine,
     state,
     layout,
     rowCtx,
     facts: {
-      ...i.facts,
+      spans: Boolean(i.spans),
+      autoHeight: Boolean((props as { autoHeight?: boolean }).autoHeight),
+      footers: state.visibleColumns.some((c) => c.footer !== undefined && c.footer !== null),
+      flash: i.flash.size > 0,
+      notes: i.sheet.notes.length > 0 || i.sheet.formats.length > 0 || Boolean(props.colourScales?.length),
+      find: Boolean(i.find.highlight),
+      remote: i.remote.size > 0,
+      cellMarks: (i.marks?.length ?? 0) > 0,
+      columnFeatures: state.columns.some((c) => c.responsive) || props.pinnedMaxWidth !== undefined || Boolean(props.resizablePinnedAreas),
+      viewModes: Boolean(props.pageScroll || props.cardView || props.alignedGrids?.length),
+      touch: i.touch,
+      rowSpacing: engine.getRowSpacing() > 0,
       frozen: Boolean(props.frozenRows),
       sticky: Boolean(props.stickyGroupRows || props.stickyGroupTotals),
       extras: wantsRowPart(props as never),
       rowStyling: Boolean(props.getRowClass || props.getRowStyle),
       caption: Boolean(props.rowCaption),
       overlays: Boolean(props.overlays?.length),
-      rowDrag: i.enableRowDrag,
+      rowDrag: layout.hasRowDrag,
       rowResize: Boolean(props.enableRowResize),
       pinChoosable: Boolean(props.enableRowPinning),
       draft: Boolean(props.draftRow),
       customSelect: Boolean(props.rowSelectColumn?.render || props.rowDragColumn?.render),
       rowEditing: props.editMode === 'row',
-      notes: i.facts.notes || Boolean(props.colourScales?.length),
       pinnedSelect: layout.hasRowSelect && (state.pinnedTopRows.length > 0 || state.pinnedBottomRows.length > 0),
     },
   });
@@ -197,35 +201,37 @@ export function plan<T>(memo: DomMemo, i: DomPlanInput<T>): { reason: string | n
     const v = i.gridAttrs[k];
     if (v !== undefined && v !== null && v !== false && typeof v !== 'function' && typeof v !== 'object') attrs[k] = String(v);
   }
-  if (i.busy || state.serverSide.showingPrevious) attrs['aria-busy'] = 'true';
+  const busy = Boolean(props.loading) || (state.serverSide.enabled && state.serverSide.initialLoad) || i.partsLoading || Boolean(state.serverSide.showingPrevious);
+  if (busy) attrs['aria-busy'] = 'true';
   if (state.serverSide.showingPrevious) attrs['data-cg-previous'] = 'true';
+  const hideHeader = Boolean(props.hideHeader);
   return {
     reason,
     options: {
-      gridId: i.gridId,
+      gridId: rowCtx.gridId,
       rowHeight: i.rowHeight,
-      rowOverscan: i.overscan,
+      rowOverscan: engine.getRowOverscan(),
       columnOverscan: props.columnOverscan === 'all' ? Infinity : (props.columnOverscan ?? 2),
-      defaultColumnWidth: i.defaultColumnWidth,
+      defaultColumnWidth: 150,
       zoom: i.zoom,
       dir: i.dir,
-      hideHeader: i.hideHeader,
-      testIds: Boolean(i.testIds),
-      t: i.t as ViewOptions<T>['t'],
-      rowDrag: i.enableRowDrag,
-      rowDragRight: props.rowDragColumn?.position === 'right',
-      rowSelect: i.enableRowSelection,
-      rowSelectRight: props.rowSelectColumn?.position === 'right',
+      hideHeader,
+      testIds: Boolean(rowCtx.testIds),
+      t: rowCtx.t as ViewOptions<T>['t'],
+      rowDrag: layout.hasRowDrag,
+      rowDragRight: layout.dragRight,
+      rowSelect: layout.hasRowSelect,
+      rowSelectRight: layout.selectRight,
       pinCaps: i.pinCaps,
       readOnly: state.readOnly,
-      context: i.context,
+      context: rowCtx.context,
       layout,
       initialSize: i.initialSize,
       hostAttrs: attrs,
       activeDescendant: i.activeDescendant ?? null,
-      headerStyle: i.hideHeader ? undefined : (headerSizeStyle(i.headerSize, i.headerSize.measured) as Record<string, string> | undefined),
-      fillHandle: i.rangeHandle ? 'range' : i.enableFillHandle && !state.readOnly ? 'fill' : false,
-      cellValue: i.getEvaluatedValue,
+      headerStyle: hideHeader ? undefined : (headerSizeStyle(props, i.headerMeasured) as Record<string, string> | undefined),
+      fillHandle: props.rangeHandle ? 'range' : props.enableFillHandle !== false && !state.readOnly ? 'fill' : false,
+      cellValue: rowCtx.getValue,
       change: hasChanges ? m.change : undefined,
       rowVersion: m.rowVersion,
     },
@@ -443,20 +449,13 @@ function SlotLayer<T>({ store, bridge }: { store: BodySlotStore<T>; bridge: Body
 
 export interface DomViewportProps<T> {
   engine: GridEngine<T>;
-  state: GridState<T>;
   options: ViewOptions<T>;
   /** The header, drawn into the container the view makes for it */
   header: React.ReactNode;
   /** Drawn inside the body after the rows: the outlines of the cells a formula names */
   bodyExtras?: React.ReactNode;
   rowCtx: RowContext<T>;
-  renderCell?: (params: CellRendererParams<T>) => React.ReactNode;
   editTick: number;
-  /** For the first render of a server and of a hydrating client: the window of rows and how the canvas is scaled */
-  staticRows: ReadonlyArray<{ index: number; offset: number; size: number }>;
-  staticScale: ViewOptionsScale;
-  colStart: number;
-  colEnd: number;
   viewportRef: React.MutableRefObject<HTMLDivElement | null>;
   headerRef: React.MutableRefObject<HTMLDivElement | null>;
   bottomRef: React.MutableRefObject<HTMLDivElement | null>;
@@ -475,15 +474,6 @@ export interface DomViewportProps<T> {
     onDoubleClick: (e: React.MouseEvent) => void;
     onContextMenu: (e: React.MouseEvent) => void;
   };
-}
-
-interface ViewOptionsScale {
-  scaled: boolean;
-  canvasHeight: number;
-  rebase: number;
-  shift: number;
-  virtualTop: number;
-  ratio: number;
 }
 
 /** The body of the grid. The server and a hydrating client get the static markup, then the live view takes over. */
@@ -505,9 +495,10 @@ function LiveViewport<T>(p: DomViewportProps<T>) {
   const latest = useRef(p);
   latest.current = p;
   const [view, setView] = useState<GridView<T> | null>(null);
-  const rev = useRef({ fn: p.renderCell, n: 0 });
-  if (rev.current.fn !== p.renderCell) rev.current = { fn: p.renderCell, n: rev.current.n + 1 };
-  store.wantCell = (col) => Boolean((col as CobaltGridColumn<T>).cellRenderer) || Boolean(latest.current.renderCell);
+  const renderCell = p.rowCtx.renderCell;
+  const rev = useRef({ fn: renderCell, n: 0 });
+  if (rev.current.fn !== renderCell) rev.current = { fn: renderCell, n: rev.current.n + 1 };
+  store.wantCell = (col) => Boolean((col as CobaltGridColumn<T>).cellRenderer) || Boolean(latest.current.rowCtx.renderCell);
 
   useIsomorphicLayoutEffect(() => {
     const host = hostRef.current;
@@ -549,7 +540,7 @@ function LiveViewport<T>(p: DomViewportProps<T>) {
     viewRef.current?.update({ options: p.options });
   });
 
-  const bridge: BodyBridge<T> = { rowCtx: p.rowCtx, renderCell: p.renderCell, rev: rev.current.n, editTick: p.editTick };
+  const bridge: BodyBridge<T> = { rowCtx: p.rowCtx, renderCell, rev: rev.current.n, editTick: p.editTick };
   const fwd = (type: DomEventType, legacy?: (e: never) => void) => (e: React.SyntheticEvent) => {
     viewRef.current?.dispatch(type, e.nativeEvent);
     legacy?.(e as never);
@@ -568,7 +559,7 @@ function LiveViewport<T>(p: DomViewportProps<T>) {
     if (mark?.getAttribute('data-cg-part') === 'rowSelect' && inBody(e)) {
       const rowEl = mark.closest<HTMLElement>('[data-ri]');
       const ri = rowEl ? Number(rowEl.dataset.ri) : -1;
-      const row = latest.current.state.visibleRows[ri];
+      const row = latest.current.engine.getState().visibleRows[ri];
       if (row) p.rowCtx.toggleRowSelected(row, ri, e.shiftKey);
       return;
     }
@@ -576,8 +567,8 @@ function LiveViewport<T>(p: DomViewportProps<T>) {
     if (mark?.getAttribute('data-cg-part') === 'cellCheckbox' && mark instanceof HTMLInputElement && inBody(e)) {
       const ri = Number(mark.closest<HTMLElement>('[data-ri]')?.dataset.ri ?? -1);
       const ci = Number(mark.closest<HTMLElement>('[data-ci]')?.dataset.ci ?? -1);
-      const row = latest.current.state.visibleRows[ri];
-      const col = latest.current.state.visibleColumns[ci];
+      const row = latest.current.engine.getState().visibleRows[ri];
+      const col = latest.current.engine.getState().visibleColumns[ci];
       if (row && col) p.rowCtx.setCellValue(row, col, mark.checked);
       return;
     }
@@ -639,11 +630,21 @@ function StaticRow<T>({ m, row, bridge, paramsOf }: { m: RowModel; row: GridRow<
 }
 
 function StaticViewport<T>(p: DomViewportProps<T>) {
-  const { engine, state, options } = p;
+  const { engine, options } = p;
+  const state = engine.getState();
   const layout = options.layout as ColumnLayout<T>;
-  const bridge: BodyBridge<T> = { rowCtx: p.rowCtx, renderCell: p.renderCell, rev: 0, editTick: 0 };
+  const renderCell = p.rowCtx.renderCell;
+  const bridge: BodyBridge<T> = { rowCtx: p.rowCtx, renderCell, rev: 0, editTick: 0 };
+  // The first draw is the one the React body makes before it has measured: the starting size, at the top, with the header's starting height
+  const width = options.initialSize?.width ?? 960;
+  const body = Math.max(0, (options.initialSize?.height ?? 420) - (options.hideHeader ? 0 : 40));
+  const virt = engine.getVirtualizer();
+  const total = state.visibleRows.length === 0 ? 0 : virt.getRowOffset(state.visibleRows.length - 1) + virt.getRowHeight(state.visibleRows.length - 1);
+  const scale = computeRowScale(total, body, 0, options.zoom);
+  const items = virt.computeViewport(scale.virtualTop, 0, body || 1, width).rowRange.items;
+  const [colStart, colEnd] = computeCenterColumnRange(layout, 0, width, options.columnOverscan);
   const slotsWant = {
-    wantsCell: (kind: 'cell' | 'groupCell' | 'loadingCell', col: ColumnDef<T>) => kind === 'cell' && (Boolean((col as CobaltGridColumn<T>).cellRenderer) || Boolean(p.renderCell)),
+    wantsCell: (kind: 'cell' | 'groupCell' | 'loadingCell', col: ColumnDef<T>) => kind === 'cell' && (Boolean((col as CobaltGridColumn<T>).cellRenderer) || Boolean(renderCell)),
     wantsEditor: () => true,
     wantsRow: () => false,
   };
@@ -651,9 +652,9 @@ function StaticViewport<T>(p: DomViewportProps<T>) {
     engine,
     options,
     layout,
-    scale: p.staticScale,
-    colStart: p.colStart,
-    colEnd: p.colEnd,
+    scale,
+    colStart,
+    colEnd,
     slots: slotsWant,
     ariaBase: options.hideHeader ? 1 : layout.bandRows + 2,
   });
@@ -662,7 +663,7 @@ function StaticViewport<T>(p: DomViewportProps<T>) {
     const value = options.cellValue ? options.cellValue(ri, ci) : getCellValue(row, col);
     return { value, formattedValue: formatCellValue(value, row, col), row, column: col, rowIndex: ri, colIndex: ci, context: options.context };
   };
-  const rows = p.staticRows.map((item) => {
+  const rows = items.map((item) => {
     const row = state.visibleRows[item.index];
     if (!row) return null;
     const m = buildRowModel(env, row, item.index);
@@ -670,35 +671,34 @@ function StaticViewport<T>(p: DomViewportProps<T>) {
   });
   const pinned = (list: GridRow<T>[], zone: 'pinnedTop' | 'pinnedBottom') =>
     list.map((row, i) => <StaticRow key={`${zone}${String(row.id)}`} m={buildRowModel(env, row, i, zone)} row={row} bridge={bridge} paramsOf={paramsOf(row, i)} />);
-  const width = layout.totalWidth;
-  const s = engine.getState();
+  const w = layout.totalWidth;
   const attrs = { ...(options.hostAttrs ?? {}) };
   return (
     <div
       className="cg-viewport"
-      role={s.treeData.enabled || s.masterDetail.enabled || s.grouping.columns.length > 0 ? 'treegrid' : 'grid'}
+      role={state.treeData.enabled || state.masterDetail.enabled || state.grouping.columns.length > 0 ? 'treegrid' : 'grid'}
       tabIndex={0}
-      aria-rowcount={s.serverSide.moreRows ? -1 : s.visibleRows.length + (options.hideHeader ? 0 : 1 + layout.bandRows)}
+      aria-rowcount={state.serverSide.moreRows ? -1 : state.visibleRows.length + (options.hideHeader ? 0 : 1 + layout.bandRows)}
       aria-colcount={layout.columns.length}
       aria-multiselectable={engine.getSelectionMode() !== 'single'}
       {...attrProps(attrs)}
-      aria-activedescendant={options.activeDescendant || (s.activeCell && p.staticRows.some((i) => i.index === s.activeCell!.rowIndex) ? `${options.gridId}-active` : undefined)}
-      style={{ '--cg-viewport-width': `${options.initialSize?.width ?? 960}px`, ...(options.zoom !== 1 ? { zoom: options.zoom } : null) } as React.CSSProperties}
+      aria-activedescendant={options.activeDescendant || (state.activeCell && items.some((i) => i.index === state.activeCell!.rowIndex) ? `${options.gridId}-active` : undefined)}
+      style={{ '--cg-viewport-width': `${width}px`, ...(options.zoom !== 1 ? { zoom: options.zoom } : null) } as React.CSSProperties}
     >
-      {(!options.hideHeader || s.pinnedTopRows.length > 0) && (
-        <div className="cg-header" role="rowgroup" style={{ width, ...styleProps(options.headerStyle) }}>
+      {(!options.hideHeader || state.pinnedTopRows.length > 0) && (
+        <div className="cg-header" role="rowgroup" style={{ width: w, ...styleProps(options.headerStyle) }}>
           {!options.hideHeader && p.header}
-          {s.pinnedTopRows.length > 0 && <div className="cg-pinned-rows cg-pinned-rows-top">{pinned(s.pinnedTopRows, 'pinnedTop')}</div>}
+          {state.pinnedTopRows.length > 0 && <div className="cg-pinned-rows cg-pinned-rows-top">{pinned(state.pinnedTopRows, 'pinnedTop')}</div>}
         </div>
       )}
-      <div className="cg-body" role="rowgroup" style={{ height: p.staticScale.canvasHeight, width }}>
-        <div className="cg-body-rows" style={p.staticScale.shift ? { transform: `translateY(${p.staticScale.shift}px)` } : undefined}>
+      <div className="cg-body" role="rowgroup" style={{ height: scale.canvasHeight, width: w }}>
+        <div className="cg-body-rows" style={scale.shift ? { transform: `translateY(${scale.shift}px)` } : undefined}>
           {rows}
         </div>
       </div>
-      {s.pinnedBottomRows.length > 0 && (
-        <div className="cg-pinned-rows cg-pinned-rows-bottom" style={{ width }}>
-          {pinned(s.pinnedBottomRows, 'pinnedBottom')}
+      {state.pinnedBottomRows.length > 0 && (
+        <div className="cg-pinned-rows cg-pinned-rows-bottom" style={{ width: w }}>
+          {pinned(state.pinnedBottomRows, 'pinnedBottom')}
         </div>
       )}
     </div>

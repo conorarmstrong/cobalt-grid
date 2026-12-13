@@ -3289,41 +3289,22 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
     layout,
     rowCtx,
     hook,
-    gridId,
     gridAttrs: gridAttrs as Record<string, unknown>,
     rowHeight: effectiveRowHeight,
-    overscan,
-    defaultColumnWidth: defaultColW,
     zoom,
     dir: direction,
-    hideHeader,
-    t,
     pinCaps,
-    context,
     initialSize: fallbackViewport,
     activeDescendant: headerNav.activeId,
-    headerSize: { headerHeight, groupHeaderHeight, floatingFilterHeight, measured: autoHeaderHeight },
-    busy: loading || (serverSide && state.serverSide.initialLoad) || partsLoading,
-    facts: {
-      spans: Boolean(spanMap),
-      autoHeight: Boolean(gridOptions.autoHeight),
-      footers: hasFooters,
-      flash: flashRows.size > 0,
-      notes: sheet.notes.length > 0 || sheet.formats.length > 0,
-      find: Boolean(find.highlight),
-      remote: remoteByRow.size > 0,
-      cellMarks: (toolMarks?.length ?? 0) > 0,
-      columnFeatures: usesFeatures,
-      viewModes: wantsModes,
-      touch: Boolean(touch),
-      rowSpacing: rowGap > 0,
-    },
-    getEvaluatedValue,
-    enableRowSelection,
-    enableRowDrag,
-    rangeHandle,
-    enableFillHandle,
-    testIds,
+    headerMeasured: autoHeaderHeight,
+    partsLoading,
+    spans: spanMap,
+    flash: flashRows,
+    sheet,
+    find,
+    remote: remoteByRow,
+    marks: toolMarks,
+    touch: Boolean(touch),
   });
   const domBody = domPlan !== undefined && domPlan.reason === null;
   const domOptions = domPlan?.options as ViewOptions<T>;
@@ -3753,17 +3734,11 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
         {domBody && DomBodyImpl ? (
           <DomBodyImpl.DomViewport<T>
             engine={engine}
-            state={state}
             options={domOptions}
             header={headerNode}
             bodyExtras={state.editingCell ? <FormulaRefsHost draft={assistCtx.draft} /> : null}
             rowCtx={rowCtx}
-            renderCell={renderCell}
             editTick={cellEditing.tick}
-            staticRows={rowItems}
-            staticScale={{ scaled, canvasHeight, rebase, shift: canvasShift, virtualTop, ratio: scaleRatio }}
-            colStart={colStart}
-            colEnd={colEnd}
             viewportRef={viewportRef}
             headerRef={headerRef}
             bottomRef={bottomRef}
