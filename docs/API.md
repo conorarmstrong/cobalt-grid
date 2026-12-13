@@ -42,10 +42,12 @@ Related pages: [Getting started](GETTING_STARTED.md), [Architecture](ARCHITECTUR
 | `@cobalt-grid/core/link` | `grid-link.ts` | `linkGrids` and `createGridChannel`, with their types. See [Linking grids](#linking-grids). Not in the main entry. |
 | `@cobalt-grid/react` | `index.ts` | `CobaltGrid`, `CobaltWorkbook`, `Sparkline`, `IntegratedChart`, `KanbanView`, `GanttView`, `CalendarView`, `useCobaltGrid`, `DEFAULT_LOCALE_TEXT`, `Icon`, and their types. |
 | `@cobalt-grid/react/parts` | `parts.ts` | Headless pieces for building your own grid on `useCobaltGrid`. See [Building a grid from parts](#building-a-grid-from-parts). Not loaded by the main entry. |
+| `@cobalt-grid/react/ui` | `ui.ts` | `Menu`, `Dialog`, `Tree`, `GridTheme` and `tidyEntries`, the grid's own menu, dialog and tree for your app. See [Menu, dialog and tree parts](#menu-dialog-and-tree-parts). Not loaded by the main entry. |
 | `@cobalt-grid/react/devtools` | `devtools.ts` | `CobaltGridDevtools`, a panel for development. See [Developer tools](#developer-tools). Not loaded by the main entry. |
 | `@cobalt-grid/react/styles.css` | CSS | Required. All grid styling and the `--cg-*` variables. |
 | `@cobalt-grid/web-components` | `index.ts` | `CobaltGridElement`, `defineCobaltGridElement`, `WebComponentTheme`, `LocaleText`. Importing the package registers `<cobalt-grid>`. |
 | `@cobalt-grid/core/filter-sql` | `filter-sql.ts` | `createFilterModel`, `filterModelToAst`, `filterModelToSql`, `filterAstToSql`, `FilterModelError` and their types. Turns the grid's filters into a parameterised SQL WHERE clause. Its own entry, so a page that does not build queries never downloads it. See [Filter model and SQL](#filter-model-and-sql). |
+| `@cobalt-grid/core/data-worker` | `data-worker.ts` | The module a Web Worker runs for `sortWorker`. See [Sorting in a worker](#sorting-in-a-worker). |
 | `@cobalt-grid/core/legacy-excel` | `legacy-excel.ts` | `importFromXls`, `importFromXlsb` and `importFromExcelFile`, the readers of the older Excel files. Its own entry, so a page that does not read those files never downloads them. See [Older Excel files](#older-excel-files). |
 
 | `@cobalt-grid/vue`, `@cobalt-grid/svelte`, `@cobalt-grid/solid`, `@cobalt-grid/preact`, `@cobalt-grid/angular`, `@cobalt-grid/lit` | `index.ts` | Thin wrappers over `<cobalt-grid>`. See [Framework packages](#framework-packages). |
@@ -61,7 +63,7 @@ Formulas, Excel and PDF export, menus, charts and the searchable drop-down edito
 | Name | Package | Description |
 | --- | --- | --- |
 | `preload(...parts)` | all three | Loads parts before they are needed, or every part when none is named. Resolves when they are ready and rejects if one cannot be loaded. |
-| `GridPart` | react | `'formulas' \| 'export' \| 'menus' \| 'chart' \| 'search' \| 'find' \| 'touch' \| 'editors' \| 'filters' \| 'filterBuilder' \| 'pivotPanel' \| 'formulaAssist' \| 'sheetDialogs' \| 'sidebar' \| 'panels' \| 'expression' \| 'content' \| 'footer' \| 'infer' \| 'columns' \| 'rowDrag'`. What `preload` takes in React. `'search'` is the searchable drop-down editor and `'editors'` the ready-made editors of a column's `editor`. `'filters'` and `'filterBuilder'` are the standalone [FiltersPanel and FilterBuilder](#filterspanel-and-filterbuilder). `'formulaAssist'` is the help while a formula is typed. `'sheetDialogs'` is the note editor and the conditional formatting panel. `'sidebar'` is the side bar. `'panels'` is the code behind `tooltips`, `enableFullScreen` and `persistState`. `'expression'` reads calculated columns and draws their form, `'content'` draws tags, links, pictures, avatars, buttons and Markdown, `'footer'` draws column footers and `'infer'` reads column types from the data. `'columns'` is the code for header drags that pin and hide, `selectColumnOnHeaderClick`, `headerHeight: 'auto'`, `headerComponent` and `columnGroupShow`. `'rowDrag'` is row dragging. `'export'` also loads the code that writes export files. |
+| `GridPart` | react | `'formulas' \| 'export' \| 'menus' \| 'chart' \| 'search' \| 'find' \| 'touch' \| 'editors' \| 'filters' \| 'filterBuilder' \| 'pivotPanel' \| 'formulaAssist' \| 'sheetDialogs' \| 'sidebar' \| 'panels' \| 'expression' \| 'content' \| 'footer' \| 'infer' \| 'columns' \| 'rowDrag'`. What `preload` takes in React. `'search'` is the searchable drop-down editor and `'editors'` the ready-made editors of a column's `editor`. `'filters'` and `'filterBuilder'` are the standalone [FiltersPanel and FilterBuilder](#filterspanel-and-filterbuilder). `'formulaAssist'` is the help while a formula is typed. `'sheetDialogs'` is the note editor and the conditional formatting panel. `'sidebar'` is the side bar. `'panels'` is the code behind `tooltips`, `enableFullScreen` and `persistState`. `'expression'` reads calculated columns and draws their form, `'content'` draws tags, links, pictures, avatars, buttons and Markdown, `'footer'` draws column footers and `'infer'` reads column types from the data. `'columns'` is the code for header drags that pin and hide, `selectColumnOnHeaderClick`, `headerHeight: 'auto'`, `headerComponent` and `columnGroupShow`. `'rowDrag'` is row dragging. `'extras'` is the code behind `titleBar`, `popups`, `emptyAreaMenu`, `scrollAxisLock` and `alwaysShowScrollbars`, which `preload()` with no names loads too. `'export'` also loads the code that writes export files. |
 | `CorePart` | core, web-components | `'formulas' \| 'export' \| 'enterprise' \| 'text'`. What `preload` takes elsewhere. `'enterprise'` is the code for grouping, tree data, pivot, master-detail and server-side rows. It loads when an option turns one of them on. `'text'` is the CSV, JSON and Markdown writers. |
 | `ElementPart` | web-components | `CorePart \| 'themes'`. What the element's `preload` takes. `'themes'` is the variables of `paper`, `midnight`, `liquid-glass`, `compact-terminal` and `high-contrast`. It loads when a grid uses one of them, and the grid shows the default theme until it arrives. `obsidian`, `alpine` and `auto` are in the first load. |
 | `FORMULA_LOADING` | react | The `…` a formula cell reads as while formulas load. |
@@ -139,7 +141,12 @@ Formulas, Excel and PDF export, menus, charts and the searchable drop-down edito
 | `density` | `GridDensity` | none | `'compact'`, `'standard'` or `'comfortable'`: row height at 75%, 100% or 125% of `rowHeight` (never under 16 px). Applied on mount and again when it changes. With `onDensityChange` too, it is controlled. See [Row density](#row-density). |
 | `onDensityChange` | `(density: GridDensity) => void` | none | After a user steps to another density with the toolbar button. |
 | `showDensityToggle` | `boolean` | `false` | Adds a toolbar button that shows the density and steps standard, compact, comfortable. The change is announced. |
-| `columnOverscan` | `number \| 'all'` | `2` | Columns drawn left and right of the visible ones. `'all'` draws every column, so keep it for few columns. The React grid only. |
+| `columnOverscan` | `number \| 'all'` | `2` | Columns drawn left and right of the visible ones. `'all'` draws every column, so keep it for few columns. The React grid only. See [Scrolling](#scrolling). |
+| `alwaysShowScrollbars` | `boolean` | `false` | Shows the scrollbars all the time, in place of the thin ones some systems fade out. The grid draws them, in the theme's colours. See [Scrolling](#scrolling). |
+| `scrollAxisLock` | `boolean` | `false` | A wheel or trackpad gesture scrolls one direction at a time, the one it starts in. See [Scrolling](#scrolling). |
+| `titleBar` | `GridTitleBar<T>` | none | A bar above the grid with a title, your own content and buttons. See [Title bar](#title-bar). |
+| `popups` | `GridPopupOptions<T>` | none | Pop-ups on body cells, rows and headers, on hover or click. See [Pop-ups](#pop-ups). |
+| `emptyAreaMenu` | `boolean \| ((params: EmptyAreaMenuParams<T>, defaults: MenuEntry[]) => MenuEntry[])` | none | A menu for a right click on the empty space of the grid, such as below the last row. `true` shows the built-in entries. See [Menus on group rows, group headers and empty space](#menus-on-group-rows-group-headers-and-empty-space). |
 | `enableRowPinning` | `boolean` | `false` | Adds Pin to top and Pin to bottom to the row menu (Unpin all rows too, once any row is pinned), and a menu on a pinned row with Unpin row. Acts on the selected rows when the row is selected. See [Pinning rows](#pinning-rows). |
 | `pinSelectedRows` | `'top' \| 'bottom'` | none | Selected rows stay pinned to the top or bottom while they are selected. Unselecting a row in the pinned zone puts it back. |
 | `frozenRows` | `number` | `0` | Keeps the first rows in view while the rest scroll. They stay in the body and edit like any row. See [Frozen rows and row captions](#frozen-rows-and-row-captions). |
@@ -468,7 +475,10 @@ interface RemoteCursor {
 | `rowSpacing` | `number` | `0` | Live. Pixels of space between rows. See [Row height and spacing](#row-height-and-spacing). |
 | `selectAllScope` | `SelectAllScope` | `'filtered'` | Live. What the select-all box and `selectAllRows` cover: `'filtered'` is every row that passes the filters, on all pages, `'page'` is the rows of the page shown, and `'all'` is every row whatever the filters. With a server-side source that has `getRowIds`, the first and last also cover rows not loaded yet. See [Row selection](#row-selection). |
 | `groupSelectsChildren` | `boolean` | `false` | Live. Group rows and tree parents get a checkbox that selects every row under them, collapsed or not. It shows mixed when some are selected. Space does the same on the active group row. Not for server-side groups or `selectionMode: 'single'`. See [Row selection](#row-selection). |
-| `rowOverscan` | `number \| 'all'` | `6` | Live. Rows drawn above and below the visible ones. A larger number draws more at once and shows fewer blank rows in a fast scroll. `'all'` draws every row and turns row virtualization off, so keep it for small sets. |
+| `rowOverscan` | `number \| 'all'` | `6` | Live. Rows drawn above and below the visible ones. A larger number draws more at once and shows fewer blank rows in a fast scroll. `'all'` draws every row and turns row virtualization off, so keep it for small sets. See [Scrolling](#scrolling). |
+| `sortTypes` | `Record<string, (a, b, rowA, rowB) => number>` | none | Live. Your own named sort types. A column picks one with `sortType`. See [Sort types and the step after sorting](#sort-types-and-the-step-after-sorting). |
+| `postSort` | `(rows: GridRow<T>[], context: PostSortContext<T>) => GridRow<T>[]` | none | Live. Runs after sorting and gives back the rows in the order to show. See [Sort types and the step after sorting](#sort-types-and-the-step-after-sorting). |
+| `sortWorker` | `SortWorkerOptions` | none | Sorts large row sets in a Web Worker. See [Sorting in a worker](#sorting-in-a-worker). |
 | `selectionMode` | `'single' \| 'multiple'` | `'multiple'` | Live. `'single'` keeps at most one row selected. See [Row selection](#row-selection). |
 | `isRowSelectable` | `(row: GridRow<T>) => boolean` | none | Live. Return `false` to stop a row being selected. See [Row selection](#row-selection). |
 | `enableFormulas` | `boolean` | on | Live. Formula evaluation is skipped only when this is exactly `false`. |
@@ -595,11 +605,13 @@ The hook behind this is `useControlledGridState(engine, props)`. The component c
 | `sortCycle` | `Array<SortDirection \| null>` | grid's `sortCycle` | The sort order of this column's header click, as for the grid prop. |
 | `actions` | `(row: GridRow<T>) => RowAction<T>[]` | none | For `dataType: 'actions'`. The buttons and menu entries of one row. See [Row actions](#row-actions). |
 | `valueGetter` | `(row: GridRow<T>, context?) => unknown` | none | Computed value. Used for display, sorting, filtering, search, grouping and export. |
+| `cacheValue` | `boolean` | `false` | Keeps what `valueGetter` gives for each row until that row changes. See [Keeping computed values](#keeping-computed-values). |
 | `valueSetter` | `(row: GridRow<T>, value: unknown, context?) => T` | writes `field ?? key` | Returns the new row data after an edit. |
 | `onEditCascade` | `(params: EditCascadeParams<T>) => EditCascadeChange[] \| void` | none | One edit that changes other cells. Called after an edit of this column's cell is checked, with `{ row, column, before, after, context }`. Return the other cells to change as `{ rowId?, colKey, value }`, where `rowId` is the edited row when left out. They are written with the edit as one undo step and one `onCellValueChanged`. Each goes through `onBeforeCellChange` with source `'cascade'` and the `invalidEdits` check. If one is refused or invalid, the whole edit is: nothing is written, and `invalidEdits="block"` keeps the editor open with the message. Runs for the cell editor, the formula bar, toggles, `commitCellEdit` and row edits. It does not run for paste, fill, clear, `applyEdits` or the cells it changes itself. The cells need not be `editable`. A callback that throws changes nothing extra. With `onCellEditRequest` the app is asked for the edit, then again with source `'cascade'`. |
 | `spreadGroupEdit` | `'proportional' \| 'even'` | none | Lets a user edit this column's total on a group row and spreads the new total over the rows in the group, however deep, as one undo step. `'proportional'` keeps each row's share of the old total, and splits evenly when the old total is zero or a row is negative. `'even'` gives each row the same amount. Needs `aggFunc: 'sum'` and `editable: true` on the column. Rows the user cannot edit keep their value and the others take what is left. Numbers keep as many decimal places as the old values and the new total, or `editDecimals`, and the last row takes the rounding so the parts add up. Every row goes through `onBeforeCellChange` with source `'spread'` and the `invalidEdits` check. If one is refused or invalid, nothing is written. Double click, F2 or Enter on the cell opens the editor. Not used in `editMode="row"`, on totals rows or in trees. |
 | `valueFormatter` | `(value: unknown, row: GridRow<T>, column: ColumnDef<T>, context?) => string` | by `dataType` | Display text. Also used by formatted CSV, Markdown, HTML and PDF export. |
 | `comparator` | `(a, b, rowA, rowB, context?) => number` | built-in | Custom sort. Blank values are placed before the comparator is called. |
+| `sortType` | `SortTypeName` | `'natural'` | A named way to sort: `'natural'`, `'caseInsensitive'`, `'alphanumeric'`, or a name from the grid's `sortTypes`. An unknown name sorts as `'natural'`. Ignored when `comparator` is set. See [Sort types and the step after sorting](#sort-types-and-the-step-after-sorting). |
 | `sortByAbs` | `boolean` | `false` | Sorts numbers by absolute value, so `-5` comes after `3`. The sign does not break ties between equal sizes, so row order decides. Ignored when `comparator` is set. Blank values are placed as usual. |
 | `sortCollation` | `SortCollationOptions` | none | Per-column `Intl.Collator` options for text sorting (`sensitivity`, `caseFirst`, `ignorePunctuation`, `numeric`). Ignored when `comparator` is set. |
 | `formulas` | `boolean` | `true` | Set `false` to treat `=...` values in this column as literal text even when `enableFormulas` is on. Use `defaultColumn: { formulas: false }` with `formulas: true` on chosen columns to opt in per column. |
@@ -1042,6 +1054,7 @@ The switches are not in the element. Use the column options and the attributes t
 | `onRename({ key, level, name, previousName })` | A user renamed a group. |
 | `onClick(params, event)` | A click on a group header. A group that can close still closes. |
 | `onContextMenu(params, event)` | A right click. The browser menu is stopped, so open your own. |
+| `menu` | A menu for the right click: `true` for the built-in entries, or a function that gets `(params, defaults)` and returns the list. See [Menus on group rows, group headers and empty space](#menus-on-group-rows-group-headers-and-empty-space). `onContextMenu` still runs first. |
 
 `render` gets `GroupHeaderRenderParams`, which is `GroupHeaderParams` and `chevron`. `GroupHeaderParams` holds `name`, the one shown, `key`, `level`, `collapsible`, `collapsed` and `toggle()`. A group's `key` is its name, and for a nested group the names of it and its parents joined as the engine's `groupKeyAt` joins them. A rename changes what is drawn. It does not change `groupHeader` on the columns or the export.
 
@@ -1228,6 +1241,7 @@ A `relative` condition is stored as `{ operator: 'relative', value: 'thisWeek' }
 | `columns` | `ColumnKey[]` | every column with text | Search only these columns. |
 | `mode` | `'exact' \| 'fuzzy'` | `'exact'` | `'fuzzy'` finds a word that holds typos: letters wrong, missing or added. See [Fuzzy search](#fuzzy-search). |
 | `typos` | `number` | by length | With `mode: 'fuzzy'`, the most typos one word may hold. Default 0 for a word of under 4 letters, 1 for under 8, and 2 for longer. |
+| `rank` | `boolean` | `false` | Orders the rows that match by how well they match, best first. See [Ranking search results](#ranking-search-results). |
 
 Search matches the text the cells show, without case. With `match: 'any'` and exclusions, a row needs one of the words and none of the excluded ones. Server-side grids send the typed text as it is in `quickSearch`, and your data source decides what it means.
 
@@ -1309,6 +1323,130 @@ The operators and the column types they take are those of the [operator table](P
 | `FilterAstCondition` | `{ kind: 'condition', colKey, column, type, operator, value?, valueTo?, caseSensitive }`. `column` is the database name. A `relative` operator is already a `between`. `in` and `notIn` hold an array. |
 | `FilterAstSearch` | `{ kind: 'search', words: string[], match: 'all' \| 'any', columns: string[] }`. `columns` are database names. |
 | `FilterAstGroup` | `{ kind: 'and' \| 'or', nodes: FilterAst[] }`. |
+### Sort types and the step after sorting
+
+A column sorts text and numbers in natural order unless you say otherwise. `sortType` names another way:
+
+| Name | Order |
+| --- | --- |
+| `'natural'` | The default: numbers inside text count as numbers, case and accents are ignored. |
+| `'caseInsensitive'` | Plain text order without case. `a10` comes before `a2`. |
+| `'alphanumeric'` | Runs of digits compare as numbers and the rest as text without case. `v2` comes before `v10`, and text comes after a number. |
+
+Add your own with the grid's `sortTypes`, a map from name to a comparator that takes `(a, b, rowA, rowB)`. A blank value is placed before the comparator is called, as with a column `comparator`, which wins over `sortType`. An unknown name sorts as `'natural'`. Keep the `sortTypes` object steady between renders, because a new one sorts again.
+
+`postSort(rows, { sortModel, columns, quickSearch })` runs after sorting, with or without a sort, on the filtered rows and before grouping and paging. Return the rows in the order to show, for example to keep a total row last. A result that is not an array is ignored. Call `engine.setSortOptions` again after something it reads has changed. In the React grid a new function does that.
+
+```tsx
+const sortTypes = { length: (a: unknown, b: unknown) => String(a).length - String(b).length };
+<CobaltGrid rows={rows} columns={[{ key: 'name', title: 'Name', sortType: 'length' }]} sortTypes={sortTypes}
+  postSort={(rows) => [...rows.filter((r) => !r.data.isTotal), ...rows.filter((r) => r.data.isTotal)]} />
+```
+
+Named sort types, `postSort` and ranking load with the row features, which load when the page is quiet or when one of these is used. Until they arrive the rows sort the plain way, and then sort again. The public `sortRows` function does not read `sortType`.
+
+### Ranking search results
+
+With `searchOptions: { rank: true }`, the rows that match a quick search are ordered by how well they match, best first. Each search word scores 3 when it is the whole text of a cell, 2 when the text starts with it and 1 when it is found inside the text, taking the best cell. A row's score is the sum over the words. More matching cells breaks a tie, and then the column sort does. It is off by default, needs a search, and does nothing for a server-side grid, where your data source decides the order.
+
+### Keeping computed values
+
+A column with `cacheValue: true` keeps what its `valueGetter` (or `expression`) gives for each row until that row changes. Sorting, filtering, drawing and export then read it from memory. An edit replaces the row, so only that row is worked out again. Use it only when the value depends on the row alone. A value that reads other rows, a `context` that changes without `setContext`, or anything outside the grid goes stale, so call `engine.invalidateCaches()` after such a change. It pays when the getter costs more than about a microsecond: `scripts/benchmark.mjs` sorts and filters 100,000 rows four times on a getter of about that cost and takes 280 ms without it and 120 ms with it. A getter that costs less is faster without the cache.
+
+### Sorting in a worker
+
+`sortWorker` moves a sort of a large row set off the page. Opt in with a worker that runs `@cobalt-grid/core/data-worker`:
+
+```ts
+const worker = () => new Worker(new URL('@cobalt-grid/core/data-worker', import.meta.url), { type: 'module' });
+<CobaltGrid rows={rows} columns={columns} sortWorker={{ worker, minRows: 50000 }} />
+```
+
+| Option | Type | Description |
+| --- | --- | --- |
+| `worker` | `Worker \| (() => Worker)` | The worker, or a function that makes it. |
+| `minRows` | `number` | The fewest rows worth sending away. Default 50000. |
+
+The sort goes to the worker when there are at least `minRows` rows and every sorted column reads a field with the built-in order: no `valueGetter`, `comparator`, `sortType`, `tags` or `masked` type. Anything else sorts on the page as before, and so does a sort after the worker fails or the rows cannot be copied to it. The rows go to the worker once, and again when the rows being sorted change, such as after a filter. The sorted order comes back as a list of positions.
+
+State updates are asynchronous in this mode. After `setSortModel` the sort model changes at once, but the rows keep their last order until the worker answers, and the grid draws again then. Code that reads `visibleRows` straight after `setSortModel` sees the old order. The default is the synchronous sort. Filtering, grouping and the step after sorting stay on the page. A later version could run filters and grouping in the worker as well, and keep the row data there between sorts.
+
+Measured with `node scripts/bench-sort-worker.mjs 1000000` on 1,000,000 rows of three fields, in Node with a worker thread. Milliseconds the main thread was blocked, and until the sorted rows were in place:
+
+| Sort | On the page | Worker, first sort | Worker, later sorts |
+| --- | --- | --- | --- |
+| A number column | 246 blocked | 577 blocked, 1741 until placed | 6 blocked, 410 until placed |
+| A text column | 486 blocked | 550 blocked, 1747 until placed | 9 blocked, 410 until placed |
+
+The first sort pays for copying the rows to the worker, which blocks the page for about as long as the sort itself would. After that the page is free while the worker sorts, and a sort blocks it for under 10 ms. Use it for grids that are sorted again and again, and not for a single sort. A browser copies rows at a similar speed.
+
+### Scrolling
+
+`rowOverscan` and `columnOverscan` set how many rows and columns are drawn beyond the visible ones. A larger number draws more at once and shows fewer blank areas in a fast scroll. `alwaysShowScrollbars` keeps the scrollbars on screen, in place of the thin ones some systems fade out. `scrollAxisLock` keeps a wheel or trackpad gesture on the direction it started in, so a little sideways drift while scrolling down does nothing. The direction frees itself 160 ms after the last wheel event. A pinch zoom (Ctrl and wheel) is left alone. These two load with the extras part.
+
+### Title bar
+
+`titleBar` draws a bar above the toolbar:
+
+| Field | Type | Description |
+| --- | --- | --- |
+| `title` | `ReactNode` | The heading. |
+| `subtitle` | `ReactNode` | A line of smaller text under it. |
+| `children` | `ReactNode \| ((api: CobaltGridApi<T>) => ReactNode)` | Your own content between the title and the buttons. |
+| `actions` | `TitleBarAction<T>[]` | Buttons at the end of the bar. |
+
+A `TitleBarAction` is `{ key, label, icon?, iconOnly?, onClick(api), disabled? }`. `icon` is the name of one of the grid's icons. With `iconOnly` the label is the accessible name and the tooltip. `disabled` is a boolean or a function of the api. The bar is not part of a server render. An empty bar of the same height holds its place until the code has loaded.
+
+### Pop-ups
+
+`popups` shows your content in a pop-up on a body cell, a row or a header:
+
+| Field | Type | Description |
+| --- | --- | --- |
+| `trigger` | `'hover' \| 'click'` | `'hover'` (default) opens after the pointer rests on the target and closes when it leaves the grid or the grid scrolls. `'click'` opens on a click. |
+| `delay` | `number` | Milliseconds the pointer rests before a hover pop-up opens. Default 400. |
+| `cell` | `(params: CellPopupParams<T>) => ReactNode` | Content for a body cell: `{ row, column, rowIndex, colIndex, value, api }`. Return nothing for no pop-up. |
+| `row` | `(params: { row, rowIndex, api }) => ReactNode` | Content for a row, shown over any cell that `cell` gave nothing for. |
+| `header` | `(params: HeaderPopupParams<T>) => ReactNode` | Content for a column header: `{ column, colIndex, api }`. |
+
+A pop-up sits under its target, stays inside the window, and closes on a press outside it and on Escape. Use the `click` trigger for a pop-up with buttons or links, because a hover pop-up closes when the pointer leaves the grid. For your own trigger, call `api.showPopup(target, content, { label })`. `target` is an element, or `{ x, y }` in window coordinates, and `label` names the pop-up for screen readers. `api.hidePopup()` closes it.
+
+### Menus on group rows, group headers and empty space
+
+A right click on a group row opens the cell menu with four entries first: `groupToggle` (Collapse group or Expand group), `groupExpandAll`, `groupCollapseAll` and the separator `separatorGroupRows`. `contextMenuItems` can change them like the others.
+
+`groupHeaders.menu` adds a menu to the group headers above the columns. Its entries are `toggleGroup` (when the group can close), `autosizeGroup`, `hideGroup` and, with `rename`, `renameGroup`. Pass a function to change them: it gets the `GroupHeaderParams` and the entries, and returns the whole list.
+
+`emptyAreaMenu` opens a menu for a right click on the empty space of the grid: below the last row, or beside the columns. Its entries are `clearFilters` and `clearSort` (when they apply), `autosizeAll`, `separatorExport`, `exportXlsx` and `exportCsv`. Pass a function to change them: it gets `{ api, x, y }` and the entries. A click on a cell keeps the cell menu.
+
+### Menu, dialog and tree parts
+
+`@cobalt-grid/react/ui` exports the grid's own menu, a dialog and a tree, in the grid's look. Import the grid's stylesheet too, and put them inside `GridTheme` or give `Dialog` a `theme`.
+
+| Export | Description |
+| --- | --- |
+| `GridTheme` | `{ theme?, dir?, className?, style?, children }`. A wrapper that carries the theme's colours, fonts and sizes, so `Menu`, `Tree` and your own markup that uses the `--cg-` variables look like the grid. |
+| `Menu` | The grid's menu. `{ items: MenuEntry[], onDone, allowShiftTab? }`. It has the ARIA menu pattern, submenus, type-ahead and the arrow keys. It does not float: place it yourself. `onDone` is called after an entry runs, and on Tab. See [MenuEntry](#menuentry). |
+| `tidyEntries(items)` | Drops separators that lead, trail or follow another separator. |
+| `Dialog` | A modal dialog in a portal. See the table below. |
+| `Tree` | A tree with the ARIA tree pattern. See the table below. |
+
+`Dialog` props: `open`, `onClose` (Escape, and a press on the backdrop), `title`, `footer`, `theme` (default `'obsidian'`), `dir`, `disableBackdropClose`, `label` (the name when there is no `title`) and `children`. It takes focus when it opens, keeps Tab inside it and gives focus back when it closes. A `data-autofocus` element inside gets the focus first.
+
+`Tree` props: `nodes` (`TreeNode[]`, each `{ id, label, children?, disabled? }`), `expanded` and `onExpandedChange` (controlled), `defaultExpanded`, `selected` and `onSelect(id, node)` (controlled), `label` and `className`. Arrow Up and Down move between nodes. Right opens a node or moves into it, Left closes it or moves to its parent, in a right-to-left layout the other way round. Home and End go to the ends, and Enter or Space chooses the node.
+
+### Bundle size and loading parts
+
+A page pays for a feature when it uses it. The large features (formulas, the export writers, grouping, pivot, tree data, master-detail and server rows, and the menus, filters and chart code of the React grid) are separate files that a bundler loads when first needed, and `preload()` loads them early. Measured with esbuild splitting on the built packages, minified and gzipped:
+
+| Import | Loaded at once | Loaded later |
+| --- | --- | --- |
+| `import { GridEngine } from '@cobalt-grid/core'` | about 28 KB | the export writers, the row features and the other parts, when used |
+| the same, plus `exportToCSV` | about 28 KB (10 bytes more) | the same |
+| `import { CobaltGrid } from '@cobalt-grid/react'` | about 89 KB, with React left out | formulas, export, row features, menus, filters, charts and the rest, when used |
+
+So an app that never uses formulas, export, pivot or charts does not download them, and no extra import is needed for that. What an import cannot drop: the engine still holds the state of those features (for example `pivot` in `GridState`), and a bundler that cannot split files, such as one that builds a single script, puts the on-demand parts into the one file. Both parts and the first-load size are checked by `scripts/size.mjs`. The open question of separate public entry points for each feature is item 6.2 of the roadmap. `@cobalt-grid/core/legacy-excel`, `@cobalt-grid/core/link`, `@cobalt-grid/react/parts`, `@cobalt-grid/react/ui` and `@cobalt-grid/react/devtools` already are.
+
 ## Renderer, editor and menu types
 
 ### CellRendererParams
@@ -1629,6 +1767,8 @@ With `pagination.enabled`, the status bar shows a pager.
 
 `RemoteCursor`, `CobaltGridTheme`, `ExportFormat` (`'csv' \| 'xlsx' \| 'xml2003' \| 'json' \| 'jsonl' \| 'arrow' \| 'parquet' \| 'pdf'`), `ExportOptions`, `GridImportOptions`, `GridImportResult`, `ImportFormat`, `ImportedWorkbook`, `CopyBeforeParams`, `PasteBeforeParams`, `DeleteBeforeParams`, `ProcessCopyParams`, `ProcessPasteParams`, `NewPasteRow`, `LocaleText`, `LocaleKey`, `IconName`, `ChartType`, `ChartDatum`, `ChartSeries`, `ChartModel`, `ChartTheme`, `GanttZoom`, `UseCobaltGridResult`, `UseCobaltGridOptions`.
 
+Types of the sorting, pop-up, title bar and menu features: `SortTypeName` (`'natural' \| 'caseInsensitive' \| 'alphanumeric'` or your own name), `PostSortContext` (`{ sortModel, columns, quickSearch }`) and `SortWorkerOptions` from core, and `GridTitleBar`, `TitleBarAction`, `GridPopupOptions`, `CellPopupParams`, `HeaderPopupParams`, `PopupTarget`, `ShowPopupOptions`, `EmptyAreaMenu`, `EmptyAreaMenuParams`, `DialogProps`, `TreeNode`, `TreeProps` and `GridThemeProps` from React.
+
 Each standalone component also exports its props type: `SparklineProps`, `IntegratedChartProps`, `KanbanViewProps`, `GanttViewProps` and `CalendarViewProps`. Their props are listed under [Standalone React components](#standalone-react-components).
 
 ## Development warnings
@@ -1837,6 +1977,8 @@ With `enableFind`, Ctrl or Cmd+F while the grid has focus opens a small bar over
 | `copySelectedRows` | `(options?: { headers?: boolean }) => Promise<boolean>` | Copies the rows ticked in the row selection to the clipboard as tab-separated text, in view order, over the visible columns. Selected rows on other pages, and group, detail and totals rows, are left out. `onBeforeCopy` can stop it. Resolves with `true` when the text reached the clipboard. The cell menu has the same as Copy selected rows. |
 | `getCellAtPoint` | `(clientX: number, clientY: number) => CellLocation \| null` | The cell under a point on the screen, as `{ rowId, colKey, rowIndex, colIndex }`. `null` over the header, the scroll bars, a gap between rows and past the last row or column. It works for any row on show, drawn or not. See [Cell positions](#cell-positions). |
 | `getCellRect` | `(cell: { colKey } & ({ rowId } \| { rowIndex })) => DOMRect \| null` | The box of a cell on the screen, in `clientX` and `clientY` pixels. `null` for a row or column that is not shown. See [Cell positions](#cell-positions). |
+| `showPopup` | `(target: PopupTarget, content: ReactNode, options?: ShowPopupOptions) => void` | Shows your content in a pop-up under an element, or at a point in the window (`{ x, y }`). One at a time: a new one replaces the last. See [Pop-ups](#pop-ups). |
+| `hidePopup` | `() => void` | Closes the pop-up that `showPopup` opened. |
 | `scrollToRow` | `(rowIndex: number, align?: 'start' \| 'nearest') => void` | `'start'` (default) puts the row at the top. `'nearest'` moves the minimum distance. The index is clamped. |
 | `getScrollPosition` | `() => ScrollPosition` | The scroll position as `{ top, left }`, in pixels of the sheet. In a scaled grid of very many rows `top` is the position on the full sheet. `left` is a distance from the start edge in both directions. |
 | `scrollTo` | `(position: Partial<ScrollPosition>) => void` | Scrolls to a pixel position of the sheet. Leave out `top` or `left` to keep that axis. Values are clamped by the browser. To restore a position, pass what `getScrollPosition` returned once the rows are in place. With `serverSide`, rows past those loaded do not exist yet. |
@@ -2328,6 +2470,7 @@ Undo history and the audit log live outside the engine. In React, `useCobaltGrid
 | `setFilters` | `(filters: ColumnFilter[]) => void` | Replaces column filters and returns to page 1. |
 | `setColumnFilter` | `(filter: ColumnFilter \| null, colKey?: ColumnKey) => void` | Sets or clears the filter for one column. Pass `null` plus `colKey` to clear. |
 | `setCompoundFilter` | `(compoundFilter: CompoundFilter \| null) => void` | Sets the compound filter. |
+| `setSortOptions` | `(options: { sortTypes?, postSort?, sortWorker? }) => void` | Changes the named sort types, the step after sorting and the sort worker, then sorts again. A setting left out goes back to none. The grid props of the same names call it. Needs the grid's row hook, which the React grid and the element add. A bare engine adds it with `registerPipelineHook(createEnterprisePipelineHook())`. |
 | `setFilterOptions` | `(options: { ignoreAccents?, searchOptions?, externalFilter? }) => void` | Changes how filters and quick search match, then filters again and returns to page 1. A setting left out goes back to its default. The grid props of the same names call it. |
 | `refreshExternalFilter` | `() => void` | Runs `externalFilter` again. Call it after something the function reads has changed. |
 | `getFilterFacets` | `(colKey: ColumnKey) => FilterFacets` | Rows per value, and the smallest and largest value, of a column, among the rows that pass every other filter, quick search and `externalFilter`. Counts are keyed as a set filter keys values. Empty on a server-side grid. It reads every row, but the answer is kept until the rows, columns, filters, search or filter options change, so asking again is free. Do not change the returned map. |
@@ -3935,6 +4078,7 @@ The element does not have these React grid features:
 - Methods for JSON Lines, Arrow, Parquet and background export. Call the core functions. `exportPDF` takes every PDF option, so the layout, colour and right-to-left options work, and `rtl` is not set from the page direction.
 - `readOnly`. Use `editable: false` on the columns. The engine accepts the option, but the element's own edit code does not read it.
 - `clipboardJson`.
+- The props `titleBar`, `popups`, `emptyAreaMenu`, `scrollAxisLock` and `alwaysShowScrollbars`, the group header `menu`, and the methods `showPopup` and `hidePopup`. The grid options `sortTypes`, `postSort`, `sortWorker` and the column options `sortType` and `cacheValue` are engine options: the element reads them from its `engine` only.
 - Clear buttons in the search and filter boxes. The browser may show its own on a search box.
 - The column options `headerCheckAll`, `copyButton`, `headerIcon`, `headerButtons` and `longText`, and the grid options `highlightHoveredColumn`, `features`, `rowSelectColumn`, `rowDragColumn`, `columnResizeMode` and `groupHeaders`.
 - From the editing tools, the audit log. Text that a number or date column cannot read is kept as text and counted in `cobalt-paste`, but the cell gets no warning mark.
@@ -4419,6 +4563,12 @@ The chart, Kanban, Gantt and calendar keys also apply when those components are 
 | `pasteRowsBelow` | Paste rows below |
 | `moveRowUp` | Move row up |
 | `moveRowDown` | Move row down |
+| `expandGroup` | Expand group |
+| `collapseGroup` | Collapse group |
+| `expandAllGroups` | Expand all groups |
+| `collapseAllGroups` | Collapse all groups |
+| `hideGroupColumns` | Hide group columns |
+| `autosizeGroupColumns` | Autosize group columns |
 | `toggleGroup` | Expand or collapse |
 | `toggleDetail` | Show or hide details |
 | `columnMenu` | Column menu |

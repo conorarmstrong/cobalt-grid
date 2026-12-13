@@ -24,6 +24,7 @@ import { querySignature } from './server-total.js';
 import { fetchBlock, nextCacheGeneration, resolveLevelSize } from './server-blocks.js';
 import { relativeFilterDay } from './relative-day.js';
 import { getNestedChildren } from './internal/tree-helpers.js';
+import { sortWithExtras } from './internal/search-rank.js';
 import { expandTreeFilterMatches } from './internal/tree-filter.js';
 import type {
   AggregationFnName,
@@ -1420,6 +1421,7 @@ export function createEnterprisePipelineHook<T = Record<string, unknown>>(option
     },
     treeFilter: expandTreeFilterMatches,
     treeOps,
+    sortRows: sortWithExtras,
     transformRows(rows, state) {
       if (pivotIsActive(state.pivot)) {
         const m = tableMemo;

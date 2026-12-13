@@ -516,7 +516,13 @@
     "chartCrossFilter",
     "chartApply",
     "chartAdd",
-    "chartCancel"
+    "chartCancel",
+    "expandGroup",
+    "collapseGroup",
+    "expandAllGroups",
+    "collapseAllGroups",
+    "hideGroupColumns",
+    "autosizeGroupColumns"
   ],
   "element": {
     "keys": [

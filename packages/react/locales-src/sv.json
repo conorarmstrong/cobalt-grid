@@ -513,5 +513,11 @@
   "pivotDrillEditCell": "Edit {column} of record {id}",
   "pivotTreeMapLabel": "Tree map of {value}",
   "pivotTreeMapEmpty": "Nothing to draw. Add a row field and a value.",
-  "pivotTreeMapCell": "{label}: {value}"
+  "pivotTreeMapCell": "{label}: {value}",
+  "expandGroup": "Expand group",
+  "collapseGroup": "Collapse group",
+  "expandAllGroups": "Expand all groups",
+  "collapseAllGroups": "Collapse all groups",
+  "hideGroupColumns": "Hide group columns",
+  "autosizeGroupColumns": "Autosize group columns"
 }

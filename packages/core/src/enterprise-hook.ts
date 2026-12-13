@@ -46,6 +46,13 @@ export function createLazyEnterpriseHook<T = Record<string, unknown>>(options: {
     get treeOps() {
       return enterprisePart.get() ? take()?.treeOps : undefined;
     },
+    sortRows(rows, state, options, refresh) {
+      const mod = enterprisePart.get();
+      if (mod) return mod.sortWithExtras(rows, state, options, refresh);
+      // Named sort types, ranking and `postSort` need the part. Rows sort the plain way until it arrives.
+      if (options.sortTypes || options.postSort || options.sortWorker || state.filterOptions?.search?.rank || state.columns.some((c) => c.sortType)) enterprisePart.request();
+      return undefined;
+    },
     pending: (state) => needed(state) && !enterprisePart.get(),
     transformRows(rows, state) {
       if (!needed(state)) return rows;

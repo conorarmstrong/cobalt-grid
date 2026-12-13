@@ -102,6 +102,29 @@ bench(
     ]),
   { setup: newEngine }
 );
+// A getter that costs about a microsecond. A cheaper one is not worth caching: the map costs about as much.
+const heavyScore = (r) => {
+  let x = r.data.revenue;
+  for (let i = 0; i < 40; i++) x = Math.sqrt(x + i) * Math.log(r.data.units + 2) + Math.sin(x);
+  return x + r.data.customer.length;
+};
+// A computed column read by sort and filter many times. `cacheValue` works each row out once.
+const computedEngine = (cacheValue) => () =>
+  new GridEngine({
+    rows,
+    columns: [
+      ...columns,
+      { key: 'score', title: 'Score', dataType: 'number', cacheValue, valueGetter: heavyScore },
+    ],
+  });
+const useComputed = (e) => {
+  e.setSortModel([{ colKey: 'score', direction: 'desc' }]);
+  e.setColumnFilter({ colKey: 'score', operator: 'gte', value: 500 });
+  e.setSortModel([{ colKey: 'score', direction: 'asc' }]);
+  e.setColumnFilter({ colKey: 'score', operator: 'gte', value: 800 });
+};
+bench('Computed column: sort and filter four times (valueGetter)', useComputed, { setup: computedEngine(false) });
+bench('Computed column: sort and filter four times (cacheValue)', useComputed, { setup: computedEngine(true) });
 bench('Filter: revenue >= 25000', (e) => e.setColumnFilter({ colKey: 'revenue', operator: 'gte', value: 25000 }), {
   setup: newEngine,
 });

@@ -1352,6 +1352,79 @@
   box-shadow: inset 0 0 0 2px var(--cg-accent-soft);
 }
 
+/* alwaysShowScrollbars: bars that stay on screen, drawn by the grid so the system's fading ones do not apply */
+.cg-viewport[data-cg-scrollbars='always'] {
+  overflow: scroll;
+  scrollbar-color: auto;
+  scrollbar-width: auto;
+}
+
+.cg-viewport[data-cg-scrollbars='always']::-webkit-scrollbar {
+  width: 12px;
+  height: 12px;
+}
+
+.cg-viewport[data-cg-scrollbars='always']::-webkit-scrollbar-track {
+  background: var(--cg-surface);
+}
+
+.cg-viewport[data-cg-scrollbars='always']::-webkit-scrollbar-thumb {
+  background: var(--cg-border-strong);
+  background-clip: content-box;
+  border: 2px solid transparent;
+  border-radius: 6px;
+}
+
+/* titleBar */
+.cg-titlebar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 40px;
+  padding: 6px 12px;
+  background: var(--cg-surface);
+  border-bottom: 1px solid var(--cg-border);
+  flex: none;
+}
+
+.cg-titlebar-text {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-width: 0;
+}
+
+.cg-titlebar-title {
+  overflow: hidden;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--cg-text);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cg-titlebar-subtitle {
+  overflow: hidden;
+  font-size: 12px;
+  color: var(--cg-text-muted);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cg-titlebar-actions {
+  display: flex;
+  gap: 6px;
+  flex: none;
+}
+
+/* popups and api.showPopup */
+.cg-popover.cg-popup {
+  min-width: 0;
+  max-width: min(420px, calc(100vw - 16px));
+  padding: 8px 10px;
+  font-size: 12px;
+}
+
 .cg-header {
   position: sticky;
   top: 0;
@@ -4801,4 +4874,94 @@
   align-items: center;
   gap: 8px;
   cursor: pointer;
+}
+
+/* Dialog and Tree, from @cobalt-grid/react/ui */
+.cg-dialog-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 10000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  background: rgba(2, 6, 23, 0.5);
+}
+
+.cg-dialog {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  width: min(420px, 100%);
+  max-height: 100%;
+  padding: 16px;
+  overflow: auto;
+  color: var(--cg-text);
+  background: var(--cg-surface-elevated);
+  border: 1px solid var(--cg-border-strong);
+  border-radius: var(--cg-radius);
+  box-shadow: var(--cg-shadow);
+  outline: none;
+  animation: cg-pop 0.1s ease-out;
+}
+
+.cg-dialog-title {
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.cg-dialog-body {
+  font-size: var(--cg-font-size);
+}
+
+.cg-dialog-footer {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.cg-uitree {
+  margin: 0;
+  padding: 0;
+  font-size: var(--cg-font-size);
+  color: var(--cg-text);
+  list-style: none;
+}
+
+.cg-uitree-item {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 28px;
+  padding-block: 2px;
+  padding-inline-end: 8px;
+  border-radius: var(--cg-radius-sm);
+  cursor: pointer;
+  outline: none;
+}
+
+.cg-uitree-item:hover,
+.cg-uitree-item:focus-visible {
+  background: var(--cg-row-hover);
+}
+
+.cg-uitree-item:focus-visible {
+  box-shadow: inset 0 0 0 2px var(--cg-accent-soft);
+}
+
+.cg-uitree-item-selected {
+  background: var(--cg-accent-soft);
+}
+
+.cg-uitree-item[aria-disabled='true'] {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.cg-uitree-toggle {
+  display: inline-flex;
+  justify-content: center;
+  width: 14px;
+  color: var(--cg-text-muted);
+  flex: none;
 }

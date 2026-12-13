@@ -14,6 +14,7 @@ import {
   richSortValue,
 } from './rich-types.js';
 import { maskText, tagsText } from './cell-content.js';
+import type { SortTypeLookup } from './internal/sort-types.js';
 import { assertOptionsObject } from './internal/options-guard.js';
 import { enterprisePart } from './internal/lazy-parts.js';
 import { MAX_REGEX_TEXT, regexRefusal, type RegexRefusal } from './regex-safety.js';
@@ -986,7 +987,8 @@ function buildAsciiNaturalKeys(values: unknown[], locale?: string): string[] | n
 export function sortRows<T = Record<string, unknown>>(
   rows: GridRow<T>[],
   columns: ColumnDef<T>[],
-  sortModel: SortModelItem[]
+  sortModel: SortModelItem[],
+  sortTypes?: SortTypeLookup<T>
 ): GridRow<T>[] {
   if (sortModel.length === 0 || rows.length <= 1) {
     return rows;
@@ -1014,8 +1016,10 @@ export function sortRows<T = Record<string, unknown>>(
     const vals: unknown[] = new Array(n);
     let numericOnly = true;
 
-    const rich = !col.comparator && isRichType(col.dataType);
-    const abs = col.sortByAbs && !col.comparator;
+    const typed = col.comparator ? null : (col.sortType && sortTypes?.(col.sortType)) || null;
+    const comparator = col.comparator ?? typed;
+    const rich = !comparator && isRichType(col.dataType);
+    const abs = col.sortByAbs && !comparator;
     for (let i = 0; i < n; i++) {
       let v = rich ? richSortValue(col, getCellValue(rows[i], col)) : getCellValue(rows[i], col);
       if (abs && typeof v === 'number') v = Math.abs(v);
@@ -1026,8 +1030,8 @@ export function sortRows<T = Record<string, unknown>>(
       if (t !== 'number' && t !== 'boolean' && !(v instanceof Date)) numericOnly = false;
     }
 
-    if (col.comparator) {
-      const custom = col.comparator;
+    if (comparator) {
+      const custom = comparator;
       const nullsFirst = item.nullsPosition === 'first';
       allKeyed = false;
       comparators.push((a, b) => {

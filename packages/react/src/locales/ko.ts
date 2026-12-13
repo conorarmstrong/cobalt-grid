@@ -521,4 +521,10 @@ export const ko: LocaleText = {
   chartApply: 'Apply',
   chartAdd: 'Add chart',
   chartCancel: 'Cancel',
+  expandGroup: 'Expand group',
+  collapseGroup: 'Collapse group',
+  expandAllGroups: 'Expand all groups',
+  collapseAllGroups: 'Collapse all groups',
+  hideGroupColumns: 'Hide group columns',
+  autosizeGroupColumns: 'Autosize group columns',
 };
