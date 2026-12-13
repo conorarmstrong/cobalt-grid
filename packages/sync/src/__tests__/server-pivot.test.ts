@@ -5,9 +5,9 @@ import { FakeTransport } from './harness.js';
 import { ReferenceServer } from './reference-server.js';
 import { Sim } from './sim.js';
 
-async function setup(pivot = true) {
+async function setup(pivot = true, pivotFields = true) {
   const sim = new Sim();
-  const server = new ReferenceServer({ rows: 6, pivot, seedNote: (i) => (i <= 4 ? 'a' : 'b') });
+  const server = new ReferenceServer({ rows: 6, pivot, pivotFields, seedNote: (i) => (i <= 4 ? 'a' : 'b') });
   const transport = new FakeTransport(server);
   const client = new SyncClient({ transport, table: 'items', mode: 'blocks', clientId: 'me', timers: sim.timers, random: () => 0.5, pollIntervalMs: 1000 });
   const p = client.start();
@@ -29,6 +29,13 @@ async function setup(pivot = true) {
 }
 
 describe('sync with a server-side pivot', () => {
+  it('asks for the grand total only from a server that says it takes it', async () => {
+    const { transport } = await setup(true, false);
+    const req = transport.blockRequests.at(-1)!;
+    expect(req.pivot).toBeDefined();
+    expect((req.pivot as Record<string, unknown>).grandTotal).toBeUndefined();
+  });
+
   it('sends the pivot and shows the columns and rows the server made', async () => {
     const { transport, engine } = await setup();
     const req = transport.blockRequests.at(-1)!;

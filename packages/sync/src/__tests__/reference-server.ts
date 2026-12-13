@@ -57,6 +57,8 @@ export interface ReferenceServerOptions {
   viewport?: boolean;
   /** Answer pivot requests, with one column that counts the rows of each row group. Default false. */
   pivot?: boolean;
+  /** With `pivot`: also advertise `pivotGrandTotal` and `pivotFilters`. Default true. */
+  pivotFields?: boolean;
 }
 
 export class RequestError extends Error {
@@ -87,6 +89,7 @@ export class ReferenceServer {
   private readonly grouping: boolean;
   private readonly viewport: boolean;
   private readonly pivot: boolean;
+  private readonly pivotFields: boolean;
   private viewports = new Map<string, { window: ViewportWindow; keys: string[]; total: number; seq: number }>();
   private readonly seedNote: (i: number) => string | null;
   /** Every block request received, so tests can see what the grid asked for. */
@@ -107,6 +110,7 @@ export class ReferenceServer {
     this.grouping = options.grouping ?? false;
     this.viewport = options.viewport ?? false;
     this.pivot = options.pivot ?? false;
+    this.pivotFields = options.pivotFields ?? true;
     this.seedNote = options.seedNote ?? (() => null);
     this.rows = this.seedRows();
   }
@@ -136,7 +140,7 @@ export class ReferenceServer {
         maxChanges: this.maxChanges,
         maxWait: 0,
       },
-      features: { longPoll: false, sse: true, websocket: true, presence: false, regex: false, ...(this.grouping ? { grouping: true } : {}), ...(this.viewport ? { viewport: true } : {}), ...(this.pivot ? { pivot: true } : {}) },
+      features: { longPoll: false, sse: true, websocket: true, presence: false, regex: false, ...(this.grouping ? { grouping: true } : {}), ...(this.viewport ? { viewport: true } : {}), ...(this.pivot ? { pivot: true, pivotGrandTotal: this.pivotFields, pivotFilters: this.pivotFields } : {}) },
     };
   }
 

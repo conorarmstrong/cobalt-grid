@@ -130,7 +130,7 @@ export function createReferenceServer({ mode = null, regex = false, grouping = t
     presence: new Map(), // clientId -> { msg, expires }
     viewports: new Map(), // clientId -> { window, keys, total, seq }
   };
-  const features = { longPoll: true, sse: false, websocket: false, presence, regex, grouping, viewport, pivot };
+  const features = { longPoll: true, sse: false, websocket: false, presence, regex, grouping, viewport, pivot, pivotGrandTotal: pivot, pivotFilters: pivot };
 
   // ----- reading -----
 

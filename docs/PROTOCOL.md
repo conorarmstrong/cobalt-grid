@@ -180,7 +180,7 @@ Column object:
 | `maxChanges` | integer | yes | Most events in one `changes` reply. At least `100`. |
 | `maxWait` | integer | yes | Longest long-poll wait in seconds, `0` to `30`. `0` means no long polling. |
 
-`features`, every field a boolean. These five are required: `longPoll`, `sse`, `websocket`, `presence`, `regex`. `grouping`, `viewport` and `pivot` are optional and mean `false` when absent, so a server written before them stays valid. See [Grouping (optional)](#grouping-optional), [Pivot (optional)](#pivot-optional) and [Viewport (optional)](#viewport-optional).
+`features`, every field a boolean. These five are required: `longPoll`, `sse`, `websocket`, `presence`, `regex`. `grouping`, `viewport`, `pivot`, `pivotGrandTotal` and `pivotFilters` are optional and mean `false` when absent, so a server written before them stays valid. `pivotGrandTotal` says the server takes the pivot `grandTotal` field, and `pivotFilters` the pivot `filters` field. A client sends those fields only to a server that sets them. See [Grouping (optional)](#grouping-optional), [Pivot (optional)](#pivot-optional) and [Viewport (optional)](#viewport-optional).
 
 ```json
 {

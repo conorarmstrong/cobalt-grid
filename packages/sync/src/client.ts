@@ -1666,13 +1666,17 @@ export class SyncClient<T = Record<string, unknown>> {
     if (valueColumns.length !== p.valueColumns.length) {
       throw new TransportError('bad_request', 'A pivot over the wire can sum, average, count, and find the smallest and largest values');
     }
+    if (p.filters && p.filters.length > 0 && this.#info?.features.pivotFilters !== true) {
+      throw new TransportError('bad_request', 'This server does not take pivot filters');
+    }
     return {
       rowColumns: p.rowColumns.map(String),
       pivotColumns: p.pivotColumns.map(String),
       valueColumns: valueColumns.map((v) => ({ colKey: String(v.colKey), fn: v.fn })),
       ...(p.rowTotals ? { rowTotals: true } : {}),
       sortColumns: p.sortColumns,
-      ...(p.grandTotal ? { grandTotal: true } : {}),
+      // Sent only to a server that says it takes them, so an older strict server still answers
+      ...(p.grandTotal && this.#info?.features.pivotGrandTotal === true ? { grandTotal: true } : {}),
       ...(p.filters && p.filters.length > 0 ? { filters: p.filters.map((f) => ({ colKey: String(f.colKey), values: f.values })) } : {}),
     };
   }

@@ -38,6 +38,10 @@ export interface TableFeatures {
   viewport?: boolean;
   /** Optional. Absent means false. Server-side pivot. */
   pivot?: boolean;
+  /** Optional. Absent means false. With `pivot`: the server answers `grandTotal` with `pivotGrandTotal`. */
+  pivotGrandTotal?: boolean;
+  /** Optional. Absent means false. With `pivot`: the server takes pivot `filters`. */
+  pivotFilters?: boolean;
 }
 
 export interface TableInfo {
