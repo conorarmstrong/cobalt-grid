@@ -20,6 +20,9 @@ Related pages: [API reference](API.md), [Architecture](ARCHITECTURE.md), [Gettin
 12. [Reduced motion and forced colours](#reduced-motion-and-forced-colours)
 13. [Right-to-left styling](#right-to-left-styling)
 14. [The custom element](#the-custom-element)
+15. [Themes in code](#themes-in-code)
+16. [Design tokens and Figma](#design-tokens-and-figma)
+17. [The theme designer](#the-theme-designer)
 
 ## The seven themes
 
@@ -214,7 +217,7 @@ Pick the base that is closest in lightness: `alpine` or `paper` for light themes
 
 ### Editing the built-in themes
 
-This is for contributors. The values of the seven built-in themes live in one table, `scripts/theme-tokens.json`. Edit the table, then run `npm run themes`. The script rewrites the theme blocks and the automatic light and dark blocks in `cobalt-grid.css`, the element's `theme-vars.ts` and `theme-vars-late.ts`, and the data the theme builder demo reads. Do not edit those by hand. `npm run check:themes` and the test suite fail when they are stale.
+This is for contributors. The values of the seven built-in themes live in one table, `scripts/theme-tokens.json`. Edit the table, then run `npm run themes`. The script rewrites the theme blocks and the automatic light and dark blocks in `cobalt-grid.css`, the element's `theme-vars.ts` and `theme-vars-late.ts`, and `packages/react/src/theming/tokens.generated.ts`, which holds the token names, types and values that `createTheme` and the designer use. Do not edit those by hand. `npm run check:themes` and the test suite fail when they are stale.
 
 A theme's optional `element` entry lists where the custom element differs from the stylesheet: `set` replaces a value and `omit` drops a variable.
 
@@ -817,3 +820,106 @@ Prefer the new names. The old ones may be removed in a later major version.
 ### Parts of the element you can target
 
 Inside the shadow root the classes are `.wrap`, `.toolbar`, `.grid`, `.header`, `.hc` (header cell), `.row`, `.cell`, `.cell.sel` (in a range), `.cell.active`, `.pager`, `.status` and `.popover`. They are not part of a stable API, and page CSS cannot reach them because they sit inside the shadow root. Use the variables.
+
+## Themes in code
+
+`createTheme` from `@cobalt-grid/react/theme` builds a theme from typed settings and gives back the props to spread on the grid. It is a subpath, so a page that does not import it does not download it. The full option list is in [Themes in code](API.md#themes-in-code) in the API reference.
+
+```tsx
+import { CobaltGrid, type CobaltGridColumn } from '@cobalt-grid/react';
+import { createTheme } from '@cobalt-grid/react/theme';
+import '@cobalt-grid/react/styles.css';
+
+interface Row { id: number; name: string }
+
+const columns: CobaltGridColumn<Row>[] = [{ key: 'name', title: 'Name' }];
+const rows: Row[] = [{ id: 1, name: 'Aoife' }];
+
+const theme = createTheme({
+  base: 'alpine',
+  accent: '#e11d48',
+  fontFamily: "'Source Serif 4', serif",
+  density: 'compact',
+});
+
+export function Branded() {
+  return <CobaltGrid<Row> rows={rows} columns={columns} height={220} {...theme.props} />;
+}
+```
+
+`theme.props` is `{ theme, style, icons?, rowHeight? }`. `theme` is the base name, so theme-only rules such as the glass blur still apply. `style` holds only the tokens that differ from the base, so it stays short. Every token is typed: `tokens: { '--cg-bg': '#101418' }` is checked against `ThemeTokenName`, a union that is generated from `scripts/theme-tokens.json`. A token added to the table appears in the type after `npm run themes`.
+
+To use the theme from a stylesheet instead, call `theme.css('.my-grid')` at build time or in a `<style>` element, and put the class on the grid. The default selector `.cg-vars.cg-custom-<name>` beats a single theme class. Menus open in a portal outside the grid, so give the class to `GridTheme` from `@cobalt-grid/react/ui` too, or use `style`, which reaches them.
+
+### Mixing parts of themes
+
+A theme has four parts, and each can come from a different built-in theme.
+
+| Part | Option | Tokens |
+| --- | --- | --- |
+| Colours | `colours` | Every colour token, the chart colours, shadows, `--cg-backdrop` and `color-scheme`. |
+| Controls | `inputs` | `--cg-radius` and `--cg-radius-sm`. These are the only shape variables the stylesheet has. |
+| Icons | `icons` | The grid's `icons` prop. |
+| Density | `density` | `--cg-font-size`, `--cg-header-height`, `--cg-cell-padding` and the row height. |
+
+```ts
+const theme = createTheme({ base: 'alpine', colours: 'midnight', inputs: 'paper', icons: 'bold', density: 'comfortable' });
+```
+
+The base supplies everything you do not take from another theme. Only `paper` and `compact-terminal` set a radius of their own, so `inputs` makes a difference with those two. A colour theme with its own `color-scheme` brings it along, so form controls and scrollbars match.
+
+Two icon sets ship besides the built-in one. `'bold'` draws the same shapes with heavy strokes and square ends. `'duotone'` uses light strokes and tints the inside of the closed shapes. They are not other icon families: they re-style the grid's own paths. For a different family, pass your own map as `icons`, for example `icons: { search: <MySearchIcon />, filter: ({ size }) => <MyFilter size={size} /> }`. `iconSet('bold')` returns the map, so you can start from it and replace single icons.
+
+## Design tokens and Figma
+
+Every theme exports as design tokens, and a token file turns back into a theme.
+
+```ts
+import { createTheme, themeToDtcg, themesToTokensStudio, builtInThemesToDtcg, themeFromTokens } from '@cobalt-grid/react/theme';
+
+const theme = createTheme({ name: 'brand', base: 'alpine', accent: '#e11d48' });
+
+JSON.stringify(themeToDtcg(theme), null, 2);        // one theme, W3C Design Tokens (DTCG)
+JSON.stringify(builtInThemesToDtcg(), null, 2);     // all seven built-in themes in one file
+JSON.stringify(themesToTokensStudio([theme]), null, 2); // Tokens Studio for Figma
+
+const back = themeFromTokens(jsonText);             // a CobaltTheme again
+```
+
+The DTCG file has the groups `colours`, `typography`, `shape` and `density`, with `$type` and `$value` on each token. Colours are `color`, font stacks are `fontFamily` and sizes are `dimension`. Shadows, the backdrop and `color-scheme` have no DTCG type, so they are `string`. Each token carries its CSS name in `$extensions["cobalt-grid"].token`, and the file records the base theme, density, row height and icon set name there too. The Tokens Studio file has one token set per theme, with `$themes` and `$metadata`, and uses its types `color`, `fontFamilies`, `fontSizes`, `borderRadius`, `spacing`, `sizing` and `other`.
+
+By default colours and sizes are written as CSS text, which Tokens Studio and most tools read. Pass `{ valueFormat: 'object' }` for the objects of the 2025.10 DTCG draft.
+
+### The round trip
+
+1. Export a theme as DTCG or Tokens Studio JSON, from code or from the Export tab of the designer.
+2. Load the file into Figma with a plugin that reads those formats, such as Tokens Studio, and design with the variables.
+3. Export the tokens again from that plugin as JSON.
+4. Call `themeFromTokens(json)`, or paste the file into the designer's import box. The result is a theme you spread on the grid or export as CSS.
+
+`themeFromTokens` matches tokens in this order: the CSS name in `$extensions` (files this package wrote), your `map` option, then the last one or two path segments, read without case, spaces or dashes. So `colours.row-hover`, `Colour/Row hover` and `rowHover` all mean `--cg-row-hover`. `{group.token}` references are resolved. It reads colours as hex or `rgb()` text, as `{ hex }` objects and as sRGB component objects, sizes as `"13px"`, `13`, or `{ value, unit }`, and font stacks as text or arrays. A token it does not know, or cannot read, goes to `onSkip` and leaves the base theme's value in place. It does not run anything in the file and does not read icons.
+
+What this does not include:
+
+- No `.fig` file ships. A Figma file cannot be produced here, so there is no Cobalt Grid component kit in Figma. What you get is the token side: every theme as variables you can load, and the way back into code.
+- The importer is written against the DTCG and Tokens Studio formats, and tested with files made by this package and with hand-written files in those shapes. It has not been run against an export from a live Figma file, so check the result of your first real export. Use `map` for token names it does not guess.
+
+## The theme designer
+
+`ThemeDesigner` from `@cobalt-grid/react/designer` is a visual designer, and it is the former theme builder demo made reusable. It is also the way to explore the options above without writing code.
+
+```tsx
+import { ThemeDesigner } from '@cobalt-grid/react/designer';
+
+export function Designer() {
+  return <ThemeDesigner initial={{ base: 'obsidian' }} height={420} />;
+}
+```
+
+It has a live preview grid, with a WCAG contrast check for the main text pairs under it, and three tabs.
+
+- **Theme.** Choose the base, the colours, the controls, the icon set and the density, then edit any token. Hex colours get a picker, pixel sizes get a number input, and every token has a text box. A `*` marks an edited token. Changing the base or the colours clears single-token edits.
+- **Grid.** Toggles for common options, and the props to copy, listing only what differs from the defaults.
+- **Export.** CSS, `createTheme` code, DTCG tokens and Tokens Studio tokens, each with a copy button, and a box to import a token file.
+
+The designer's code loads when the first one is drawn, and the main entry does not import it. Its interface is in English only.
