@@ -1,50 +1,80 @@
-# Decisions: proposals for Phase 6
+# Decisions: Phase 6
 
-> **Status: proposals only.** Each section below recommends an answer to one open question in ROADMAP.md, Phase 6. None of them is decided. The project owner decides each one. When a decision is made, mark it here as accepted or rejected, with the date, and update the roadmap.
+> **Status.** Decision 6.1 was accepted by the project owner on 13 December 2026. Decision 6.3 was accepted earlier. The other sections, 6.2 and 6.4 to 6.7, are still proposals. The project owner decides each one. When a decision is made, mark it here as accepted or rejected, with the date, and update the roadmap.
 
-Every number on this page was measured on 10 December 2026, before the second round of roadmap work merged. The code has grown since, so run `npm run size` for current figures. Sizes come from `npm run size`, which bundles with esbuild, minifies and treats React as external. The extra breakdowns used the same esbuild settings on a single import. 1 kB is 1,000 bytes, as in the README.
+Every number on this page was measured on 13 December 2026, at release 1.6.5. Sizes come from `npm run build` and `node scripts/size.mjs`, which bundle with esbuild, minify and treat React as external. The extra breakdowns used the same esbuild settings on a single import. Line counts are `wc -l`. Test counts are lines that open an `it` or `test` call. 1 kB is 1,000 bytes, as in the README.
+
+Formulas, export, row features and text helpers now load on demand, so most rows below come in two kinds. A first load is what a page downloads before anything asks for a lazy part. A whole package includes every lazy part.
 
 ## The facts the proposals rest on
 
 | Measure | Minified | Gzipped |
 | --- | ---: | ---: |
-| `@cobalt-grid/core`, whole | 168.1 kB | 56.7 kB |
-| `@cobalt-grid/react` with core | 240.4 kB | 79.6 kB |
-| `@cobalt-grid/web-components` with core, same as `dist/cobalt-grid.bundle.js` | 136.7 kB | 45.0 kB |
-| Budgets in `scripts/size-budget.json`: core / react / web-components | 173.5 / 245.0 / 140.4 kB | 58.3 / 80.5 / 46.0 kB |
-| React package's own code, core external | 103.8 kB | 34.7 kB |
-| `CobaltGrid` alone, core external, with its chart and sparkline | 86.9 kB | 29.5 kB |
-| `MultiViews`: Kanban, Gantt, calendar | 16.7 kB | 5.5 kB |
-| Custom element's own code, core external | 12.8 kB | 4.3 kB |
-| `@cobalt-grid/sync`, which bundles no core code at runtime | 31.5 kB | 10.0 kB |
-| React stylesheet `cobalt-grid.css`, minified | 25.2 kB | 5.6 kB |
+| `@cobalt-grid/core`, whole, every lazy part included | 383.7 kB | 130.7 kB |
+| `@cobalt-grid/react` with core, whole | 792.1 kB | 268.4 kB |
+| React grid first load, `CobaltGrid` with core | 351.0 kB | 124.7 kB |
+| `@cobalt-grid/web-components` with core, whole, same as `dist/cobalt-grid.bundle.js` | 453.7 kB | 151.0 kB |
+| Element first load, with core | 230.3 kB | 80.4 kB |
+| `@cobalt-grid/vue` | 4.2 kB | 1.7 kB |
+| Budgets in `scripts/size-budget.json`: core / react / web-components | 386.0 / 800.0 / 455.0 kB | 132.0 / 270.0 / 152.0 kB |
+| First-load budgets: React grid / element | 360.0 / 236.0 kB | 126.0 / 81.0 kB |
+| React package's own code, core external, whole | 427.2 kB | 145.1 kB |
+| `CobaltGrid` alone, core external, first load | 204.9 kB | 74.2 kB |
+| `CobaltGrid` alone, core external, with every lazy part | 386.4 kB | 131.4 kB |
+| `KanbanView`, `GanttView` and `CalendarView` together, core external | 43.3 kB | 15.1 kB |
+| Custom element's own code, core external, first load | 88.7 kB | 32.0 kB |
+| Custom element's own code, core external, whole | 129.6 kB | 42.9 kB |
+| `@cobalt-grid/sync`, core code it uses included | 42.3 kB | 14.1 kB |
+| `@cobalt-grid/sync`, core external | 39.9 kB | 13.1 kB |
+| React stylesheet `cobalt-grid.css`, minified | 62.1 kB | 10.5 kB |
+
+The size check also fails when code that only lazy parts use reaches a first load beyond `maxLeak`. Today that is 1,292 bytes in the React grid, against 2,000 allowed, and 1,161 bytes in the element, against 1,600 allowed.
 
 | Core subset, bundled from the root entry | Minified | Gzipped |
 | --- | ---: | ---: |
-| `GridEngine`, enterprise hook, cell helpers | 49.5 kB | 16.0 kB |
-| The same plus `FormulaEngine` | 103.1 kB | 33.0 kB |
-| Everything the custom element imports | 124.3 kB | 41.2 kB |
-| `FormulaEngine` alone | 53.4 kB | 17.2 kB |
-| `exportToXlsxBytes` alone | 56.7 kB | 19.4 kB |
-| AI helpers: `generateAISchema`, `AIPromptActionRegistry`, `applyNaturalLanguageQuery` | 14.1 kB | 5.3 kB |
+| `GridEngine`, the lazy enterprise hook, cell helpers: first load | 117.6 kB | 38.3 kB |
+| The same with `FormulaEngine` imported statically | 184.1 kB | 60.4 kB |
+| Core code in the element's first load | 140.8 kB | not measured |
+| `FormulaEngine` alone | 67.9 kB | 22.6 kB |
+| `exportToXlsxBytes` alone | 110.5 kB | 37.9 kB |
+| AI helpers: `generateAISchema`, `AIPromptActionRegistry`, `applyNaturalLanguageQuery` | 16.4 kB | 6.1 kB |
+
+| Lazy part, as the element's build splits it | Minified | Gzipped |
+| --- | ---: | ---: |
+| Formulas: `FormulaEngine` | 65.3 kB | 21.6 kB |
+| Export: XLSX, CSV, JSON and PDF writers | 53.5 kB | 20.4 kB |
+| Row features: grouping, tree, pivot, detail and server-side rows | 49.9 kB | 17.7 kB |
+| Element editing: undo, paste, fill, row selection | 23.8 kB | 8.6 kB |
+| Element menus and formula bar | 7.3 kB | 2.9 kB |
+| Element group bands and header keys | 7.9 kB | 3.4 kB |
+| Element cell renderers | 4.7 kB | 2.2 kB |
+| Element themes other than obsidian, alpine and auto | 3.7 kB | 1.2 kB |
+| React column and row menus | 32.5 kB | 11.0 kB |
+
+The React build splits the same core parts into chunks within 2 kB of these sizes. It has about 30 more lazy chunks of its own, from 0.2 kB to 13.4 kB each. The largest after the menus are touch input, the cell editors, the formula help and calculated columns.
 
 | Renderer source | Lines |
 | --- | ---: |
-| `packages/react/src/components/CobaltGrid.tsx` | 1,824. One component function runs from line 159 to line 1,719. |
-| `components/grid/`: GridRow, Menus, Header, headerFocus, layout, locale, icons | 2,435 |
-| `hooks/useCobaltGrid.ts` | 436 |
-| `packages/web-components/src/index.ts` | 648. One class that rebuilds a `<table>` of up to 500 rows on every change. |
-| React tests | About 225 `it` blocks. 140 are in `cobalt-grid.interaction.test.tsx`, which drives the real DOM. |
-| Custom element tests | 16 `it` blocks. None of the 54 Playwright tests touch the element. |
+| `packages/react/src/components/CobaltGrid.tsx` | 3,424. One component function runs from line 693 to line 3,269. |
+| `components/grid/`: GridRow, Menus, Header, headerFocus, layout, locale, icons | 3,085 |
+| `components/grid/`, all 120 files | 15,551 |
+| `hooks/useCobaltGrid.ts` | 1,460. The 23 files in `hooks/` hold 3,922. |
+| `packages/web-components/src/index.ts` | 1,941. One class, `CobaltGridElement`. |
+| `packages/web-components/src`, all 30 files, tests not counted | 6,489 |
+| React tests | 1,171 `it` blocks in 105 files. 154 are in `cobalt-grid.interaction.test.tsx`, which drives the real DOM. |
+| Custom element tests | 223 `it` blocks in 25 files. 40 are in `grid-parity.test.ts`. |
+| Playwright tests | 236 in `e2e/`. 34 of them, in five specs, mount the element. |
 
 Two findings shape several answers:
 
-1. **Tree shaking already works well.** `sideEffects: false` lets a bundler drop whatever a consumer does not import. The renderers are the heavy part, not core: both import `FormulaEngine` and the XLSX writer statically, so every grid pays for them.
-2. **Most of the interaction logic lives in React.** Keyboard handling (lines 989 to 1,174), clipboard, editing, the fill handle, formula evaluation, history, audit and validation sit in `CobaltGrid.tsx` and `useCobaltGrid.ts`. None of it needs React. Selection, the active cell and the editing cell already live in `GridState` in core.
+1. **Tree shaking already works well, and the heavy parts now load on demand.** `sideEffects: false` lets a bundler drop whatever a consumer does not import. Neither renderer imports `FormulaEngine`, the export writers or the row features statically any more. Each loads the first time a grid needs it, through the lazy parts in `packages/core/src/internal/lazy-parts.ts`, `packages/react/src/components/lazyParts.ts` and `packages/web-components/src/parts.ts`. A first load is 351.0 kB for the React grid and 230.3 kB for the element, against 792.1 kB and 453.7 kB for the whole packages. For a plain page the element ships two builds. `dist/cobalt-grid.bundle.js` is one file with every part. `dist/standalone/cobalt-grid.js` is 162.9 kB minified and 52.7 kB gzipped, and it loads parts from the 28 files in the `chunks` folder beside it.
+2. **Most of the interaction logic still lives in the renderers, and it is written twice.** In React, keyboard handling is the `onKeyDown` function in `CobaltGrid.tsx` from line 2,398 to line 2,654, with `clipboardKeys.ts`, `headerFocus.ts` and the edit commit in `useCobaltGrid.ts` beside it. The element has its own versions in `selection.ts`, `clipboard.ts`, `header-nav.ts` and `edit.ts`. None of it needs React or a particular DOM. Selection, the active cell and the editing cell already live in `GridState` in core. Roadmap item 3.5 moves the shared keys and edit rules into a controller.
 
 ---
 
 ## 6.1 How should the two renderers converge?
+
+**Status: accepted on 13 December 2026.** The owner chose to build a new framework-free DOM renderer that both the React grid and the custom element mount. It is option A below. The renderer is new code. It is not a port of either existing renderer. The work is roadmap item 3.9, and it needs items 3.5 and 3.8 first. The rest of this section keeps the reasoning, with the numbers brought up to date.
 
 **Decision:** pick the way the React grid and `<cobalt-grid>` come to share one implementation, or decide that they will not.
 
@@ -52,17 +82,19 @@ Two findings shape several answers:
 
 | Option | What it costs here |
 | --- | --- |
-| **A. Extract a framework-free DOM renderer** | You port or move about 4,700 lines: `CobaltGrid.tsx`, `components/grid/*` and `useCobaltGrid.ts`. That means about 5,000 to 6,500 new lines plus tests, roughly 10 to 14 weeks for one experienced maintainer. The custom element grows from 137 kB to about 250 to 270 kB minified. React stays about the same size or grows 5 to 15 percent. Custom React cell renderers need a bridge, and that bridge is the main risk. |
-| **B. Wrap the React grid inside the custom element** | Measured: React grid plus React 19.3.1 and react-dom comes to **450 kB minified, 143 kB gzipped**. That is 3.3 times today's element. A React app that uses the element loads React twice. Menus portal to `document.body`, so they escape the Shadow DOM and lose its styles. `renderCell` returns a `ReactNode`, so Vue and Angular users cannot use their own components. Each element release is tied to the React version bundled inside it. |
-| **C. Keep two renderers** | No work up front, but you pay for every feature twice, forever. The element lacks virtualisation, the column menu, set filters, a pager, keyboard navigation, range selection, undo and two themes. Phase 3 items 3.6 to 3.9 would each need two implementations. Item 5.1, the Vue and Angular wrappers, depends on 4.4 and would wrap the weaker grid. The feature matrix already lists this as gap 9. |
+| **A. Extract a framework-free DOM renderer** | The code it replaces is large: `CobaltGrid.tsx` at 3,424 lines, `components/grid/` at 15,551 lines and `useCobaltGrid.ts` at 1,460, against 6,489 lines in the element. Custom React cell renderers need a bridge, and that bridge is the main risk. The roadmap puts the net saving at 4,000 to 7,000 lines, with the source growing before it shrinks. |
+| **B. Wrap the React grid inside the custom element** | Measured: the React grid plus React 19.3.1 and react-dom comes to **580.4 kB minified, 195.3 kB gzipped** for a first load. That is 2.5 times today's element first load of 230.3 kB. With every lazy part it is 962.2 kB and 316.0 kB. A React app that uses the element loads React twice. Menus portal to `document.body`, so they escape the Shadow DOM and lose its styles. `renderCell` returns a `ReactNode`, so Vue and Angular users cannot use their own components. Each element release is tied to the React version bundled inside it. |
+| **C. Keep two renderers** | No work up front, but you pay for every feature twice, forever. The element is virtualised and has the column menu, set filters, a pager, keyboard navigation, range selection, undo, paste, fill, row selection and seven themes. It still lacks the features under [Not in the element](API.md#not-in-the-element), and the React grid keeps gaining features. Roadmap items 3.1, 3.2, 3.3 and 3.5 exist because of the copies. The feature matrix lists the gap as number 8 under "Largest gaps". |
 
-### Recommendation: A, starting with a shared controller
+### Why A
 
-Choose A. It is the only option that stops the drift. B is too heavy for the users it is meant to serve, and C doubles the cost of all of Phase 3 and Phase 4.
+A is the only option that stops the drift. B is too heavy for the users the element is meant to serve, and C doubles the cost of every later feature.
 
-Do it in an order where the first step pays back at once. Move the interaction logic into a framework-free controller in core **before** items 3.6 to 3.9 start. Selection that follows the row, pending states, conflict handling and deferred reordering all live in that logic. Built in the controller, they land once for both renderers. Built in `CobaltGrid.tsx`, they would have to be written again later.
+The order that pays back first is to move the interaction logic into a framework-free controller before the renderer is built. That is roadmap item 3.5. Selection that follows the row, pending states, conflict handling and deferred reordering are built in core already. Rules that are still written twice, such as the edit commit, the clipboard keys and the header keys, should land once in the controller, so the new renderer is written against it and not against either old renderer.
 
 ### Module boundaries
+
+This is the sketch from 10 December. The owner decided the direction, not the file layout, so item 3.9 may change it.
 
 ```text
 @cobalt-grid/core        no DOM, no dependencies (rule unchanged)
@@ -76,7 +108,7 @@ Do it in an order where the first step pays back at once. Move the interaction l
 
 @cobalt-grid/dom         new package, framework free, depends on core
   index.ts               createGrid(host, options) -> GridView { update, destroy, api }
-  layout.ts              moved as is from react/components/grid/layout.ts
+  layout.ts              the shared layout maths, from react/components/grid/layout.ts and the element's layout.ts
   viewport.ts            ResizeObserver, scroll, scaling and re-basing, row range
   row-pool.ts            recycled slots keyed by index % slotCount,
                          a per-row dirty key with the same rules as today's row memo
@@ -87,14 +119,14 @@ Do it in an order where the first step pays back at once. Move the interaction l
   chrome.ts              toolbar, formula bar, group panel, status bar, pager
   events.ts              delegated pointer, keyboard and clipboard -> controller
   a11y.ts                ARIA attributes and the live region
-  locale.ts, locales/    moved from react
+  locale.ts, locales/    shared with react and the element
   styles/cobalt-grid.css moved from react
 ```
 
 Extension contract in `@cobalt-grid/dom`:
 
 - `renderCell(params)` returns a string, a `Node` or `null`.
-- An optional pair, `mountCell(el, params)` and `unmountCell(el)`, lets a framework own a cell's content. Each wrapper uses it for its own components.
+- An optional pair, `mountCell(el, params)` and `unmountCell(el)`, lets a framework own a cell's content. The element has `mountCell` today. Each wrapper would use it for its own components.
 - An `overlayRoot` option says where popovers go. It defaults to `document.body`, and the element passes its shadow root. That fixes the theme problem the architecture page describes for portals.
 - `GridView.update(options)` takes the full option object and changes only what differs. Both wrappers call it.
 
@@ -102,76 +134,204 @@ Extension contract in `@cobalt-grid/dom`:
 
 | Package | Keeps |
 | --- | --- |
-| `@cobalt-grid/react` | `<CobaltGrid>` as a wrapper that mounts a `GridView` in `useLayoutEffect` and maps props to `update`. `useCobaltGrid`, now a thin hook over the controller. A cell bridge that renders `renderCell` and `renderDetailRow` results through portals into cells mounted with `mountCell`. `toolbarExtras`. `IntegratedChart`, the `Sparkline` component, `MultiViews`. The `./styles.css` and `./locales/*` exports, re-exported from `@cobalt-grid/dom` so import paths do not change. |
+| `@cobalt-grid/react` | `<CobaltGrid>` as a wrapper that mounts a `GridView` in `useLayoutEffect` and maps props to `update`. `useCobaltGrid`, now a thin hook over the controller. A cell bridge that renders `renderCell` and `renderDetailRow` results through portals into cells mounted with `mountCell`. `toolbarExtras`. `IntegratedChart`, the `Sparkline` component, the Kanban, Gantt and calendar views, `CobaltWorkbook`. The `./styles.css` and `./locales/*` exports, re-exported from `@cobalt-grid/dom` so import paths do not change. |
 | `@cobalt-grid/web-components` | Attributes, properties and events. HTML table and inline JSON hydration. `src` loading. The shadow root, styled with `adoptedStyleSheets`. All seven themes, because the stylesheet is shared. |
+| `@cobalt-grid/vue` | Its typed wrapper over the element. |
 
-### Migration order, shipping at every step
+### What the renderer must cover
 
-Each step is a minor release of every package. Public props, attributes and events do not change.
+This is the inventory for the people who build it. It lists what the React grid and the element draw and handle today. "Element today" says whether `<cobalt-grid>` has the feature now. A "No" means the element lacks it, so the new renderer is the first time it reaches the element. Everything in the React column is needed, because React is to mount the same renderer.
+
+The lists come from the props and column options in [API.md](API.md), from `packages/react/src/components` and from `packages/web-components/src`. Check a row against the source before you rely on it.
+
+**Body and layout**
+
+| Feature | Element today | Notes |
+| --- | --- | --- |
+| Row virtualisation with recycled slots | Yes | React keys slots by `index % slotCount`. The element uses the core `GridVirtualizer`. |
+| Column virtualisation of the centre zone | Yes | Core `AxisVirtualizer`. React has `columnOverscan`. |
+| Scroll scaling and re-basing past the browser height cap | Yes | Both have a copy of the maths. The shared renderer needs one. |
+| Row overscan, `rowOverscan` | Part | The element has a fixed overscan. |
+| Fixed row height, `rowHeight`, `defaultRowHeight`, `rowSpacing` | Yes | The attribute is `row-height`. |
+| Auto row height, `autoHeight`, `getRowHeight`, `measureRow`, scroll anchoring | No | Scroll anchoring restores the first visible row after heights change. |
+| Auto grid height, `minHeight`, `maxHeight`, `initialViewportSize` | No | The element takes a `height` attribute. |
+| Pinned columns, left and right, sticky | Yes | `lockPinned`, `pinnable`, drag to pin. |
+| Pinned rows, top and bottom | Yes | They cannot be selected or edited in the element. |
+| Group rows, tree rows, pivot and subtotal rows, `groupRowRenderer` | Part | The element opens and closes them. It has no `groupRowRenderer`. |
+| Master-detail rows, `renderDetailRow`, `expandedDetailRows` | Yes | The element cannot reach detail rows by keyboard. |
+| Full-width rows, `isFullWidthRow`, `renderFullWidthRow` | No | |
+| Cell spans: `colSpan`, `rowSpan`, `autoMergeColumns`, merged cells | Part | The element lacks manual merging. |
+| Skeleton and loading rows for server-side blocks, `renderLoadingCell`, `loading` | Part | The element has no `renderLoadingCell`. |
+| Striped rows, row lines, column lines, `getRowClass`, `getRowStyle` | No | |
+| Row density and the density toggle | No | |
+| Row numbers, `rowNumbers` | No | |
+| Footer rows, `ColumnFooterRow`, column totals | No | |
+| Cell flash on change, `flashOnChange` | Yes | |
+| Cell tooltips, `tooltip`, `tooltips` | Yes | |
+| Wrapped text, `wrapText` | No | |
+| Hover highlight of a column, `highlightHoveredColumn` | No | |
+| Empty, overlay and loading states, `renderOverlay` | Part | |
+
+**Header**
+
+| Feature | Element today | Notes |
+| --- | --- | --- |
+| Sticky header, header height, `hideHeader` | Yes | |
+| Column group bands, nested, `groupHeaderHeight`, `columnGroupShow` | Yes | |
+| Sort indicators and click and multi-sort keys | Yes | `sortCycle`, `multiSortKey`, `maxSortColumns`. |
+| Floating filter row | Yes | |
+| Column resize by drag and keyboard, double-click auto-size | Yes | `autoSizeOptions`, `fitColumns`, `flex`. |
+| Column reorder by drag, `lockPosition` | Yes | |
+| Drag to group | Yes | The group panel shows chips. |
+| Drag to pin and drag to hide, `dragToPin`, `dragToHide` | No | |
+| Header keyboard focus and navigation | Yes | Keys are written twice today. See item 3.5. |
+| Header components, `HeaderComponent`, `headerRenderer` | No | |
+| Header check-all box, copy button, `headerCheckAll`, `copyButton` | No | |
+| Select a column by clicking its header, `selectColumnOnHeaderClick` | No | |
+
+**Cell content and renderers**
+
+| Feature | Element today | Notes |
+| --- | --- | --- |
+| Default text, number, date, boolean, percent and currency formats | Yes | Through `formatCellValue` and the locale. |
+| Built-in renderers: badge, progress, rating, sparkline, select | Yes | |
+| Tags, links, pictures, markdown and other rich types | No | React draws them from `CellContent`. The element's renderers cover badge, progress, rating, sparkline and select. |
+| Custom `renderCell` and column `cellRenderer` | Part | React nodes there. The element takes DOM nodes, `mountCell` and framework slots. |
+| `valueFormatter`, `valueGetter`, `cellClass`, `cellStyle` | Yes | |
+| Formula cells | Yes | Formulas load on demand. |
+| Calculated columns, `enableCalculatedColumns` | No | |
+| Row actions column, `ActionsCell` | No | |
+| Conditional formatting, cell notes | No | |
+| Remote cursors | No | |
+
+**Editors**
+
+| Feature | Element today | Notes |
+| --- | --- | --- |
+| Text, number, date and boolean editors | Yes | |
+| Select editor and options | Yes | |
+| Searchable drop-down, date and time box, rich editors | No | `SearchSelectEditor`, `DateTimeBox`, `ExtraEditors`. |
+| Edit triggers, Enter and Tab moves, blur rules | No | `editTrigger`, `editEnterMoves`, `editTabMoves`, `editBlur` are React options. The element has fixed behaviour. |
+| Validators and the invalid mark | Yes | |
+| `invalidEdits`, `onBeforeCellChange`, `onBeforeAction` | No | |
+| Held edits, `holdEdits`, `onSaveEdits` | No | |
+| Row edit mode, record form | No | |
+| Formula bar and formula help | Part | The element has the bar, not the help. |
+
+**Selection, clipboard and fill**
+
+| Feature | Element today | Notes |
+| --- | --- | --- |
+| Active cell and keyboard navigation | Yes | `navigateToNextCell` and `keyboardShortcuts` are React options. |
+| Range selection by mouse and keyboard | Yes | Shift, Ctrl, whole row and whole column. |
+| Row selection with checkboxes | Yes | Off until `row-selection` is set. |
+| Select all and its scope, `selectAllScope`, `isRowSelectable` | No | The element selects all rows. |
+| Copy, cut, paste, copy with headers, TSV and JSON | Part | The element has no `clipboardJson`. |
+| Clipboard hooks, `onBeforeCopy` and the others, `processCopyValue` | Part | |
+| Fill handle, drag fill, Ctrl+D, smart fill | Yes | `no-fill-handle` turns it off. |
+| Undo and redo | Yes | `HistoryManager`, with buttons behind an attribute. |
+| Audit log | No | |
+| Row drag and drop, `enableRowDrag`, `canRowDrop` | No | |
+| Row resize by drag | No | |
+| Find bar and highlight | No | |
+
+**Menus, panels and chrome**
+
+| Feature | Element today | Notes |
+| --- | --- | --- |
+| Column menu with sort, pin, hide, group, filter | Yes | Loads on demand. |
+| Context menu and `contextMenuItems` | Yes | Behind an attribute. |
+| `columnMenuItems` | No | |
+| Set filter, text, number and date filters, `filterComponent` | Part | No `filterComponent` or filter builder. |
+| Toolbar with the search box, export buttons and undo buttons | Yes | `toolbarItems`, `toolbarExtras` and `renderToolbar` are React options. |
+| Status bar and aggregates | Part | Count, sum, average, minimum and maximum only. |
+| Pager, page sizes, `renderPager` | Part | No `renderPager`. |
+| Side bar, columns tool panel, pivot panel | No | |
+| Group panel | Yes | |
+| Full screen | No | |
+| Charts, `IntegratedChart`, `enableCharts` | No | |
+| Save and restore layout, `persistState` | No | |
+| Export menu: XLSX, CSV, JSON, PDF, Markdown | Yes | Export options that choose what is written are missing. |
+| Printing | No | `printGrid.ts` in React. The element has no print stylesheet. |
+
+**Input, direction and display**
+
+| Feature | Element today | Notes |
+| --- | --- | --- |
+| Touch input: tap, long press, handles, drag by touch | No | `touchInput.ts` and `touchHandles.tsx` are 704 and 64 lines. |
+| Right-to-left layout, `dir`, `auto` | Yes | Header, body, pinned sides, scroll and keys all flip. |
+| Zoom, `zoom`, wheel zoom, slider | Yes | `enableZoom` in React. |
+| Seven themes and `auto` | Yes | Values are copied by hand into the element. See roadmap item 3.2. |
+| Locale text, 15 packs, number and date formats | Yes | The element keeps a 103-key default. See roadmap item 3.3. |
+| Accessibility: ARIA grid roles, row and column counts, live announcements | Yes | `announceChanges.ts` in React. |
+| CSP and CSS layers, `nonce` | Yes | |
+| Server-side data blocks, `serverSide` | Yes | |
+| Live data from `@cobalt-grid/sync` | Yes | Through the engine. |
+
+The cell bridge for React `renderCell` results, the cells that scroll with many portals, and touch input are the three risks to prove first. Cell renderers and scrolling are also the parts the roadmap names as the hard ones.
+
+### Migration order
+
+This is the proposed order from 10 December. The owner has decided the direction, not the order. Each step is a minor release of every package, and public props, attributes and events do not change.
 
 | Step | Work | What ships | Safety net |
 | --- | --- | --- | --- |
 | 0 | Make the interaction tests and the Playwright suite renderer-neutral. The harness in `cobalt-grid.interaction.test.tsx` already drives the DOM. Give it a second mount function for the element and mark the gaps as expected failures. | Nothing visible. A parity score. | The suite itself |
-| 1 | Create `@cobalt-grid/dom` with the moved pure modules: layout, locale, locale packs, CSS. React imports from it. Add the package to `release.yml`, `size.mjs`, `size-budget.json` and `check-packages.mjs`. | Five packages. React unchanged in behaviour. | Existing React tests |
-| 2 | Extract `GridController` into core. React uses it. The element uses it with its current table. | The element gains undo and redo, clipboard, validation and audit. | React tests stay green. The element's expected failures go down. |
-| 3 | Build `viewport.ts`, `row-pool.ts`, `cells.ts`, `events.ts` and `a11y.ts`. Only the element switches to them. | The element gains virtualisation, scroll scaling, keyboard navigation and range selection. | Element parity tests. Playwright virtualisation spec run against the element. |
-| 4 | Build `header.ts`, `editors.ts`, `menus.ts` and `chrome.ts`. The element adopts them. | Item 4.4 is done. The element reaches parity. | Full parity suite on the element |
-| 5 | React gets an internal opt-in, for example `unstable_domRenderer`. Run both suites both ways. Compare with the browser benchmark from item 2.4. | React users can try the new path. | Frame times within 10 percent of the old path |
+| 1 | Create `@cobalt-grid/dom` with the moved pure modules: layout, locale, locale packs, CSS. React imports from it. Add the package to `release.yml`, `size.mjs`, `size-budget.json` and `check-packages.mjs`. | Seven packages. React unchanged in behaviour. | Existing React tests |
+| 2 | Extract `GridController` into core, as roadmap item 3.5 plans. React uses it. The element uses it with its current renderer. | The element gains the edit and clipboard rules React already has. | React tests stay green. The element's expected failures go down. |
+| 3 | Build `viewport.ts`, `row-pool.ts`, `cells.ts`, `events.ts` and `a11y.ts`. Mount them in the element first. | One body renderer exists, in one host. | Element parity tests. Playwright virtualisation spec run against the element. |
+| 4 | Build `header.ts`, `editors.ts`, `menus.ts` and `chrome.ts`. The element adopts them. | The element reaches parity. | Full parity suite on the element |
+| 5 | React gets an internal opt-in, for example `unstable_domRenderer`. Run both suites both ways. Compare with the browser benchmark in `docs/BENCHMARKS.md`. | React users can try the new path. | Frame times within 10 percent of the old path |
 | 6 | Make it the React default. Keep the old path for one minor as a fallback. | One renderer by default | Same |
 | 7 | Delete `GridRow.tsx`, `Header.tsx`, `Menus.tsx` and most of `CobaltGrid.tsx`. | One renderer | Same |
 
-The element goes first because it has few users and few tests that can break. React switches only once the new path has proved itself there. Any change to visible behaviour at step 6 is a breaking change and moves the switch to 2.0. The likeliest one is the stale `renderCell` limit in ARCHITECTURE.md, which the bridge would change.
+The element goes first because it has fewer users and fewer tests that can break. React switches only once the new path has proved itself there. Any change to visible behaviour at step 6 is a breaking change and moves the switch to 2.0. The likeliest one is the `renderCell` limit in ARCHITECTURE.md, which says changing `renderCell` alone does not redraw rows already on screen. The bridge would change that.
 
-### Size and effort estimate
+### Size and effort
 
-| Package | Today, min / gzip | After step 7, estimate |
+The estimates from 10 December are withdrawn. They rested on 4,700 lines of React renderer and a 137 kB element, and both are far from today's code. Redo them when item 3.9 is planned. Until then, these are the fixed points:
+
+| Package | First load now, min / gzip | Budget, min / gzip |
 | --- | --- | --- |
-| web-components | 136.7 / 45.0 kB | 250 to 270 / 80 to 90 kB |
-| react | 240.4 / 79.6 kB | 250 to 275 / 83 to 90 kB |
-| dom, with core | does not exist | 215 to 240 / 72 to 80 kB |
+| React grid | 351.0 / 124.7 kB | 360.0 / 126.0 kB |
+| Element | 230.3 / 80.4 kB | 236.0 / 81.0 kB |
 
-How the estimate is built: the React renderer is about 79 kB minified. That is `CobaltGrid` at 86.9 kB, less the chart and the sparkline. A DOM renderer with the same features is assumed to be 80 to 100 kB. The element would also take the part of core that React uses, about 137 kB, plus the 25 kB stylesheet as a string. Lazy loading of formulas and export, covered under 6.2, would take about 70 kB minified off grids that use neither.
+The new renderer has to fit the first-load budgets above, and it counts as lazy code only where a part loads it on demand. The old 10 to 14 week estimate is not a figure to plan with. The biggest unknowns are still the React cell bridge and scroll performance with many portal cells. Step 5 measures both before anything is committed.
 
-| Steps | Effort for one maintainer |
-| --- | --- |
-| 0 to 2 | 2 to 3 weeks |
-| 3 | 3 to 4 weeks |
-| 4 | 3 to 4 weeks |
-| 5 to 7 | 2 to 3 weeks |
-| **Total** | **10 to 14 weeks** |
+### What would change the plan
 
-The biggest unknowns are the React cell bridge and scroll performance with many portal cells. Step 5 measures both before anything is committed.
-
-### What would change my mind
-
-- **Few non-React users.** If issues and npm downloads after 1.1 show almost no demand for the element, choose C. Freeze the element as a documented "lite" grid and still do step 2, because the controller pays for itself in Phase 3.
-- **A slow bridge.** If step 5 shows the React bridge costs more than 10 percent in frame time, keep React on its own body renderer. Share only the controller, header, menus and chrome.
+- **A slow bridge.** If step 5 shows the React bridge costs more than 10 percent in frame time, keep React on its own body renderer. Share only the controller, header, menus and chrome. That would reopen the decision.
+- **Few non-React users.** The owner has weighed this and chose A. If issues and downloads after the first publish show almost no demand for the element, the case for the renderer weakens. Step 2 still pays for itself.
 
 ### First step
 
-Do step 0: add a mount function for the element to the interaction test harness and record how many of the 140 tests it passes today. Do not start before item 1.1 has published the packages and item 2.4 has given a browser baseline.
+Roadmap item 3.5, the shared controller. Then step 0: add a mount function for the element to the interaction test harness and record how many of the 154 tests it passes today. Do not start before item 1.1 has published the packages.
 
 ---
 
 ## 6.2 Should `core` be split into entry points?
 
-**Decision:** keep one entry point for `@cobalt-grid/core`, or add subpath imports such as `/formulas`, `/io` and `/ai`.
+**Status: partly done.** Formulas, export, row features and text helpers load on demand through lazy parts inside core, without new public entry points. What is left is whether to also add public subpath imports.
+
+**Decision:** keep one entry point for `@cobalt-grid/core`, or add subpath imports such as `/formulas` and `/io`.
 
 ### Options and their real costs
 
 | Option | Cost |
 | --- | --- |
-| **Split for size** | Adds entries to `exports` in `packages/core/package.json` and checks to `check-packages.mjs` and attw, plus more surface to document. It saves bundler users almost nothing: a consumer who imports only `GridEngine` already gets 49.5 kB, not 168 kB. |
-| **Keep one entry** | No work. The real waste stays: both renderers import `FormulaEngine`, 53.4 kB, and the XLSX writer, about 20 kB more, statically. The CDN bundle of the element cannot be tree-shaken by anyone. |
-| **Subpaths as an internal means to lazy loading** | A renderer can only load formulas or export on demand if there is an entry that holds just that code. `import('@cobalt-grid/core')` pulls in the whole graph, and esbuild does not tree-shake dynamic imports. This needs `/formulas` and `/io` subpaths, with the root still re-exporting everything. |
+| **Split for size** | Adds entries to `exports` in `packages/core/package.json` and checks to `check-packages.mjs` and attw, plus more surface to document. It saves bundler users little: a consumer who imports only `GridEngine` and the lazy enterprise hook gets a 117.6 kB first load, not the 383.7 kB of the whole package. |
+| **Keep one entry** | No work. The waste the 10 December version of this page named is gone: neither renderer imports `FormulaEngine` (65.3 kB in its chunk) or the export writers (53.5 kB) statically any more. What stays is that an app which never uses them still has their chunks on its server, and that the single-file element bundle contains them. |
+| **Subpaths for the lazy parts** | A public `/formulas` or `/io` import would let an app drop a part from its own bundle, or load it itself. Today the parts are reached with `preload` and the internal part objects. The root would still re-export everything. |
 
-### Recommendation: no split for size; add two subpaths only for lazy loading
+### What was built instead
 
-Do not split core for end users. The measurements show tree shaking already does the job. Item 1.8 asked whether a split was worth it, and the answer is no.
+The lazy parts are in `packages/core/src/internal/lazy-parts.ts`, with `preload` in `packages/core/src/lazy.ts`. A bundler turns each `import()` into a chunk. The root `index.ts` uses only `export *`, because esbuild puts every module that `export { x } from` names into the chunk of anything that uses one of them. `scripts/size.mjs` fails when code that only lazy parts use reaches a first load. The package `exports` still list only `.`, `./internal`, `./internal/lazy` and `./internal/formula-edit`.
 
-Do add `@cobalt-grid/core/formulas` and `@cobalt-grid/core/io` when, and only when, the renderers start loading formulas and export lazily. Keep the root export complete so nothing breaks. Tie this to step 3 or 4 of 6.1, where the element's size would otherwise double. Leave the AI helpers at the root. They are 14.1 kB and tree-shaken already.
+The `exportToPdfBytes` writer has moved out of `views-and-plugins.ts` into `pdf-export.ts`. The natural-language parser is still in `views-and-plugins.ts`, with the plugins, transposition and auto-merge code.
 
-While you are there, move `exportToPdfBytes` and the natural-language parser out of `views-and-plugins.ts`. Today that file holds the PDF writer, plugins, transpose and the parser, which makes any entry boundary drawn around it hard to read.
+### Recommendation: no split for size, and no new subpaths yet
+
+Do not split core for end users. The measurements show tree shaking and the lazy parts do the job. Item 1.8 asked whether a split was worth it, and the answer is no. Add `@cobalt-grid/core/formulas` and `@cobalt-grid/core/io` only if a user asks to load or drop those parts by hand. Keep the root export complete so nothing breaks. Leave the AI helpers at the root. They are 16.4 kB, tree-shaken when unused.
 
 ### What would change my mind
 
@@ -180,7 +340,7 @@ While you are there, move `exportToPdfBytes` and the natural-language parser out
 
 ### First step
 
-Run an experiment in the element only. Load `FormulaEngine` the first time a value starting with `=` appears, and load the exporters on the first export click. Use esbuild `splitting: true` in `scripts/build-bundle.mjs`. Report the size change from `npm run size` and decide from that.
+None needed for size. If subpaths are wanted, add them behind the existing parts and extend `check-packages.mjs` in the same change.
 
 ---
 
@@ -190,16 +350,20 @@ Run an experiment in the element only. Load `FormulaEngine` the first time a val
 
 **Decision:** state which React, Node, browser and TypeScript versions are supported, and for how long a major version gets fixes.
 
-### Where things stand
+### Where things stood
 
-- The React peer range is `>=18.0.0`, which claims every future React. Only React 19 is installed and tested.
-- `engines` says Node `>=20.0.0` in every package and in `examples/server-node`. CI tests Node 20 and 22. Node 20 reached end of life on 30 April 2026.
+This is the state before the decision, from 10 December.
+
+- The React peer range was `>=18.0.0`, which claims every future React. Only React 19 was installed and tested.
+- `engines` said Node `>=20.0.0` in every package and in `examples/server-node`. CI tested Node 20 and 22. Node 20 reached end of life on 30 April 2026.
 - Playwright tests the latest Chromium, Firefox and WebKit. The build targets ES2022. XLSX import needs `DecompressionStream`.
-- SECURITY.md says security fixes go into the latest release only.
+- SECURITY.md said security fixes go into the latest release only.
 
-Nothing has been published yet, so the floors can still be raised without a major version. **Settle this before item 1.1.**
+Nothing is published yet, so the floors could be raised without a major version. Today `engines` is `>=22.0.0`, the peer range is `^18.0.0 || ^19.0.0`, CI runs Node 22, 24 and 26 and a React 18 job, and SECURITY.md links to SUPPORT.md.
 
-### Proposed policy
+### The adopted policy
+
+The table is the proposal as written. [SUPPORT.md](SUPPORT.md) is the authority and differs in three rows. TypeScript is tested at the `^5.7.2` release installed for development. Vue 3.4 and later is added. The Node and React rows match.
 
 | Area | Supported | Tested in CI | How support ends |
 | --- | --- | --- | --- |
@@ -229,7 +393,7 @@ Adopt the table. It matches what one maintainer can actually test: two Reacts, t
 
 ### First step
 
-One pull request before 1.1 that does five things:
+Done. It was one pull request before 1.1 that did five things:
 
 1. Set `engines` to `>=22` in all packages and in `examples/server-node`.
 2. Change the CI matrix in `.github/workflows/ci.yml` to 22, 24 and 26.
@@ -246,8 +410,8 @@ One pull request before 1.1 that does five things:
 ### What exists
 
 - `generateAISchema` and `AIPromptActionRegistry` are in `ai-and-formatting.ts`.
-- `applyNaturalLanguageQuery` is about 680 lines of English-only rules in `views-and-plugins.ts`. Its public result, `NLQueryAction`, carries only a type and a summary. The structured operations live in a private `NLOp` type.
-- `AuditGovernanceManager`, 2.1 kB, is always in the React bundle through `useCobaltGrid`. The rest is 14.1 kB and tree-shaken when unused.
+- `applyNaturalLanguageQuery` is about 640 lines of English-only rules in `views-and-plugins.ts`, from line 196 to the end of the file. Its public result, `NLQueryAction`, carries only a type and a summary. The structured operations live in a private `NLOp` type.
+- `AuditGovernanceManager`, 2.0 kB minified, is always in the React first load through `useCobaltGrid`. The rest of the AI helpers come to 14.4 kB, and a bundler drops them when unused. All of it is 16.4 kB.
 
 ### Options and their real costs
 
@@ -255,7 +419,7 @@ One pull request before 1.1 that does five things:
 | --- | --- |
 | **Deepen**: richer parser, built-in model calls | Model calls mean a provider SDK or a hand-written HTTP client in core. That breaks "no runtime dependencies in core". It also drifts towards a hosted service, which is under "Not planned". Growing the rule parser means more languages and more phrasings, a maintenance sink with no end. |
 | **Keep as hooks** | Close to no work. But today a user's model cannot drive the grid in a typed way, because the command shape is private. |
-| **Remove** | Saves 14 kB that unused code already does not cost. Loses a feature the README and a demo advertise. |
+| **Remove** | Saves 16.4 kB that unused code already does not cost. Loses a feature the README and a demo advertise. |
 
 ### Recommendation: keep as hooks, and make the commands public
 
@@ -290,7 +454,7 @@ The protocol already says client keys are the default (PROTOCOL.md, "Row key"). 
 | Option | Cost |
 | --- | --- |
 | **Client keys, UUIDs** | The database needs a UUID or text key column, which takes more index space than an integer. Nothing else: no swap, and the simplest code path in the client. |
-| **Temporary keys** | Fits auto-increment schemas unchanged. But it needs `engine.replaceRowId` (item 3.4, done), edits queued behind a pending add have to follow the new key, temporary keys cannot cross mutations, and there are more ways to fail and more to test. |
+| **Temporary keys** | Fits auto-increment schemas unchanged. But it needs `engine.replaceRowId` (built), edits queued behind a pending add have to follow the new key, temporary keys cannot cross mutations, and there are more ways to fail and more to test. |
 
 ### Recommendation: client keys
 
@@ -302,7 +466,7 @@ Lead with client UUID keys. They are already the protocol default and the client
 
 ### First step
 
-Set `orders` in `examples/server-node/src/tables.js` to `keyMode: "client"`. Add a second small table on `"server"` to show the swap. Leave the conformance fixture on `"both"`, because the kit tests both paths. Say "client keys first" in Getting started and in the sync README.
+Not done yet. `orders` and the conformance fixture are both still on `keyMode: 'both'`. Set `orders` in `examples/server-node/src/tables.js` to `keyMode: "client"`. Add a second small table on `"server"` to show the swap. Leave the conformance fixture on `"both"`, because the kit tests both paths. Say "client keys first" in Getting started and in the sync README.
 
 ---
 
@@ -321,12 +485,12 @@ Set `orders` in `examples/server-node/src/tables.js` to `keyMode: "client"`. Add
 | Option | Cost |
 | --- | --- |
 | **Out of scope** | None now. Users who need it build their own layer or use another tool. |
-| **Short offline: persist the queue** | A pluggable storage adapter for the pending queue, the client id and the next mutation id, so edits survive a reload. It fits protocol version 1, because idempotency is keyed on client id plus mutation id. Edits replayed after a long gap meet version conflicts, so it needs the conflict UI from items 3.7 and 3.8 first. |
+| **Short offline: persist the queue** | A pluggable storage adapter for the pending queue, the client id and the next mutation id, so edits survive a reload. It fits protocol version 1, because idempotency is keyed on client id plus mutation id. Edits replayed after a long gap meet version conflicts. The pending and rejected change states that exist now would show them. |
 | **Long offline with a CRDT** | A new data model, tombstones, merge rules per column type, and a different protocol. It contradicts "the server is the authority" and per-field version checks. It would take months and needs its own package. |
 
 ### Recommendation: long offline is out of scope
 
-Put long offline editing under "Not planned", with the reason: it needs a different authority model. Keep short offline as a possible later item, after 3.7 and 3.8.
+Put long offline editing under "Not planned", with the reason: it needs a different authority model. Keep short offline as a possible later item.
 
 ### What would change my mind
 
@@ -334,7 +498,7 @@ Put long offline editing under "Not planned", with the reason: it needs a differ
 
 ### First step
 
-Add the line to "Not planned" in ROADMAP.md. Add a roadmap item for persisting the queue, marked as depending on 3.7 and 3.8.
+Not done yet. Add the line to "Not planned" in ROADMAP.md. Add a roadmap item for persisting the queue.
 
 ---
 
@@ -344,7 +508,7 @@ Add the line to "Not planned" in ROADMAP.md. Add a roadmap item for persisting t
 
 ### Where things stand
 
-Broadcast is already written down and built. PROTOCOL.md, under "Applying a change on the client", sets the rules for marking blocks stale. The sync client follows them in `blocks` mode. Item 3.10, the engine side, is not started: the engine cannot patch one cached row, so updates show only when blocks next refresh.
+Broadcast is already written down and built. PROTOCOL.md, under "Applying a change on the client", sets the rules for marking blocks stale. The sync client follows them in `blocks` mode. The engine side is built too. `GridEngine` has `updateServerRow`, which patches one cached row, and `markServerBlocksStale`, which keeps stale rows on show until a refetch arrives. The client raises one `invalidate` after each batch of events, and not on a timer. There is no load script in `examples/server-node`.
 
 ### Options and their real costs
 
@@ -355,10 +519,7 @@ Broadcast is already written down and built. PROTOCOL.md, under "Applying a chan
 
 ### Recommendation: broadcast stays the only mode in version 1
 
-Keep broadcast. It is built, tested and matches the goal that any host can serve the protocol. Deal with the refetch storm inside the client, not the protocol:
-
-- finish item 3.10;
-- merge stale marks over a short window, for example 250 ms, before refetching.
+Keep broadcast. It is built, tested and matches the goal that any host can serve the protocol. Deal with the refetch storm inside the client, not the protocol. The engine side is done. What is left is to merge stale marks over a short window, for example 250 ms, before refetching.
 
 Reserve server-side interest as a later optional feature, for example a `features.filteredChanges` flag, added without breaking version 1.
 
@@ -368,7 +529,7 @@ Reserve server-side interest as a later optional feature, for example a `feature
 
 ### First step
 
-Finish item 3.10 in `GridEngine`: patch loaded rows in place, refetch stale blocks when they are in view, and keep the scroll position. Then add a load script to `examples/server-node` that runs many simulated clients against a steady insert rate and reports block reads per second.
+Add the short merge window to the sync client. Then add a load script to `examples/server-node` that runs many simulated clients against a steady insert rate and reports block reads per second.
 
 ---
 
@@ -376,7 +537,8 @@ Finish item 3.10 in `GridEngine`: patch loaded rows in place, refetch stale bloc
 
 | When | Decisions |
 | --- | --- |
-| Before item 1.1, the first publish | 6.3, which raises the floors while that is still free. 6.5, which only changes examples and docs. |
+| Done | 6.1, accepted on 13 December 2026. 6.3, adopted, with its floors raised before the first publish. |
+| Before item 1.1, the first publish | 6.5, which only changes examples and docs. |
 | Now, by writing them down | 6.6 and 6.7 confirm what the code already does. 6.2 needs no work yet. |
 | Small next item | 6.4: export `GridCommand` and `applyGridCommands`. |
-| After 1.1 and 2.4, before 3.6 | 6.1, steps 0 to 2. The controller must exist before 3.6 to 3.9 are built. |
+| Before roadmap item 3.9 | 6.1 step 0 and roadmap item 3.5, the shared controller. |
