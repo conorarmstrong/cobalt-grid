@@ -122,7 +122,7 @@ import {
 import { useScrollAnchor } from './grid/useScrollAnchor.js';
 import { useCellEditing, type CellEditing, type CobaltGridEditingProps } from './grid/editing.js';
 import { canSpreadGroup, isImeKey, remapMove } from './grid/editOptions.js';
-import { createTranslator, type LocaleCode, type LocalePack, type LocaleText, useLocaleText } from './grid/locale.js';
+import { createTranslator, type LocaleCode, type LocalePack, useLocaleText } from './grid/locale.js';
 import { themeClassFor, toAutoPair, useResolvedTheme, type CobaltGridThemeSetting } from './autoTheme.js';
 import { canGroupColumn, widestCell, ZOOM_MAX, ZOOM_MIN, clampZoom, drawnScale, wheelZoom } from '@cobalt-grid/core/internal';
 import { useRemoteCursors, type RemoteCursor } from './grid/remoteCursors.js';

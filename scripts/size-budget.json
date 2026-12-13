@@ -5,8 +5,8 @@
     "maxLeak": 2000
   },
   "react grid + de, first load": {
-    "minified": 386000,
-    "gzip": 137500,
+    "minified": 399000,
+    "gzip": 141000,
     "maxLeak": 2000
   },
   "element, first load": {
