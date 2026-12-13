@@ -5,9 +5,9 @@ import { FakeTransport } from './harness.js';
 import { ReferenceServer } from './reference-server.js';
 import { Sim } from './sim.js';
 
-async function setup(opts: { viewport?: boolean; serverViewport?: boolean } = {}) {
+async function setup(opts: { viewport?: boolean; serverViewport?: boolean; pivot?: boolean } = {}) {
   const sim = new Sim();
-  const server = new ReferenceServer({ rows: 12, viewport: opts.serverViewport ?? true });
+  const server = new ReferenceServer({ rows: 12, viewport: opts.serverViewport ?? true, ...(opts.pivot ? { pivot: true } : {}) });
   const transport = new FakeTransport(server);
   const client = new SyncClient({ transport, table: 'items', mode: 'blocks', clientId: 'me', timers: sim.timers, random: () => 0.5, pollIntervalMs: 1000 });
   const p = client.start();
@@ -47,6 +47,28 @@ describe('viewport', () => {
     await sim.runFor(1100);
     expect(transport.changeClientIds.length).toBeGreaterThan(0);
     expect(transport.changeClientIds.at(-1)).toBe('me');
+    engine.destroy();
+  });
+
+  it('does not name the client to a server without viewport support', async () => {
+    const { sim, transport, engine } = await setup({ serverViewport: false });
+    await sim.runFor(1100);
+    expect(transport.changeClientIds.length).toBeGreaterThan(0);
+    expect(transport.changeClientIds.every((id) => id === undefined)).toBe(true);
+    engine.destroy();
+  });
+
+  it('does not watch a window for a pivot, and clears the one it had', async () => {
+    const { sim, server, transport, engine } = await setup({ pivot: true });
+    engine.ensureRowsLoaded(0, 5);
+    await sim.runFor(200);
+    expect(transport.viewportMessages).toHaveLength(1);
+    transport.viewportMessages.length = 0;
+    engine.setPivot({ enabled: true, rowGroupColumns: ['note'], pivotColumns: [], valueColumns: [{ colKey: 'qty', aggFunc: 'count' }] });
+    await sim.runFor(300);
+    expect(transport.blockRequests.at(-1)?.pivot).toBeDefined();
+    expect(transport.viewportMessages.every((m) => m.window === null)).toBe(true);
+    expect((server as unknown as { viewports: Map<string, unknown> }).viewports.has('me')).toBe(false);
     engine.destroy();
   });
 

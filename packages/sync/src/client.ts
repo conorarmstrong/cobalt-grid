@@ -679,7 +679,10 @@ export class SyncClient<T = Record<string, unknown>> {
           aggregated: new Set(aggregates.map((a) => String(a.colKey))),
           pivot: false,
         };
-        if (this.#vp.on) this.#watchWindow(request, filters);
+        if (this.#vp.on) {
+          if (request.pivot !== undefined) this.#clearWindow();
+          else this.#watchWindow(request, filters);
+        }
         this.#view.pivot = request.pivot !== undefined;
         const pivot = request.pivot;
         const res = await this.transport.getBlock({
@@ -1197,7 +1200,7 @@ export class SyncClient<T = Record<string, unknown>> {
       const info = this.#info!;
       const wait = info.features.longPoll ? info.limits.maxWait : 0;
       try {
-        const reply = await this.transport.getChanges(this.#lastSeq, this.#vp.on ? { wait, clientId: this.clientId } : { wait });
+        const reply = await this.transport.getChanges(this.#lastSeq, this.#vp.on && this.#info?.features.viewport === true ? { wait, clientId: this.clientId } : { wait });
         if (gen !== this.#followGen) return;
         this.#followBackoff.success();
         this.#setStatus('live');
@@ -1264,7 +1267,7 @@ export class SyncClient<T = Record<string, unknown>> {
             this.#reconnect(gen, err);
           },
         },
-        { clientId: this.clientId }
+        this.#info?.features.viewport === true ? { clientId: this.clientId } : {}
       );
     } catch (err) {
       this.#closeSession();
@@ -1631,6 +1634,21 @@ export class SyncClient<T = Record<string, unknown>> {
       if (gen !== vp.gen) return;
       void this.#sendWindow();
     }, vp.delay);
+  }
+
+  /** A pivot reads every row, so no window is kept: drop what waits to be sent, and clear the one the server holds. */
+  #clearWindow(): void {
+    const vp = this.#vp;
+    vp.gen++;
+    if (vp.timer !== null) this.#timers.clearTimeout(vp.timer);
+    vp.timer = null;
+    vp.want = null;
+    vp.sig = '';
+    if (!vp.sent || !this.transport.setViewport) return;
+    vp.sent = null;
+    this.transport.setViewport({ type: 'viewport', table: this.table, clientId: this.clientId, window: null }).catch(() => {
+      // Without a viewport the server sends every change, which is always correct
+    });
   }
 
   async #sendWindow(): Promise<void> {
