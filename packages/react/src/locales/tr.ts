@@ -424,4 +424,10 @@ export const tr: LocaleText = {
   pinRowBottom: 'Alta sabitle',
   unpinRow: 'Satır sabitlemesini kaldır',
   unpinAllRows: 'Tüm satır sabitlemelerini kaldır',
+  expandGroup: 'Expand group',
+  collapseGroup: 'Collapse group',
+  expandAllGroups: 'Expand all groups',
+  collapseAllGroups: 'Collapse all groups',
+  hideGroupColumns: 'Hide group columns',
+  autosizeGroupColumns: 'Autosize group columns',
 };

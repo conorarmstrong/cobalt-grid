@@ -3162,6 +3162,24 @@ export class GridEngine<T = Record<string, unknown>> {
       });
     }
     if (this.#bindContext) formatted = formatted.map((c) => withContext(c, () => this.#context));
+    if (formatted.some((c) => c.cacheValue)) {
+      formatted = formatted.map((c) => {
+        if (!c.cacheValue || !c.valueGetter) return c;
+        const get = c.valueGetter;
+        let seen = this.#cacheEpoch;
+        let memo = new WeakMap<GridRow<T>, unknown>();
+        return {
+          ...c,
+          // A row is replaced when it changes, so its entry goes with it. `invalidateCaches` starts over.
+          valueGetter: (row: GridRow<T>) => {
+            if (seen !== this.#cacheEpoch) memo = new WeakMap();
+            seen = this.#cacheEpoch;
+            if (!memo.has(row)) memo.set(row, get(row));
+            return memo.get(row);
+          },
+        };
+      });
+    }
     // An actions column holds no data, so it cannot be sorted or filtered
     return formatted.map((c) => (c.dataType === 'actions' && (c.sortable !== false || c.filterable !== false) ? { ...c, sortable: false, filterable: false } : c));
   }

@@ -2,6 +2,7 @@ import React from 'react';
 import { Icon } from './icons.js';
 import type { GroupHeaderOptions } from './groupHeaders.js';
 import type { HeaderContext } from './Header.js';
+import type { MenuEntry } from './menuTree.js';
 
 interface Input {
   options: GroupHeaderOptions;
@@ -10,7 +11,9 @@ interface Input {
   level: number;
   keys: string[];
   collapsed: boolean;
-  ctx: Pick<HeaderContext<unknown>, 't' | 'toggleGroupBand' | 'renameGroup'>;
+  ctx: Pick<HeaderContext<unknown>, 't' | 'toggleGroupBand' | 'renameGroup' | 'autoSize' | 'showMenu'> & {
+    engine: { setColumnHidden: (key: string, hidden: boolean) => void };
+  };
   renaming: string | null;
   setRenaming: (key: string | null) => void;
 }
@@ -68,10 +71,19 @@ export function groupBandProps({ options, names, band, level, keys, collapsed, c
       },
       onDoubleClick: options.rename && original ? () => setRenaming(key) : undefined,
       onContextMenu:
-        options.onContextMenu && original
+        (options.onContextMenu || options.menu) && original
           ? (e: React.MouseEvent) => {
               e.preventDefault();
               options.onContextMenu?.(params, e);
+              if (!options.menu || !ctx.showMenu) return;
+              const { t, engine } = ctx;
+              const defaults: MenuEntry[] = [
+                ...(collapsible ? [{ key: 'toggleGroup', label: t(collapsed ? 'expandGroup' : 'collapseGroup'), onSelect: params.toggle }] : []),
+                { key: 'autosizeGroup', label: t('autosizeGroupColumns'), onSelect: () => keys.forEach((k) => ctx.autoSize(k)) },
+                { key: 'hideGroup', label: t('hideGroupColumns'), onSelect: () => keys.forEach((k) => engine.setColumnHidden(k, true)) },
+                ...(options.rename ? [{ key: 'renameGroup', label: t('renameGroup'), onSelect: () => setRenaming(key) }] : []),
+              ];
+              ctx.showMenu(typeof options.menu === 'function' ? options.menu(params, defaults) : defaults, e.clientX, e.clientY, e.currentTarget as HTMLElement);
             }
           : undefined,
     },

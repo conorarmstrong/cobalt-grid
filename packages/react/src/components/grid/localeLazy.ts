@@ -262,4 +262,10 @@ export const LAZY_LOCALE_TEXT = {
   pinRowBottom: 'Pin to bottom',
   unpinRow: 'Unpin row',
   unpinAllRows: 'Unpin all rows',
+  expandGroup: 'Expand group',
+  collapseGroup: 'Collapse group',
+  expandAllGroups: 'Expand all groups',
+  collapseAllGroups: 'Collapse all groups',
+  hideGroupColumns: 'Hide group columns',
+  autosizeGroupColumns: 'Autosize group columns',
 } as const;

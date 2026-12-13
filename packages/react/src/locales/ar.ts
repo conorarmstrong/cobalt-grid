@@ -424,4 +424,10 @@ export const ar: LocaleText = {
   pinRowBottom: 'تثبيت في الأسفل',
   unpinRow: 'إلغاء تثبيت الصف',
   unpinAllRows: 'إلغاء تثبيت كل الصفوف',
+  expandGroup: 'Expand group',
+  collapseGroup: 'Collapse group',
+  expandAllGroups: 'Expand all groups',
+  collapseAllGroups: 'Collapse all groups',
+  hideGroupColumns: 'Hide group columns',
+  autosizeGroupColumns: 'Autosize group columns',
 };

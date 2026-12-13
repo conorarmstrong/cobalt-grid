@@ -419,7 +419,13 @@
     "pinRowTop",
     "pinRowBottom",
     "unpinRow",
-    "unpinAllRows"
+    "unpinAllRows",
+    "expandGroup",
+    "collapseGroup",
+    "expandAllGroups",
+    "collapseAllGroups",
+    "hideGroupColumns",
+    "autosizeGroupColumns"
   ],
   "element": {
     "keys": [

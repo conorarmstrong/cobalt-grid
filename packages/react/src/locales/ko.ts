@@ -424,4 +424,10 @@ export const ko: LocaleText = {
   pinRowBottom: '아래에 고정',
   unpinRow: '행 고정 해제',
   unpinAllRows: '모든 행 고정 해제',
+  expandGroup: 'Expand group',
+  collapseGroup: 'Collapse group',
+  expandAllGroups: 'Expand all groups',
+  collapseAllGroups: 'Collapse all groups',
+  hideGroupColumns: 'Hide group columns',
+  autosizeGroupColumns: 'Autosize group columns',
 };

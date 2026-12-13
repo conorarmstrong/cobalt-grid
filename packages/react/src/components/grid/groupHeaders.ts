@@ -1,4 +1,5 @@
 import type React from 'react';
+import type { MenuEntry } from './menuTree.js';
 
 /** What the group header options are given for one group header cell. */
 export interface GroupHeaderParams {
@@ -37,4 +38,10 @@ export interface GroupHeaderOptions {
   onClick?: (params: GroupHeaderParams, event: React.MouseEvent) => void;
   /** A right click on a group header. Open your own menu here. */
   onContextMenu?: (params: GroupHeaderParams, event: React.MouseEvent) => void;
+  /**
+   * A menu for the right click: Collapse or Expand group, Autosize group columns, Hide group columns and, with `rename`,
+   * Group name. `true` shows the built-in entries. A function gets them, with a `key` on each, and returns the whole list.
+   * `onContextMenu` still runs first.
+   */
+  menu?: boolean | ((params: GroupHeaderParams, defaults: MenuEntry[]) => MenuEntry[]);
 }

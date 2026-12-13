@@ -236,6 +236,13 @@ export interface ColumnDef<T = Record<string, unknown>> {
   /** Value getter for computed or nested fields */
   valueGetter?: (row: GridRow<T>, context?: unknown) => unknown;
   /**
+   * Keeps what `valueGetter` (or `expression`) gives for each row until that row changes, so sorting, filtering,
+   * drawing and export do not work it out again. Safe only when the value depends on the row alone: not on other
+   * rows, on `context` that changes without `setContext`, or on anything outside the grid. After such a change call
+   * `engine.invalidateCaches()`. Default false.
+   */
+  cacheValue?: boolean;
+  /**
    * What rows are grouped by when this column is a grouping column, in place of the cell value.
    * `'year'`, `'quarter'` and `'month'` read a date cell and group by `2024`, `2024 Q1` or `2024-03`.
    * A function gets the cell value and the row and returns the value to group by, where `null` or

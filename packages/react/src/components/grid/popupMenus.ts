@@ -99,6 +99,15 @@ export function contextItems<T>(host: PopupHost<T>, rowIndex: number, colIndex: 
     { key: 'clearCells', label: t('clearCells'), icon: 'trash', shortcut: 'Del', onSelect: () => host.deleteCells(s.selectionRanges) },
   ];
   const menuRow = s.visibleRows[rowIndex];
+  if (menuRow?.kind === 'group' && !menuRow.total && menuRow.groupKey) {
+    const key = menuRow.groupKey;
+    items.unshift(
+      { key: 'groupToggle', label: menuRow.isExpanded ? t('collapseGroup') : t('expandGroup'), onSelect: () => engine.toggleGroupExpanded(key) },
+      { key: 'groupExpandAll', label: t('expandAllGroups'), onSelect: () => engine.expandAll() },
+      { key: 'groupCollapseAll', label: t('collapseAllGroups'), onSelect: () => engine.collapseAll() },
+      { kind: 'separator', key: 'separatorGroupRows' }
+    );
+  }
   const sse = s.serverSide.enabled ? engine.serverEditing() : null;
   if (!s.readOnly && menuRow && menuRow.kind !== 'group' && menuRow.kind !== 'detail' && (!sse || sse.add || sse.remove)) {
     // A flat server-side grid passes the row's place in the result. Grouped, the server decides.

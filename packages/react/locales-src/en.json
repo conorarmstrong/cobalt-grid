@@ -416,5 +416,11 @@
   "pinRowTop": "Pin to top",
   "pinRowBottom": "Pin to bottom",
   "unpinRow": "Unpin row",
-  "unpinAllRows": "Unpin all rows"
+  "unpinAllRows": "Unpin all rows",
+  "expandGroup": "Expand group",
+  "collapseGroup": "Collapse group",
+  "expandAllGroups": "Expand all groups",
+  "collapseAllGroups": "Collapse all groups",
+  "hideGroupColumns": "Hide group columns",
+  "autosizeGroupColumns": "Autosize group columns"
 }

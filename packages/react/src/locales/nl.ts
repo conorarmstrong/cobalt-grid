@@ -424,4 +424,10 @@ export const nl: LocaleText = {
   pinRowBottom: 'Onderaan vastzetten',
   unpinRow: 'Rij losmaken',
   unpinAllRows: 'Alle rijen losmaken',
+  expandGroup: 'Expand group',
+  collapseGroup: 'Collapse group',
+  expandAllGroups: 'Expand all groups',
+  collapseAllGroups: 'Collapse all groups',
+  hideGroupColumns: 'Hide group columns',
+  autosizeGroupColumns: 'Autosize group columns',
 };

@@ -424,4 +424,10 @@ export const sv: LocaleText = {
   pinRowBottom: 'Fäst nederst',
   unpinRow: 'Lösgör rad',
   unpinAllRows: 'Lösgör alla rader',
+  expandGroup: 'Expand group',
+  collapseGroup: 'Collapse group',
+  expandAllGroups: 'Expand all groups',
+  collapseAllGroups: 'Collapse all groups',
+  hideGroupColumns: 'Hide group columns',
+  autosizeGroupColumns: 'Autosize group columns',
 };

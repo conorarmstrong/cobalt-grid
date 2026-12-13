@@ -2106,6 +2106,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
   };
   headerCtx.renameGroup = (key, name) => setGroupNames((prev) => ({ ...prev, [key]: name }));
   headerCtx.autoSize = (key) => autoSizeAsked([key]);
+  headerCtx.showMenu = (items, x, y, opener) => setPopover({ kind: 'actions', x, y, items, opener });
   headerCtx.openMenu = (column, anchor, tab) =>
     setPopover({ kind: 'column', x: rtl ? anchor.right : anchor.left, y: anchor.bottom + 4, column, tab });
   headerCtx.groupKeys = (key, level) => {

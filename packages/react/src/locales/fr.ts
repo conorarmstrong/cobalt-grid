@@ -424,4 +424,10 @@ export const fr: LocaleText = {
   pinRowBottom: 'Épingler en bas',
   unpinRow: 'Détacher la ligne',
   unpinAllRows: 'Détacher toutes les lignes',
+  expandGroup: 'Expand group',
+  collapseGroup: 'Collapse group',
+  expandAllGroups: 'Expand all groups',
+  collapseAllGroups: 'Collapse all groups',
+  hideGroupColumns: 'Hide group columns',
+  autosizeGroupColumns: 'Autosize group columns',
 };

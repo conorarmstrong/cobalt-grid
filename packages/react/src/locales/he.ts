@@ -424,4 +424,10 @@ export const he: LocaleText = {
   pinRowBottom: 'הצמדה למטה',
   unpinRow: 'ביטול הצמדת שורה',
   unpinAllRows: 'ביטול הצמדת כל השורות',
+  expandGroup: 'Expand group',
+  collapseGroup: 'Collapse group',
+  expandAllGroups: 'Expand all groups',
+  collapseAllGroups: 'Collapse all groups',
+  hideGroupColumns: 'Hide group columns',
+  autosizeGroupColumns: 'Autosize group columns',
 };

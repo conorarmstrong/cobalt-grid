@@ -1,3 +1,4 @@
+import type { MenuEntry } from './menuTree.js';
 import React, { memo, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import type { ColumnDef, ColumnFilter, GridEngine, GridState, SortDirection } from '@cobalt-grid/core';
 import { getCellValue, isCellEditable } from '@cobalt-grid/core';
@@ -36,6 +37,8 @@ export interface HeaderContext<T> {
   selectColumn?: (colIndex: number, mods: { shiftKey: boolean; ctrlKey: boolean; metaKey: boolean }) => boolean;
   /** Keeps a new name for a group header */
   renameGroup?: (key: string, name: string) => void;
+  /** Opens a menu of your entries at a point, for the group header menu */
+  showMenu?: (items: MenuEntry[], x: number, y: number, opener: HTMLElement) => void;
   /** Set by the group header row: opens a group's name for editing */
   beginGroupRename?: (key: string) => void;
   /** Sets every editable cell of a boolean column in the filtered rows, from its check-all box */

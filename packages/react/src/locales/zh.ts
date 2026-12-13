@@ -424,4 +424,10 @@ export const zh: LocaleText = {
   pinRowBottom: '固定到底部',
   unpinRow: '取消固定行',
   unpinAllRows: '取消固定所有行',
+  expandGroup: 'Expand group',
+  collapseGroup: 'Collapse group',
+  expandAllGroups: 'Expand all groups',
+  collapseAllGroups: 'Collapse all groups',
+  hideGroupColumns: 'Hide group columns',
+  autosizeGroupColumns: 'Autosize group columns',
 };

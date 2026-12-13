@@ -424,4 +424,10 @@ export const ja: LocaleText = {
   pinRowBottom: '下に固定',
   unpinRow: '行の固定を解除',
   unpinAllRows: 'すべての行の固定を解除',
+  expandGroup: 'Expand group',
+  collapseGroup: 'Collapse group',
+  expandAllGroups: 'Expand all groups',
+  collapseAllGroups: 'Collapse all groups',
+  hideGroupColumns: 'Hide group columns',
+  autosizeGroupColumns: 'Autosize group columns',
 };

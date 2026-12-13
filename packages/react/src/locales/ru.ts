@@ -424,4 +424,10 @@ export const ru: LocaleText = {
   pinRowBottom: 'Закрепить снизу',
   unpinRow: 'Открепить строку',
   unpinAllRows: 'Открепить все строки',
+  expandGroup: 'Expand group',
+  collapseGroup: 'Collapse group',
+  expandAllGroups: 'Expand all groups',
+  collapseAllGroups: 'Collapse all groups',
+  hideGroupColumns: 'Hide group columns',
+  autosizeGroupColumns: 'Autosize group columns',
 };

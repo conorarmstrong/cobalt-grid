@@ -416,5 +416,11 @@
   "pinRowTop": "Закрепить сверху",
   "pinRowBottom": "Закрепить снизу",
   "unpinRow": "Открепить строку",
-  "unpinAllRows": "Открепить все строки"
+  "unpinAllRows": "Открепить все строки",
+  "expandGroup": "Expand group",
+  "collapseGroup": "Collapse group",
+  "expandAllGroups": "Expand all groups",
+  "collapseAllGroups": "Collapse all groups",
+  "hideGroupColumns": "Hide group columns",
+  "autosizeGroupColumns": "Autosize group columns"
 }
