@@ -220,3 +220,15 @@ export function commitCellEdit<T>(
   });
   return { status: 'applied' };
 }
+
+/**
+ * How the keys and the pointer start, move and end an edit. Step 6 adds the functions that read it. The type is here so the
+ * renderer's contracts can name it. The unions are the contract's and are not yet checked against the React prop types.
+ */
+export interface EditRules {
+  editTrigger: 'type' | 'dblclick' | 'f2' | 'click' | 'none' | ReadonlyArray<string>;
+  editEnterMoves: 'down' | 'right' | 'none' | 'downThenRight';
+  editTabMoves: 'right' | 'none';
+  editBlur: 'commit' | 'cancel';
+  rowMode: boolean;
+}

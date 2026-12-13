@@ -1,0 +1,131 @@
+import type { GridRow } from '@cobalt-grid/core';
+import type { RowKindWriter } from '../contracts/feature.js';
+import type { CellModel, RowKind, RowModel } from '../contracts/model.js';
+import { buildCellModel, buildUtilityCells, type ModelEnv } from './cell-model.js';
+
+const SEP = '\u0001';
+
+export type RowZone = 'body' | 'pinnedTop' | 'pinnedBottom';
+
+/** The kind a row has when no feature claims it */
+function kindOf<T>(row: GridRow<T>, zone: RowZone): RowKind {
+  if (zone === 'pinnedTop') return 'pinnedTop';
+  if (zone === 'pinnedBottom') return 'pinnedBottom';
+  if (row.total) return 'total';
+  return row.kind === 'group' || row.kind === 'detail' || row.kind === 'loading' ? row.kind : 'data';
+}
+
+/**
+ * The cells of a row, in DOM order: leading utility cells, pinned left, the centre columns in range, pinned right, trailing utility cells.
+ * The columns the span hooks cover are left out, and a span origin outside the range is drawn when it reaches into it.
+ */
+function cellsOf<T>(env: ModelEnv<T>, row: GridRow<T>, ri: number, kind: 'data' | 'loading' | 'group' | 'total'): CellModel[] {
+  const { layout } = env;
+  const n = layout.columns.length;
+  const out: CellModel[] = [];
+  const add = (ci: number) => {
+    let span: { colSpan: number; rowSpan: number; covered: boolean } | undefined;
+    for (const h of env.hooks) {
+      span = h.span?.(ri, ci);
+      if (span) break;
+    }
+    if (span?.covered) return;
+    const m = buildCellModel(env, row, ri, ci, kind);
+    if (span && (span.colSpan > 1 || span.rowSpan > 1)) {
+      m.span = { colSpan: span.colSpan, rowSpan: span.rowSpan };
+      let width = layout.widths[ci];
+      for (let s = 1; s < span.colSpan; s++) width += layout.widths[ci + s] ?? 0;
+      m.style.width = width;
+      if (span.rowSpan > 1) {
+        m.style.height = env.engine.getVirtualizer().getRowHeight(ri) * span.rowSpan;
+        m.cls.push('cg-cell-spanned');
+      }
+      m.key += `${SEP}span${span.colSpan}x${span.rowSpan}${SEP}${m.style.width}${SEP}${m.style.height ?? ''}`;
+    }
+    out.push(m);
+  };
+  for (let ci = 0; ci < layout.leftCount; ci++) add(ci);
+  for (let ci = env.colStart; ci < env.colEnd; ci++) add(ci);
+  for (let ci = layout.centerEnd; ci < n; ci++) add(ci);
+  return out;
+}
+
+/**
+ * The model of one row. Core builds the classes, attributes, style and cells of a plain data row. Then the feature hooks run in
+ * feature order: `rowKind` claims the row, and every `rowModel` hook decorates it and returns a key part.
+ * `ri` is an index into the zone's row list, and `row` is the row at that index.
+ */
+export function buildRowModel<T>(env: ModelEnv<T>, row: GridRow<T>, ri: number, zone: RowZone = 'body'): RowModel {
+  const { layout, options } = env;
+  const pinnedZone = zone !== 'body';
+  const virtualizer = env.engine.getVirtualizer();
+  const height = pinnedZone ? options.rowHeight : virtualizer.getRowHeight(ri);
+  const top = pinnedZone ? ri * options.rowHeight : virtualizer.getRowOffset(ri) - env.scale.rebase;
+  const selected = !pinnedZone && env.selectedRowIds.has(row.id);
+
+  let kind = kindOf(row, zone);
+  let writer: RowKindWriter<T> | null = null;
+  for (const h of env.hooks) {
+    writer = h.rowKind?.(row, ri) ?? null;
+    if (writer) break;
+  }
+  if (writer) kind = writer.kind;
+
+  const cls = ['cg-row'];
+  if (pinnedZone) cls.push('cg-row-pinned', zone === 'pinnedTop' ? 'cg-row-pinned-top' : 'cg-row-pinned-bottom');
+  else cls.push(ri % 2 === 0 ? 'cg-row-even' : 'cg-row-odd');
+  if (selected) cls.push('cg-row-selected');
+  if (kind === 'group') cls.push('cg-row-group');
+  if (kind === 'total') cls.push('cg-row-total', `cg-row-total-${row.total}`);
+
+  const aria = env.ariaBase + ri + (zone === 'pinnedBottom' ? env.state.visibleRows.length + env.state.pinnedTopRows.length : zone === 'body' ? env.state.pinnedTopRows.length : 0);
+  const written = writer?.model(row, ri) ?? null;
+  const keepCells = written ? written.keepCells : true;
+  const cellKind = kind === 'loading' ? 'loading' : kind === 'group' ? 'group' : kind === 'total' ? 'total' : 'data';
+
+  const m: RowModel = {
+    kind,
+    rowId: row.id,
+    ri,
+    ariaRowIndex: aria,
+    cls,
+    attrs: {
+      'data-ri': String(ri),
+      'aria-selected': layout.selectsRows && !pinnedZone ? String(selected) : undefined,
+    },
+    style: { height, top, width: layout.totalWidth },
+    top,
+    height,
+    centerWidth: layout.centerWidth,
+    body: written?.body ?? null,
+    cells: keepCells ? cellsOf(env, row, ri, cellKind) : [],
+    utility: keepCells ? buildUtilityCells(env, row, ri) : [],
+    key: '',
+  };
+  const parts: string[] = [];
+  if (written?.key) parts.push(written.key);
+  for (const h of env.hooks) {
+    const part = h.rowModel?.(m, row, ri);
+    if (part) parts.push(part);
+  }
+  m.key = [
+    m.kind,
+    m.ariaRowIndex,
+    m.cls.join(' '),
+    Object.keys(m.attrs).map((k) => `${k}=${m.attrs[k] ?? ''}`).join(SEP),
+    Object.keys(m.style).map((k) => `${k}:${m.style[k] ?? ''}`).join(SEP),
+    m.centerWidth,
+    m.cells.map((c) => c.key).join(SEP + SEP),
+    m.utility.map((c) => c.key).join(SEP + SEP),
+    ...parts,
+  ].join(SEP);
+  return m;
+}
+
+/** The models of the rows `start` to `end`, both included, of the body. */
+export function buildRowModels<T>(env: ModelEnv<T>, start: number, end: number): RowModel[] {
+  const rows = env.state.visibleRows;
+  const out: RowModel[] = [];
+  for (let ri = Math.max(0, start); ri <= end && ri < rows.length; ri++) out.push(buildRowModel(env, rows[ri], ri));
+  return out;
+}
