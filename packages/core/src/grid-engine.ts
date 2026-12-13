@@ -47,7 +47,7 @@ import { columnEditsPart, enterprisePart } from './internal/lazy-parts.js';
 
 import type { ServerFetchOptions, ServerFetchResult } from './server-export.js';
 import { PIVOT_GROUP_PREFIX } from './pivot-prefix.js';
-import { parsePivotDateKey } from './pivot-dates.js';
+import { parsePivotDateKey } from './pivot-date-key.js';
 import type { ServerEdits, ServerEditHost } from './server-edits.js';
 import { withGrandTotal } from './totals.js';
 import { TransactionQueue } from './transaction-queue.js';
@@ -4448,16 +4448,8 @@ export class GridEngine<T = Record<string, unknown>> {
       else if (snapshot.version > STATE_SCHEMA_VERSION) drop('version', 'saved by a newer version, so only the parts this version knows were applied');
     }
     // What a throw while recomputing puts back. Every part of the state is replaced, not changed, so a shallow copy is enough.
-    const backup = {
-      state: { ...this.#state },
-      userSized: this.#userSizedColumns,
-      aggOverrides: this.#aggOverrides,
-      titles: this.#titles,
-      pinnedAreas: this.#pinnedAreas,
-      columnEdits: this.#columnEdits,
-      baseColumns: this.#baseColumns,
-      propColumns: this.#propColumns,
-    };
+    const backup = { state: { ...this.#state }, userSized: this.#userSizedColumns, aggOverrides: this.#aggOverrides };
+    const parts = [this.#titles, this.#pinnedAreas, this.#columnEdits, this.#baseColumns, this.#propColumns] as const;
     if (snapshot.columnEdits !== undefined || (whole && !options?.only && this.#columnEdits)) {
       // Reading saved edits needs a part that loads on demand. A grid that has not loaded it applies them once it has.
       const edits = snapshot.columnEdits;
@@ -4478,8 +4470,8 @@ export class GridEngine<T = Record<string, unknown>> {
     const isFlag = (v: unknown): v is boolean => typeof v === 'boolean';
     // A field of a pivot is a column, or a part of a date column
     const field = (k: string): boolean => {
-      const base = known.has(k) ? k : parsePivotDateKey(k)?.colKey;
-      return base !== undefined && known.has(base) && this.#baseColumns.find((c) => c.key === base)?.pivotable !== false;
+      const base = known.has(k) ? k : (parsePivotDateKey(k)?.colKey ?? '');
+      return known.has(base) && this.#baseColumns.find((c) => c.key === base)?.pivotable !== false;
     };
 
     const order = snapshot.columnOrder !== undefined ? keyList('columnOrder', snapshot.columnOrder) : undefined;
@@ -4692,9 +4684,8 @@ export class GridEngine<T = Record<string, unknown>> {
       else {
         const titles = new Map<ColumnKey, string>();
         for (const [k, v] of Object.entries(snapshot.columnTitles)) {
-          if (!known.has(k)) drop(`columnTitles.${k}`, 'unknown column');
-          else if (typeof v !== 'string' || !v) drop(`columnTitles.${k}`, 'not a title');
-          else titles.set(k, v);
+          if (known.has(k) && typeof v === 'string' && v) titles.set(k, v);
+          else drop(`columnTitles.${k}`, 'unknown column or not a title');
         }
         this.#titles = titles;
         this.#applyColumnsInternal(this.#propColumns);
@@ -4807,11 +4798,7 @@ export class GridEngine<T = Record<string, unknown>> {
       Object.assign(this.#state, backup.state);
       this.#userSizedColumns = backup.userSized;
       this.#aggOverrides = backup.aggOverrides;
-      this.#titles = backup.titles;
-      this.#pinnedAreas = backup.pinnedAreas;
-      this.#columnEdits = backup.columnEdits;
-      this.#baseColumns = backup.baseColumns;
-      this.#propColumns = backup.propColumns;
+      [this.#titles, this.#pinnedAreas, this.#columnEdits, this.#baseColumns, this.#propColumns] = parts as unknown as [ReadonlyMap<ColumnKey, string>, PinnedAreas, ColumnEdits | null, ColumnDef<T>[], ColumnDef<T>[]];
       this.recompute(true);
       drop('state', `could not be applied: ${err instanceof Error ? err.message : String(err)}`);
       return { dropped };

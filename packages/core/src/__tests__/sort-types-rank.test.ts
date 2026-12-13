@@ -134,21 +134,3 @@ describe('quick search ranking', () => {
     expect(e.getState().visibleRows.map((r) => r.id)).toEqual([4, 3, 1, 2, 0]);
   });
 });
-
-describe('alphanumeric ranks', () => {
-  it('give the same order as comparing pairs, with ties, blanks, both directions and nulls placements', () => {
-    const parts = ['a', 'A', 'b', 'v', '01', '1', '2', '10', 'x', '-', ' '];
-    let seed = 7;
-    const rnd = () => ((seed = (seed * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff);
-    const names = Array.from({ length: 400 }, () => (rnd() < 0.05 ? '' : Array.from({ length: 1 + Math.floor(rnd() * 4) }, () => parts[Math.floor(rnd() * parts.length)]).join('')));
-    const pair = resolveSortType('alphanumeric', undefined)!;
-    for (const direction of ['asc', 'desc'] as const) {
-      for (const nullsPosition of ['first', 'last'] as const) {
-        const model = [{ colKey: 'name', direction, nullsPosition }];
-        const ranked = sortRows(mk(names), col({ sortType: 'alphanumeric' }), model, (n) => resolveSortType(n, undefined)).map((r) => r.id);
-        const paired = sortRows(mk(names), col({ comparator: (a, b) => pair(a, b, null as never, null as never) }), model).map((r) => r.id);
-        expect(ranked).toEqual(paired);
-      }
-    }
-  });
-});

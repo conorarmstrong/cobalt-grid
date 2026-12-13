@@ -14,7 +14,7 @@ import {
   richSortValue,
 } from './rich-types.js';
 import { maskText, tagsText } from './cell-content.js';
-import { alphanumericRanks, isAlphanumeric, type SortTypeLookup } from './internal/sort-types.js';
+import type { SortTypeLookup } from './internal/sort-types.js';
 import { assertOptionsObject } from './internal/options-guard.js';
 import { enterprisePart } from './internal/lazy-parts.js';
 import { MAX_REGEX_TEXT, regexRefusal, type RegexRefusal } from './regex-safety.js';
@@ -1017,10 +1017,8 @@ export function sortRows<T = Record<string, unknown>>(
     let numericOnly = true;
 
     const typed = col.comparator ? null : (col.sortType && sortTypes?.(col.sortType)) || null;
-    // The built-in alphanumeric order is ranked over the distinct values, not compared one pair of rows at a time
-    const ranked = isAlphanumeric(typed);
-    const comparator = col.comparator ?? (ranked ? null : typed);
-    const rich = !comparator && !ranked && isRichType(col.dataType);
+    const comparator = col.comparator ?? typed;
+    const rich = !comparator && isRichType(col.dataType);
     const abs = col.sortByAbs && !comparator;
     for (let i = 0; i < n; i++) {
       let v = rich ? richSortValue(col, getCellValue(rows[i], col)) : getCellValue(rows[i], col);
@@ -1031,7 +1029,6 @@ export function sortRows<T = Record<string, unknown>>(
       const t = typeof v;
       if (t !== 'number' && t !== 'boolean' && !(v instanceof Date)) numericOnly = false;
     }
-    if (ranked) numericOnly = false;
 
     if (comparator) {
       const custom = comparator;
@@ -1099,13 +1096,11 @@ export function sortRows<T = Record<string, unknown>>(
         reps.every((v) => typeof v === 'bigint' || typeof v === 'number') &&
         reps.some((v) => typeof v === 'bigint');
       const asciiKeys =
-        !ranked && !allBigOrNum && isDefaultCollation(col.sortCollation)
+        !allBigOrNum && isDefaultCollation(col.sortCollation)
           ? buildAsciiNaturalKeys(reps, col.locale)
           : null;
       let rank = 0;
-      if (ranked) {
-        rankOfSlot.set(alphanumericRanks(reps));
-      } else if (allBigOrNum) {
+      if (allBigOrNum) {
         order.sort((a, b) => compareNumericValues(reps[a] as bigint | number, reps[b] as bigint | number) ?? 0);
         for (let i = 0; i < order.length; i++) {
           if (i > 0 && compareNumericValues(reps[order[i - 1]] as bigint | number, reps[order[i]] as bigint | number) !== 0) rank++;
