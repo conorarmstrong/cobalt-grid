@@ -1,4 +1,5 @@
 import type { GridEngine } from '../grid-engine.js';
+import { isImeKey } from './edit-rules.js';
 
 /**
  * A key press as the controllers read it: no DOM types, so the same rules serve the React grid and the element.
@@ -16,6 +17,8 @@ export interface KeyDesc {
   rtl: boolean;
   target: 'body' | 'header' | 'editor' | 'slotContent' | 'popup' | 'other';
   repeat: boolean;
+  /** An input method editor has the key, as for the first key of Chinese, Japanese or Korean text. Optional so a handler can build a key without it. */
+  ime?: boolean;
 }
 
 export type KeyResult = 'handled' | 'pass';
@@ -42,6 +45,8 @@ export interface KeyEventLike {
   shiftKey: boolean;
   altKey: boolean;
   repeat: boolean;
+  keyCode?: number;
+  isComposing?: boolean;
 }
 
 export function toKeyDesc(e: KeyEventLike, rtl: boolean, isMac: boolean, target: KeyDesc['target']): KeyDesc {
@@ -56,6 +61,7 @@ export function toKeyDesc(e: KeyEventLike, rtl: boolean, isMac: boolean, target:
     rtl,
     target,
     repeat: e.repeat,
+    ime: isImeKey(e),
   };
 }
 

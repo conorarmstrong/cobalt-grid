@@ -1,5 +1,5 @@
 import { normalizeNumberText, numberToEditText, type ColumnDef, type SelectOption } from '@cobalt-grid/core';
-import type { EditMove } from './GridRow.js';
+import type { EditEnterMoves as CoreEnterMoves, EditPointerTrigger } from '@cobalt-grid/core/internal';
 import { isNumericColumn } from './layout.js';
 
 /** The column as one row sees it: with `optionsFor`, its `options` are the ones that row gets */
@@ -9,10 +9,10 @@ export function rowColumn<C extends object>(col: C, row: unknown): C {
 }
 
 /** What starts an edit with the pointer. Typing, F2 and Enter always start one. */
-export type EditTrigger = 'doubleClick' | 'click' | 'secondClick' | 'keyboard';
+export type EditTrigger = EditPointerTrigger;
 
 /** Where the active cell goes after Enter or Tab ends an edit */
-export type EditEnterMoves = 'down' | 'right' | 'stay';
+export type EditEnterMoves = CoreEnterMoves;
 
 /** What leaving an editor with a click, or by taking focus elsewhere, does */
 export type EditBlur = 'commit' | 'cancel';
@@ -23,31 +23,6 @@ export interface NumberEditLimits {
   max?: number;
   step?: number;
   editDecimals?: number;
-}
-
-/**
- * Turns the move an editor asks for into the move the grid's settings want. Enter gives `down` or
- * `up`, Tab gives `right` or `left`, so the two settings can each remap their own key.
- */
-export function remapMove(move: EditMove, enterMoves: EditEnterMoves | undefined, tabMoves: EditEnterMoves | undefined): EditMove {
-  if (move === 'down' || move === 'up') {
-    const to = enterMoves ?? 'down';
-    if (to === 'stay') return null;
-    if (to === 'right') return move === 'down' ? 'right' : 'left';
-    return move;
-  }
-  if (move === 'right' || move === 'left') {
-    const to = tabMoves ?? 'right';
-    if (to === 'stay') return null;
-    if (to === 'down') return move === 'right' ? 'down' : 'up';
-    return move;
-  }
-  return move;
-}
-
-/** True for a key press an input method editor has taken, such as the first key of Chinese, Japanese or Korean text */
-export function isImeKey(e: { key: string; keyCode?: number; isComposing?: boolean }): boolean {
-  return e.key === 'Process' || e.keyCode === 229 || e.isComposing === true;
 }
 
 /** Rounds to `editDecimals` places, then keeps the number between `min` and `max` */
