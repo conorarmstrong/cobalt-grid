@@ -51,15 +51,6 @@ These are open design questions. Each needs a short written decision before work
 | 6.6 | Is offline editing in scope? | The live data protocol assumes a server that is reachable and decides every conflict. Editing offline for long periods needs merging without a server, such as a CRDT. That is a much larger design and may belong in a separate package. |
 | 6.7 | Who filters pushed changes in server-side mode? | The server can track each browser's sort and filter and push only what matters. Or it can broadcast every change and let browsers mark blocks stale. The first scales better. The second keeps servers simple and is the default today. |
 
-## Phase 7: Match the other grids
-
-Done. The list held 321 items, drawn from what 12 other grids had on 11 December 2026. The first 163 were built in 1.3.0 and 1.4.0, more in 1.4.0, 1.6.0 and 1.6.2, and the last 141 in 1.7.0. They are in [CHANGELOG.md](CHANGELOG.md). Items turned down for a reason are in the [feature matrix](docs/FEATURE_MATRIX.md).
-
-Some items were built as a first version. Follow-up work on them is listed here, and each is small:
-
-- Selection tools: the range handle, highlights, copy outline, paste modes, preview and bulk bar were built as a first cut.
-- The custom element lacks most of what Phase 7 added to React. See [Not in the element](docs/API.md#not-in-the-element). The Svelte, Solid, Preact, Lit and Angular packages wrap the element, so they have the same gaps.
-
 ## Phase 8: Follow-ups from 2.0.0
 
 Goal: finish what the shared renderer made possible, and win back the size it cost.
@@ -68,13 +59,15 @@ Goal: finish what the shared renderer made possible, and win back the size it co
 | --- | --- | --- | --- |
 | 8.1 | Touch input on the shared gestures | Touch handles are written for React only. The element has none. | The shared gestures take touch input, and the element gets touch handles. |
 | 8.2 | Element editing and gestures on the shared code | The element still has its own editing and gesture glue. Element interaction parity is 72 of 158 React tests. | The element edits through the shared editor host and runs gestures through the dispatcher. The parity count rises toward 158. |
-| 8.3 | Shared cells without React | The shared renderer still draws the sparkline, link, button, actions and markdown cells in the element through React only. | The element draws all five without React. |
-| 8.4 | Trim the React first load | The React first load is 152 kB gzip, against 139 kB in 1.7.0. Moving the keyboard, mouse and clipboard handlers out of `CobaltGrid.tsx` saves about 2 to 3 kB. Making floating filters live-only saves about 1.4 kB. | The React first load is near 148 kB, and the budget in `scripts/size-budget.json` is lowered. |
+| 8.3 | Shared cells without React | The shared renderer draws sparkline, link, button, actions and markdown cells through framework slots, so the element and the wrappers have no built-in version of them. | The shared renderer draws all five itself, and the element shows them. |
+| 8.4 | Trim the React first load | The React first load is 152 kB gzip, against 139 kB in 1.7.0. Moving the keyboard, mouse and clipboard handlers out of `CobaltGrid.tsx` saves about 2 to 3 kB. Making floating filters live-only saves about 1.4 kB. | The React first load is smaller, and the budget in `scripts/size-budget.json` is lowered to match. |
 | 8.5 | Faster alphanumeric sort as an on-demand part | In a test, sorting 1M rows took 11.5 s and a faster sort took 2.5 s. | The faster sort loads on demand, stays out of the first load, and matches the current order on the sort tests. |
+| 8.6 | Finish the selection tools | The range handle, highlights, copy outline, paste modes, preview and bulk bar were built in 1.7.0 as a first version. | Each tool has the options and keyboard support of the rest of the grid, and is documented in `docs/API.md`. |
+| 8.7 | Close the element gaps | The element lacks most of the features 1.7.0 added to React, listed in [Not in the element](docs/API.md#not-in-the-element). The Svelte, Solid, Preact, Lit and Angular packages wrap the element, so they share the gaps. | The list in `docs/API.md` is empty, or each item left on it says why it stays React only. |
 
 ## Not planned
 
 - A paid tier or a licence key. Every feature stays MIT.
 - Runtime dependencies in `@cobalt-grid/core`.
 - A hosted backend or sync service. The project ships a protocol and example servers that you run yourself.
-- CommonJS builds, unless item 1.4 shows a real consumer that needs them.
+- CommonJS builds, unless a real consumer needs them.

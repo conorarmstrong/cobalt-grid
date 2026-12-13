@@ -74,7 +74,7 @@ Known limits of this check:
 - A summary of the licensing page lists "Row Grouping and Multi-Column Sorting" together under Enterprise. The sorting page documents multi-column sort with no edition and its examples import from `ag-grid-community`. Multi-column sorting is marked Community (inferred). The two pages disagree.
 - AG Grid pages mention PDF export in the export events and a related link. I did not read a PDF export page, so its edition is still not confirmed.
 - A second pass on 10 December 2026 re-read the licensing, sorting, row spanning, row height, right-to-left, CSV export, filtering overview, text filter, external filter, row pinning and cell editing pages. The row selection page I tried returned an error, so selection rows are unchanged.
-- Phase 7 of the [roadmap](../ROADMAP.md) is newer and fuller. It compares Cobalt Grid with 12 grids, AG Grid included, on 11 December 2026. Where the two pages differ, trust the roadmap.
+- The 321-item comparison with 12 grids, AG Grid included, made on 11 December 2026, was built in 1.3.0 to 1.7.0. What was built is in the [changelog](../CHANGELOG.md). Where this page and the changelog differ, trust the changelog.
 - Pages not read are marked Not checked. AG Grid may have changed them since.
 
 ## Rendering and scale
@@ -223,7 +223,7 @@ Known limits of this check:
 | CSV export through the API | Community | Supported | Raw or formatted values, custom delimiter, optional BOM and formula-injection guard. Also TSV, JSON, Markdown and HTML. | - |
 | CSV export from the context menu | Enterprise | Supported | Under the export menu and the cell menu. | - |
 | Excel export | Enterprise | Partial | Typed cells, number formats, styled and frozen header, autofilter, formulas, several sheets and outline levels. No cell colours or fonts from `cellStyle`. None of images, merged cells, hyperlinks, Excel tables, notes, page setup or protection appear in the writer. | Proposed: write `cellStyle` colours, fonts and borders as XLSX styles. Images and Excel tables are not planned. Size: medium. |
-| PDF export | Enterprise | Partial | Text beyond Western European needs a font from you. Capped at 10,000 rows by default. No margins, colours, images or cover page. | Phase 7 of the roadmap. |
+| PDF export | Enterprise | Yes | Text beyond Western European needs a font from you. Capped at 10,000 rows by default. Margins, orientation, colours, images, a cover page and right-to-left text are options. | Built in 1.7.0. |
 | Export only selected or chosen columns | Community | Partial | Core functions take any rows and columns. The grid menu exports every processed row and the visible columns. | Proposed: export options for selected rows and column keys in the menu and toolbar. Size: small. |
 | Export hooks for cell values and extra content | Community | Missing | There are no callbacks to prepend, append or rewrite exported content. | Proposed: `processCell`, `prependContent` and `appendContent` export callbacks. Size: small. |
 | Import XLSX and CSV | Not checked | Supported | AG Grid has no importer that I found. This is extra, not a gap. | - |
