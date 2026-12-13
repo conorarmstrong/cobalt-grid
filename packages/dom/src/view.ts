@@ -4,7 +4,6 @@ import type { FeatureContext, FeatureHooks, FeatureRef, RenderFeature } from './
 import type { CellModel, CellParams, RowModel } from './contracts/model.js';
 import {
   Dirty,
-  type CellHit,
   type DirtyMask,
   type DomEventType,
   type GridView,
@@ -378,7 +377,7 @@ export function createGridView<T>(host: HTMLElement, input: GridViewInput<T>): G
         lastZoom = opts.zoom;
         const Z = late.zoom;
         if (Z) {
-          const back = Z.restore(host, headerHeight + bottomHeight, total, bodyHeight, opts.zoom, scale, lastVirtualTop);
+          const back = Z.restore(host, headerHeight + bottomHeight, total, bodyHeight, opts.zoom, scale, lastVirtualTop, computeRowScale);
           scrollTop = back.scrollTop;
           scale = back.scale;
         } else {
@@ -931,6 +930,8 @@ export function createGridView<T>(host: HTMLElement, input: GridViewInput<T>): G
   };
 
   rebuildHooks();
+  // The parts a grid is likely to need are asked for once the first frame is drawn
+  if (!late.slow || !late.geometry) latePreload('slow', 'geometry');
   // The first paint reads the chrome after it has been attached, so a second one may follow at once
   if (shell === 1) paint();
   else for (let i = 0; i < 3 && dirty && !destroyed; i++) paint();

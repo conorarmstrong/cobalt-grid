@@ -1,10 +1,6 @@
-import { formatCellValue, getCellValue, isCellEditable, validationCellKey, type CellRange, type ColumnDef, type GridEngine, type GridRow, type GridState } from '@cobalt-grid/core';
-import { isNumericColumn } from '@cobalt-grid/core/internal';
-import type { ColumnLayout, RowScale } from '../layout.js';
-import type { FeatureHooks } from '../contracts/feature.js';
+import { formatCellValue, getCellValue, isCellEditable, validationCellKey, type ColumnDef, type GridRow } from '@cobalt-grid/core';
+import type { ColumnLayout } from '../layout.js';
 import type { CellContent, CellModel, CellParams } from '../contracts/model.js';
-import type { BodySlotHost } from '../contracts/slots.js';
-import type { ViewOptions } from '../contracts/view.js';
 import type { VNode } from '../contracts/vnode.js';
 import { alignOf, createModelEnv, type ModelEnv, type ModelEnvInput } from './env.js';
 import { px, zoneOf } from './header-zone.js';

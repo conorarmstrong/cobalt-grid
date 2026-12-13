@@ -226,7 +226,6 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
   #body: BodyRenderer<T> | null = null;
   /** The shared view, while it draws the grid. Null while the element's own body does. */
   #view: GridView<T> | null = null;
-  #slots: ElementSlots<T> | null = null;
   #topEl!: HTMLDivElement;
   #pinnedTop: BodyRenderer<T> | null = null;
   #pinnedBottom: BodyRenderer<T> | null = null;
@@ -2011,7 +2010,6 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
     vp.replaceChildren();
     const layout = this.#columnLayout(state, this.#ui?.leadWidth() ?? 0);
     const slots = new ElementSlots<T>((row, col, ri, ci) => this.#makeEditor(row, col, ri, ci, this.#editing?.initial));
-    this.#slots = slots;
     // The role, the focus and the keys of the grid are the viewport's, as in the React grid
     for (const name of ['role', 'tabindex', 'aria-multiselectable', 'aria-rowcount', 'aria-colcount', 'aria-activedescendant']) this.#gridEl.removeAttribute(name);
     this.#gridEl.setAttribute('role', 'presentation');
@@ -2031,7 +2029,6 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
     const view = this.#view;
     if (!view) return;
     this.#view = null;
-    this.#slots = null;
     view.destroy();
     const vp = this.#viewportEl;
     vp.replaceChildren(this.#topEl);
