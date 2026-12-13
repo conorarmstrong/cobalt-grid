@@ -3068,7 +3068,7 @@ useEffect(() => () => view.destroy(), [view]);
 ```
 
 - A change to a cell, an added or removed row, a sort, a filter or a hidden column of the source shows in the view. A record becomes a column, titled by the text of `labelColumn`, or the first shown column, or `Row n`. The column of field names is pinned left.
-- A cell of the view is editable where the source cell is. The text typed is read as the source column reads it, so a number column takes `12`. The write is a cell edit of the source, which goes through its `valueSetter`, so the source's events apply. It is also one step of the source's undo history, and the view's `undo`, `redo`, `canUndo` and `canRedo` are the source's, so an undo in either grid takes the edit back in both. The view's own history stays empty.
+- A cell of the view is editable where the source cell is. The text typed is read as the source column reads it, so a number column takes `12`. The write is a cell edit of the source, which goes through its `valueSetter`, so the source's events apply. It is also one step of the source's undo history, and the view's `undo`, `redo`, `canUndo` and `canRedo` are the source's, so an undo in either grid takes the edit back in both. In React, Ctrl+Z and Ctrl+Y, `api.undo()`, `api.redo()` and the toolbar buttons of a grid that shows the view act on the source's history. The view engine has `historySource`, which is the source. The view's own history stays empty.
 - Cells are shown as the source shows them, with its formatter. Every cell opens the plain text editor, since a row mixes field types.
 - Group, detail, action and button columns are left out. Group rows of the source are not shown.
 - Each change to the source sets the rows of the view, so keep it to a few hundred records. Use `engine.batch` for many edits.
@@ -4187,7 +4187,7 @@ Cards grouped into lanes by a field. The component does not change your data. Up
 | `milestoneField` | `ColumnKey` | none | Truthy marks a milestone. Without it, a task whose start equals its end is a milestone. |
 | `todayDate` | `string` | today | Date of the "Today" marker, as `YYYY-MM-DD`. |
 | `onShiftTask` | `(rowId: RowId, nextStart: string, nextEnd: string) => void` | none | Called with `YYYY-MM-DD` dates when a bar is dragged or nudged by the day buttons. Without it bars are not draggable. |
-| `calendar` | `WorkCalendar` | none | The working week and the holidays. Days off are shaded, and with `autoSchedule` durations count working days only. |
+| `calendar` | `WorkCalendar` | none | The working week and the holidays. Days off are shaded, and with `autoSchedule` durations count working days only. With `workHours` set, see [Working hours](#working-hours-in-the-gantt). |
 | `autoSchedule` | `boolean` | `false` | Plans the dates from the links. See [Link types](#link-types-and-automatic-scheduling). |
 | `constraintField` | `ColumnKey` | none | Holds a constraint: `asap`, `snet`, `fnet`, `snlt`, `fnlt`, `mso` or `mfo`. Used with `autoSchedule`. |
 | `constraintDateField` | `ColumnKey` | none | Holds the date the constraint refers to. A constraint with no date is ignored. |
@@ -4235,10 +4235,11 @@ The same engine is in core, as pure functions with no DOM. See [Scheduling funct
 | `slotMinutes` | `number` | Minutes in a slot of the week and day views. Default 30. Dragging snaps to it. |
 | `dayStartHour` | `number` | First hour shown, 0 to 23. Default 0. |
 | `dayEndHour` | `number` | Last hour shown, 1 to 24. Default 24. |
-| `resourceField` | `ColumnKey` | Holds the resource of an event, one name. The day view has a column for each resource, and one for events that have none. |
+| `resourceField` | `ColumnKey` | Holds the resource of an event, one name. The day view has a column for each resource, and one for events that have none. The week view has those columns under each day. |
 | `resources` | `string[]` | The resources, in the order of their columns. Default those the events name, in the order met. |
 | `recurrenceField` | `ColumnKey` | Holds a repeat rule as RRULE text, such as `FREQ=WEEKLY;BYDAY=MO,WE`. See [Repeating events](#repeating-events). |
-| `exceptionField` | `ColumnKey` | Holds the occurrences to leave out, as an array or a comma separated string of dates and times. |
+| `exceptionField` | `ColumnKey` | Holds the occurrences to leave out, as an array or a comma separated string of dates and times. Changing or deleting one occurrence writes here. |
+| `occurrenceScope` | `'ask' \| 'one' \| 'following' \| 'all'` | Which occurrences a move, resize or delete of one occurrence reaches. Default `'ask'`, which opens a box with the choices. See [Repeating events](#repeating-events). |
 
 `CalendarMode` is `'month' | 'week' | 'day'`.
 
@@ -4248,11 +4249,21 @@ Previous and next buttons change the month inside the component. It is read-only
 
 In the week and day views `dateField` holds the start with a time, as `2026-12-08T09:30`, and `endField` the end with a time. An event with a start and no end lasts an hour. An event whose start is a plain date is an all day event, drawn in a strip above the time slots, and `endField` is then its last day. Times are the wall clock, with no time zone arithmetic.
 
-Overlapping events sit side by side. With `onEditItem`, dragging an event moves it, snapped to a slot, and dragging its bottom edge changes its end. In the week view a drag to another column changes the day. In the day view with `resourceField` it changes the resource. From the keyboard, Alt with Up or Down moves an event a slot, Alt with Left or Right a day (or a resource column), and Alt and Shift with Up or Down resizes it. Moving keeps the form of the field: a `Date` stays a `Date`, and a string keeps its shape. With `onCreateItem`, clicking an empty slot opens the add box with that time and resource filled in, and the toolbar has an add button. The edit box takes a date and time for a timed event, and a field for the repeat rule and the resource when those fields are set. A click that does not drag opens the event. The week and day code loads when first used.
+Overlapping events sit side by side. With `onEditItem`, dragging an event moves it, snapped to a slot, and dragging its bottom edge changes its end. In the week view a drag to another column changes the day. With `resourceField` a drag to another resource column changes the resource, in the day view and, under each day, in the week view. From the keyboard, Alt with Up or Down moves an event a slot, Alt with Left or Right a day (or a resource column), and Alt and Shift with Up or Down resizes it. Moving keeps the form of the field: a `Date` stays a `Date`, and a string keeps its shape. With `onCreateItem`, clicking an empty slot opens the add box with that time and resource filled in, and the toolbar has an add button. The edit box takes a date and time for a timed event, and a field for the repeat rule and the resource when those fields are set. A click that does not drag opens the event. The week and day code loads when first used.
 
 #### Repeating events
 
-With `recurrenceField` an event repeats in all three views. A repeating event is the first occurrence plus a rule. Moving or resizing one occurrence changes the event itself, so the whole series moves, by the same amount. Changing one occurrence alone, and deleting one, are not done by the view: write the date to the `exceptionField` of the row yourself from `onEditItem` or `onDeleteItem`. A rule that cannot be read leaves the event as a single one. The rules are read by `expandRecurrence`. See [Repeating events in core](#repeating-events-in-core).
+With `recurrenceField` an event repeats in all three views. A repeating event is the first occurrence plus a rule. A rule that cannot be read leaves the event as a single one. The rules are read by `expandRecurrence`. See [Repeating events in core](#repeating-events-in-core).
+
+Moving or resizing one occurrence, by mouse or keyboard in any view, and deleting one from its edit box, reach `occurrenceScope`. With `'ask'` a box offers the choices, and Cancel does nothing.
+
+| Scope | What is written |
+| --- | --- |
+| `'one'` | `onEditItem(id, { [exceptionField]: ... })` adds the occurrence to the exceptions, then `onCreateItem(values)` adds a detached event: a copy of the row with the new time, with no rule and no exceptions. Deleting writes only the exception. Needs `exceptionField`, and `onCreateItem` to change. |
+| `'following'` | `onEditItem(id, { [recurrenceField]: ... })` ends the series before the occurrence with `UNTIL`, and drops later exceptions. `onCreateItem(values)` adds a copy of the row that starts at the occurrence with the rest of the rule, a `COUNT` that is what is left, and the later exceptions. At the first occurrence it is a change to the whole series. Deleting from the first occurrence calls `onDeleteItem`. |
+| `'all'` | As before: the first occurrence moves, so the whole series moves by the same amount, and delete calls `onDeleteItem(id)`. |
+
+A scope the callbacks cannot write falls back to `'all'`, and then the box is not shown. The detached event is a copy of every field of the row, so give it a new id in `onCreateItem`. The edit box of an occurrence still edits the whole series. The element does not have these scopes.
 
 ### Editing in the views
 
@@ -4296,11 +4307,12 @@ Click a card or an event, or a task's name in the Gantt list, to open it. Double
 | `workingDaysBetween(from, to, calendar?)` | Working days from `from` up to, not including, `to`. |
 | `finishFor(start, duration, calendar?)`, `startFor(finish, duration, calendar?)`, `durationBetween(start, finish, calendar?)` | The last day of a task, the first day of one, and the working days a task takes. |
 | `parseLinks(value, known?)`, `formatLink(link)` | Reads and writes dependency text such as `7SS+2`. `known` is a set of ids, so an id that matches one is taken whole. A `LinkSpec` is `{ id, type, lag }`. |
+| `workingDaysSinceEpoch(day, calendar?)` | Working days from 1970-01-01 up to, not including, `day`. Does not loop over the years. |
 | `baselineVariance(baseline, actual, calendar?)` | A `BaselineVariance`: `start`, `finish` and `duration` in working days. Positive is late. |
 | `parseResources(value)` | Reads `Ann, Bob:50%` into `ResourceUse` (`name`, `units`). |
 | `resourceLoad(assignments, calendar?)` | The hours each resource has on each working day, as `ResourceLoad` (`resource`, `days` of `ResourceDayLoad`, `peak`, `overloaded`). A `ResourceAssignment` is `{ resource, start, finish, units? }`. A day is overloaded when its hours pass `hoursPerDay`. |
 
-`WorkCalendar` is `{ workWeek?: number[]; holidays?: Array<string | Date | DayNumber>; hoursPerDay?: number }`. The default week is Monday to Friday, with 8 hours a day. `LinkType` is `'FS' | 'SS' | 'FF' | 'SF'`. A lag is in working days and may be negative. `ConstraintType` is `'asap' | 'snet' | 'fnet' | 'snlt' | 'fnlt' | 'mso' | 'mfo'`: start or finish no earlier or no later than a date, and must start or finish on a date. A start or finish no earlier than a date moves the task. A no later than constraint, and a must on constraint the links make impossible, are listed in `conflicts` as `ScheduleConflict` (`id`, `type`, `date`, `actual`) and the task is not moved. Floats and the critical path come from a backward pass that ignores constraints.
+`WorkCalendar` is `{ workWeek?: number[]; holidays?: Array<string | Date | DayNumber>; hoursPerDay?: number; workHours?: WorkHours }`. The default week is Monday to Friday, with 8 hours a day. `LinkType` is `'FS' | 'SS' | 'FF' | 'SF'`. A lag is in working days and may be negative. `ConstraintType` is `'asap' | 'snet' | 'fnet' | 'snlt' | 'fnlt' | 'mso' | 'mfo'`: start or finish no earlier or no later than a date, and must start or finish on a date. A start or finish no earlier than a date moves the task. A no later than constraint, and a must on constraint the links make impossible, are listed in `conflicts` as `ScheduleConflict` (`id`, `type`, `date`, `actual`) and the task is not moved. Floats and the critical path come from a backward pass that ignores constraints.
 
 ```ts
 import { scheduleTasks, toDayNumber, dayNumberToISO } from '@cobalt-grid/core';
@@ -4316,6 +4328,22 @@ const plan = scheduleTasks(
 dayNumberToISO(plan.byId.get('build')!.start); // 2026-12-15
 plan.criticalPath; // ['design', 'build']
 ```
+
+#### Working hours in the Gantt
+
+`WorkCalendar.workHours` is a `WorkHours`: `{ start?: TimeOfDay; end?: TimeOfDay; breaks?: Array<{ start: TimeOfDay; end: TimeOfDay }> }`. A `TimeOfDay` is `'HH:mm'` or minutes after midnight. The default is `'09:00'` to `'17:00'`. Without `workHours` everything above is as it was, in days.
+
+With it, `GanttView` counts a task in working minutes. The `startField` and `endField` of a row hold a date and time, as `2026-12-07T09:00`. A start outside work moves to when work next starts. An end with no time of day is the end of that day's work. A task takes the working time between its start and end, so lunch, nights, weekends and holidays are not counted. With `autoSchedule` a link `lag` is in working days, each as long as the working day. `onSchedule` and `onShiftTask` then give `YYYY-MM-DDTHH:mm` text. A day column is as wide as the work in it, so a bar is as wide as the work it holds, and bars start and end at working times. Dragging a bar moves its start to the next working time and keeps the work it takes. The resource load counts a task on each day it touches. Constraints and `baselineStartField` take a date and time too. The element does not have working hours.
+
+| Function | Description |
+| --- | --- |
+| `hasWorkHours(calendar?)` | Whether the calendar sets working hours that leave time to work. |
+| `workingMinutesPerDay(calendar?)` | Minutes worked in a working day: 1440 without `workHours`. |
+| `workingPosition(ms, calendar?)` | Working minutes from 1970-01-01 to a moment, given as wall clock milliseconds. It only grows while work happens, so durations add up on it. |
+| `workingInstant(position, edge, calendar?)` | The moment a count of working minutes falls on. `edge` is `'start'` for when work next begins, or `'end'` for when the work before it stopped. |
+| `snapToWorkingTime(ms, 'forward' \| 'back', calendar?)` | A moment moved to when work next starts, or when it last stopped. A moment in working time is kept. |
+| `addWorkingMinutes(ms, minutes, calendar?)`, `workingMinutesBetween(from, to, calendar?)` | The moment some working minutes on, and the working minutes between two moments. |
+| `scheduleTimedTasks(tasks, links, options?)` | `scheduleTasks` for working minutes. `tasks` are `TimedScheduleTask` (`id`, `minutes`, optional `start` as wall clock milliseconds, optional `constraint`), `links` and `options` as for `scheduleTasks`. Returns a `TimedScheduleResult` of `TimedScheduledTask` (`start`, `finish`, `lateStart`, `lateFinish`, `totalFloat` in minutes, `critical`), with `conflicts` as `TimedConflict` and the types `TimedConstraintType` and `TimedScheduleOptions`. |
 
 ### Repeating events in core
 
@@ -4684,6 +4712,7 @@ The element does not have these React grid features:
 - From the editing tools, the audit log. Text that a number or date column cannot read is kept as text and counted in `cobalt-paste`, but the cell gets no warning mark.
 - Row selection, the context menu, the formula bar, the export menu and the Undo and Redo buttons are off until their attribute is set, so an existing page looks as it did. The editing code loads just after the grid is drawn, so an edit made in the first moments has no step to undo.
 - Charts (`enableCharts`) and the multi views.
+- Undo and redo in a grid that shows a transposed view acting on the source's history. In the element, call `undo` and `redo` of the source engine.
 - `PivotPanel`, `PivotRecordsDialog`, `PivotTreeMap`, `enablePivotSwitch` and `onPivotDrillDown`. Pivot settings, layouts, date parts, the heat map, saved layouts (`savePivotLayout` and the rest), `onPivotChanged`, `exportPivotToXlsx`, subtotals, filters and `getPivotRecords` work, and subtotal rows open and close in the element as grouped rows do.
 - `PropertyGrid`, `pageScroll`, `cardView` and `alignedGrids`. The engine side works in the element: `alignGrids` and `createTransposedView` take its engine.
 - `PivotPanel`, `enablePivotSwitch` and `onPivotDrillDown`. Pivot settings, subtotals, filters and `getPivotRecords` work, and subtotal rows open and close in the element as grouped rows do.
@@ -5549,6 +5578,11 @@ The chart, Kanban, Gantt and calendar keys also apply when those components are 
 | `calAllDay` | All day |
 | `calRepeats` | Repeats |
 | `calUnassigned` | Unassigned |
+| `calScopeEdit` | Change a repeating event |
+| `calScopeDelete` | Delete a repeating event |
+| `calScopeOne` | This event |
+| `calScopeFollowing` | This and following events |
+| `calScopeAll` | All events |
 | `columnFooter` | Column totals |
 | `calcColumnAdd` | Add calculated column |
 | `calcColumnName` | Name |
