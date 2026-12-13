@@ -26,6 +26,7 @@ import { visibleColumnRange, type ScrollEventHandlers, type ScrollPosition } fro
 import { headerSizeStyle } from './headerSizing.js';
 import { DetailMeasure } from './detailRows.js';
 import { buildRowNumber } from './rowNumbers.js';
+import { rowDragPart } from '../lazyParts.js';
 
 // The body of the grid drawn by the shared renderer, while it is opt-in through the internal `__renderer` option. It loads as its own
 // part when a grid asks for it. Rows are drawn by the view in the viewport. React draws only what the app brings: custom cells, editors.
@@ -146,8 +147,6 @@ export interface DomPlanInput<T> {
   remote: ReadonlyMap<unknown, unknown>;
   marks?: readonly unknown[];
   touch: boolean;
-  /** The extras part, once it has loaded: it works out the sticky group rows */
-  extras?: { stickyOf: (...args: never[]) => unknown } | null;
 }
 
 /**
@@ -215,7 +214,7 @@ export function plan<T>(memo: DomMemo, i: DomPlanInput<T>): { reason: string | n
   m.toggleExpand ??= (row) => m.rowCtx.toggleExpand(row);
   m.toggleDetail ??= (row) => m.rowCtx.toggleMaster(row);
   // The sticky rows read the latest props and state when the view asks, so the function keeps its identity
-  m.sticky = { props, engine, extras: i.extras };
+  m.sticky = { props, engine, extras: rowDragPart.get() };
   m.stickyOf ??= (top: number, bodyHeight: number, frozenHeight: number) => {
     const s = m.sticky as { props: CobaltGridProps<T>; engine: GridEngine<T>; extras: { stickyOf: (...a: unknown[]) => unknown } | null };
     return s.extras?.stickyOf(s.props, s.engine.getState(), s.engine.getVirtualizer(), top, bodyHeight, frozenHeight) as ReturnType<NonNullable<ViewOptions<T>['stickyOf']>>;
@@ -275,7 +274,7 @@ export function plan<T>(memo: DomMemo, i: DomPlanInput<T>): { reason: string | n
       toggleExpand: m.toggleExpand,
       toggleDetail: m.toggleDetail,
       frozenRows: props.frozenRows,
-      stickyOf: (props.stickyGroupRows || props.stickyGroupTotals) && state.grouping.columns.length > 0 && i.extras ? m.stickyOf : undefined,
+      stickyOf: (props.stickyGroupRows || props.stickyGroupTotals) && state.grouping.columns.length > 0 && rowDragPart.get() ? m.stickyOf : undefined,
       caption: rowCtx.caption ? m.caption : undefined,
       isFullWidthRow: rowCtx.renderFullWidthRow ? m.isFullWidthRow : undefined,
       groupRowFull: Boolean(rowCtx.renderGroupRowFull),
@@ -323,6 +322,12 @@ interface ScrollArgs<T> {
   layout: ColumnLayout<T>;
   rowCount: number;
   handlers: ScrollEventHandlers;
+}
+
+/** The centre columns the view draws, and with `onLoadMore` the last row too, which the load more row asks about. The same array while they are the same. */
+export function cols(prev: [number, number, number] | null, v: ViewportSnapshot, loadMore: unknown): [number, number, number] {
+  const end = loadMore ? v.rowEnd + 1 : 0;
+  return prev && prev[0] === v.colStart && prev[1] === v.colEnd && prev[2] === end ? prev : [v.colStart, v.colEnd, end];
 }
 
 /** The scroll events, from the view's snapshot after each frame. The memory of the last one is kept in the grid's memo. */
@@ -529,10 +534,10 @@ export interface DomViewportProps<T> {
   header: React.ReactNode;
   /** Drawn inside the body after the rows: the outlines of the cells a formula names */
   bodyExtras?: React.ReactNode;
-  /** What goes below the pinned bottom rows: the bottom draft row and the column footers */
+  /** The column footers, drawn below the pinned bottom rows */
   footer?: React.ReactNode;
-  /** What the extras part draws around the rows: in the header after the pinned rows, in the body after the rows, and after the body */
-  pieces?: { header?: React.ReactNode; body?: React.ReactNode; after?: React.ReactNode };
+  /** What the extras part draws around the rows: in the header after the pinned rows, in the body after the rows, after the body, and above the footers */
+  pieces?: { header?: React.ReactNode; body?: React.ReactNode; after?: React.ReactNode; bottom?: React.ReactNode };
   rowCtx: RowContext<T>;
   editTick: number;
   viewportRef: React.MutableRefObject<HTMLDivElement | null>;
@@ -695,6 +700,7 @@ function LiveViewport<T>(p: DomViewportProps<T>) {
       <SlotLayer store={store} bridge={bridge} />
       {view && p.header ? createPortal(p.header, view.dom.headerHost) : null}
       {view && p.bodyExtras ? createPortal(p.bodyExtras, view.dom.body) : null}
+      {view && p.pieces?.bottom ? createPortal(p.pieces.bottom, view.dom.bottomHost) : null}
       {view && p.footer ? createPortal(p.footer, view.dom.bottomHost) : null}
       {view && p.pieces?.header ? createPortal(p.pieces.header, view.dom.headerExtraHost) : null}
       {view && p.pieces?.body ? createPortal(p.pieces.body, view.dom.body) : null}

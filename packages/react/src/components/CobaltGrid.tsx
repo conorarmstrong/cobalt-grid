@@ -1275,9 +1275,8 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
   const [domView, setDomView] = useState<GridView<T> | null>(null);
   domViewRef.current = domView;
   // The centre columns the shared body draws, which the header follows. Null while the React body draws.
-  const [domCols, setDomCols] = useState<[number, number] | null>(null);
-  // The last row the shared body draws, for the load more row, which asks when the end is in view
-  const [domEnd, setDomEnd] = useState(-1);
+  // The last row it draws too, for the load more row, which asks when the end is in view
+  const [domCols, setDomCols] = useState<[number, number, number] | null>(null);
   const viewportRef = useRef<HTMLDivElement | null>(null);
   const headerRef = useRef<HTMLDivElement | null>(null);
   const bottomRef = useRef<HTMLDivElement | null>(null);
@@ -3307,7 +3306,6 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
     remote: remoteByRow,
     marks: toolMarks,
     touch: Boolean(touch),
-    extras: extras as never,
   });
   const domBody = domPlan !== undefined && domPlan.reason === null;
   const domOptions = domPlan?.options as ViewOptions<T>;
@@ -3337,8 +3335,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
   const onDomFrame = (v: ViewportSnapshot) => {
     setViewport((prev) => (prev.width === v.width && prev.height === v.height ? prev : { width: v.width, height: v.height }));
     setChrome((prev) => (prev.header === v.headerHeight && prev.bottom === v.bottomHeight ? prev : { header: v.headerHeight, bottom: v.bottomHeight }));
-    setDomCols((prev) => (prev && prev[0] === v.colStart && prev[1] === v.colEnd ? prev : [v.colStart, v.colEnd]));
-    if (props.onLoadMore) setDomEnd(v.rowEnd);
+    setDomCols((prev) => DomBodyImpl!.cols(prev, v, props.onLoadMore));
     DomBodyImpl?.scrollEvents(domMemo, v, { virtualizer, layout: layoutRef.current, rowCount: stateRef.current.visibleRows.length, handlers: { onBodyScroll, onViewportChanged } });
   };
 
@@ -3398,8 +3395,22 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
   if (!domBody) for (const item of rowItems) bodyRows.push(bodyRow(item, item.index % slotCount, item.offset - rebase));
   const stickyRows = extras?.stickyBlocks(sticky, bodyRow, chrome.header + frozenHeight, chrome.bottom, canvasHeight);
 
-  const ex = extras?.shape({ props, engine, state, layout, colStart, colEnd, rowRange: domBody && props.onLoadMore ? { endIndex: domEnd } : rowRange, rowHeight: effectiveRowHeight, chrome, hideHeader, rows: bodyRows, frozenCount, tools: ROW_TOOLS, api, t });
+  const ex = extras?.shape({ props, engine, state, layout, colStart, colEnd, rowRange: domCols?.[2] ? { endIndex: domCols[2] - 1 } : rowRange, rowHeight: effectiveRowHeight, chrome, hideHeader, rows: bodyRows, frozenCount, tools: ROW_TOOLS, api, t });
   const contentWidth = ex?.width ?? layout.totalWidth;
+
+  const footerNode = hasFooters ? (
+    <FooterSlot<T>
+      layout={layout}
+      colStart={colStart}
+      colEnd={colEnd}
+      rows={state.processedRows}
+      dataVersion={state.dataVersion}
+      aggregate={!state.serverSide.enabled}
+      height={effectiveRowHeight}
+      t={t}
+      context={context}
+    />
+  ) : null;
 
   const pinnedRow = (row: GridRow<T>, kind: 'top' | 'bottom') => {
     const styling = rowStyling?.(row, kind);
@@ -3741,15 +3752,8 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
             options={domOptions}
             header={headerNode}
             bodyExtras={state.editingCell ? <FormulaRefsHost draft={assistCtx.draft} /> : null}
-            footer={
-              <>
-                {ex?.bottom}
-                {hasFooters && (
-                  <FooterSlot<T> layout={layout} colStart={colStart} colEnd={colEnd} rows={state.processedRows} dataVersion={state.dataVersion} aggregate={!state.serverSide.enabled} height={effectiveRowHeight} t={t} context={context} />
-                )}
-              </>
-            }
-            pieces={ex ? { header: ex.header, body: ex.body, after: ex.after } : undefined}
+            footer={footerNode}
+            pieces={ex}
             rowCtx={rowCtx}
             editTick={cellEditing.tick}
             viewportRef={viewportRef}
@@ -3832,19 +3836,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
             <div ref={bottomRef} className="cg-pinned-rows cg-pinned-rows-bottom" style={{ width: contentWidth }} onContextMenu={onPinnedContextMenu}>
               {state.pinnedBottomRows.map((row) => pinnedRow(row, 'bottom'))}
               {ex?.bottom}
-              {hasFooters && (
-                <FooterSlot<T>
-                  layout={layout}
-                  colStart={colStart}
-                  colEnd={colEnd}
-                  rows={state.processedRows}
-                  dataVersion={state.dataVersion}
-                  aggregate={!state.serverSide.enabled}
-                  height={effectiveRowHeight}
-                  t={t}
-                  context={context}
-                />
-              )}
+              {footerNode}
             </div>
           )}
           {sheet.lib && props.overlays?.length ? <sheet.lib.AnchoredOverlays<T> overlays={props.overlays} rows={state.visibleRows} columns={state.visibleColumns} layout={layout} rowRange={rowRange} /> : null}
