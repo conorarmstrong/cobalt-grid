@@ -78,10 +78,23 @@ export function mountElement(props: Rec, defaults: Rec): ElementMounted {
   const container = document.createElement('div');
   document.body.appendChild(container);
   const el = document.createElement('cobalt-grid') as CobaltGridElement<Rec>;
+  // The React toolbar always has the Undo and Redo buttons. The element shows them when its attribute is set.
+  el.setAttribute('undo-buttons', '');
+  // The React callbacks the element has an event for. The handler is read when the event comes, so a later render's callback is the one that runs.
+  let latest: Rec = {};
+  const call = (name: string, ...args: unknown[]) => (latest[name] as ((...a: unknown[]) => void) | undefined)?.(...args);
+  const detail = (e: Event) => (e as CustomEvent).detail as Record<string, unknown>;
+  el.addEventListener('cobalt-cells-changed', (e) => call('onCellValueChanged', detail(e).changes, detail(e).source));
+  el.addEventListener('cobalt-rows-changed', (e) => call('onRowsChanged', detail(e)));
+  el.addEventListener('cobalt-row-selection-change', (e) => call('onSelectedRowIdsChange', detail(e).selectedRowIds));
+  el.addEventListener('cobalt-row-click', (e) => call('onRowClicked', el.gridEngine.getRowById(detail(e).rowId as number), detail(e).rowIndex));
   const apply = (current: Rec): void => {
+    latest = { ...latest, ...current };
     for (const [key, value] of Object.entries(current)) {
       if (BOOLEAN_ATTRS[key]) el.toggleAttribute(BOOLEAN_ATTRS[key], Boolean(value));
       else if (key === 'theme' && typeof value === 'string') el.setAttribute('theme', value);
+      else if (key === 'pinnedTopRows') el.gridEngine.setPinnedTopRows(value as never);
+      else if (key === 'pinnedBottomRows') el.gridEngine.setPinnedBottomRows(value as never);
       else if (PROPERTIES.has(key)) (el as unknown as Rec)[key] = value;
     }
   };
@@ -98,6 +111,13 @@ export function mountElement(props: Rec, defaults: Rec): ElementMounted {
       },
       get canRedo() {
         return el.canRedo;
+      },
+      startEditing: (rowIndex: number, colIndex: number) => el.gridEngine.setEditingCell({ rowIndex, colIndex }),
+      undo: () => el.undo(),
+      redo: () => el.redo(),
+      history: { canUndo: () => el.canUndo, canRedo: () => el.canRedo },
+      get audit() {
+        return el.audit;
       },
     } as Rec,
     {

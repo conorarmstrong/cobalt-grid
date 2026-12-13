@@ -128,6 +128,7 @@ export class EditUi<T extends Record<string, unknown>> {
     for (const [btn, key] of [[this.#undoBtn, 'undo'], [this.#redoBtn, 'redo']] as const) {
       btn.textContent = t(key);
       btn.title = t(key);
+      btn.setAttribute('aria-label', t(key));
     }
     this.#exportBtn.textContent = t('export');
     this.#noticeClose.setAttribute('aria-label', t('noticeDismiss'));

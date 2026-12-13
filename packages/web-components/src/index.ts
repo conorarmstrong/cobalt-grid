@@ -1276,7 +1276,7 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
       // The view's box does not toggle the value itself
       if (checkOf(target)) this.#toggleBoolean(hit.ri, hit.ci);
       const col = state.visibleColumns[hit.ci];
-      this.#emit('cobalt-row-click', { rowId: row.id, row: row.data });
+      this.#emit('cobalt-row-click', { rowId: row.id, row: row.data, rowIndex: hit.ri });
       if (col) {
         this.#emit('cobalt-cell-click', {
           rowId: row.id,
@@ -1386,9 +1386,9 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
   }
 
   /** Stores a value from the user, validates the row and tells the host. */
-  #commitValue(row: GridRow<T>, col: ColumnDef<T>, typed: unknown): void {
+  #commitValue(row: GridRow<T>, col: ColumnDef<T>, typed: unknown, source: 'edit' | 'toggle' = 'edit'): void {
     if (this.edit) {
-      this.edit.commit(row, col, typed);
+      this.edit.commit(row, col, typed, 'Cell Edit', source);
       return;
     }
     // Editing has not loaded yet, so this edit cannot be undone
@@ -1397,7 +1397,7 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
     this.engine.updateCell(row.id, col.key, value);
     this.#runValidation([row.id]);
     this.#emit('cobalt-cell-edit', { rowId: row.id, colKey: col.key, value });
-    this.#emit('cobalt-cells-changed', { changes: [{ rowId: row.id, colKey: col.key, before, after: value }], source: 'edit' });
+    this.#emit('cobalt-cells-changed', { changes: [{ rowId: row.id, colKey: col.key, before, after: value }], source });
   }
 
   /** A cell as the formula bar and a fill see it: a formula as A1 text */
@@ -1415,7 +1415,7 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
     if (!row || !col || col.dataType !== 'boolean' || !this.#isEditable(col, row)) return false;
     const raw = getCellValue(row, col);
     if (typeof raw === 'string' && raw.startsWith('=')) return false;
-    this.#commitValue(row, col, !toBoolean(raw));
+    this.#commitValue(row, col, !toBoolean(raw), 'toggle');
     return true;
   }
 
