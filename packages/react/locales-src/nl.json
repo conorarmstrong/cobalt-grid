@@ -417,5 +417,8 @@
   "pinRowTop": "Bovenaan vastzetten",
   "pinRowBottom": "Onderaan vastzetten",
   "unpinRow": "Rij losmaken",
-  "unpinAllRows": "Alle rijen losmaken"
+  "unpinAllRows": "Alle rijen losmaken",
+  "addColumn": "Add column",
+  "duplicateColumn": "Duplicate column",
+  "removeColumn": "Remove column"
 }

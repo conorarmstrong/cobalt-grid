@@ -425,4 +425,7 @@ export const ar: LocaleText = {
   pinRowBottom: 'تثبيت في الأسفل',
   unpinRow: 'إلغاء تثبيت الصف',
   unpinAllRows: 'إلغاء تثبيت كل الصفوف',
+  addColumn: 'Add column',
+  duplicateColumn: 'Duplicate column',
+  removeColumn: 'Remove column',
 };

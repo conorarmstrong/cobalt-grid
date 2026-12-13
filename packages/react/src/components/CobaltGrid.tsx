@@ -20,7 +20,9 @@ import {
   toISODate,
   validationCellKey,
   changeKey,
+  type AddColumnOptions,
   type AutoSizeOptions,
+  type DuplicateColumnOptions,
   type CellAddress,
   type CellChangeSource,
   type CellMutation,
@@ -181,6 +183,16 @@ export interface CobaltGridApi<T = Record<string, unknown>> extends UseCobaltGri
    * grouping stay.
    */
   resetColumns: (parts?: ColumnResetPart[]) => void;
+  /**
+   * Adds an empty column that keeps its values in the rows, and gives its key. Pass a `dataType`, a `title`, a
+   * `width`, and `after` to place it. One undo step takes it away. Saved by `serializeState` as `columnEdits`.
+   * Resolves once the part that does this has loaded.
+   */
+  addColumn: (options?: AddColumnOptions) => Promise<ColumnKey>;
+  /** Copies a column with its values, next to it, and gives the new key. Null when the column is not there. */
+  duplicateColumn: (colKey: ColumnKey, options?: DuplicateColumnOptions) => Promise<ColumnKey | null>;
+  /** Removes a column, as a user would. One undo step brings it back. False when the column is not there. */
+  removeColumn: (colKey: ColumnKey) => Promise<boolean>;
   /**
    * Fits the columns once. `'width'` scales the columns that can be resized to fill the grid.
    * `'content'` fits them to what they hold. Without `mode`, the grid's `fitColumns`, else `'width'`.
@@ -386,6 +398,11 @@ export interface CobaltGridProps<T = Record<string, unknown>>
   showGroupPanel?: boolean;
   enableContextMenu?: boolean;
   enableColumnMenu?: boolean;
+  /**
+   * Adds Add column, Duplicate column and Remove column to the column menu, so users can change the columns.
+   * The same is done from code with `api.addColumn`, `api.duplicateColumn` and `api.removeColumn`.
+   */
+  userColumns?: boolean;
   /** Adds a Total entry to the column menu, to choose the total a column shows on group rows and in totals rows */
   enableColumnTotals?: boolean;
   enableCharts?: boolean;
@@ -763,6 +780,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
     showGroupPanel = false,
     enableContextMenu = true,
     enableColumnMenu = true,
+    userColumns = false,
     enableColumnTotals = false,
     enableCharts = true,
     enableRowSelection = false,
@@ -1837,6 +1855,9 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
         });
         if (!parts || parts.includes('visibility')) setCollapsedGroups({});
       },
+      addColumn: async (options?: AddColumnOptions) => (await columnsPart.load()).addColumn(engine, options),
+      duplicateColumn: async (colKey: ColumnKey, options?: DuplicateColumnOptions) => (await columnsPart.load()).duplicateColumn(engine, colKey, options),
+      removeColumn: async (colKey: ColumnKey) => (await columnsPart.load()).removeColumn(engine, colKey),
       fitColumns: (mode?: 'width' | 'content') => {
         if ((mode ?? engine.getFitColumns() ?? 'width') === 'width') engine.fitColumnsToWidth();
         else autoSizeColumns(undefined, true);
@@ -3375,6 +3396,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
             onAutoSize={(key) => autoSizeAsked([key])}
             onAutoSizeAll={() => autoSizeAsked()}
             onRename={setRenamingKey}
+            userColumns={userColumns}
             onFilterShown={(shown) => filterGroupEvents.current[shown ? 'onFilterOpened' : 'onFilterClosed']?.({ ui: 'columnMenu', colKey: popover.column.key })}
             onClose={closePopover}
             chooseTotal={enableColumnTotals}

@@ -425,4 +425,7 @@ export const pt: LocaleText = {
   pinRowBottom: 'Fixar no fundo',
   unpinRow: 'Desafixar linha',
   unpinAllRows: 'Desafixar todas as linhas',
+  addColumn: 'Add column',
+  duplicateColumn: 'Duplicate column',
+  removeColumn: 'Remove column',
 };

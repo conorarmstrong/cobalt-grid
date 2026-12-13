@@ -425,4 +425,7 @@ export const pl: LocaleText = {
   pinRowBottom: 'Przypnij na dole',
   unpinRow: 'Odepnij wiersz',
   unpinAllRows: 'Odepnij wszystkie wiersze',
+  addColumn: 'Add column',
+  duplicateColumn: 'Duplicate column',
+  removeColumn: 'Remove column',
 };

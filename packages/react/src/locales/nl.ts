@@ -425,4 +425,7 @@ export const nl: LocaleText = {
   pinRowBottom: 'Onderaan vastzetten',
   unpinRow: 'Rij losmaken',
   unpinAllRows: 'Alle rijen losmaken',
+  addColumn: 'Add column',
+  duplicateColumn: 'Duplicate column',
+  removeColumn: 'Remove column',
 };

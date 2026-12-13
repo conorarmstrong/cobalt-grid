@@ -1,6 +1,6 @@
 import React, { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
-import { afterEach, beforeAll, describe, expect, it } from 'vitest';
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { CobaltGrid, type CobaltGridApi, type CobaltGridProps } from '../components/CobaltGrid.js';
 import { spanAwareStart } from '../components/grid/layout.js';
 
@@ -97,5 +97,67 @@ describe('column virtualisation with cell spans', () => {
     expect(drawn).not.toContain(11);
     const anchor = m.container.querySelector('.cg-body [data-ri="0"] [data-ci="10"]') as HTMLElement;
     expect(anchor.style.width).toBe('600px');
+  });
+});
+
+// ---------- 7.205 user columns ----------
+
+const colKeys = (c: HTMLElement) => Array.from(c.querySelectorAll('.cg-header-cell[data-col-key]')).map((e) => (e as HTMLElement).dataset.colKey);
+const tick = () => act(async () => { await new Promise((r) => setTimeout(r, 50)); });
+
+describe('user columns', () => {
+  const cols = [
+    { key: 'a', title: 'A', width: 100 },
+    { key: 'b', title: 'B', width: 100 },
+  ];
+  const data = [{ id: 1, a: 'x', b: 'y' }];
+
+  it('api methods add, duplicate and remove, tell the app and undo', async () => {
+    const onColumnsEdited = vi.fn();
+    const m = mount({ columns: cols, rows: data, onColumnsEdited });
+    let key = '';
+    await act(async () => {
+      key = await m.api().addColumn({ title: 'New', dataType: 'number', after: 'a' });
+    });
+    expect(colKeys(m.container)).toEqual(['a', key, 'b']);
+    let copy: string | null = null;
+    await act(async () => {
+      copy = await m.api().duplicateColumn('b');
+    });
+    expect(colKeys(m.container)).toEqual(['a', key, 'b', copy]);
+    await act(async () => {
+      await m.api().removeColumn('a');
+    });
+    expect(colKeys(m.container)).toEqual([key, 'b', copy]);
+    expect(onColumnsEdited.mock.calls.map((c) => c[0])).toEqual([
+      { kind: 'added', colKey: key },
+      { kind: 'duplicated', colKey: copy, copyOf: 'b' },
+      { kind: 'removed', colKey: 'a' },
+    ]);
+    act(() => m.api().undo());
+    expect(colKeys(m.container)).toEqual(['a', key, 'b', copy]);
+    expect(m.api().engine.serializeState().columnEdits?.added.map((s) => s.key)).toEqual([key, copy]);
+  });
+
+  it('the column menu has the entries only with userColumns', async () => {
+    const open = async (m: ReturnType<typeof mount>) => {
+      const h = m.container.querySelector('.cg-header-cell[data-col-key="a"]') as HTMLElement;
+      act(() => {
+        h.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 10, clientY: 10 }));
+      });
+      await tick();
+    };
+    const items = () => Array.from(document.querySelectorAll('[role="menuitem"]')).map((n) => n.textContent);
+    const off = mount({ columns: cols, rows: data });
+    await open(off);
+    expect(items()).not.toContain('Duplicate column');
+    act(() => document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })));
+    const on = mount({ columns: cols, rows: data, userColumns: true });
+    await open(on);
+    expect(items()).toEqual(expect.arrayContaining(['Add column', 'Duplicate column', 'Remove column']));
+    const dup = Array.from(document.querySelectorAll<HTMLElement>('[role="menuitem"]')).find((n) => n.textContent === 'Duplicate column')!;
+    act(() => dup.click());
+    await tick();
+    expect(colKeys(on.container)).toEqual(['a', 'a_copy1', 'b']);
   });
 });

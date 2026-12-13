@@ -263,4 +263,7 @@ export const LAZY_LOCALE_TEXT = {
   pinRowBottom: 'Pin to bottom',
   unpinRow: 'Unpin row',
   unpinAllRows: 'Unpin all rows',
+  addColumn: 'Add column',
+  duplicateColumn: 'Duplicate column',
+  removeColumn: 'Remove column',
 } as const;

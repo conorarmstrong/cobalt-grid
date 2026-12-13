@@ -417,5 +417,8 @@
   "pinRowTop": "Fäst överst",
   "pinRowBottom": "Fäst nederst",
   "unpinRow": "Lösgör rad",
-  "unpinAllRows": "Lösgör alla rader"
+  "unpinAllRows": "Lösgör alla rader",
+  "addColumn": "Add column",
+  "duplicateColumn": "Duplicate column",
+  "removeColumn": "Remove column"
 }

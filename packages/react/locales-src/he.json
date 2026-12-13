@@ -417,5 +417,8 @@
   "pinRowTop": "הצמדה למעלה",
   "pinRowBottom": "הצמדה למטה",
   "unpinRow": "ביטול הצמדת שורה",
-  "unpinAllRows": "ביטול הצמדת כל השורות"
+  "unpinAllRows": "ביטול הצמדת כל השורות",
+  "addColumn": "Add column",
+  "duplicateColumn": "Duplicate column",
+  "removeColumn": "Remove column"
 }

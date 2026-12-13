@@ -425,4 +425,7 @@ export const zh: LocaleText = {
   pinRowBottom: '固定到底部',
   unpinRow: '取消固定行',
   unpinAllRows: '取消固定所有行',
+  addColumn: 'Add column',
+  duplicateColumn: 'Duplicate column',
+  removeColumn: 'Remove column',
 };

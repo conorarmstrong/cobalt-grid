@@ -425,4 +425,7 @@ export const tr: LocaleText = {
   pinRowBottom: 'Alta sabitle',
   unpinRow: 'Satır sabitlemesini kaldır',
   unpinAllRows: 'Tüm satır sabitlemelerini kaldır',
+  addColumn: 'Add column',
+  duplicateColumn: 'Duplicate column',
+  removeColumn: 'Remove column',
 };

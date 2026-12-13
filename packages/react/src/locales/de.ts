@@ -425,4 +425,7 @@ export const de: LocaleText = {
   pinRowBottom: 'Unten anheften',
   unpinRow: 'Zeile lösen',
   unpinAllRows: 'Alle Zeilen lösen',
+  addColumn: 'Add column',
+  duplicateColumn: 'Duplicate column',
+  removeColumn: 'Remove column',
 };

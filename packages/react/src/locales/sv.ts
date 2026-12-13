@@ -425,4 +425,7 @@ export const sv: LocaleText = {
   pinRowBottom: 'Fäst nederst',
   unpinRow: 'Lösgör rad',
   unpinAllRows: 'Lösgör alla rader',
+  addColumn: 'Add column',
+  duplicateColumn: 'Duplicate column',
+  removeColumn: 'Remove column',
 };

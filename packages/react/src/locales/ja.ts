@@ -425,4 +425,7 @@ export const ja: LocaleText = {
   pinRowBottom: '下に固定',
   unpinRow: '行の固定を解除',
   unpinAllRows: 'すべての行の固定を解除',
+  addColumn: 'Add column',
+  duplicateColumn: 'Duplicate column',
+  removeColumn: 'Remove column',
 };

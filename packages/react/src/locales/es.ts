@@ -425,4 +425,7 @@ export const es: LocaleText = {
   pinRowBottom: 'Fijar abajo',
   unpinRow: 'Soltar fila',
   unpinAllRows: 'Soltar todas las filas',
+  addColumn: 'Add column',
+  duplicateColumn: 'Duplicate column',
+  removeColumn: 'Remove column',
 };

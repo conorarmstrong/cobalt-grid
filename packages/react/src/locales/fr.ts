@@ -425,4 +425,7 @@ export const fr: LocaleText = {
   pinRowBottom: 'Épingler en bas',
   unpinRow: 'Détacher la ligne',
   unpinAllRows: 'Détacher toutes les lignes',
+  addColumn: 'Add column',
+  duplicateColumn: 'Duplicate column',
+  removeColumn: 'Remove column',
 };

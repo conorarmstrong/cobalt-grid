@@ -35,7 +35,16 @@ export interface ColumnRenamedEvent {
   previousTitle: string;
 }
 
+/** A user added, duplicated or removed a column: from the column menu, `api.addColumn` and the like, or by undo and redo. */
+export interface ColumnsEditedEvent {
+  kind: 'added' | 'duplicated' | 'removed';
+  colKey: ColumnKey;
+  /** For `'duplicated'`, the column that was copied */
+  copyOf?: ColumnKey;
+}
+
 export interface ColumnEventHandlers {
+  onColumnsEdited?: (event: ColumnsEditedEvent) => void;
   onColumnRenamed?: (event: ColumnRenamedEvent) => void;
   onColumnMoved?: (event: ColumnMovedEvent) => void;
   onColumnResized?: (event: ColumnResizedEvent) => void;
@@ -112,8 +121,21 @@ export function useColumnEvents<T>(engine: GridEngine<T>, handlers: ColumnEventH
 
   useEffect(() => {
     let last = snapshot(engine.getState());
+    let edits = engine.getColumnEdits();
     return engine.subscribe((s) => {
       const h = ref.current;
+      const nowEdits = engine.getColumnEdits();
+      if (nowEdits !== edits) {
+        const was = edits;
+        edits = nowEdits;
+        if (h.onColumnsEdited) {
+          for (const c of nowEdits.added) {
+            if (!was.added.some((w) => w.key === c.key)) h.onColumnsEdited(c.copyOf !== undefined ? { kind: 'duplicated', colKey: c.key, copyOf: c.copyOf } : { kind: 'added', colKey: c.key });
+          }
+          for (const w of was.added) if (!nowEdits.added.some((c) => c.key === w.key)) h.onColumnsEdited({ kind: 'removed', colKey: w.key });
+          for (const k of nowEdits.removed) if (!was.removed.includes(k)) h.onColumnsEdited({ kind: 'removed', colKey: k });
+        }
+      }
       const prev = last;
       const next = snapshot(s);
       last = next;

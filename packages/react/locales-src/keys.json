@@ -420,7 +420,10 @@
     "pinRowTop",
     "pinRowBottom",
     "unpinRow",
-    "unpinAllRows"
+    "unpinAllRows",
+    "addColumn",
+    "duplicateColumn",
+    "removeColumn"
   ],
   "element": {
     "keys": [

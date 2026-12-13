@@ -425,4 +425,7 @@ export const ru: LocaleText = {
   pinRowBottom: 'Закрепить снизу',
   unpinRow: 'Открепить строку',
   unpinAllRows: 'Открепить все строки',
+  addColumn: 'Add column',
+  duplicateColumn: 'Duplicate column',
+  removeColumn: 'Remove column',
 };

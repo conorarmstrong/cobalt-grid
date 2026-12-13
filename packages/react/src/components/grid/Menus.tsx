@@ -2,7 +2,10 @@ import { LongTextReader } from './LongTextReader.js';
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
+  addColumn,
+  duplicateColumn,
   formatCellValue,
+  removeColumn,
   type ColumnDef,
   type GridEngine,
   type GridRow,
@@ -549,6 +552,8 @@ export interface ColumnMenuProps<T> {
   onAutoSizeAll: () => void;
   /** Adds Rename to the menu of a `renameable` column */
   onRename?: (colKey: string) => void;
+  /** Adds Add column, Duplicate column and Remove column to the menu */
+  userColumns?: boolean;
   onClose: () => void;
   /** Adds the Total entry, for the totals the user chooses for the column */
   chooseTotal?: boolean;
@@ -568,6 +573,7 @@ export function ColumnMenu<T>({
   onAutoSize,
   onAutoSizeAll,
   onRename,
+  userColumns,
   onClose,
   transformItems,
   chooseTotal,
@@ -626,6 +632,14 @@ export function ColumnMenu<T>({
     { key: 'autosizeAll', label: t('autosizeAll'), onSelect: onAutoSizeAll }
   );
   if (onRename && column.renameable) items.push({ key: 'renameColumn', label: t('renameColumn'), onSelect: () => onRename(column.key) });
+  if (userColumns) {
+    items.push(
+      { kind: 'separator', key: 'separatorColumns' },
+      { key: 'addColumn', label: t('addColumn'), onSelect: () => addColumn(engine, { after: column.key }) },
+      { key: 'duplicateColumn', label: t('duplicateColumn'), onSelect: () => duplicateColumn(engine, column.key) },
+      { key: 'removeColumn', label: t('removeColumn'), danger: true, disabled: state.visibleColumns.length <= 1, onSelect: () => removeColumn(engine, column.key) }
+    );
+  }
   if (canGroup && canGroupColumn(column)) {
     items.push(
       { kind: 'separator', key: 'separatorGroup' },

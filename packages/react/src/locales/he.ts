@@ -425,4 +425,7 @@ export const he: LocaleText = {
   pinRowBottom: 'הצמדה למטה',
   unpinRow: 'ביטול הצמדת שורה',
   unpinAllRows: 'ביטול הצמדת כל השורות',
+  addColumn: 'Add column',
+  duplicateColumn: 'Duplicate column',
+  removeColumn: 'Remove column',
 };

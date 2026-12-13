@@ -417,5 +417,8 @@
   "pinRowTop": "Pin to top",
   "pinRowBottom": "Pin to bottom",
   "unpinRow": "Unpin row",
-  "unpinAllRows": "Unpin all rows"
+  "unpinAllRows": "Unpin all rows",
+  "addColumn": "Add column",
+  "duplicateColumn": "Duplicate column",
+  "removeColumn": "Remove column"
 }
