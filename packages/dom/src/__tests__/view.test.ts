@@ -1,7 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { ColumnDef } from '@cobalt-grid/core';
 import { createGridView } from '../view.js';
-import type { GridViewInput } from '../contracts/view.js';
+import { Dirty, type GridViewInput } from '../contracts/view.js';
+import type { RenderFeature } from '../contracts/feature.js';
 import type { SlotRow } from '../contracts/slots.js';
 import { defaultViewOptions, fakeEngine, recordingSlots, testEnv } from '../testing/index.js';
 
@@ -207,6 +208,15 @@ describe('createGridView', () => {
     expect(row.querySelector(':scope > .cg-row-slots-pinned')).not.toBeNull();
     const centre = row.querySelector<HTMLElement>(':scope > .cg-center')!;
     expect(centre.style.order).toBe('1');
+  });
+
+  it('installs a feature added with update, and not before', () => {
+    const wrap: RenderFeature<Rec> = { id: 'tagAll', part: 'tagAll', cssParts: [], needed: () => true, deps: Dirty.DATA, install: () => ({ cellModel: (m) => (m.cls.push('late-tag'), 'x') }) };
+    const { host, view } = mount();
+    expect(host.querySelector('.late-tag')).toBeNull();
+    view.update({ features: [wrap] });
+    view.flush();
+    expect(host.querySelector('.late-tag')).not.toBeNull();
   });
 
   it('detaches every slot row on destroy, and a second destroy does nothing', () => {

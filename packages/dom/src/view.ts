@@ -894,6 +894,12 @@ export function createGridView<T>(host: HTMLElement, input: GridViewInput<T>): G
         slotEpoch++;
         mask |= Dirty.OPTIONS | Dirty.DATA;
       }
+      // A grid that came to need a feature has it added. The ones it needs are installed on the next frame.
+      if (next.features && next.features !== input.features) {
+        input.features = next.features;
+        rebuildHooks();
+        mask |= Dirty.FEATURES | Dirty.DATA | Dirty.COLUMNS | Dirty.ROWS;
+      }
       if (next.callbacks) callbacks = next.callbacks;
       if (next.keyHandlers) keyHandlers = next.keyHandlers;
       if (mask) {
