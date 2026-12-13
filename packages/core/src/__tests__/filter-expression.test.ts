@@ -72,7 +72,8 @@ describe('parseFilterExpression', () => {
     r = parse('[Price] > "high"');
     expect(r.errors[0].message).toBe('Price takes a number');
     r = parse('[Price] > 1 AND');
-    XX    expect(r.expecting).toBe('operand');
+    expect(r.errors[0].message).toBe('Expected a condition');
+    expect(r.expecting).toBe('operand');
     r = parse('([Price] > 1');
     expect(r.errors[0].message).toBe('Missing )');
     r = parse('[Price] > 1 )');
@@ -82,7 +83,8 @@ describe('parseFilterExpression', () => {
     r = parse('[Price');
     expect(r.errors[0].message).toBe('Missing ]');
     r = parse('[Price] ~ 1');
-    XX  });
+    expect(r.errors[0].message).toBe('Expected a condition such as = or contains');
+  });
 
   it('marks tokens for colouring', () => {
     const r = parse('[Price] > 100 AND [Region] contains "x"');

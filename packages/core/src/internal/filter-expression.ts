@@ -123,7 +123,7 @@ export function parseFilterExpression<T>(text: string, columns: ReadonlyArray<Co
   const raw = scan(text);
   const tokens: ExpressionToken[] = [];
   const errors: ExpressionError[] = [];
-  const cols = columns as ReadonlyArray<ColumnDef<never>>;
+  const cols = columns as unknown as ReadonlyArray<ColumnDef<never>>;
   let p = 0;
   let expecting: ExpressionExpecting = 'operand';
   let current: ColumnDef<never> | undefined;
@@ -387,7 +387,7 @@ function conditionText(f: ColumnFilter, col: ColumnDef<never> | undefined): stri
  */
 export function filterExpressionText<T>(filter: CompoundFilter | null | undefined, columns: ReadonlyArray<ColumnDef<T>>): string | null {
   if (!filter || filter.conditions.length === 0) return '';
-  const cols = columns as ReadonlyArray<ColumnDef<never>>;
+  const cols = columns as unknown as ReadonlyArray<ColumnDef<never>>;
   const part = (n: ColumnFilter | CompoundFilter, top: boolean): string | null => {
     if ('logic' in n) {
       const inner = n.conditions.map((c) => part(c, false));
@@ -453,11 +453,11 @@ export function suggestFilterExpression<T>(
     ]);
   }
   if (need === 'operator') {
-    const col = parsed.column as ColumnDef<T> | undefined;
+    const col = parsed.column as unknown as ColumnDef<T> | undefined;
     return fit(kw(col && col.dataType !== 'number' && col.dataType !== 'date' && col.dataType !== 'datetime' && col.dataType !== 'percent' && col.dataType !== 'currency' ? TEXT_OPERATORS : ORDERED_OPERATORS, 'operator'));
   }
   if (need === 'value') {
-    const col = parsed.column as ColumnDef<T> | undefined;
+    const col = parsed.column as unknown as ColumnDef<T> | undefined;
     if (!col || !values) return { from, to: caret, items: [] };
     const seen = new Set<string>();
     const items: ExpressionSuggestion[] = [];
@@ -466,7 +466,7 @@ export function suggestFilterExpression<T>(
       const label = v instanceof Date ? v.toISOString().slice(0, 10) : String(v);
       if (seen.has(label)) continue;
       seen.add(label);
-      items.push({ label, insert: literalText(v instanceof Date ? label : v, col as ColumnDef<never>), kind: 'value' });
+      items.push({ label, insert: literalText(v instanceof Date ? label : v, col as unknown as ColumnDef<never>), kind: 'value' });
     }
     return fit(items);
   }
