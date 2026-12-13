@@ -49,7 +49,6 @@ import {
   type RowChange,
   type RowId,
   type RowsChangedEvent,
-  type PivotChangedEvent,
   type StaleCheck,
   type ValidationResult,
 } from '@cobalt-grid/core';
@@ -288,11 +287,6 @@ export interface UseCobaltGridOptions<T = Record<string, unknown>> extends GridO
    * (source `'undo'` or `'redo'`). Cell edits are not reported.
    */
   onRowsChanged?: (event: RowsChangedEvent<T>) => void;
-  /**
-   * Fired after the pivot settings change, and after a named pivot layout is saved or deleted. See
-   * `engine.onPivotChanged`.
-   */
-  onPivotChanged?: (event: PivotChangedEvent) => void;
   /** Fired after an undo step completes (cell edit, row change, or custom action). */
   onUndo?: HistoryEventListener;
   /** Fired after a redo step completes (cell edit, row change, or custom action). */
@@ -476,9 +470,6 @@ export function useCobaltGrid<T = Record<string, unknown>>(
   onChangedRef.current = options.onCellValueChanged;
   const onRowsChangedRef = useRef(options.onRowsChanged);
   onRowsChangedRef.current = options.onRowsChanged;
-  const onPivotChangedRef = useRef(options.onPivotChanged);
-  onPivotChangedRef.current = options.onPivotChanged;
-  useEffect(() => engine.onPivotChanged((event) => onPivotChangedRef.current?.(event)), [engine]);
 
   // Cell changes that belong in the undo step of the rows a paste is adding
   const pasteStepRef = useRef<CellMutation[] | null>(null);

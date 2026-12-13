@@ -1,6 +1,15 @@
 import { describe, it, expect } from 'vitest';
 import {
   GridEngine,
+  deletePivotLayout,
+  getPivotLayout,
+  getPivotLayoutNames,
+  getPivotLayouts,
+  loadPivotLayout,
+  onPivotChanged,
+  savePivotLayout,
+  setPivotLayout,
+  setPivotLayouts,
   createEnterprisePipelineHook,
   pivotDatePart,
   pivotHeatMap,
@@ -171,23 +180,36 @@ describe('7.263 date parts', () => {
 
   it('drops a date part of a column that does not exist', () => {
     const engine = make();
-    const report = engine.setPivotLayout({ rowGroupColumns: ['nope::year', 'when::month'] });
+    const report = setPivotLayout(engine, { rowGroupColumns: ['nope::year', 'when::month'] });
     expect(report.dropped.map((d) => d.path)).toContain('pivot.rowGroupColumns');
     expect(engine.getState().pivot.rowGroupColumns).toEqual(['when::month']);
   });
 });
 
 describe('7.50 pivotable', () => {
-  it('keeps a column with pivotable false out of the pivot', () => {
+  it('keeps a column with pivotable false out of every list of a layout', () => {
     const engine = make();
-    engine.setPivot(cfg({ rowGroupColumns: ['product', 'region'], pivotColumns: ['product'] }));
-    expect(engine.getState().pivot.rowGroupColumns).toEqual(['region']);
-    expect(engine.getState().pivot.pivotColumns).toEqual([]);
+    const report = setPivotLayout(engine, {
+      rowGroupColumns: ['product', 'region'],
+      pivotColumns: ['product'],
+      filterColumns: ['product'],
+      valueColumns: [{ colKey: 'revenue', aggFunc: 'sum' }, { colKey: 'product', aggFunc: 'count' }],
+      filters: [{ colKey: 'product', values: ['A'] }],
+    });
+    const pivot = engine.getState().pivot;
+    expect(pivot.rowGroupColumns).toEqual(['region']);
+    expect(pivot.pivotColumns).toEqual([]);
+    expect(pivot.filterColumns).toEqual([]);
+    expect(pivot.valueColumns.map((v) => v.colKey)).toEqual(['revenue']);
+    expect(pivot.filters).toEqual([]);
+    expect(report.dropped.map((d) => d.path)).toEqual(
+      expect.arrayContaining(['pivot.rowGroupColumns', 'pivot.pivotColumns', 'pivot.filterColumns', 'pivot.valueColumns', 'pivot.filters'])
+    );
   });
 
   it('drops it from a restored layout', () => {
     const engine = make();
-    const report = engine.setPivotLayout({ rowGroupColumns: ['product', 'region'], valueColumns: [{ colKey: 'revenue', aggFunc: 'sum' }] });
+    const report = setPivotLayout(engine, { rowGroupColumns: ['product', 'region'], valueColumns: [{ colKey: 'revenue', aggFunc: 'sum' }] });
     expect(engine.getState().pivot.rowGroupColumns).toEqual(['region']);
     expect(report.dropped.length).toBeGreaterThan(0);
   });
@@ -255,23 +277,23 @@ describe('7.204 pivot layouts and events', () => {
   it('saves, lists, loads and deletes a named layout', () => {
     const engine = make();
     engine.setPivot(cfg({ layout: 'compact' }));
-    engine.savePivotLayout('first');
+    savePivotLayout(engine, 'first');
     engine.setPivot({ rowGroupColumns: ['country'], layout: 'tabular' });
-    engine.savePivotLayout('second');
-    expect(engine.getPivotLayoutNames()).toEqual(['first', 'second']);
-    expect(engine.loadPivotLayout('first')!.dropped).toEqual([]);
+    savePivotLayout(engine, 'second');
+    expect(getPivotLayoutNames(engine)).toEqual(['first', 'second']);
+    expect(loadPivotLayout(engine, 'first')!.dropped).toEqual([]);
     expect(engine.getState().pivot.rowGroupColumns).toEqual(['region']);
     expect(engine.getState().pivot.layout).toBe('compact');
-    expect(engine.loadPivotLayout('missing')).toBeNull();
-    expect(engine.deletePivotLayout('first')).toBe(true);
-    expect(engine.deletePivotLayout('first')).toBe(false);
-    expect(engine.getPivotLayoutNames()).toEqual(['second']);
+    expect(loadPivotLayout(engine, 'missing')).toBeNull();
+    expect(deletePivotLayout(engine, 'first')).toBe(true);
+    expect(deletePivotLayout(engine, 'first')).toBe(false);
+    expect(getPivotLayoutNames(engine)).toEqual(['second']);
   });
 
   it('a loaded layout replaces the settings and does not mix', () => {
     const engine = make();
     engine.setPivot(cfg({ layout: 'compact', grandTotalRow: 'top' }));
-    engine.setPivotLayout({ rowGroupColumns: ['region'], valueColumns: [{ colKey: 'revenue', aggFunc: 'sum' }] });
+    setPivotLayout(engine, { rowGroupColumns: ['region'], valueColumns: [{ colKey: 'revenue', aggFunc: 'sum' }] });
     expect(engine.getState().pivot.layout).toBeUndefined();
     expect(engine.getState().pivot.grandTotalRow).toBeUndefined();
     expect(engine.getState().pivot.pivotColumns).toEqual([]);
@@ -280,37 +302,51 @@ describe('7.204 pivot layouts and events', () => {
   it('get returns a copy that can be set back', () => {
     const engine = make();
     engine.setPivot(cfg({ heatMap: { scope: 'column' } }));
-    const layout = engine.getPivotLayout();
+    const layout = getPivotLayout(engine);
     expect('processColumn' in layout).toBe(false);
     layout.rowGroupColumns.push('country');
     expect(engine.getState().pivot.rowGroupColumns).toEqual(['region']);
-    expect(JSON.parse(JSON.stringify(engine.getPivotLayout()))).toEqual(engine.getPivotLayout());
+    expect(JSON.parse(JSON.stringify(getPivotLayout(engine)))).toEqual(getPivotLayout(engine));
   });
 
-  it('saved layouts travel in serializeState', () => {
+  it('saved layouts can be stored and set on another engine', () => {
     const engine = make();
     engine.setPivot(cfg());
-    expect(engine.serializeState().pivotLayouts).toBeUndefined();
-    engine.savePivotLayout('one');
-    const saved = JSON.parse(JSON.stringify(engine.serializeState()));
+    expect(getPivotLayouts(engine)).toEqual({});
+    savePivotLayout(engine, 'one');
+    const stored = JSON.parse(JSON.stringify(getPivotLayouts(engine)));
     const other = make();
-    other.restoreState(saved);
-    expect(other.getPivotLayoutNames()).toEqual(['one']);
-    expect(other.getPivotLayouts().one.rowGroupColumns).toEqual(['region']);
+    expect(setPivotLayouts(other, stored).dropped).toEqual([]);
+    expect(getPivotLayoutNames(other)).toEqual(['one']);
+    expect(getPivotLayouts(other).one.rowGroupColumns).toEqual(['region']);
+    expect(setPivotLayouts(other, { bad: 5 as never }).dropped).toHaveLength(1);
+    expect(getPivotLayoutNames(other)).toEqual([]);
+    // The two engines keep their own
+    expect(getPivotLayoutNames(engine)).toEqual(['one']);
+  });
+
+  it('a saved layout is a copy, so changing the pivot later does not change it', () => {
+    const engine = make();
+    engine.setPivot(cfg());
+    savePivotLayout(engine, 'one');
+    engine.setPivot({ rowGroupColumns: ['country'] });
+    expect(getPivotLayouts(engine).one.rowGroupColumns).toEqual(['region']);
+    getPivotLayouts(engine).one.rowGroupColumns.push('x');
+    expect(getPivotLayouts(engine).one.rowGroupColumns).toEqual(['region']);
   });
 
   it('fires onPivotChanged for a change, a layout load and a layout save', () => {
     const engine = make();
     const seen: PivotChangedEvent[] = [];
-    const off = engine.onPivotChanged((e) => seen.push(e));
+    const off = onPivotChanged(engine, (e) => seen.push(e));
     engine.setPivot(cfg());
     expect(seen.map((e) => e.type)).toEqual(['config']);
     expect(seen[0].pivot.enabled).toBe(true);
-    engine.savePivotLayout('a');
+    savePivotLayout(engine, 'a');
     expect(seen[1]).toMatchObject({ type: 'layouts', layouts: ['a'] });
-    engine.loadPivotLayout('a');
+    loadPivotLayout(engine, 'a');
     expect(seen[2].type).toBe('config');
-    engine.deletePivotLayout('a');
+    deletePivotLayout(engine, 'a');
     expect(seen[3]).toMatchObject({ type: 'layouts', layouts: [] });
     off();
     engine.setPivot({ enabled: false });
@@ -320,10 +356,10 @@ describe('7.204 pivot layouts and events', () => {
   it('a listener that throws does not stop the change or the others', async () => {
     const engine = make();
     const seen: string[] = [];
-    engine.onPivotChanged(() => {
+    onPivotChanged(engine, () => {
       throw new Error('boom');
     });
-    engine.onPivotChanged(() => seen.push('ok'));
+    onPivotChanged(engine, () => seen.push('ok'));
     const errors: unknown[] = [];
     const onError = (e: unknown) => errors.push(e);
     process.once('uncaughtException', onError);

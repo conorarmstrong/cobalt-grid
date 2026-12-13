@@ -772,7 +772,7 @@ export interface PivotHeatMap {
   scope?: 'table' | 'column';
 }
 
-/** What `onPivotChanged` is told. */
+/** What the listener of `onPivotChanged` is told. */
 export interface PivotChangedEvent {
   /** `'config'` is the pivot settings. `'layouts'` is the list of named layouts, which changed alone. */
   type: 'config' | 'layouts';
@@ -1120,8 +1120,6 @@ export interface SerializedGridState {
   columnTotals?: Record<ColumnKey, AggregationFnName | null>;
   /** Row ids hidden without a filter. Absent when none are hidden. */
   hiddenRowIds?: RowId[];
-  /** The named pivot layouts. Absent when there are none. See `savePivotLayout`. */
-  pivotLayouts?: Record<string, SerializedPivotConfig>;
 }
 
 export interface GridState<T = Record<string, unknown>> {

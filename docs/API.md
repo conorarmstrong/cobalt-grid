@@ -209,7 +209,6 @@ Formulas, Excel and PDF export, menus, charts and the searchable drop-down edito
 | `onImport` | `(result: GridImportResult<T>) => void` | none | An import ended, from `api.importFile` or a dropped file. Gets what was added and left out. |
 | `exportAllFromServer` | `boolean` | `false` | Server-side grids: every export fetches all the rows from the server first. See [Exporting every row from the server](#exporting-every-row-from-the-server). |
 | `enablePivotSwitch` | `boolean` | `false` | Shows a Pivot button in the toolbar that switches between the pivot and the normal view. It shows once `pivot.valueColumns` has an entry, and keeps the pivot settings while it is off. See [Pivot tables](#pivot-tables). |
-| `onPivotChanged` | `(event: PivotChangedEvent) => void` | none | Called after the pivot settings change, and after a named pivot layout is saved or deleted. The same as `engine.onPivotChanged`. See [Pivot layouts and events](#pivot-layouts-and-events). |
 | `onPivotDrillDown` | `(params: PivotDrillParams<T>) => void` | none | Adds Show records to the menu of a pivot cell. Called with the records the cell was made from. See [Pivot tables](#pivot-tables). |
 | `onCellClick` | `(params: CellEventParams<T>) => void` | none | A click on a body cell. See [Events](#events). |
 | `onCellDoubleClick` | `(params: CellEventParams<T>) => void` | none | A double click on a body cell. |
@@ -568,7 +567,7 @@ The hook behind this is `useControlledGridState(engine, props)`. The component c
 | `formulas` | `boolean` | `true` | Set `false` to treat `=...` values in this column as literal text even when `enableFormulas` is on. Use `defaultColumn: { formulas: false }` with `formulas: true` on chosen columns to opt in per column. |
 | `aggFunc` | `AggregationFnName \| CustomAggregationFn<T>` | none | Aggregate shown on group rows. Pivot value columns carry their own `aggFunc`. |
 | `groupBy` | `'year' \| 'quarter' \| 'month' \| ((value: unknown, row: GridRow<T>) => unknown)` | none | What rows are grouped by when this column is a grouping column, in place of the cell value. The three names read a date cell and group by `2024`, `2024 Q1` or `2024-03`. A function gets the cell value and the row and returns the value to group by. `null` and `undefined`, and a cell that is not a date for the three names, fall in the blank group. The group key is built from the value returned, as `when=2024-03`. Groups appear in the order the rows hold, so sort the column for time order. Not used by pivot or server-side groups. |
-| `pivotable` | `boolean` | `true` | `false` keeps the column out of the pivot panel, and out of the fields of a pivot set with `setPivot`, `setPivotLayout` or `restoreState`. It is dropped from the lists and from filters. See [Pivot tables](#pivot-tables). |
+| `pivotable` | `boolean` | `true` | `false` keeps the column out of the pivot panel, and out of the lists of a layout given to `setPivotLayout` or `loadPivotLayout`. `engine.setPivot` does not check it. See [Pivot tables](#pivot-tables). |
 | `totalAs` | `'percentOfTotal' \| 'percentOfParent'` | none | With `aggFunc`, shows the total of a group, and of a group totals row, as text in percent of a whole, such as `25%`: `'percentOfTotal'` of the same aggregate over every filtered row, `'percentOfParent'` of the group it sits in, which is the whole for the top level. The text is formatted with the column's `locale` and `decimals` (one decimal by default). A group whose whole is zero or not a number shows `null`. Row groups only, not tree, pivot or server-side groups. The grand total row keeps its own value. |
 | `options` | `SelectOption[]` | none | Choices for `select` and `badge`. |
 | `currency` | `string` | grid's `currency`, then `'USD'` | ISO currency code for `currency`. |
@@ -1680,7 +1679,7 @@ With `enableFind`, Ctrl or Cmd+F while the grid has focus opens a small bar over
 
 ### useCobaltGrid
 
-`useCobaltGrid<T>(options: UseCobaltGridOptions<T>): UseCobaltGridResult<T>`. `UseCobaltGridOptions<T>` is `GridOptions<T>` plus `onCellValueChanged`, `onBeforeCellChange`, `invalidEdits`, `onCellEditRequest`, `holdEdits`, `onSaveEdits`, `checkEdits`, `onRowsChanged`, `onPivotChanged`, `onUndo`, `onRedo`, `processCopyValue`, `processPasteValue`, `pasteAddsRows`, `labels` (an `EnterpriseLabels` for blank groups and pivot headers, which `<CobaltGrid />` fills from `localeText`) and `unreadableMessage?: (column: ColumnDef<T>) => string`, the text of the warning on a cell whose text a number or date column could not read (English when omitted). `validateFormula` and `formulaProblemMessage?: (detail: string) => string`, the text for a formula that cannot be read, given the reason, or for one `validateFormula` refused with no message, given an empty reason (English when omitted). The result has `previewFormula(text, rowIndex, colIndex)`, which reads formula text as typed and works it out as if that cell held it, storing nothing. It gives `FormulaPreview`, which is `{ ok: true, value }` or `{ ok: false, message }`, or `null` until formulas have loaded or when the cell takes none. `FormulaEngine.probe(formula, provider, origin?, evaluate?)` and `FormulaSheet.probe(typed, row, column, evaluate?)` do the same without React, and `evaluate: false` only reads. The hook creates the engine, registers `createEnterprisePipelineHook`, keeps `rows`, `columns`, `pinnedTopRows` and `pinnedBottomRows` in step with props, and exposes the editing operations above. It also follows `engine.replaceRowId`: undo history and the audit log are pointed at the new key before `onRowsChanged` fires. Use it to drive your own renderer. `<CobaltGrid />` calls it internally.
+`useCobaltGrid<T>(options: UseCobaltGridOptions<T>): UseCobaltGridResult<T>`. `UseCobaltGridOptions<T>` is `GridOptions<T>` plus `onCellValueChanged`, `onBeforeCellChange`, `invalidEdits`, `onCellEditRequest`, `holdEdits`, `onSaveEdits`, `checkEdits`, `onRowsChanged`, `onUndo`, `onRedo`, `processCopyValue`, `processPasteValue`, `pasteAddsRows`, `labels` (an `EnterpriseLabels` for blank groups and pivot headers, which `<CobaltGrid />` fills from `localeText`) and `unreadableMessage?: (column: ColumnDef<T>) => string`, the text of the warning on a cell whose text a number or date column could not read (English when omitted). `validateFormula` and `formulaProblemMessage?: (detail: string) => string`, the text for a formula that cannot be read, given the reason, or for one `validateFormula` refused with no message, given an empty reason (English when omitted). The result has `previewFormula(text, rowIndex, colIndex)`, which reads formula text as typed and works it out as if that cell held it, storing nothing. It gives `FormulaPreview`, which is `{ ok: true, value }` or `{ ok: false, message }`, or `null` until formulas have loaded or when the cell takes none. `FormulaEngine.probe(formula, provider, origin?, evaluate?)` and `FormulaSheet.probe(typed, row, column, evaluate?)` do the same without React, and `evaluate: false` only reads. The hook creates the engine, registers `createEnterprisePipelineHook`, keeps `rows`, `columns`, `pinnedTopRows` and `pinnedBottomRows` in step with props, and exposes the editing operations above. It also follows `engine.replaceRowId`: undo history and the audit log are pointed at the new key before `onRowsChanged` fires. Use it to drive your own renderer. `<CobaltGrid />` calls it internally.
 
 `useGridSelector<T, R>(engine: GridEngine<T>, selector: GridStateSelector<T, R>, equalityFn?: GridSelectorEqualityFn<R>): R` subscribes a React component to a slice of `GridState<T>` via `useSyncExternalStore`, re-rendering only when the selected value changes according to `equalityFn` (`Object.is` by default). Also available on the engine as `engine.subscribeSelector(selector, listener, equalityFn?)`.
 
@@ -1799,11 +1798,21 @@ A filter on a column that is not in `rowGroupColumns`, `pivotColumns` or `filter
 
 #### Pivot layouts and events
 
-`engine.getPivotLayout()` returns the pivot settings as a `SerializedPivotConfig`, which is safe to store as JSON. `engine.setPivotLayout(layout)` applies one in the way `restoreState` does, and returns a `RestoreReport` that lists what did not fit the columns, such as a missing field or a column with `pivotable: false`. The layout replaces the settings: what it does not name goes back to its default. Whether the pivot is on is kept unless the layout names `enabled`.
+These are functions of an engine, exported from `@cobalt-grid/core`. They are not methods, so a grid that does not use them does not carry them.
 
-Layouts can have names. `engine.savePivotLayout(name)` saves the settings now, `loadPivotLayout(name)` applies one (null when there is none of that name), `deletePivotLayout(name)` forgets one, `getPivotLayoutNames()` lists them and `getPivotLayouts()` returns copies by name. The saved layouts are part of `serializeState` as `pivotLayouts`, so `persistState` keeps them, and `restoreState` brings them back.
+| Function | Description |
+| --- | --- |
+| `getPivotLayout(engine)` | The pivot settings as a `SerializedPivotConfig`: without `processColumn`, safe to store as JSON. |
+| `setPivotLayout(engine, layout)` | Applies a layout in the way `restoreState` does, and returns a `RestoreReport` of what did not fit the columns, such as a missing field. A column with `pivotable: false` does not fit. The layout replaces the settings: what it does not name goes back to its default. Whether the pivot is on is kept unless the layout names `enabled`. |
+| `savePivotLayout(engine, name)` | Saves the settings now under a name, replacing a layout of that name. |
+| `loadPivotLayout(engine, name)` | Applies a saved layout, as `setPivotLayout` does. Returns null when there is none of that name. |
+| `deletePivotLayout(engine, name)` | Forgets a layout. Returns whether there was one. |
+| `getPivotLayoutNames(engine)` | The names, in the order they were first saved. |
+| `getPivotLayouts(engine)` | Copies of the saved layouts, by name. Store them, for example as JSON. |
+| `setPivotLayouts(engine, layouts)` | Replaces the saved layouts with these, for example ones you stored. Returns a `RestoreReport` for entries that are not objects. |
+| `onPivotChanged(engine, listener)` | Calls `listener` with a `PivotChangedEvent` after the pivot settings change by any means, such as `setPivot`, `setPivotLayout` or `restoreState` (`type: 'config'`), and after a layout is saved, deleted or replaced (`type: 'layouts'`). `pivot` holds the settings now and `layouts` the names. Returns a function that stops listening. A listener that throws does not stop the others or undo the change. |
 
-`engine.onPivotChanged(listener)` returns an unsubscribe function. The listener gets a `PivotChangedEvent` after `setPivot`, `setPivotLayout`, `loadPivotLayout` and a `restoreState` that holds a pivot (`type: 'config'`), and after a layout is saved or deleted (`type: 'layouts'`). `pivot` holds the settings now and `layouts` the names. `onPivotChanged` on the grid is the same event. A listener that throws does not stop the others or undo the change.
+The saved layouts belong to the engine and are not part of `serializeState`, so `persistState` does not keep them. Keep them with `getPivotLayouts` and `setPivotLayouts`. The pivot panel has a saved layouts list that uses them.
 
 #### Records behind a cell, tree map and Excel export
 
@@ -1892,7 +1901,7 @@ These never enter the undo stack:
 
 ### SerializedGridState
 
-Returned by `serializeState`. Fields: `version` (currently `2`), `columnOrder`, `columnWidths`, `hiddenColumns`, `pinnedColumns`, `sortModel`, `filters`, `compoundFilter`, `quickSearch`, `pagination`, `grouping`, `treeData` (`expandedIds`, `defaultExpanded`, `expandLevel`), `columnTotals`, `pivot` and `pivotLayouts` (the named pivot layouts, left out when there are none). `pivot` is a `SerializedPivotConfig`, which is `PivotConfig` without `processColumn`, so the snapshot survives `structuredClone` and JSON. It does not include selection, expanded master rows or the rows. `restoreState` accepts older versions and reports a newer one in `dropped`, applying the parts it knows.
+Returned by `serializeState`. Fields: `version` (currently `2`), `columnOrder`, `columnWidths`, `hiddenColumns`, `pinnedColumns`, `sortModel`, `filters`, `compoundFilter`, `quickSearch`, `pagination`, `grouping`, `treeData` (`expandedIds`, `defaultExpanded`, `expandLevel`), `columnTotals` and `pivot`. `pivot` is a `SerializedPivotConfig`, which is `PivotConfig` without `processColumn`, so the snapshot survives `structuredClone` and JSON. It does not include selection, expanded master rows or the rows. `restoreState` accepts older versions and reports a newer one in `dropped`, applying the parts it knows.
 
 ## GridState
 
@@ -2166,14 +2175,6 @@ While a held value exists, the grid keeps the editor's text. When the editor clo
 | `setPivot` | `(pivot: Partial<PivotConfig>) => void` | Merges pivot settings. |
 | `setPivotRowsExpanded` | `(open: boolean) => void` | Opens or closes every row group of a pivot with `rowSubtotals`. |
 | `getPivotColumns` | `() => ColumnDef<T>[]` | Every column the pivot makes, including ones hidden by a closed column group. Empty when the pivot is off. |
-| `getPivotLayout` | `() => SerializedPivotConfig` | The pivot settings, without `processColumn`. |
-| `setPivotLayout` | `(layout: Partial<SerializedPivotConfig>) => RestoreReport` | Applies saved pivot settings and reports what was left out. See [Pivot layouts and events](#pivot-layouts-and-events). |
-| `savePivotLayout` | `(name: string) => void` | Saves the pivot settings under a name. |
-| `loadPivotLayout` | `(name: string) => RestoreReport \| null` | Applies a saved layout. Null when there is none of that name. |
-| `deletePivotLayout` | `(name: string) => boolean` | Forgets a saved layout. |
-| `getPivotLayoutNames` | `() => string[]` | The names of the saved layouts. |
-| `getPivotLayouts` | `() => Record<string, SerializedPivotConfig>` | Copies of the saved layouts. |
-| `onPivotChanged` | `(listener: (event: PivotChangedEvent) => void) => () => void` | Listens for pivot changes and saved layouts. Returns an unsubscribe function. |
 | `toggleMasterRowExpanded` | `(rowId: RowId) => void` | Opens or closes a master row's detail. |
 | `setMasterDetail` | `(config: Partial<MasterDetailConfig<T>>) => void` | Merges master-detail settings: `enabled`, `detailHeight` and `isRowMaster`. Rows are worked out again. |
 | `toggleMasterRowExpanded` | `(rowId: RowId, expanded?: boolean) => void` | Opens or closes a master row's detail, or sets it when `expanded` is given. With `singleOpen`, opening one closes the others. |
@@ -3523,7 +3524,7 @@ The element does not have these React grid features:
 - From the editing tools, the audit log. Text that a number or date column cannot read is kept as text and counted in `cobalt-paste`, but the cell gets no warning mark.
 - Row selection, the context menu, the formula bar, the export menu and the Undo and Redo buttons are off until their attribute is set, so an existing page looks as it did. The editing code loads just after the grid is drawn, so an edit made in the first moments has no step to undo.
 - Charts (`enableCharts`) and the multi views.
-- `PivotPanel`, `PivotRecordsDialog`, `PivotTreeMap`, `enablePivotSwitch`, `onPivotDrillDown` and the `onPivotChanged` option (use `engine.onPivotChanged`). Pivot settings, layouts, date parts, the heat map, saved layouts, `exportPivotToXlsx`, subtotals, filters and `getPivotRecords` work, and subtotal rows open and close in the element as grouped rows do.
+- `PivotPanel`, `PivotRecordsDialog`, `PivotTreeMap`, `enablePivotSwitch` and `onPivotDrillDown`. Pivot settings, layouts, date parts, the heat map, saved layouts (`savePivotLayout` and the rest), `onPivotChanged`, `exportPivotToXlsx`, subtotals, filters and `getPivotRecords` work, and subtotal rows open and close in the element as grouped rows do.
 - Formula help, formula previews and checks (`validateFormula`), cell notes, merging cells by hand, `namedRanges`, conditional formatting rules, colour scales, `overlays`, and the `cellClassRules` and `editableWhen` column settings. See [Sheet tools](#sheet-tools).
 - `onFilterOpened` and `onFilterClosed`. The filter box is part of the column menu, so use `cobalt-menu-open` with `menu: 'column'` and `cobalt-menu-close`. The element has no side bar.
 - `getCellAtPoint` and `getCellRect`.

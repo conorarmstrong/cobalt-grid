@@ -2,7 +2,7 @@
 
 import React, { useEffect, useId, useMemo, useState } from 'react';
 import { exportPart } from '@cobalt-grid/core/internal';
-import { pivotFieldLabels, pivotHeatMap, type GridEngine, type GridState, type PivotChangedEvent, type PivotConfig, type PivotLayoutMode } from '@cobalt-grid/core';
+import { deletePivotLayout, getPivotLayoutNames, loadPivotLayout, onPivotChanged, pivotFieldLabels, pivotHeatMap, savePivotLayout, type GridEngine, type GridState, type PivotChangedEvent, type PivotConfig, type PivotLayoutMode } from '@cobalt-grid/core';
 import { ColourScaleLegend } from './ColourScaleLegend.js';
 import type { LocaleKey, Translate } from './grid/locale.js';
 
@@ -132,12 +132,12 @@ export function PivotFilterValues<T>({ engine, state, fieldKey, title, t }: { en
 /** Named layouts: save the pivot under a name, load one back, delete one */
 export function PivotLayouts<T>({ engine, t, onMessage }: { engine: GridEngine<T>; t: Translate; onMessage: (text: string) => void }) {
   const uid = useId();
-  const [names, setNames] = useState(() => engine.getPivotLayoutNames());
+  const [names, setNames] = useState(() => getPivotLayoutNames(engine));
   const [name, setName] = useState('');
   const [picked, setPicked] = useState('');
   useEffect(() => {
-    setNames(engine.getPivotLayoutNames());
-    return engine.onPivotChanged((e: PivotChangedEvent) => setNames(e.layouts));
+    setNames(getPivotLayoutNames(engine));
+    return onPivotChanged(engine, (e: PivotChangedEvent) => setNames(e.layouts));
   }, [engine]);
   const chosen = names.includes(picked) ? picked : '';
   return (
@@ -158,7 +158,7 @@ export function PivotLayouts<T>({ engine, t, onMessage }: { engine: GridEngine<T
           className="cg-btn"
           disabled={name.trim() === ''}
           onClick={() => {
-            engine.savePivotLayout(name.trim());
+            savePivotLayout(engine, name.trim());
             setPicked(name.trim());
             setName('');
           }}
@@ -180,13 +180,13 @@ export function PivotLayouts<T>({ engine, t, onMessage }: { engine: GridEngine<T
           className="cg-btn"
           disabled={!chosen}
           onClick={() => {
-            engine.loadPivotLayout(chosen);
+            loadPivotLayout(engine, chosen);
             onMessage(chosen);
           }}
         >
           {t('pivotLayoutLoad')}
         </button>
-        <button type="button" className="cg-btn" disabled={!chosen} onClick={() => engine.deletePivotLayout(chosen)}>
+        <button type="button" className="cg-btn" disabled={!chosen} onClick={() => deletePivotLayout(engine, chosen)}>
           {t('pivotLayoutDelete')}
         </button>
       </div>

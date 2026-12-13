@@ -40,7 +40,6 @@ import {
   type ColumnKey,
   type RowId,
   type RowsChangedEvent,
-  type PivotChangedEvent,
 } from '@cobalt-grid/core';
 import { FORMULA_LOADING, useCobaltGrid, type PasteResult, type UseCobaltGridOptions, type UseCobaltGridResult } from '../hooks/useCobaltGrid.js';
 import { useIsomorphicLayoutEffect } from '../hooks/useIsomorphicLayoutEffect.js';
@@ -446,8 +445,6 @@ export interface CobaltGridProps<T = Record<string, unknown>>
    * engine API, a transaction or a row drag. Cell edits go to `onCellValueChanged`.
    */
   onRowsChanged?: (event: RowsChangedEvent<T>) => void;
-  /** Fired after the pivot settings change, and after a named pivot layout is saved or deleted. See `engine.onPivotChanged`. */
-  onPivotChanged?: (event: PivotChangedEvent) => void;
   /** Fired after an undo step completes (cell edit, row change, or custom action). */
   onUndo?: HistoryEventListener;
   /** Fired after a redo step completes (cell edit, row change, or custom action). */
@@ -777,7 +774,6 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
     onRowClicked,
     onRowDoubleClicked,
     onRowsChanged,
-    onPivotChanged,
     onUndo,
     onRedo,
     onPasteResult,
@@ -892,7 +888,6 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
       onCellValueChanged?.(changes, source);
     },
     onRowsChanged,
-    onPivotChanged,
     onUndo,
     onRedo,
     unreadableMessage: (col) => t(unreadableKey(col)),

@@ -45,7 +45,7 @@ import type { ServerHost } from './server-engine.js';
 import { querySignature } from './server-total.js';
 import { enterprisePart } from './internal/lazy-parts.js';
 import type { ServerFetchOptions, ServerFetchResult } from './server-export.js';
-import { PIVOT_GROUP_PREFIX, parsePivotDateKey } from './pivot-prefix.js';
+import { PIVOT_DATE_SUFFIX, PIVOT_GROUP_PREFIX } from './pivot-prefix.js';
 import type { ServerEdits, ServerEditHost } from './server-edits.js';
 import { withGrandTotal } from './totals.js';
 import { TransactionQueue } from './transaction-queue.js';
@@ -68,9 +68,6 @@ import {
   ColumnResetPart,
   CompoundFilter,
   PivotFilter,
-  PivotChangedEvent,
-  PivotHeatMap,
-  SerializedPivotConfig,
   FilterOperator,
   GridOptions,
   GridRow,
@@ -208,8 +205,6 @@ export class GridEngine<T = Record<string, unknown>> {
   #state: GridState<T>;
   #listeners = new Set<GridListener<T>>();
   #rowListeners = new Set<RowsChangedListener<T>>();
-  #pivotListeners = new Set<(event: PivotChangedEvent) => void>();
-  #pivotLayouts = new Map<string, SerializedPivotConfig>();
   #queuedRowEvents: RowsChangedEvent<T>[] = [];
   #defaultRowHeight: number;
   #rowHeightResolver: ((row: GridRow<T>, index: number) => number | undefined) | null = null;
@@ -431,6 +426,8 @@ export class GridEngine<T = Record<string, unknown>> {
       },
       treeData,
       pivot: {
+        // The settings of the layout, the grand totals, the report filters and the heat map pass as they are
+        ...options.pivot,
         enabled: options.pivot?.enabled ?? false,
         rowGroupColumns: options.pivot?.rowGroupColumns ?? [],
         pivotColumns: options.pivot?.pivotColumns ?? [],
@@ -444,11 +441,6 @@ export class GridEngine<T = Record<string, unknown>> {
         expandedGroups: options.pivot?.expandedGroups ?? {},
         defaultExpanded: options.pivot?.defaultExpanded ?? true,
         filters: options.pivot?.filters,
-        layout: options.pivot?.layout,
-        grandTotalRow: options.pivot?.grandTotalRow,
-        grandTotalColumn: options.pivot?.grandTotalColumn,
-        filterColumns: options.pivot?.filterColumns,
-        heatMap: options.pivot?.heatMap,
       },
       masterDetail: {
         enabled: options.masterDetail?.enabled ?? false,
@@ -4070,107 +4062,8 @@ export class GridEngine<T = Record<string, unknown>> {
   }
 
   public setPivot(pivot: Partial<GridState<T>['pivot']>): void {
-    const next = { ...this.#state.pivot, ...pivot };
-    // A column that is not `pivotable` cannot be a field
-    const blocked = new Set(this.#state.columns.filter((c) => c.pivotable === false).map((c) => c.key));
-    if (blocked.size > 0) {
-      const ok = (k: ColumnKey): boolean => !blocked.has(k);
-      next.rowGroupColumns = next.rowGroupColumns.filter(ok);
-      next.pivotColumns = next.pivotColumns.filter(ok);
-      next.valueColumns = next.valueColumns.filter((v) => ok(v.colKey));
-      if (next.filterColumns) next.filterColumns = next.filterColumns.filter(ok);
-      if (next.filters) next.filters = next.filters.filter((f) => ok(f.colKey));
-    }
-    this.#state.pivot = next;
+    this.#state.pivot = { ...this.#state.pivot, ...pivot };
     this.recompute(true);
-    this.#emitPivot('config');
-  }
-
-  /**
-   * Listen for changes to the pivot settings and to the list of named layouts. Called after the
-   * pivot has been rebuilt, with the settings now.
-   */
-  public onPivotChanged(listener: (event: PivotChangedEvent) => void): () => void {
-    this.#pivotListeners.add(listener);
-    return () => {
-      this.#pivotListeners.delete(listener);
-    };
-  }
-
-  #emitPivot(type: PivotChangedEvent['type']): void {
-    if (this.#pivotListeners.size === 0) return;
-    const event: PivotChangedEvent = { type, pivot: this.getPivotLayout(), layouts: this.getPivotLayoutNames() };
-    let failure: unknown;
-    let failed = false;
-    for (const listener of Array.from(this.#pivotListeners)) {
-      try {
-        listener(event);
-      } catch (err) {
-        if (!failed) failure = err;
-        failed = true;
-      }
-    }
-    // One listener that throws must not stop the others or undo the change
-    if (failed) {
-      queueMicrotask(() => {
-        throw failure;
-      });
-    }
-  }
-
-  /** The pivot settings as saved: without `processColumn`, safe to store as JSON. */
-  public getPivotLayout(): SerializedPivotConfig {
-    return this.serializeState().pivot;
-  }
-
-  /**
-   * Applies saved pivot settings, in the way `restoreState` does: what does not fit the columns
-   * is left out and reported. Settings the layout does not name go back to their default, so the
-   * result is the layout and not a mix. `enabled` is kept as it is unless the layout names it.
-   */
-  public setPivotLayout(layout: Partial<SerializedPivotConfig>): RestoreReport {
-    const full = {
-      enabled: this.#state.pivot.enabled,
-      rowGroupColumns: [],
-      pivotColumns: [],
-      valueColumns: [],
-      showRowTotals: true,
-      showGrandTotal: true,
-      ...layout,
-    };
-    return this.restoreState({ pivot: full as SerializedPivotConfig, version: STATE_SCHEMA_VERSION }, { only: ['pivot'] });
-  }
-
-  /** Saves the pivot settings under a name, replacing a layout of that name. */
-  public savePivotLayout(name: string): void {
-    if (typeof name !== 'string' || name === '') throw new Error('savePivotLayout needs a name');
-    this.#pivotLayouts.set(name, this.getPivotLayout());
-    this.#emitPivot('layouts');
-  }
-
-  /** Applies a saved layout. Returns null when there is none of that name. */
-  public loadPivotLayout(name: string): RestoreReport | null {
-    const layout = this.#pivotLayouts.get(name);
-    return layout ? this.setPivotLayout(layout) : null;
-  }
-
-  /** Forgets a saved layout. Returns whether there was one. */
-  public deletePivotLayout(name: string): boolean {
-    const had = this.#pivotLayouts.delete(name);
-    if (had) this.#emitPivot('layouts');
-    return had;
-  }
-
-  /** The names of the saved layouts, in the order they were first saved. */
-  public getPivotLayoutNames(): string[] {
-    return Array.from(this.#pivotLayouts.keys());
-  }
-
-  /** The saved layouts by name, as copies. */
-  public getPivotLayouts(): Record<string, SerializedPivotConfig> {
-    const out: Record<string, SerializedPivotConfig> = {};
-    for (const [k, v] of this.#pivotLayouts) setOwn(out, k, cloneValue(v));
-    return out;
   }
 
   #pivotAll: ColumnDef<T>[] | null = null;
@@ -4258,7 +4151,6 @@ export class GridEngine<T = Record<string, unknown>> {
         valueColumns: rest.valueColumns.map((v) => ({ ...v })),
       }))(this.#state.pivot),
       columnTotals: Object.fromEntries(this.#aggOverrides),
-      ...(this.#pivotLayouts.size > 0 ? { pivotLayouts: this.getPivotLayouts() } : {}),
       ...(this.#state.hiddenRowIds.size > 0 ? { hiddenRowIds: Array.from(this.#state.hiddenRowIds) } : {}),
     };
   }
@@ -4313,35 +4205,18 @@ export class GridEngine<T = Record<string, unknown>> {
     // What a throw while recomputing puts back. Every part of the state is replaced, not changed, so a shallow copy is enough.
     const backup = { state: { ...this.#state }, userSized: this.#userSizedColumns, aggOverrides: this.#aggOverrides };
     const known = new Set(this.#state.columns.map((c) => c.key));
-    const keyList = (path: string, v: unknown): ColumnKey[] | undefined => {
+    const keyList = (path: string, v: unknown, ok: (k: unknown) => boolean = (k) => known.has(k as string)): ColumnKey[] | undefined => {
       if (!Array.isArray(v)) {
         drop(path, 'not a list');
         return undefined;
       }
-      const kept = [...new Set(v.filter((k): k is string => typeof k === 'string' && known.has(k)))];
+      const kept = [...new Set(v.filter((k): k is string => typeof k === 'string' && ok(k)))];
       if (kept.length !== v.length) drop(path, 'unknown or repeated column');
       return kept;
     };
     const isFlag = (v: unknown): v is boolean => typeof v === 'boolean';
-    let pivotTouched = false;
-    let layoutsTouched = false;
-    // A field of a pivot: a column that may be pivoted, or a part of a date column that may
-    const noPivot = new Set(this.#state.columns.filter((c) => c.pivotable === false).map((c) => c.key));
-    const isPivotField = (k: unknown): k is ColumnKey => {
-      if (typeof k !== 'string') return false;
-      if (known.has(k)) return !noPivot.has(k);
-      const d = parsePivotDateKey(k);
-      return !!d && known.has(d.colKey) && !noPivot.has(d.colKey);
-    };
-    const pivotKeyList = (path: string, v: unknown): ColumnKey[] | undefined => {
-      if (!Array.isArray(v)) {
-        drop(path, 'not a list');
-        return undefined;
-      }
-      const kept = [...new Set(v.filter(isPivotField))];
-      if (kept.length !== v.length) drop(path, 'unknown or repeated column');
-      return kept;
-    };
+    // A field of a pivot is a column, or a part of a date column
+    const isPivotField = (k: unknown): boolean => typeof k === 'string' && (known.has(k) || known.has(k.replace(PIVOT_DATE_SUFFIX, '')));
 
     const order = snapshot.columnOrder !== undefined ? keyList('columnOrder', snapshot.columnOrder) : undefined;
     // A column the saved order does not name, such as one added since, goes last so it can still be moved
@@ -4547,13 +4422,9 @@ export class GridEngine<T = Record<string, unknown>> {
           else drop(`pivot.${flag}`, 'not true or false');
         }
         for (const list of ['rowGroupColumns', 'pivotColumns'] as const) {
-          const kept = pv[list] !== undefined ? pivotKeyList(`pivot.${list}`, pv[list]) : undefined;
+          const kept = pv[list] !== undefined ? keyList(`pivot.${list}`, pv[list], isPivotField) : undefined;
           if (kept) next[list] = kept;
         }
-        if (pv.filterColumns !== undefined && pv.filterColumns !== null) {
-          const kept = pivotKeyList('pivot.filterColumns', pv.filterColumns);
-          if (kept) next.filterColumns = kept;
-        } else if (whole || pv.filterColumns === null) delete next.filterColumns;
         if (pv.valueColumns !== undefined) {
           if (!Array.isArray(pv.valueColumns)) drop('pivot.valueColumns', 'not a list');
           else {
@@ -4579,11 +4450,13 @@ export class GridEngine<T = Record<string, unknown>> {
         choice('layout', ['compact', 'outline', 'tabular']);
         choice('grandTotalRow', ['top', 'bottom']);
         choice('grandTotalColumn', ['left', 'right']);
-        if (pv.heatMap === undefined || pv.heatMap === null) {
-          if (whole || pv.heatMap === null) delete next.heatMap;
-        } else if (isFlag(pv.heatMap)) next.heatMap = pv.heatMap;
-        else if (isRecord(pv.heatMap) && (pv.heatMap.scope === undefined || pv.heatMap.scope === 'table' || pv.heatMap.scope === 'column') && (pv.heatMap.colours === undefined || (Array.isArray(pv.heatMap.colours) && (pv.heatMap.colours.length === 2 || pv.heatMap.colours.length === 3) && pv.heatMap.colours.every((c) => typeof c === 'string')))) next.heatMap = cloneValue(pv.heatMap) as unknown as PivotHeatMap;
-        else drop('pivot.heatMap', 'not true or false, or colours and a scope');
+        for (const k of ['filterColumns', 'heatMap'] as const) {
+          const v = pv[k];
+          if (v === undefined || v === null) {
+            if (whole || v === null) delete next[k];
+          } else if (k === 'heatMap' ? isFlag(v) || isRecord(v) : Array.isArray(v)) next[k] = cloneValue(v) as never;
+          else drop(`pivot.${k}`, 'not a valid value');
+        }
         if (pv.defaultExpanded !== undefined) {
           if (isFlag(pv.defaultExpanded)) next.defaultExpanded = pv.defaultExpanded;
           else drop('pivot.defaultExpanded', 'not true or false');
@@ -4615,20 +4488,6 @@ export class GridEngine<T = Record<string, unknown>> {
           }
         } else if (whole) delete next.filters;
         this.#state.pivot = next;
-        pivotTouched = true;
-      }
-    }
-
-    if (snapshot.pivotLayouts !== undefined) {
-      if (!isRecord(snapshot.pivotLayouts)) drop('pivotLayouts', 'not an object');
-      else {
-        const layouts = new Map<string, SerializedPivotConfig>();
-        for (const [name, layout] of Object.entries(snapshot.pivotLayouts)) {
-          if (isRecord(layout)) layouts.set(name, cloneValue(layout) as unknown as SerializedPivotConfig);
-          else drop(`pivotLayouts.${name}`, 'not an object');
-        }
-        this.#pivotLayouts = layouts;
-        layoutsTouched = true;
       }
     }
 
@@ -4644,8 +4503,6 @@ export class GridEngine<T = Record<string, unknown>> {
       return { dropped };
     }
     this.#warnFilterProblems();
-    if (pivotTouched) this.#emitPivot('config');
-    else if (layoutsTouched) this.#emitPivot('layouts');
     return { dropped };
   }
 }

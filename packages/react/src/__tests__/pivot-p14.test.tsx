@@ -1,7 +1,7 @@
 import React, { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, describe, expect, it } from 'vitest';
-import { GridEngine, createEnterprisePipelineHook, getPivotRecords, type ColumnDef } from '@cobalt-grid/core';
+import { GridEngine, createEnterprisePipelineHook, getPivotLayoutNames, getPivotRecords, type ColumnDef } from '@cobalt-grid/core';
 import { PivotPanel, PivotRecordsDialog, PivotTreeMap } from '../index.js';
 import { layoutTreeMap, squarify } from '../components/pivotTreeMapLayout.js';
 
@@ -167,7 +167,7 @@ describe('7.204 saved layouts in the panel', () => {
     expect(save().disabled).toBe(true);
     typeInto(byLabel(el, 'Layout name') as HTMLInputElement, 'by region');
     click(save());
-    expect(engine.getPivotLayoutNames()).toEqual(['by region']);
+    expect(getPivotLayoutNames(engine)).toEqual(['by region']);
     act(() => engine.setPivot({ rowGroupColumns: ['country'], layout: 'tabular' }));
     const picker = byLabel(el, 'Saved layouts') as HTMLSelectElement;
     expect(picker.value).toBe('by region');
@@ -175,7 +175,7 @@ describe('7.204 saved layouts in the panel', () => {
     expect(engine.getState().pivot.rowGroupColumns).toEqual(['region']);
     expect(engine.getState().pivot.layout).toBe('compact');
     click(Array.from(el.querySelectorAll('button')).find((b) => b.textContent === 'Delete') as HTMLElement);
-    expect(engine.getPivotLayoutNames()).toEqual([]);
+    expect(getPivotLayoutNames(engine)).toEqual([]);
   });
 });
 
