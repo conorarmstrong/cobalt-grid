@@ -3728,7 +3728,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
               )}
             </div>
           )}
-          {sheet.lib && props.overlays?.length ? <sheet.lib.AnchoredOverlays<T> overlays={props.overlays} rows={state.visibleRows} columns={state.visibleColumns} /> : null}
+          {sheet.lib && props.overlays?.length ? <sheet.lib.AnchoredOverlays<T> overlays={props.overlays} rows={state.visibleRows} columns={state.visibleColumns} layout={layout} rowRange={rowRange} /> : null}
         </div>
         {sideBarEnd}
         {ex?.main}

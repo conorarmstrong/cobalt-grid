@@ -19,9 +19,24 @@ const same = (a: Place | undefined, b: Place | undefined): boolean =>
 
 /**
  * Draws each overlay against the cells it names. It reads where the cells are on screen, so it needs no
- * help from sorting, filtering or resizing: it measures again after every draw and on scroll.
+ * help from sorting, filtering or resizing. It measures again when the overlays, the rows, the columns, the drawn
+ * row range or the column layout change, and on scroll and resize.
  */
-export function AnchoredOverlays<T>({ overlays, rows, columns }: { overlays: GridOverlay[]; rows: GridRow<T>[]; columns: ColumnDef<T>[] }) {
+export function AnchoredOverlays<T>({
+  overlays,
+  rows,
+  columns,
+  layout,
+  rowRange,
+}: {
+  overlays: GridOverlay[];
+  rows: GridRow<T>[];
+  columns: ColumnDef<T>[];
+  /** The grid's column layout. A new one means widths, order or pinning changed. */
+  layout?: unknown;
+  /** The rows drawn. A new one means the window moved or the rows were measured again. */
+  rowRange?: unknown;
+}) {
   const host = useRef<HTMLDivElement>(null);
   const [places, setPlaces] = useState<Map<string, Place>>(new Map());
   const latest = useRef({ overlays, rows, columns });
@@ -79,8 +94,8 @@ export function AnchoredOverlays<T>({ overlays, rows, columns }: { overlays: Gri
     });
   }, []);
 
-  // After every draw: sorting, filtering, resizing and moving columns all draw again
-  useIsomorphicLayoutEffect(measure);
+  // Sorting, filtering, resizing and moving columns change the rows, the columns or the layout
+  useIsomorphicLayoutEffect(measure, [measure, overlays, rows, columns, layout, rowRange]);
 
   // An overlay that would leave the grid's viewport at an edge goes to the other side: below to above, above to below,
   // and from the start of its cells to their end. It stays where it was when the other side has less room.
