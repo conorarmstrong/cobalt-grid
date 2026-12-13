@@ -39,6 +39,8 @@ function cellsOf<T>(env: ModelEnv<T>, row: GridRow<T>, ri: number, kind: 'data' 
     const m = buildCellModel(env, row, ri, ci, kind, pinned);
     if (span && (span.colSpan > 1 || span.rowSpan > 1)) {
       m.span = { colSpan: span.colSpan, rowSpan: span.rowSpan };
+      if (span.colSpan > 1) m.attrs['aria-colspan'] = String(span.colSpan);
+      if (span.rowSpan > 1) m.attrs['aria-rowspan'] = String(span.rowSpan);
       let width = layout.widths[ci];
       for (let s = 1; s < span.colSpan; s++) width += layout.widths[ci + s] ?? 0;
       m.style.width = width;

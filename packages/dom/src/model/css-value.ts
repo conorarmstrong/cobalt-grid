@@ -5,7 +5,8 @@ const UNITLESS = new Set(['order', 'z-index', 'opacity', 'flex', 'flex-grow', 'f
 export function cssValue(name: string, v: string | number | null | undefined): string | null {
   if (v === null || v === undefined || v === '') return null;
   if (typeof v === 'number') return UNITLESS.has(name) || name.startsWith('--') ? String(v) : `${v}px`;
-  return v;
+  // A value that could end the declaration is dropped, so app text cannot add declarations to the style
+  return /[;{}]/.test(v) ? null : v;
 }
 
 /** The text of one attribute value. False, null and undefined drop the attribute. True is an empty attribute. */

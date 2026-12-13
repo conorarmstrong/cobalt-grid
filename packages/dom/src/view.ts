@@ -192,7 +192,7 @@ export function createGridView<T>(host: HTMLElement, input: GridViewInput<T>): G
   /** How many rows are frozen, and how tall they are together, as of the last frame */
   let frozenCount = 0;
   let frozenHeight = 0;
-  const held = new Map<RowId, Set<string>>();
+  const held = new Map<RowId, Map<string, number>>();
   const subscribers = new Set<(v: ViewportSnapshot) => void>();
   const hostPrev = { attrs: {} as Record<string, string | null>, style: {} as Record<string, string> };
   const headerPrev = { style: {} as Record<string, string> };
@@ -465,6 +465,8 @@ export function createGridView<T>(host: HTMLElement, input: GridViewInput<T>): G
         order.push(rec);
         used.add(rec);
       }
+      // A placeholder for a row that has left the window is not kept
+      if (placeholders.size > 0) for (const k of placeholders.keys()) if (k < range.startIndex || k > range.endIndex) placeholders.delete(k);
       // Rows held by the active cell, an editor or `keepAlive` stay drawn outside the window. A part does it, which a grid that needs no holds never loads.
       const keepers = late.keepAlive && opts.keepRows !== false ? late.keepAlive.keepers(state, rowCount, held) : null;
       let extra = false;
@@ -683,7 +685,6 @@ export function createGridView<T>(host: HTMLElement, input: GridViewInput<T>): G
       rec.stamp = stamp;
       const virt = engine.getVirtualizer();
       bindFastRow(rec, row, ri, fast, pcx, virt.getRowOffset(ri) - menv.scale.rebase, virt.getRowHeight(ri), alignOf);
-      for (const h of hooks) h.patchRow?.(rec, rec.model);
       return;
     }
     const S = late.slow;
@@ -739,7 +740,7 @@ export function createGridView<T>(host: HTMLElement, input: GridViewInput<T>): G
       if (rows.length > 0) askLate('pinned');
       return;
     }
-    P.bindPinned({ doc, slots, pool: pinnedPool, epoch, pcx: patchContext(true), needsOrder, applyOrder, bottomHost: opts.bottomExtras ? bottomHost : undefined }, menv, zone, rows, container);
+    P.bindPinned({ doc, slots, pool: pinnedPool, epoch, pcx: patchContext(true), needsOrder, applyOrder, bottomHost: opts.bottomExtras ? bottomHost : undefined, rowVersion: opts.rowVersion }, menv, zone, rows, container);
     void state;
   }
 
@@ -1062,7 +1063,7 @@ export function createGridView<T>(host: HTMLElement, input: GridViewInput<T>): G
 
   rebuildHooks();
   // The parts a grid is likely to need are asked for once the first frame is drawn
-  if (!late.slow || !late.geometry) latePreload('slow', 'geometry');
+  if (!late.slow || !late.geometry || !late.events) latePreload('slow', 'geometry', 'events');
   // The first paint reads the chrome after it has been attached, so a second one may follow at once
   if (shell === 1) paint();
   else for (let i = 0; i < 3 && dirty && !destroyed; i++) paint();

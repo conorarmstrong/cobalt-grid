@@ -217,7 +217,7 @@ export function bindFastRow<T>(rec: RowRec<T>, row: GridRow<T>, ri: number, f: F
   const centre: HTMLElement[] = [];
   const right: HTMLElement[] = [];
   const trail: HTMLElement[] = [];
-  const wanted = cx.slots ? new Map<string, { model: CellModel; kind: CellSlot<T>['kind']; host: HTMLElement }>() : new Map<string, { model: CellModel; kind: CellSlot<T>['kind']; host: HTMLElement }>();
+  const wanted = new Map<string, { model: CellModel; kind: CellSlot<T>['kind']; host: HTMLElement }>();
 
   const runs = slotRuns(rec, cx.doc);
   const model = (m: CellModel, utility: boolean) => {

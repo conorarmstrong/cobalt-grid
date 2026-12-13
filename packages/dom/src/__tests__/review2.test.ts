@@ -152,4 +152,41 @@ describe('review 2: dom', () => {
     expect(tries).toBe(2);
     err.mockRestore();
   });
+
+  it('a style value that could end the declaration is dropped', async () => {
+    const { cssValue } = await import('../model/css-value.js');
+    expect(cssValue('color', 'red')).toBe('red');
+    expect(cssValue('color', 'red; position: fixed')).toBeNull();
+    expect(cssValue('--cg-badge-color', 'red}')).toBeNull();
+  });
+
+  it('a hold taken twice for one reason lasts until both are released', async () => {
+    const { keepAlive } = await import('../late/keep-alive.js');
+    const held = new Map<string | number, Map<string, number>>();
+    const a = keepAlive.hold(held, 1, 'drag', () => undefined);
+    const b = keepAlive.hold(held, 1, 'drag', () => undefined);
+    a();
+    a();
+    expect(held.has(1)).toBe(true);
+    b();
+    expect(held.has(1)).toBe(false);
+  });
+
+  it('a pinned row draws again when its version changes', () => {
+    let version = 1;
+    const engine = fakeEngine(rows(5), COLS, { pinnedTopRows: [{ id: 'top', name: 'Top', qty: 1, team: 'T' }] } as never);
+    const host = document.createElement('div');
+    document.body.appendChild(host);
+    const env = testEnv();
+    const view = createGridView<Rec>(host, {
+      engine, options: defaultViewOptions<Rec>({ rowVersion: () => version }), listen: false, callbacks: { editDeps: () => ({}) as never, clipboard: () => ({}) as never }, features: [], editors: [], gestures: [], keyHandlers: [], adoptCss: () => undefined, env,
+    });
+    live.push(() => view.destroy());
+    const top = () => host.querySelector('.cg-row-pinned-top .cg-cell')?.textContent;
+    expect(top()).toBe('Top');
+    engine.getState().pinnedTopRows[0].data.name = 'Changed';
+    version = 2;
+    view.invalidate(0 as never);
+    expect(top()).toBe('Changed');
+  });
 });

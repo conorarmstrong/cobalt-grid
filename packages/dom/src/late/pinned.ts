@@ -20,6 +20,8 @@ export interface PinnedCtx<T> {
   pcx: PatchContext<T>;
   needsOrder(m: RowModel, pcx: PatchContext<T>): boolean;
   applyOrder(m: RowModel, rec: RowRec<T>, layout: ModelEnv<T>['layout']): void;
+  /** The app's version of a row, which draws it again when it changes */
+  rowVersion?: (row: GridRow<T>) => number;
   /** The host after the pinned bottom rows, when the adapter draws there */
   bottomHost?: HTMLElement;
 }
@@ -38,7 +40,9 @@ function bindPinned<T>(cx: PinnedCtx<T>, menv: ModelEnv<T>, zone: RowZone, rows:
       pool.set(key, rec);
     }
     const stamp = `${cx.epoch}${SEP}${menv.colStart}${SEP}${menv.colEnd}${SEP}${menv.layout.totalWidth}${SEP}${i}`;
-    if (rec.row !== row || rec.stamp !== stamp || rec.model === null) {
+    const version = cx.rowVersion ? cx.rowVersion(row) : 0;
+    if (rec.row !== row || rec.stamp !== stamp || rec.model === null || rec.version !== version) {
+      rec.version = version;
       const m = slow.buildRowModel(menv, row, i, zone);
       if (cx.needsOrder(m, pcx)) cx.applyOrder(m, rec, menv.layout);
       rec.ri = i;

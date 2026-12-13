@@ -33,6 +33,13 @@ describe('spans', () => {
     expect(row.cells[0].span).toEqual({ colSpan: 2, rowSpan: 1 });
   });
 
+  it('says the span to assistive technology', () => {
+    const rows = build();
+    expect(rows[0].cells[0].attrs['aria-colspan']).toBe('2');
+    expect(rows[0].cells[0].attrs['aria-rowspan']).toBeUndefined();
+    expect(rows[1].cells.find((c) => c.colKey === 'c')!.attrs['aria-rowspan']).toBe('2');
+  });
+
   it('draws a cell that spans rows at the height of its rows', () => {
     const rows = build();
     const origin = rows[1].cells.find((c) => c.colKey === 'c')!;
