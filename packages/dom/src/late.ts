@@ -10,7 +10,7 @@ import type { ZoomPath } from './late/zoom.js';
 /**
  * The parts of the view that only some grids use. Each is its own module, so an adapter that cares about its first load (the element) holds
  * only the view's core, and the part comes in the first time a grid needs it. An adapter that wants everything at once imports
- * `@cobalt-grid/dom/late-all` once, which registers every part before the first paint, as the React body does.
+ * `@cobalt-grid/dom/late-all` once, which registers every part before the first paint, as an adapter that draws synchronously does.
  *
  * - slow: the model path of a row, for what the quick path leaves out: boxes, utility cells, framework content, hooks, validation and change marks
  * - features: installing the render features and the gestures an adapter passes, which an adapter with none never needs

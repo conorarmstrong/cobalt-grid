@@ -1,5 +1,5 @@
-// Importing this registers every part of the view before the first paint, so nothing loads later. The React body does it, since it
-// draws synchronously. The element leaves it out and takes the parts as it needs them. See `late.ts`.
+// Importing this registers every part of the view before the first paint, so nothing loads later. An adapter that draws synchronously does it, as
+// React does. The element leaves it out and takes the parts as it needs them. See `late.ts`.
 import './late/blocks.js';
 import './late/events.js';
 import './late/features.js';

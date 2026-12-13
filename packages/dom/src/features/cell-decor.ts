@@ -3,7 +3,7 @@ import { Dirty } from '../contracts/view.js';
 import { isInteractive, kebab } from './cell-nodes.js';
 
 // What an app adds to a cell from its column or from the sheet tools: the column's `cellClass`, `cellStyle` and `tooltip`, the style
-// of conditional formats, and the note of a cell. The grid's own classes and style win over the app's, as they do in the React body.
+// of conditional formats, and the note of a cell. The grid's own classes and style win over the app's.
 
 type Decor = { cellClass?: string | ((value: unknown, row: unknown) => string); cellStyle?: (value: unknown, row: unknown) => Record<string, string | number> | undefined; tooltip?: (value: unknown, row: unknown) => string | undefined };
 

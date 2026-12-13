@@ -51,7 +51,7 @@ export interface BlocksCtx<T> {
 
 /**
  * Draws the frozen rows in their block under the header, and the sticky group rows and totals in theirs. Their rows are bound as the
- * body's are, from the top of the block, and the containers are put after the rows in the order the React body keeps them.
+ * body's are, from the top of the block, and the containers are put after the rows in the order the body keeps them.
  * Returns the frozen rows.
  */
 function draw<T>(c: BlocksCtx<T>): Array<RowRec<T>> {

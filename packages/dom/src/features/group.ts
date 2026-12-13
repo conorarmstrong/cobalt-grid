@@ -49,7 +49,7 @@ export function groupOverlay<T>(o: ViewOptions<T>, row: GridRow<T>, inset: numbe
   };
 }
 
-/** Group rows, totals rows and the levels of the rows under them. Draws what the React body draws for them. */
+/** Group rows, totals rows and the levels of the rows under them. Draws them as the body does. */
 export const groupFeature = <T>(): RenderFeature<T> => ({
   id: 'groupRows',
   part: 'rows',
