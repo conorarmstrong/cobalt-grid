@@ -63,7 +63,9 @@ export function fakeView<T>(engine: GridEngine<T>, layout: FakeLayout): FakeView
   const dom: ViewDom = {
     viewport: root,
     header: doc.createElement('div'),
+    headerHost: doc.createElement('div'),
     body: doc.createElement('div'),
+    bottom: doc.createElement('div'),
     rows: doc.createElement('div'),
     bodyLayer: doc.createElement('div'),
     viewportLayer: doc.createElement('div'),
@@ -99,6 +101,7 @@ export function fakeView<T>(engine: GridEngine<T>, layout: FakeLayout): FakeView
         height: layout.height,
         bodyHeight: bodyHeight(),
         headerHeight: head,
+        bottomHeight: 0,
         rowStart: Math.max(0, virt().getRowIndexAtOffset(sc.virtualTop)),
         rowEnd: Math.min(rows().length - 1, virt().getRowIndexAtOffset(sc.virtualTop + bodyHeight())),
         colStart: pinned,

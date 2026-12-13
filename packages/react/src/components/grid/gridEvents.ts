@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { ColumnDef, GridRow, GridState } from '@cobalt-grid/core';
 import type { CobaltGridApi } from '../CobaltGrid.js';
 
@@ -94,8 +94,14 @@ export function useGridEvents<T>(options: Options<T>): void {
     headerContext: Boolean(h.onHeaderContextMenu),
   };
 
+  const onViewport = useRef<HTMLElement | null>(null);
+  const onHeader = useRef<HTMLElement | null>(null);
+  const [swaps, setSwaps] = useState(0);
+
   useEffect(() => {
     const viewport = opts.current.viewportRef.current;
+    onViewport.current = viewport;
+    onHeader.current = opts.current.headerRef.current;
     if (!viewport) return;
     const cleanups: Array<() => void> = [];
     const listen = (el: HTMLElement, type: string, fn: (e: never) => void) => {
@@ -206,5 +212,11 @@ export function useGridEvents<T>(options: Options<T>): void {
 
     return () => cleanups.forEach((fn) => fn());
     // The booleans are the triggers. Everything else is read when an event fires.
-  }, [has.click, has.dblclick, has.contextmenu, has.keydown, has.hover, has.headerClick, has.headerContext, options.headerMounted]);
+  }, [has.click, has.dblclick, has.contextmenu, has.keydown, has.hover, has.headerClick, has.headerContext, options.headerMounted, swaps]);
+
+  // The shared body makes its own viewport and header elements, and after hydration swaps them. The listeners go on the new ones.
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- it runs on every commit on purpose: it asks only whether an element was swapped
+  useEffect(() => {
+    if (opts.current.viewportRef.current !== onViewport.current || opts.current.headerRef.current !== onHeader.current) setSwaps((n) => n + 1);
+  });
 }

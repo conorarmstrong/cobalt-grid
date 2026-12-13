@@ -756,6 +756,45 @@ interface FlashEntry {
 
 // ==================== ROW ====================
 
+/**
+ * The editor of one cell: the app's `cellEditor`, the search or extra editors, or the default input, inside its pop-up or dialog when
+ * the column asks for one. The row draws it in the editing cell. The shared body draws it through the cell bridge.
+ */
+export function renderCellEditor<T>(ctx: RowContext<T>, row: GridRowModel<T>, col: ColumnDef<T>, rowIndex: number, ci: number): React.ReactNode {
+  const reactCol = col as CobaltGridColumn<T>;
+  const params: CellEditorParams<T> = {
+    value: ctx.getEditValue(rowIndex, ci),
+    initialText: ctx.editInitialText,
+    row,
+    column: rowColumn(col, row),
+    commit: (v, move) => ctx.commitEdit(rowIndex, ci, v, move ?? null),
+    cancel: ctx.cancelEdit,
+    assist: col.formulas === false ? undefined : ctx.formulaAssist,
+    context: ctx.context,
+    ...ctx.editorExtras?.(row, col),
+  };
+  const editorNode = reactCol.cellEditor ? (
+    reactCol.cellEditor(params)
+  ) : col.searchable || col.loadOptions ? (
+    <LazyEditor part={searchPart} pick={pickSearchEditor} params={params as CellEditorParams<unknown>} t={ctx.t} />
+  ) : reactCol.editor || reactCol.longText ? (
+    <LazyEditor part={editorsPart} pick={pickExtraEditor} params={params as CellEditorParams<unknown>} t={ctx.t} />
+  ) : (
+    <DefaultCellEditor params={params} />
+  );
+  // A pop-up or dialog holds the editor outside the cell. Row editing keeps every editor in its cell.
+  return (
+    (reactCol.editorPlacement === 'popup' || reactCol.editorPlacement === 'dialog') && !params.rowMode ? (
+      <LazyEditor part={editorsPart} pick={pickPlacedEditor} params={params as CellEditorParams<unknown>} t={ctx.t}>
+        {editorNode}
+      </LazyEditor>
+    ) : (
+      editorNode
+    )
+  );
+
+}
+
 function GridRowInner<T>(props: GridRowProps<T>) {
   const {
     row,
@@ -1011,36 +1050,7 @@ function GridRowInner<T>(props: GridRowProps<T>) {
     let content: React.ReactNode;
     if (isEditing) {
       cls += ' cg-cell-editing';
-      const reactCol = col as CobaltGridColumn<T>;
-      const params: CellEditorParams<T> = {
-        value: ctx.getEditValue(rowIndex, ci),
-        initialText: ctx.editInitialText,
-        row,
-        column: rowColumn(col, row),
-        commit: (v, move) => ctx.commitEdit(rowIndex, ci, v, move ?? null),
-        cancel: ctx.cancelEdit,
-        assist: col.formulas === false ? undefined : ctx.formulaAssist,
-        context: ctx.context,
-        ...ctx.editorExtras?.(row, col),
-      };
-      const editorNode = reactCol.cellEditor ? (
-        reactCol.cellEditor(params)
-      ) : col.searchable || col.loadOptions ? (
-        <LazyEditor part={searchPart} pick={pickSearchEditor} params={params as CellEditorParams<unknown>} t={ctx.t} />
-      ) : reactCol.editor || reactCol.longText ? (
-        <LazyEditor part={editorsPart} pick={pickExtraEditor} params={params as CellEditorParams<unknown>} t={ctx.t} />
-      ) : (
-        <DefaultCellEditor params={params} />
-      );
-      // A pop-up or dialog holds the editor outside the cell. Row editing keeps every editor in its cell.
-      content =
-        (reactCol.editorPlacement === 'popup' || reactCol.editorPlacement === 'dialog') && !params.rowMode ? (
-          <LazyEditor part={editorsPart} pick={pickPlacedEditor} params={params as CellEditorParams<unknown>} t={ctx.t}>
-            {editorNode}
-          </LazyEditor>
-        ) : (
-          editorNode
-        );
+      content = renderCellEditor(ctx, row, col, rowIndex, ci);
     } else {
       const formatted = loading ? FORMULA_LOADING : formatCellValue(value, row, col);
       const reactCol = col as CobaltGridColumn<T>;

@@ -1,11 +1,11 @@
 import type { ColumnDef, ColumnKey, GridEngine, GridRow, RowId } from '@cobalt-grid/core';
 import type { ClipboardKeyHandlers, EditRules, EditSessionDeps, KeyContext as CoreKeyContext, KeyHandler as CoreKeyHandler } from '@cobalt-grid/core/internal';
-import type { RowScale } from '../layout.js';
+import type { ColumnLayout, RowScale } from '../layout.js';
 import type { EditorRef, EditorSpec } from './editor.js';
 import type { CssPartName, FeatureRef, RenderFeature } from './feature.js';
 import type { GestureRef, GestureSpec } from './gesture.js';
 import type { CellParams } from './model.js';
-import type { GridSlotHost } from './slots.js';
+import type { BodySlotHost } from './slots.js';
 
 /** Dirty bits. One frame clears all of them. */
 export const Dirty = {
@@ -86,17 +86,49 @@ export interface FeatureViewOptions<T> {
   find?: { query: string; current?: { rowId: RowId; colKey: ColumnKey } } | null;
   remoteCursors?: ReadonlyArray<{ id: string; name: string; color: string; cell?: { rowId: RowId; colKey: ColumnKey } }>;
   cardView?: boolean | Record<string, unknown>;
+  /** The handle at the corner of the last range: 'fill' drags a fill, 'range' grows the range. False for none. Drawn by the view, worked by the gestures. */
+  fillHandle?: 'fill' | 'range' | false;
   /** Anything a feature needs that has no typed key yet. Not for adapters to rely on. */
   extra?: Readonly<Record<string, unknown>>;
 }
 
-export type ViewOptions<T> = CoreViewOptions & FeatureViewOptions<T>;
+/**
+ * What an adapter hands the host element and the layout. Added in step 4, append-only like the others.
+ */
+export interface HostViewOptions<T> {
+  /** The column layout, when the adapter has computed it already (React does, for its header). The view computes its own otherwise. */
+  layout?: ColumnLayout<T>;
+  /** The size to draw at until the host is measured, and where it has no layout (a server, jsdom). Default 960 by 420. */
+  initialSize?: { width: number; height: number };
+  /** Attributes the adapter wants on the host: aria-busy, data-cg-previous, a test id. The view owns every other attribute. */
+  hostAttrs?: Readonly<Record<string, string | undefined>>;
+  /** aria-activedescendant when something other than the active cell holds it, such as header focus */
+  activeDescendant?: string | null;
+  /** The value a cell shows, when the adapter evaluates more than the row holds (formulas). It gets the row and column index. */
+  cellValue?: (ri: number, ci: number) => unknown;
+  /** A number that changes when something the adapter evaluates in the row may have, such as a formula result. The view asks on every update, and draws again the rows whose number changed. */
+  rowVersion?: (row: GridRow<T>) => number;
+  /** Optimistic changes not yet accepted by a server, and the reasons for rejected ones. Given a row only, it answers for the row. */
+  change?: (row: GridRow<T>, col?: ColumnDef<T>) => CellChange | undefined;
+  /** Inline custom properties for .cg-header: the header row heights */
+  headerStyle?: Readonly<Record<string, string>>;
+}
+
+/** What the view draws of a change: the pending marks, a rejection and a change made elsewhere */
+export interface CellChange {
+  pending: boolean;
+  held?: boolean;
+  rejection?: { message: string };
+  elsewhere?: boolean;
+}
+
+export type ViewOptions<T> = CoreViewOptions & FeatureViewOptions<T> & HostViewOptions<T>;
 
 export interface GridViewInput<T> {
   engine: GridEngine<T>;
   options: ViewOptions<T>;
   /** Framework content. React: portals. Element: mountCell. */
-  slots?: GridSlotHost<T>;
+  slots?: BodySlotHost<T>;
   /** DOM-level renderer, the element's contract: a string, a Node or null. Checked after `slots.wantsCell()`. */
   renderCell?: (p: CellParams<T>) => string | Node | null;
   /** Where popups and dialogs go. document.body by default. The element passes its shadow root. */
@@ -134,6 +166,8 @@ export interface ViewportSnapshot {
   height: number;
   bodyHeight: number;
   headerHeight: number;
+  /** Height of the pinned bottom rows */
+  bottomHeight: number;
   /** Inclusive row range drawn, overscan included */
   rowStart: number;
   rowEnd: number;
@@ -149,7 +183,7 @@ export interface ViewportSnapshot {
 
 export type HitPart =
   | 'cell' | 'fillHandle' | 'expand' | 'rowDragHandle' | 'rowResizeEdge' | 'rowSelect' | 'rowNumber'
-  | 'copyButton' | 'editor' | 'slotContent' | 'detail' | 'fullWidth' | 'empty';
+  | 'copyButton' | 'editor' | 'slotContent' | 'detail' | 'fullWidth' | 'empty' | 'cellCheckbox';
 
 export interface CellHit {
   zone: 'body' | 'pinnedTop' | 'pinnedBottom' | 'band';
@@ -182,8 +216,12 @@ export interface ViewDom {
   viewport: HTMLElement;
   /** .cg-header */
   header: HTMLElement;
+  /** A host inside .cg-header that takes no box (display: contents), before its pinned rows. An adapter draws the header into it. */
+  headerHost: HTMLElement;
   /** .cg-body */
   body: HTMLElement;
+  /** .cg-pinned-rows-bottom. In the host only while the grid has pinned bottom rows. */
+  bottom: HTMLElement;
   /** .cg-body-rows */
   rows: HTMLElement;
   /** An absolutely positioned layer over the body that scrolls with it, for range edges, drop marks and handles */

@@ -341,16 +341,19 @@ function report(env) {
 }
 
 if (args.includes('--wide')) {
-  const { runWide, reportWide } = await import('./wide-bench.mjs');
+  const { runWide, reportWide, reportBody } = await import('./wide-bench.mjs');
   const browsersArg = args.find((a) => a.startsWith('--browsers='));
   const runsArg = args.find((a) => a.startsWith('--runs='));
+  const implsArg = args.find((a) => a.startsWith('--impls='));
   const results = await runWide({
+    ...(implsArg ? { impls: implsArg.slice('--impls='.length).split(',') } : {}),
     browsers: browsersArg ? browsersArg.slice('--browsers='.length).split(',') : ['chromium'],
     quick: QUICK,
     ...(runsArg ? { runs: Number(runsArg.slice('--runs='.length)) } : {}),
     json: JSON_OUT,
   });
   if (JSON_OUT) console.log(JSON.stringify({ env: { cpu: os.cpus()[0].model, platform: `${os.platform()} ${os.arch()}`, node: process.version }, results }, null, 2));
+  else if (implsArg) reportBody(results);
   else reportWide(results);
   process.exit(0);
 }

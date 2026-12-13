@@ -1,0 +1,252 @@
+import type { GridRow } from '@cobalt-grid/core';
+import type { CellModel, CellParams, PoolRow, RowKind, RowModel } from '../contracts/model.js';
+import type { BodySlotHost, CellSlot, SlotRow } from '../contracts/slots.js';
+import { cssValue } from '../model/css-value.js';
+import { createCellRec, patchCell, type CellRec } from './cell-patch.js';
+import type { FastCell } from './fast-row.js';
+import { make, syncAttrs, syncOrdered, syncStyle } from './dom-util.js';
+
+/** Most idle cell elements a row keeps for reuse */
+export const MAX_FREE_CELLS = 24;
+
+/** The framework content of one pool row. The host elements are the portal targets. */
+class SlotRowImpl<T> implements SlotRow<T> {
+  readonly cells = new Map<string, CellSlot<T>>();
+  pinnedHost: HTMLElement | null = null;
+  version = 0;
+  epoch = -1;
+  constructor(
+    readonly id: string,
+    readonly rowKind: RowKind,
+    readonly host: HTMLElement
+  ) {}
+}
+
+/**
+ * One recycled row element and what the writer remembers of it. It is what the pool, the feature hooks and the slot host see
+ * as a `PoolRow`. The cells are kept by key between binds, so a bind writes only differences.
+ */
+export class RowRec<T> implements PoolRow {
+  readonly el: HTMLElement;
+  readonly center: HTMLElement;
+  model: RowModel;
+  cls = '';
+  attrs: Record<string, string | null> = {};
+  style: Record<string, string> = {};
+  centerWidth = '';
+  centerOrder = '';
+  readonly cells = new Map<string, CellRec>();
+  readonly free: CellRec[] = [];
+  /** Plain text cells the fast path writes, by column index, and the idle ones kept for reuse */
+  readonly fast = new Map<number, FastCell>();
+  readonly freeFast: FastCell[] = [];
+  /** Counts the binds of the fast path, so a cell that was not visited in one can be told from those that were */
+  gen = 0;
+  /** What the fast path last wrote to the row's own style */
+  h = -1;
+  t = Number.NaN;
+  w = -1;
+  slotRow: SlotRowImpl<T> | null = null;
+  /** The index and row this element shows, and the frame stamp it was written at. `bound` is false while it is out of the window. */
+  ri = -1;
+  row: GridRow<T> | null = null;
+  stamp = '';
+  /** What `rowVersion` said when the row was written */
+  version = 0;
+  bound = false;
+  /** A hold put on by `keepAlive`, the active cell or an editor */
+  keep = false;
+  /** True once a bind has written the row, by either path */
+  written = false;
+  constructor(
+    doc: Document,
+    readonly slotId: string,
+    readonly kind: RowKind
+  ) {
+    this.el = make(doc, 'div', 'cg-row', { role: 'row' });
+    this.center = make(doc, 'div', 'cg-center');
+    this.el.appendChild(this.center);
+    this.model = null as unknown as RowModel;
+  }
+}
+
+export interface PatchContext<T> {
+  doc: Document;
+  slots: BodySlotHost<T> | undefined;
+  /** The params a framework cell is drawn from */
+  paramsOf(row: GridRow<T>, ri: number, ci: number): CellParams<T>;
+  /** Pinned rows have no `data-ri`, `aria-rowindex` or `top`, as in the React grid */
+  pinnedZone: boolean;
+  /** Bumped when the slot host or the renderer changed, so every framework cell runs its renderer again */
+  slotEpoch: number;
+  /** The editing cell of this column is drawn by the framework */
+  editorSlot(ci: number): boolean;
+}
+
+/**
+ * Writes a row model into its element. A row whose key is the same writes nothing, apart from the framework cells' params, which the
+ * key does not hold. Plain cells are kept by key and written with `patchCell`. Framework cells get no element here: they are recorded in
+ * the row's `SlotRow`, and the slot host draws them.
+ */
+export function patchRowRec<T>(rec: RowRec<T>, m: RowModel, row: GridRow<T>, cx: PatchContext<T>): void {
+  const same = rec.model !== null && rec.model.key === m.key;
+  rec.model = m;
+  rec.written = true;
+  if (same && !rec.slotRow && !hasSlot(m, cx.slots)) return;
+  if (!same) writeShell(rec, m, cx);
+  // Plain cells and the cell lists of each container, in DOM order
+  const lead: HTMLElement[] = [];
+  const left: HTMLElement[] = [];
+  const centre: HTMLElement[] = [];
+  const right: HTMLElement[] = [];
+  const trail: HTMLElement[] = [];
+  const live = new Set<string>();
+  const wanted = new Map<string, { model: CellModel; kind: CellSlot<T>['kind'] }>();
+
+  const place = (c: CellModel, utility: boolean) => {
+    const key = utility ? `u${c.utility}` : `c${c.ci}`;
+    if (c.content.kind === 'slot') {
+      wanted.set(key, { model: c, kind: 'cell' });
+      return;
+    }
+    if (c.content.kind === 'editor' && cx.editorSlot(c.ci)) {
+      wanted.set(`editor:${c.colKey}`, { model: c, kind: 'editor' });
+      return;
+    }
+    let cr = rec.cells.get(key);
+    if (!cr) {
+      cr = rec.free.pop() ?? createCellRec(cx.doc);
+      cr.model = null;
+      rec.cells.set(key, cr);
+    }
+    patchCell(cr, c);
+    live.add(key);
+    const list = c.zone === 'left' ? (utility ? lead : left) : c.zone === 'right' ? (utility ? trail : right) : centre;
+    list.push(cr.el);
+  };
+  for (const c of m.utility) place(c, true);
+  for (const c of m.cells) place(c, false);
+  if (same && rec.cells.size === live.size) {
+    // Nothing about the plain cells changed, only the framework cells may have
+    syncSlotRow(rec, wanted, row, cx);
+    return;
+  }
+  for (const [key, cr] of rec.cells) {
+    if (live.has(key)) continue;
+    rec.cells.delete(key);
+    if (rec.free.length < MAX_FREE_CELLS) rec.free.push(cr);
+  }
+  syncSlotRow(rec, wanted, row, cx);
+  if (rec.slotRow) centre.push(rec.slotRow.host);
+  const rowKids: HTMLElement[] = [...lead, ...left, rec.center, ...right, ...trail];
+  if (rec.slotRow?.pinnedHost) rowKids.push(rec.slotRow.pinnedHost);
+  syncOrdered(rec.center, centre);
+  syncOrdered(rec.el, rowKids);
+}
+
+function hasSlot<T>(m: RowModel, slots: BodySlotHost<T> | undefined): boolean {
+  if (!slots) return false;
+  for (const c of m.cells) if (c.content.kind === 'slot' || c.content.kind === 'editor') return true;
+  return false;
+}
+
+/** The row element's own class, attributes and style, and the width of the centre */
+function writeShell<T>(rec: RowRec<T>, m: RowModel, cx: PatchContext<T>): void {
+  const { el } = rec;
+  const cls = m.cls.join(' ');
+  if (rec.cls !== cls) {
+    el.className = cls;
+    rec.cls = cls;
+  }
+  const attrs: Record<string, string | null> = { role: 'row' };
+  if (!cx.pinnedZone) attrs['aria-rowindex'] = String(m.ariaRowIndex);
+  for (const k of Object.keys(m.attrs)) {
+    if (cx.pinnedZone && k === 'data-ri') continue;
+    attrs[k] = m.attrs[k] ?? null;
+  }
+  syncAttrs(el, attrs, rec.attrs);
+  const style: Record<string, string> = {};
+  for (const k of Object.keys(m.style)) {
+    if (cx.pinnedZone && k === 'top') continue;
+    const v = cssValue(k, m.style[k]);
+    if (v !== null) style[k] = v;
+  }
+  syncStyle(el, style, rec.style);
+  const w = `${m.centerWidth}px`;
+  if (rec.centerWidth !== w) {
+    rec.center.style.width = w;
+    rec.centerWidth = w;
+  }
+}
+
+/** Keeps the row's `SlotRow` in step with the framework cells of the model, and tells the slot host what changed */
+export function syncSlotRow<T>(rec: RowRec<T>, wanted: Map<string, { model: CellModel; kind: CellSlot<T>['kind'] }>, row: GridRow<T>, cx: PatchContext<T>): void {
+  const slots = cx.slots;
+  if (!slots) return;
+  if (wanted.size === 0 && !rec.slotRow) return;
+  let sr = rec.slotRow;
+  const changed = new Set<string>();
+  let fresh = false;
+  if (!sr) {
+    sr = new SlotRowImpl<T>(rec.slotId, rec.kind, make(cx.doc, 'div', 'cg-row-slots'));
+    sr.host.style.display = 'contents';
+    rec.slotRow = sr;
+    fresh = true;
+  }
+  for (const [key, { model, kind }] of wanted) {
+    const params = cx.paramsOf(row, rec.ri, model.ci);
+    const have = sr.cells.get(key);
+    if (!have) {
+      sr.cells.set(key, { key, kind, model, params, paramsRev: 1, modelRev: 1 });
+      changed.add(key);
+      if (model.zone !== 'center' && !sr.pinnedHost) {
+        sr.pinnedHost = make(cx.doc, 'div', 'cg-row-slots-pinned');
+        sr.pinnedHost.style.display = 'contents';
+        rec.el.appendChild(sr.pinnedHost);
+      }
+      continue;
+    }
+    let touched = false;
+    if (have.model.key !== model.key) {
+      have.model = model;
+      have.modelRev++;
+      touched = true;
+    }
+    const p = have.params;
+    if (p.row !== params.row || p.value !== params.value || p.formattedValue !== params.formattedValue || p.rowIndex !== params.rowIndex || p.colIndex !== params.colIndex || p.column !== params.column || p.context !== params.context) {
+      have.params = params;
+      have.paramsRev++;
+      touched = true;
+    }
+    if (touched) changed.add(key);
+  }
+  for (const key of [...sr.cells.keys()]) {
+    if (wanted.has(key)) continue;
+    sr.cells.delete(key);
+    changed.add(key);
+  }
+  if (cx.slotEpoch !== sr.epoch) {
+    sr.epoch = cx.slotEpoch;
+    for (const s of sr.cells.values()) {
+      s.paramsRev++;
+      changed.add(s.key);
+    }
+  }
+  if (fresh) {
+    sr.version++;
+    slots.attachRow(sr);
+  } else if (changed.size > 0) {
+    sr.version++;
+    slots.updateRow(sr, changed);
+  }
+}
+
+/** Hands the row's framework content back and removes its hosts */
+export function releaseSlots<T>(rec: RowRec<T>, slots: BodySlotHost<T> | undefined): void {
+  const sr = rec.slotRow;
+  if (!sr) return;
+  rec.slotRow = null;
+  slots?.detachRow(sr);
+  sr.host.remove();
+  sr.pinnedHost?.remove();
+}

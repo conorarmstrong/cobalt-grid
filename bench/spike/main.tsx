@@ -6,7 +6,8 @@ import { makeColumns, makeRows, ROW_HEIGHT, ZOOM, type Rec, type Variant } from 
 import { ProtoGrid } from './proto/ProtoGrid';
 
 const q = new URLSearchParams(location.search);
-const impl = q.get('impl') === 'proto' ? 'proto' : 'react';
+// `react` is the React body, `dom` the same grid drawn by the shared body (`__renderer: { body: 'dom' }`), `proto` the step 0b spike
+const impl = q.get('impl') === 'proto' ? 'proto' : q.get('impl') === 'dom' ? 'dom' : 'react';
 const variant = (q.get('variant') ?? 'plain') as Variant;
 const height = Number(q.get('height') ?? window.innerHeight);
 const probe = q.get('probe') === '1';
@@ -29,8 +30,12 @@ const grid =
       height={height}
       showToolbar={false}
       showStatusBar={false}
+      {...(impl === 'dom' ? { __renderer: { body: 'dom' as const } } : null)}
     />
   );
 
 (window as unknown as { __ready: number }).__ready = performance.now();
-createRoot(document.getElementById('root')!).render(strict ? <React.StrictMode>{grid}</React.StrictMode> : grid);
+const mount = () => createRoot(document.getElementById('root')!).render(strict ? <React.StrictMode>{grid}</React.StrictMode> : grid);
+// An app that draws with the shared body loads its part first, as one that renders on a server must, so the first draw is the shared body's
+if (impl === 'dom') void import('../../packages/react/src/components/lazyParts').then((m) => m.domBodyPart.load()).then(mount);
+else mount();

@@ -1,4 +1,4 @@
-import type { CellRange, ColumnDef, GridEngine, GridRow, GridState } from '@cobalt-grid/core';
+import { formatCellValue, getCellValue, isCellEditable, validationCellKey, type CellRange, type ColumnDef, type GridEngine, type GridRow, type GridState } from '@cobalt-grid/core';
 import { isNumericColumn } from '@cobalt-grid/core/internal';
 import type { ColumnLayout, RowScale } from '../layout.js';
 import type { FeatureHooks } from '../contracts/feature.js';
@@ -91,7 +91,7 @@ function zoneName<T>(layout: ColumnLayout<T>, ci: number): 'left' | 'center' | '
   return ci < layout.leftCount ? 'left' : ci >= layout.centerEnd ? 'right' : 'center';
 }
 
-function alignOf<T>(col: ColumnDef<T>): 'left' | 'right' | 'center' {
+export function alignOf<T>(col: ColumnDef<T>): 'left' | 'right' | 'center' {
   return col.align ?? (isNumericColumn(col) || col.dataType === 'bigint' ? 'right' : col.dataType === 'boolean' ? 'center' : 'left');
 }
 
@@ -107,19 +107,20 @@ function keyOf(m: CellModel, parts: string[]): string {
     .join(SEP);
   const c = m.content;
   const content = c.kind === 'text' ? c.text : c.kind === 'slot' ? c.slotKind : c.kind === 'editor' ? c.placement : c.kind === 'nodes' ? String(c.nodes.length) : '';
-  return [m.zone, m.role, m.cls.join(' '), attrs, style, c.kind, content, m.span ? `${m.span.colSpan}x${m.span.rowSpan}` : '', ...parts].join(SEP);
+  const mark = (n: VNode) => `${n.tag}.${n.cls ?? ''}#${n.key ?? ''}`;
+  return [m.zone, m.role, m.cls.join(' '), attrs, style, c.kind, content, m.span ? `${m.span.colSpan}x${m.span.rowSpan}` : '', m.before.map(mark).join(','), m.after.map(mark).join(','), ...parts].join(SEP);
 }
 
-/** The default content of a boolean cell: a disabled box, as the React grid draws it */
-function checkbox(col: ColumnDef<unknown>, value: unknown): VNode {
-  return { tag: 'input', cls: 'cg-checkbox', attrs: { type: 'checkbox', disabled: true, tabindex: -1, 'aria-label': col.title, checked: value === true } };
+/** The default content of a boolean cell: a box that sets the value when the column can be edited, and is disabled when it cannot */
+function checkbox(col: ColumnDef<unknown>, value: unknown, editable: boolean): VNode {
+  return { tag: 'input', cls: 'cg-checkbox', attrs: { type: 'checkbox', disabled: !editable, tabindex: -1, 'aria-label': col.title, checked: value === true, 'data-cg-part': editable ? 'cellCheckbox' : undefined } };
 }
 
 /**
  * The model of one data cell. Feature hooks run in feature order after the core model is built: `cellContent` picks the content,
  * then every `cellModel` hook decorates the cell and returns a key part.
  */
-export function buildCellModel<T>(env: ModelEnv<T>, row: GridRow<T>, ri: number, ci: number, rowKind: 'data' | 'loading' | 'group' | 'total' = 'data'): CellModel {
+export function buildCellModel<T>(env: ModelEnv<T>, row: GridRow<T>, ri: number, ci: number, rowKind: 'data' | 'loading' | 'group' | 'total' = 'data', pinned = false): CellModel {
   const { layout, state, options } = env;
   const col = layout.columns[ci];
   const zone = zoneName(layout, ci);
@@ -144,15 +145,16 @@ export function buildCellModel<T>(env: ModelEnv<T>, row: GridRow<T>, ri: number,
   if (align === 'right') cls.push('cg-cell-right');
   else if (align === 'center') cls.push('cg-cell-center');
 
-  const value = env.engine.getCellValue(row, col.key);
-  const formatted = env.engine.formatCellValue(row, col.key);
+  // A pinned row is not in the visible rows, so the adapter's evaluated value does not apply to it
+  const value = options.cellValue && !pinned ? options.cellValue(ri, ci) : getCellValue(row, col);
+  const formatted = formatCellValue(value, row, col);
   const params: CellParams<T> = { value, formattedValue: formatted, row, column: col, rowIndex: ri, colIndex: ci, context: options.context };
 
   const attrs: CellModel['attrs'] = {
     'aria-colindex': String(ci + 1),
     id: isActive ? `${options.gridId}-active` : undefined,
     'aria-selected': isActive ? 'true' : undefined,
-    'data-ci': String(ci),
+    'data-ci': pinned ? undefined : String(ci),
     'data-col-key': options.testIds ? col.key : undefined,
   };
   const style: CellModel['style'] = { width: layout.widths[ci] };
@@ -174,12 +176,37 @@ export function buildCellModel<T>(env: ModelEnv<T>, row: GridRow<T>, ri: number,
       env.contentBuilders.set(col.key, builder);
     }
     if (builder) content = builder.build(params, true);
-    else if (col.dataType === 'boolean') content = { kind: 'nodes', nodes: [checkbox(col as ColumnDef<unknown>, value)] };
+    else if (col.dataType === 'boolean') content = pinned ? { kind: 'text', text: value ? '\u2713' : '' } : { kind: 'nodes', nodes: [checkbox(col as ColumnDef<unknown>, value, isCellEditable(col, row, { enabled: state.treeData.enabled, aggregate: state.treeData.aggregate }, state.readOnly))] };
     else content = { kind: 'text', text: formatted };
   }
 
+  // A cell the validation rules mark
+  const validation = state.validationErrors[validationCellKey(row.id, col.key)];
+  if (validation) {
+    cls.push(validation.severity === 'warning' ? 'cg-cell-warning' : 'cg-cell-invalid');
+    if (validation.severity !== 'warning') attrs['aria-invalid'] = 'true';
+    if (validation.message) attrs.title = validation.message;
+  }
+  // Changes a server has not accepted, or has refused
+  const change = pinned || rowKind !== 'data' ? undefined : options.change?.(row, col);
+  if (change?.pending) cls.push('cg-cell-pending', ...(change.held ? ['cg-cell-held'] : []));
+  if (change?.rejection) cls.push('cg-cell-rejected');
+  if (change?.elsewhere) cls.push('cg-cell-elsewhere');
+  if (change?.pending && !change.held) attrs['aria-busy'] = 'true';
+  if (!attrs.title) {
+    const title = change?.rejection?.message ?? (change?.elsewhere ? options.t('changedElsewhere') : undefined);
+    if (title) attrs.title = title;
+  }
   // The framework draws what is inside a slot cell, so events from it are told apart from the grid's own by this mark
   if (content.kind === 'slot') attrs['data-cg-slot'] = '';
+  const after: VNode[] = [];
+  if (change?.pending) after.push({ tag: 'span', cls: 'cg-sr-only', text: options.t(change.held ? 'changeUnsaved' : 'changePending'), key: 'pending' });
+  if (change?.rejection) after.push({ tag: 'span', cls: 'cg-reject-marker', attrs: { role: 'img', 'aria-label': options.t('changeRejected', { message: change.rejection.message }) }, key: 'rejected' });
+  if (change?.elsewhere) after.push({ tag: 'span', cls: 'cg-elsewhere-marker', attrs: { role: 'img', 'aria-label': options.t('changedElsewhere') }, key: 'elsewhere' });
+  const last = env.rects[env.rects.length - 1];
+  if (options.fillHandle && !isEditing && rowKind === 'data' && last && ri === last.r1 && ci === last.c1) {
+    after.push({ tag: 'span', cls: options.fillHandle === 'range' ? 'cg-fill-handle cg-range-handle' : 'cg-fill-handle', attrs: { 'data-fill': '1', 'data-cg-part': 'fillHandle', title: options.t(options.fillHandle === 'range' ? 'rangeHandle' : 'fillHandle') } });
+  }
   const m: CellModel = {
     ci,
     colKey: col.key,
@@ -190,7 +217,7 @@ export function buildCellModel<T>(env: ModelEnv<T>, row: GridRow<T>, ri: number,
     style,
     before: [],
     content,
-    after: [],
+    after,
     key: '',
   };
   const parts: string[] = [];
@@ -242,7 +269,7 @@ function selectBox<T>(env: ModelEnv<T>, row: GridRow<T>): VNode {
   return {
     tag: 'input',
     cls: 'cg-checkbox',
-    attrs: { type: 'checkbox', 'aria-label': env.options.t('selectRow'), tabindex: -1, checked: env.selectedRowIds.has(row.id), 'data-cg-part': 'rowSelect' },
+    attrs: { type: 'checkbox', 'aria-label': env.options.t('selectRow'), tabindex: -1, checked: env.selectedRowIds.has(row.id), disabled: env.engine.isRowSelectable(row) === false, 'data-cg-part': 'rowSelect' },
     key: 'select',
   };
 }
