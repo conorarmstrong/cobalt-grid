@@ -86,3 +86,17 @@ export function columnFilterForMenu(filters: ColumnFilter[], colKey: string): Co
   }
   return { ...first, extraLogic: 'AND', extraConditions: extras };
 }
+
+const isSetFilter = (f: ColumnFilter) => f.operator === 'in' || f.operator === 'notIn';
+
+/** A column's filters split for a menu that holds a value list and a condition together. */
+export function multiFilterParts(filters: ColumnFilter[], colKey: string): { set: ColumnFilter | undefined; condition: ColumnFilter | undefined } {
+  const mine = filters.filter((f) => f.colKey === colKey);
+  return { set: mine.find(isSetFilter), condition: columnFilterForMenu(mine.filter((f) => !isSetFilter(f)), colKey) };
+}
+
+/** `filters` with one half of a column's multi filter replaced. The other half stays. */
+export function withMultiPart(filters: ColumnFilter[], colKey: string, part: 'set' | 'condition', next: ColumnFilter | null): ColumnFilter[] {
+  const keep = filters.filter((f) => f.colKey !== colKey || (part === 'set' ? !isSetFilter(f) : isSetFilter(f)));
+  return next ? [...keep, next] : keep;
+}

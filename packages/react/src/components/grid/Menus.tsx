@@ -5,6 +5,7 @@ import {
   formatCellValue,
   toISODate,
   type ColumnDef,
+  type ColumnFilter,
   type GridEngine,
   type GridRow,
   type GridState,
@@ -24,7 +25,7 @@ import { useFilterValues } from './useFilterValues.js';
 import { FilterValueTree } from './FilterValueTree.js';
 import { buildValueTree, datePath, searchValueTree } from './valueTreeLogic.js';
 import type { CobaltGridColumn } from './GridRow.js';
-import { columnFilterForMenu, operatorChoices } from './filterOps.js';
+import { columnFilterForMenu, multiFilterParts, operatorChoices, withMultiPart } from './filterOps.js';
 import { canGroupColumn, canHideColumn, canPinColumn, DATE_OPS, NUMBER_OPS, TEXT_OPS } from '@cobalt-grid/core/internal';
 import type { Translate } from './locale.js';
 import { portalHost } from './fullScreen.js';
@@ -203,7 +204,11 @@ const DISTINCT_LIMIT = 5000;
 
 export function FilterPanel<T>({ column, engine, state, t, locale, onClose }: FilterPanelProps<T>) {
   const type = resolveFilterType(column);
-  const existing = columnFilterForMenu(state.filters, column.key);
+  // A multi filter holds a value list and a condition at once, as two filters on the column
+  const multiOn = column.filterParams?.multi === true && !column.filterParams.control && !(column as CobaltGridColumn<T>).filterComponent;
+  const parts = multiOn ? multiFilterParts(state.filters, column.key) : null;
+  const existing = parts ? parts.set : columnFilterForMenu(state.filters, column.key);
+  const setPart = (f: ColumnFilter | null) => engine.setFilters(withMultiPart(engine.getState().filters, column.key, 'set', f));
   const serverSide = state.serverSide.enabled;
 
   const params = column.filterParams;
@@ -284,20 +289,21 @@ export function FilterPanel<T>({ column, engine, state, t, locale, onClose }: Fi
   };
   const labelOf = (v: unknown) => own.labels.get(filterValueKey(v, column)) ?? valueLabel(column, v, t);
 
+  const putSet = (f: ColumnFilter | null) => (multiOn ? setPart(f) : engine.setColumnFilter(f, column.key));
   const applySet = (next: Set<unknown>) => {
     if (own.remote) {
       // The list is the server's answer to a search, so values it does not hold keep their place in the filter
       const keyOf = (v: unknown) => filterValueKey(v, column);
       let now: SetState | null = existing && existingIsSet ? { operator: existing.operator as 'in' | 'notIn', values: Array.isArray(existing.value) ? existing.value : [existing.value] } : null;
       for (const v of distinct) if (next.has(v) !== isChecked(v)) now = toggleSetValue(now, v, next.has(v), keyOf);
-      engine.setColumnFilter(now ? { colKey: column.key, operator: now.operator, value: now.values } : null, column.key);
+      putSet(now ? { colKey: column.key, operator: now.operator, value: now.values } : null);
       return;
     }
-    if (next.size >= distinct.length) engine.setColumnFilter(null, column.key);
+    if (next.size >= distinct.length) putSet(null);
     else if (distinct.length >= DISTINCT_LIMIT && next.size > distinct.length / 2) {
       // The list was cut short, so name what is left out. Naming what is kept would drop rows never listed.
-      engine.setColumnFilter({ colKey: column.key, operator: 'notIn', value: distinct.filter((v) => !next.has(v)) });
-    } else engine.setColumnFilter({ colKey: column.key, operator: 'in', value: Array.from(next) });
+      putSet({ colKey: column.key, operator: 'notIn', value: distinct.filter((v) => !next.has(v)) });
+    } else putSet({ colKey: column.key, operator: 'in', value: Array.from(next) });
   };
 
   const needle = search.trim().toLowerCase();
@@ -334,6 +340,9 @@ export function FilterPanel<T>({ column, engine, state, t, locale, onClose }: Fi
     column.dataType === 'time' ? 'time' : type === 'bigint' ? 'text' : type === 'number' ? 'number' : type === 'date' ? 'date' : 'text';
 
   const custom = (column as CobaltGridColumn<T>).filterComponent;
+  const condShown = multiOn || mode === 'condition' || !canUseValues;
+  const valuesShown = canUseValues && (multiOn || mode === 'values');
+  const anyFilter = state.filters.some((f) => f.colKey === column.key);
   if (custom) {
     const mine = state.filters.find((f) => f.colKey === column.key && f.operator === COMPONENT_FILTER_OPERATOR);
     return (
@@ -366,7 +375,7 @@ export function FilterPanel<T>({ column, engine, state, t, locale, onClose }: Fi
 
   return (
     <div className="cg-filter-panel">
-      {canUseValues && (
+      {canUseValues && !multiOn && (
         <div className="cg-segmented" role="tablist">
           {(['values', 'condition'] as const).map((m) => (
             <button
@@ -383,7 +392,7 @@ export function FilterPanel<T>({ column, engine, state, t, locale, onClose }: Fi
         </div>
       )}
 
-      {mode === 'condition' || !canUseValues ? (
+      {condShown && (
         params?.control ? (
           <FilterControl
             key={editorKey}
@@ -406,12 +415,15 @@ export function FilterPanel<T>({ column, engine, state, t, locale, onClose }: Fi
           choices={choices}
           inputType={inputType}
           isPercent={isPercent}
-          existing={existing}
+          existing={parts ? parts.condition : existing}
           manual={manual}
           apiRef={conditionApi}
+          onSet={multiOn ? (f) => engine.setFilters(withMultiPart(engine.getState().filters, column.key, 'condition', f)) : undefined}
         />
         )
-      ) : (
+      )}
+
+      {valuesShown && (
         <div className="cg-filter-values">
           <span className="cg-clearable">
             <input
@@ -507,7 +519,7 @@ export function FilterPanel<T>({ column, engine, state, t, locale, onClose }: Fi
         </div>
       )}
 
-      {buttons && buttons.length > 0 && (mode === 'condition' || !canUseValues) && !params?.control ? (
+      {buttons && buttons.length > 0 && condShown && !params?.control ? (
         <div className="cg-filter-actions">
           {buttons.map((b) => (
             <button
@@ -536,7 +548,7 @@ export function FilterPanel<T>({ column, engine, state, t, locale, onClose }: Fi
           <button
             type="button"
             className="cg-btn cg-btn-ghost"
-            disabled={!existing}
+            disabled={!anyFilter}
             onClick={() => {
               setEditorKey((k) => k + 1);
               setSearch('');

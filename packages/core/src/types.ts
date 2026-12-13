@@ -627,6 +627,13 @@ export interface FilterParams<T = Record<string, unknown>> {
    */
   valuesFollowFilters?: boolean;
   /**
+   * The filter menu shows the value list and the conditions together, and both filter the column.
+   * They are stored as two filters on the column, a set filter (`in` or `notIn`) and a condition
+   * filter, and a row must pass both. Without this the menu has a tab for each and keeps one.
+   * Ignored with `control` or a `filterComponent`. Default false.
+   */
+  multi?: boolean;
+  /**
    * Show the value list as a tree. `true` groups a date column as year, month and day. A function gives the
    * path of a value, from the top down, such as `['Europe', 'Ireland']`. Ticking a node ticks every value under it.
    * The filter is the same set filter. Not for a list from a function.
