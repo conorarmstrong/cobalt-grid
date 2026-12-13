@@ -1,4 +1,6 @@
 import React, { useMemo, useRef, useState } from 'react';
+import { valueEqual } from '../hooks/useControlledGridState.js';
+import { useValueState } from '../hooks/useValueState.js';
 import { Icon } from '../components/grid/icons.js';
 
 /** One node of a `Tree`. */
@@ -13,12 +15,12 @@ export interface TreeNode {
 
 export interface TreeProps {
   nodes: TreeNode[];
-  /** Ids of the open nodes. With `onExpandedChange`, the tree is controlled. */
+  /** Ids of the open nodes. Alone, it sets them on mount and again when it changes. With `onExpandedChange`, the tree is controlled. */
   expanded?: string[];
   /** Ids of the nodes open at first, when `expanded` is not set. */
   defaultExpanded?: string[];
   onExpandedChange?: (expanded: string[]) => void;
-  /** The id of the chosen node. With `onSelect`, the tree is controlled. */
+  /** The id of the chosen node. Alone, it sets it on mount and again when it changes. With `onSelect`, the tree is controlled. */
   selected?: string | null;
   onSelect?: (id: string, node: TreeNode) => void;
   /** Accessible name of the tree. */
@@ -48,23 +50,23 @@ function flatten(nodes: TreeNode[], open: ReadonlySet<string>, depth = 0, parent
  * chooses the node. Use it inside a themed element, such as `GridTheme`.
  */
 export function Tree({ nodes, expanded, defaultExpanded, onExpandedChange, selected, onSelect, label, className }: TreeProps) {
-  const [ownOpen, setOwnOpen] = useState<string[]>(defaultExpanded ?? []);
-  const [ownSelected, setOwnSelected] = useState<string | null>(null);
+  const [ownOpen, setOwnOpen] = useValueState<string[]>(expanded, defaultExpanded ?? [], expanded !== undefined && onExpandedChange !== undefined, valueEqual);
+  const [ownSelected, setOwnSelected] = useValueState<string | null>(selected, null, selected !== undefined && onSelect !== undefined);
   const [focusId, setFocusId] = useState<string | null>(null);
-  const open = useMemo(() => new Set(expanded ?? ownOpen), [expanded, ownOpen]);
-  const chosen = selected !== undefined ? selected : ownSelected;
+  const open = useMemo(() => new Set(ownOpen), [ownOpen]);
+  const chosen = ownSelected;
   const rows = useMemo(() => flatten(nodes, open), [nodes, open]);
   const root = useRef<HTMLUListElement | null>(null);
   const active = rows.find((r) => r.node.id === (focusId ?? chosen))?.node.id ?? rows.find((r) => !r.node.disabled)?.node.id;
 
   const setOpen = (id: string, on: boolean) => {
     const next = on ? [...open, id] : [...open].filter((x) => x !== id);
-    if (expanded === undefined) setOwnOpen(next);
+    setOwnOpen(next);
     onExpandedChange?.(next);
   };
   const choose = (node: TreeNode) => {
     if (node.disabled) return;
-    if (selected === undefined) setOwnSelected(node.id);
+    setOwnSelected(node.id);
     onSelect?.(node.id, node);
   };
   const focusRow = (id: string) => {

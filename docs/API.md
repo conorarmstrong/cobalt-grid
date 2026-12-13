@@ -1649,7 +1649,7 @@ A right click on a group row opens the cell menu with four entries first: `group
 
 `Dialog` props: `open`, `onClose` (Escape, and a press on the backdrop), `title`, `footer`, `theme` (default `'obsidian'`), `dir`, `disableBackdropClose`, `label` (the name when there is no `title`) and `children`. It takes focus when it opens, keeps Tab inside it and gives focus back when it closes. A `data-autofocus` element inside gets the focus first.
 
-`Tree` props: `nodes` (`TreeNode[]`, each `{ id, label, children?, disabled? }`), `expanded` and `onExpandedChange` (controlled), `defaultExpanded`, `selected` and `onSelect(id, node)` (controlled), `label` and `className`. Arrow Up and Down move between nodes. Right opens a node or moves into it, Left closes it or moves to its parent, in a right-to-left layout the other way round. Home and End go to the ends, and Enter or Space chooses the node.
+`Tree` props: `nodes` (`TreeNode[]`, each `{ id, label, children?, disabled? }`), `expanded` and `onExpandedChange` (`expanded` alone sets the open nodes on mount and again when it changes, with the callback it is controlled), `defaultExpanded`, `selected` and `onSelect(id, node)` (the same rule), `label` and `className`. Arrow Up and Down move between nodes. Right opens a node or moves into it, Left closes it or moves to its parent, in a right-to-left layout the other way round. Home and End go to the ends, and Enter or Space chooses the node.
 
 ### Bundle size and loading parts
 
@@ -4046,7 +4046,7 @@ Three more components for the filters. They are driven by an engine as `FiltersP
 | --- | --- | --- | --- |
 | `storageKey` | `string` | none | Keeps the list under this key. It is read when the component draws and written on every change. |
 | `storage` | `StateStorage` | `window.localStorage` | Where `storageKey` is kept. |
-| `value` | `SavedFilter[]` | none | The list, for a parent that keeps it. The component shows it and asks for changes through `onChange`. |
+| `value` | `SavedFilter[]` | none | The list, for a parent that keeps it. Alone, it sets the list on mount and again when it changes, and the user can edit it between. With `onChange`, the component shows it and asks for changes through the callback. |
 | `onChange` | `(list: SavedFilter[]) => void` | none | Called with the new list after a save, rename or delete. |
 
 With none of these the list is kept in memory while the component is drawn. `<FiltersPanel savedFilters />` and the side bar option `savedFilters` show the same list inside the filters panel. Applying a saved filter uses `engine.restoreState`, so a filter on a column that no longer exists is left out.

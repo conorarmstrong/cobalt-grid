@@ -9,6 +9,8 @@ import {
   type ExpressionToken,
 } from '@cobalt-grid/core/internal/filter-expression';
 import { useEngineState } from '../../hooks/useEngineState.js';
+import { valueEqual } from '../../hooks/useControlledGridState.js';
+import { useValueState } from '../../hooks/useValueState.js';
 import { replace, revive, type StateStorage } from '../../hooks/usePersistedState.js';
 import { ClearButton } from './ClearButton.js';
 import { filterSummary } from './filterOps.js';
@@ -101,16 +103,16 @@ export function SavedFilters<T>({ engine, localeText, className, storageKey, sto
   const pack = useLocaleText(localeText);
   const t = useMemo(() => createTranslator(pack), [pack]);
   const state = useEngineState(engine);
-  const [own, setOwn] = useState<SavedFilter[]>(() => readStored(storageKey, storage));
-  const list = value ?? own;
+  const [initial] = useState(() => readStored(storageKey, storage));
+  const [list, setOwn] = useValueState<SavedFilter[]>(value, initial, value !== undefined && onChange !== undefined, valueEqual);
   const [name, setName] = useState('');
   const [renaming, setRenaming] = useState<number | null>(null);
   const [draft, setDraft] = useState('');
   const id = useId();
 
   const commit = (next: SavedFilter[]) => {
+    setOwn(next);
     if (value === undefined) {
-      setOwn(next);
       const store = storageKey ? storeOf(storage) : null;
       if (storageKey && store) {
         try {
