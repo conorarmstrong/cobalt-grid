@@ -2017,7 +2017,7 @@ export class ServerSideRowModel<T = Record<string, unknown>> {
         const hasNext = cursorMode && res.nextCursor !== undefined && res.nextCursor !== null;
         if (cursorMode) this.#takeCursor(b, hasNext ? res.nextCursor : undefined);
         this.#sized = true;
-        const normalized = this.#normalizeBlock(res.rows, blockStart);
+        const normalized = this.#normalizeBlock(res.rows, blockStart, res.pivotSubtotalLevels);
         ({ total: this.#totalRows, more: this.#more } = resolveLevelSize(hasNext && res.hasMore === undefined ? { ...res, hasMore: true } : res, blockStart, res.rows.length, this.#blockSize, {
           total: this.#totalRows,
           more: this.#more,
@@ -2075,12 +2075,20 @@ export class ServerSideRowModel<T = Record<string, unknown>> {
   }
 
   /** Wrap a block of records as rows. Keys come from `getRowId`, then `id`, then `ssrm-N`. */
-  #normalizeBlock(records: T[], blockStart: number): GridRow<T>[] {
+  #normalizeBlock(records: T[], blockStart: number, levels?: number[]): GridRow<T>[] {
     const pivotRows = this.#pivotRowColumns;
     if (pivotRows) {
       // A pivoted row is a combination of values, so that is its key. The grid's own key function is for records.
-      return records.map((data) => {
+      return records.map((data, i) => {
         const d = data as Record<string, unknown>;
+        const level = levels?.[i] ?? 0;
+        if (level > 0 && level < pivotRows.length) {
+          // A subtotal row of the group that shares the first `level` row columns, shown as a totals row
+          const keys = pivotRows.slice(0, level);
+          const name = String(d[keys[level - 1]] ?? '(Blank)');
+          const sub: GridRow<T> = { id: `pivot-sub::${JSON.stringify(keys.map((k) => d[k] ?? null))}`, data, kind: 'group', total: 'group', depth: level - 1, groupValue: `Total ${name}` };
+          return this.#keyOptions.decorate ? this.#keyOptions.decorate(sub) : sub;
+        }
         const row: GridRow<T> = { id: `pivot-row::${JSON.stringify(pivotRows.map((k) => d[k] ?? null))}`, data, kind: 'data' };
         return this.#keyOptions.decorate ? this.#keyOptions.decorate(row) : row;
       });

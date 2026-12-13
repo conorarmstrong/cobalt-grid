@@ -1134,6 +1134,12 @@ export interface ServerPivotRequest {
    * leaves those out.
    */
   filters?: Array<{ colKey: ColumnKey; values: string[] }>;
+  /**
+   * With two or more `rowColumns`, ask for a subtotal row for each group of rows, above or below its rows.
+   * From `pivot.rowSubtotals`. Sent only when the data source sets `pivotSubtotals`. The answer says which
+   * rows are subtotals with `pivotSubtotalLevels`.
+   */
+  rowSubtotals?: 'top' | 'bottom';
 }
 
 /** One column the server made for a pivot, sent with a block of pivoted rows. */
@@ -1204,6 +1210,14 @@ export interface ServerBlockResponse<T = Record<string, unknown>> {
    * block of a pivot request. The grid takes the latest it was given.
    */
   pivotColumns?: ServerPivotColumn[];
+  /**
+   * Server-side pivot with `rowSubtotals`. One number for each row of `rows`: `0` for a row of the pivot, and
+   * `k` for the subtotal of the rows that share the first `k` row columns, where `k` is at least 1 and less
+   * than the number of row columns. A subtotal row has the values of those `k` row columns, `null` for the
+   * rest, and a value for every column the pivot made. Subtotal rows count in `totalRows` and are paged
+   * like the rest.
+   */
+  pivotSubtotalLevels?: number[];
 }
 
 /** One row's edit sent to `ServerDataSource.updateRows`. */
@@ -1327,6 +1341,12 @@ export interface ServerDataSource<T = Record<string, unknown>> {
    * grid's pivot is ignored for server-side rows. See `ServerPivotRequest`.
    */
   pivot?: boolean;
+  /**
+   * With `pivot`: the server answers `rowSubtotals`, with a subtotal row for each group in the rows and
+   * `pivotSubtotalLevels` to say which they are. Without it the grid does not send `rowSubtotals` and the
+   * pivot has no subtotal rows. With `@cobalt-grid/sync` it follows the server's `features.pivotSubtotals`.
+   */
+  pivotSubtotals?: boolean;
   /**
    * Blocks to fetch past the rows in view, in the direction the user is scrolling, so rows are there
    * before they are reached. Flat grids without `paging`. Off (0) by default.

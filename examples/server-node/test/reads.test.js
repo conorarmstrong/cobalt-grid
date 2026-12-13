@@ -38,7 +38,7 @@ describe('discovery', () => {
     );
     assert.ok(r.body.limits.maxBlockSize >= 100 && r.body.limits.maxOperations >= 100 && r.body.limits.maxChanges >= 100);
     assert.ok(r.body.limits.maxWait >= 0 && r.body.limits.maxWait <= 30);
-    assert.deepEqual(Object.keys(r.body.features).sort(), ['grouping', 'longPoll', 'pivot', 'presence', 'regex', 'sse', 'viewport', 'websocket']);
+    assert.deepEqual(Object.keys(r.body.features).sort(), ['grouping', 'longPoll', 'pivot', 'pivotFilters', 'pivotGrandTotal', 'pivotSubtotals', 'presence', 'regex', 'sse', 'viewport', 'websocket']);
   });
 
   test('errors and headers', async () => {

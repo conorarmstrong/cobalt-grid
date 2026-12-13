@@ -42,6 +42,8 @@ export interface TableFeatures {
   pivotGrandTotal?: boolean;
   /** Optional. Absent means false. With `pivot`: the server takes pivot `filters`. */
   pivotFilters?: boolean;
+  /** Optional. Absent means false. With `pivot`: the server takes pivot `rowSubtotals` and answers `pivotSubtotalLevels`. */
+  pivotSubtotals?: boolean;
 }
 
 export interface TableInfo {
@@ -96,6 +98,8 @@ export interface WirePivot {
   grandTotal?: boolean;
   /** Keep the rows whose label in a text column is one of `values`. `(Blank)` is the empty cell. */
   filters?: Array<{ colKey: string; values: string[] }>;
+  /** With two or more `rowColumns`: add a subtotal row for each group of rows, above or below its rows. */
+  rowSubtotals?: 'top' | 'bottom';
 }
 
 /** A column the server made for a pivot. */
@@ -163,6 +167,8 @@ export interface BlockResponse {
   pivotColumns?: WirePivotColumn[];
   /** With `pivotRows` and a request for `grandTotal`: the grand total row, by the `key` of each column of `pivotColumns`. */
   pivotGrandTotal?: Record<string, WireScalar>;
+  /** With `pivotRows` and a request for `rowSubtotals`: for each pivoted row, `0` or the number of leading row columns its subtotal covers. */
+  pivotSubtotalLevels?: number[];
 }
 
 export type Operation =

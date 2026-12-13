@@ -129,6 +129,48 @@ describe('server-side pivot', () => {
     expect(calls.at(-1)).toMatchObject({ filters: [{ colKey: 'region', operator: 'equals', value: 'East' }], quickSearch: 'e', pivot: { rowColumns: ['region'] } });
   });
 
+  it('sends rowSubtotals only with pivotSubtotals on the source and two row columns, and shows the subtotal rows as totals rows', async () => {
+    const two = { ...pivotOn, rowGroupColumns: ['region', 'year'], pivotColumns: [], rowSubtotals: 'bottom' as const };
+    const off = make({ pivot: two });
+    await flush();
+    expect(off.calls[0].pivot?.rowSubtotals).toBeUndefined();
+    const one = make({ pivot: { ...pivotOn, rowSubtotals: 'bottom' } }, { pivotSubtotals: true });
+    await flush();
+    expect(one.calls[0].pivot?.rowSubtotals).toBeUndefined();
+    const calls: ServerBlockRequest[] = [];
+    const e = new GridEngine<Rec>({
+      rows: [],
+      columns: cols,
+      getRowId: (r) => r.id,
+      pivot: two,
+      serverSide: {
+        pivotSubtotals: true,
+        blockSize: 10,
+        pivot: true,
+        getRows: async (req) => {
+          calls.push(req);
+          const rows = [
+            { region: 'East', year: '2023', 'pv::all': 10 },
+            { region: 'East', year: null, 'pv::all': 10 },
+            { region: 'West', year: '2023', 'pv::all': 5 },
+            { region: 'West', year: null, 'pv::all': 5 },
+          ];
+          return { rows: rows as never, totalRows: 4, pivotSubtotalLevels: [0, 1, 0, 1], pivotColumns: [{ key: 'pv::all', title: 'All', valueColumn: 'sales', pivotValues: [] }] };
+        },
+      },
+    });
+    await flush();
+    expect(calls[0].pivot?.rowSubtotals).toBe('bottom');
+    const rows = e.getState().visibleRows;
+    expect(rows.map((r) => [r.kind, r.total ?? null, r.depth ?? null, r.groupValue ?? null])).toEqual([
+      ['data', null, null, null],
+      ['group', 'group', 0, 'Total East'],
+      ['data', null, null, null],
+      ['group', 'group', 0, 'Total West'],
+    ]);
+    expect(new Set(rows.map((r) => r.id)).size).toBe(4);
+  });
+
   it('ignores the pivot for a data source that does not say it can pivot', async () => {
     const { e, calls } = make({ pivot: pivotOn }, { pivot: undefined });
     await flush();
