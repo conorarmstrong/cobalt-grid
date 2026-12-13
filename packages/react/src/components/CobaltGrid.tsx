@@ -1373,7 +1373,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
   const selectsRows = enableRowSelection || selectRowOnClick;
   // Pinned areas can be held to a width, by `pinnedMaxWidth` or, once the part for it has loaded, by the user
   const [hints, setHints] = useState<ColumnHints<T> | null>(null);
-  const pinCaps = rtl ? undefined : (hints?.caps ?? (typeof pinnedMaxWidth === 'number' ? { left: pinnedMaxWidth, right: pinnedMaxWidth } : pinnedMaxWidth));
+  const pinCaps = hints?.caps ?? (typeof pinnedMaxWidth === 'number' ? { left: pinnedMaxWidth, right: pinnedMaxWidth } : pinnedMaxWidth);
   const layout = useMemo(
     () => computeColumnLayout(state, defaultColW, enableRowDrag, enableRowSelection, rowNumberWidth, selectsRows, rowDragColumn?.width, rowSelectColumn?.width, pinCaps, rowDragColumn?.position === 'right', rowSelectColumn?.position === 'right'),
     // eslint-disable-next-line react-hooks/exhaustive-deps

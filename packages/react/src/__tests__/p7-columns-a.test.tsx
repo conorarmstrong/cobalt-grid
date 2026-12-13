@@ -239,7 +239,7 @@ describe('rowSelectColumn and rowDragColumn', () => {
   });
 
   it('keeps one column at each edge and works in right-to-left', () => {
-    const m = mount({ enableRowSelection: true, enableRowDrag: true, rowSelectColumn: { position: 'right' }, direction: 'rtl' });
+    const m = mount({ enableRowSelection: true, enableRowDrag: true, rowSelectColumn: { position: 'right' }, dir: 'rtl' });
     const header = qa(m.container, '.cg-header-row .cg-cell-util');
     const drag = header.find((e) => e.style.insetInlineStart !== '' && parseFloat(e.style.insetInlineStart) === 0);
     const select = header.find((e) => e.style.insetInlineEnd !== '' && parseFloat(e.style.insetInlineEnd) === 0);

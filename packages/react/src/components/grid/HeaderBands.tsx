@@ -60,6 +60,7 @@ export function HeaderBands<T>({ layout, collapsedGroups, ctx, gridId, headerFoc
         <div
           key={`${b.key}-${b.start}`}
           id={headerCellId(gridId, levelName, b.start)}
+          data-band={`${level}:${b.start}`}
           role="columnheader"
           aria-colindex={b.start + 1}
           aria-colspan={b.span > 1 ? b.span : undefined}

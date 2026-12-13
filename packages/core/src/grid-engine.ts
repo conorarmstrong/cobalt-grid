@@ -95,6 +95,8 @@ import {
   TreeFilterMode,
   ValidationResult,
   isGridRow,
+  type PinnedAreas,
+  type PinnedAreaSetting,
 } from './types.js';
 import { GridVirtualizer } from './virtualizer.js';
 import {
@@ -256,6 +258,8 @@ export class GridEngine<T = Record<string, unknown>> {
   #aggOverrides = new Map<ColumnKey, AggregationFnName | null>();
   /** Titles the user typed, by column. Replaced, never changed, so a reader can compare it by identity. */
   #titles: ReadonlyMap<ColumnKey, string> = new Map();
+  /** The widths the user gave pinned areas. Replaced, never changed. */
+  #pinnedAreas: PinnedAreas = {};
   /** Rows after filter and sort, before grouping, and what the group runs were built from */
   #sortedRows: GridRow<T>[] = [];
   #groupMembers: { key: GroupMembersKey<T>; members: GroupMembers<T> } | null = null;
@@ -3250,6 +3254,29 @@ export class GridEngine<T = Record<string, unknown>> {
     this.#refreshColumns();
   }
 
+  /** The width and collapsed state the user gave each pinned area. The same object until one changes. */
+  public getPinnedAreas(): PinnedAreas {
+    return this.#pinnedAreas;
+  }
+
+  /**
+   * Sets the width and collapsed state of the pinned areas, as the handles on them do. A side left out has none.
+   * Saved by `serializeState` as `pinnedAreas`. React grids with `pinnedMaxWidth` or `resizablePinnedAreas` follow it.
+   */
+  public setPinnedAreas(areas: PinnedAreas): void {
+    const clean: PinnedAreas = {};
+    for (const side of ['left', 'right'] as const) {
+      const a = areas[side];
+      if (a && (a.collapsed || (typeof a.width === 'number' && Number.isFinite(a.width) && a.width >= 0))) {
+        clean[side] = { width: typeof a.width === 'number' && Number.isFinite(a.width) && a.width >= 0 ? a.width : null, collapsed: Boolean(a.collapsed) };
+      }
+    }
+    const same = (x?: PinnedAreaSetting, y?: PinnedAreaSetting) => x === y || (x !== undefined && y !== undefined && x.width === y.width && x.collapsed === y.collapsed);
+    if (same(clean.left, this.#pinnedAreas.left) && same(clean.right, this.#pinnedAreas.right)) return;
+    this.#pinnedAreas = clean;
+    this.#emit();
+  }
+
   /** The titles users typed for columns, by column. The same map until one changes. */
   public getColumnTitles(): ReadonlyMap<ColumnKey, string> {
     return this.#titles;
@@ -4324,6 +4351,7 @@ export class GridEngine<T = Record<string, unknown>> {
       }))(this.#state.pivot),
       columnTotals: Object.fromEntries(this.#aggOverrides),
       columnTitles: Object.fromEntries(this.#titles),
+      ...(this.#pinnedAreas.left || this.#pinnedAreas.right ? { pinnedAreas: cloneValue(this.#pinnedAreas) } : {}),
       ...(this.#columnEdits && { columnEdits: cloneValue(this.#columnEdits) }),
       ...(this.#state.hiddenRowIds.size > 0 ? { hiddenRowIds: Array.from(this.#state.hiddenRowIds) } : {}),
     };
@@ -4607,6 +4635,22 @@ export class GridEngine<T = Record<string, unknown>> {
     if (snapshot.columnTitles !== undefined) {
       this.#titles = new Map(Object.entries(snapshot.columnTitles).filter(([k, v]) => known.has(k) && typeof v === 'string' && v));
       this.#applyColumnsInternal(this.#baseColumns);
+    }
+
+    if (snapshot.pinnedAreas !== undefined || (whole && !options?.only && (this.#pinnedAreas.left || this.#pinnedAreas.right))) {
+      const saved = snapshot.pinnedAreas as unknown;
+      const next: PinnedAreas = {};
+      if (saved !== undefined && !isRecord(saved)) drop('pinnedAreas', 'not an object');
+      else {
+        for (const side of ['left', 'right'] as const) {
+          const a = isRecord(saved) ? saved[side] : undefined;
+          if (a === undefined) continue;
+          if (!isRecord(a) || (a.width !== null && a.width !== undefined && !(typeof a.width === 'number' && Number.isFinite(a.width) && a.width >= 0)) || (a.collapsed !== undefined && typeof a.collapsed !== 'boolean')) {
+            drop(`pinnedAreas.${side}`, 'not a width and a collapsed flag');
+          } else next[side] = { width: (a.width as number | null | undefined) ?? null, collapsed: a.collapsed === true };
+        }
+        this.setPinnedAreas(next);
+      }
     }
 
     if (snapshot.pivot !== undefined) {
