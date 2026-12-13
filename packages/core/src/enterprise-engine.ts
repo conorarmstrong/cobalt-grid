@@ -456,7 +456,12 @@ export function buildTreeRows<T = Record<string, unknown>>(
 
     const out: GridRow<T>[] = [];
     const traverse = (nodes: Map<string, PathNode>) => {
-      for (const node of nodes.values()) {
+      let list: Iterable<PathNode> = nodes.values();
+      if (treeConfig.foldersFirst) {
+        const all = Array.from(list);
+        list = all.filter((n) => n.children.size > 0).concat(all.filter((n) => n.children.size === 0));
+      }
+      for (const node of list) {
         const nodeAgg = aggByNode.get(node);
         const hasChildren = node.children.size > 0;
         const nodeId = node.row ? String(node.row.id) : `tree::${node.path.join('/')}`;
@@ -531,6 +536,18 @@ export function buildTreeRows<T = Record<string, unknown>>(
       }
     }
 
+    if (treeConfig.foldersFirst) {
+      // A stable split, so the sort the user chose still orders the folders and the leaves
+      const split = (list: GridRow<T>[]): GridRow<T>[] => {
+        const folders = list.filter((r) => childrenMap.has(keyOf(r)));
+        return folders.length === 0 || folders.length === list.length ? list : folders.concat(list.filter((r) => !childrenMap.has(keyOf(r))));
+      };
+      for (const [key, list] of childrenMap) childrenMap.set(key, split(list));
+      const first = split(roots);
+      roots.length = 0;
+      roots.push(...first);
+    }
+
     const out: GridRow<T>[] = [];
     const visited = new Set<GridRow<T>>();
 
@@ -564,11 +581,18 @@ export function buildTreeRows<T = Record<string, unknown>>(
         const id = keyOf(row);
         const kids = (childrenMap.get(id) ?? []).filter((k) => !visited.has(k));
         const hasChildren = kids.length > 0;
-        const isExpanded = (Object.hasOwn(expandedIds, id) ? expandedIds[id] : undefined) ?? openAt(depth);
+        // A row whose children load when it opens shows an opener until they have, and stays closed until asked
+        const loadState = treeConfig.getChildren ? treeConfig.loadState?.[id] : undefined;
+        const lazy = !hasChildren && treeConfig.getChildren !== undefined && loadState !== 'loaded' && (treeConfig.hasChildren ? treeConfig.hasChildren(row.data) : true);
+        const isExpanded = lazy
+          ? expandedIds[id] === true
+          : (Object.hasOwn(expandedIds, id) ? expandedIds[id] : undefined) ?? openAt(depth);
 
         let outRow: GridRow<T> | null = null;
         if (visible) {
-          outRow = { ...row, depth, parentId, hasChildren, isExpanded };
+          outRow = { ...row, depth, parentId, hasChildren: hasChildren || lazy, isExpanded };
+          if (lazy && isExpanded && loadState !== 'error') outRow.loadingChildren = true;
+          if (lazy && loadState === 'error') outRow.childrenError = true;
           out.push(outRow);
         }
 
