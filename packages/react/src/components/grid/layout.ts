@@ -1,5 +1,4 @@
 import type { CellRange } from '@cobalt-grid/core';
-import type { ColumnLayout } from '@cobalt-grid/dom/layout';
 export {
   computeCenterColumnRange,
   computeColumnLayout,
