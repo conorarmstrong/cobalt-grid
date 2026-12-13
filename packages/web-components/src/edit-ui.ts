@@ -29,7 +29,6 @@ export interface UiHost<T extends Record<string, unknown>> {
   wrap: HTMLElement;
   grid: HTMLElement;
   viewport: HTMLElement;
-  header: HTMLElement;
   body: HTMLElement;
   /** The toolbar group that holds the buttons */
   actions: HTMLElement;

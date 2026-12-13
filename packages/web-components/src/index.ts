@@ -246,6 +246,10 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
   /** Null until the first menu opens, which loads its module */
   #menu: MenuController<T> | null = null;
   #menuPending = false;
+  #menuWaiting: Array<(menu: MenuController<T>) => void> = [];
+  #extrasWaiting: Array<(extras: Extras<T>) => void> = [];
+  /** A scroll asked for before the grid had drawn, which goes ahead once it has */
+  #pendingScroll: { rowIndex: number; colIndex?: number } | null = null;
   /** Null until the selection module has loaded, which starts as the grid is drawn */
   #selection: SelectionController<T> | null = null;
   #selectionWaiting: Array<(selection: SelectionController<T>) => void> = [];
@@ -669,8 +673,18 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
   #setTranslator(texts: Partial<LocaleText> | undefined): void {
     this.#tr = createTranslator(texts);
     if (this.#shellMounted) {
+      // The view keeps the cells it has drawn while their keys stay the same, and their strings are not in the keys. It is made again.
+      const vp = this.#viewportEl;
+      const { scrollTop, scrollLeft } = vp;
+      const had = this.#view !== null;
+      this.#dropView();
       this.#applyLocale();
       this.#render();
+      if (had && this.#view) {
+        vp.scrollTop = scrollTop;
+        vp.scrollLeft = scrollLeft;
+        this.#scrolled();
+      }
     }
   }
 
@@ -726,6 +740,10 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
   public scrollToRow(rowIndex: number): void {
     this.#mountShell();
     this.#paint();
+    if (!this.#view) {
+      this.#pendingScroll = { rowIndex };
+      return;
+    }
     const virt = this.engine.getVirtualizer();
     const offset = virt.getRowOffset(Math.max(0, rowIndex));
     const scale = this.#scaleNow();
@@ -737,6 +755,10 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
   public scrollToCell(rowIndex: number, colIndex: number): void {
     this.#mountShell();
     this.#paint();
+    if (!this.#view) {
+      this.#pendingScroll = { rowIndex, colIndex };
+      return;
+    }
     this.#ensureVisible(rowIndex, colIndex);
     this.#paint();
   }
@@ -797,6 +819,7 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
 
   public set contextMenuItems(fn: ((params: ContextMenuParams<T>, defaults: MenuEntry[]) => MenuEntry[]) | undefined) {
     this.#menuItems = fn;
+    if (this.#shellMounted) this.#syncEditing();
   }
 
   #emit(name: string, detail: Record<string, unknown>): void {
@@ -1002,7 +1025,7 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
     wrap.appendChild(toolbar);
 
     // The grid proper: ARIA grid with a sticky header and a virtualised body
-    const grid = el('div', 'grid', { role: 'grid', tabindex: '0', 'aria-multiselectable': 'true' });
+    const grid = el('div', 'grid', { role: 'presentation' });
     // The header keys live in a module that loads the first time the grid is used
     grid.addEventListener('focusin', () => this.#loadChrome(), { once: true });
     this.#gridEl = grid;
@@ -1078,7 +1101,10 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
       return;
     }
     void selectionPart.load().then((m) => {
-      if (!m) return this.#notify(this.#ctx.t('loadFailed'));
+      if (!m) {
+        this.#selectionWaiting = [];
+        return this.#notify(this.#ctx.t('loadFailed'));
+      }
       if (!this.#shellMounted || this.#selection) return;
       this.#makeSelection(m);
       // The editing that waited for it can go on
@@ -1181,7 +1207,12 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
       const hit = hitOf(e.target);
       if (!hit) return;
       this.#headerNav?.clear();
-      this.#withSelection((selection) => selection.onMouseDown(e, hit));
+      if (this.#selection) this.#selection.onMouseDown(e, hit);
+      else if (e.button === 0) {
+        // The press is over by the time the module is in, so it selects the cell and starts no drag
+        const mode = e.shiftKey ? 'extend' : e.metaKey || e.ctrlKey ? 'add' : 'replace';
+        this.#withSelection((selection) => selection.select(hit.ri, hit.ci, mode));
+      }
       this.#focusGrid();
       // A checkbox needs its default action to toggle
       if (!check) e.preventDefault();
@@ -1232,6 +1263,8 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
       if (!this.#editing && !this.hideHeader && this.#headerNav?.onKeyDown(e)) return;
       if (!this.#headerNav && !this.#editing && !this.hideHeader && e.key === 'ArrowUp') this.#enterHeaderLate(e);
       if (this.#editing || isFormField(e.target)) return;
+      // The keys that move the cell would scroll the page while the module loads, and the replayed key is too late to stop that
+      if (!this.#selection && /^(Arrow|Page|Home$|End$)/.test(e.key)) e.preventDefault();
       this.#withSelection((selection) => selection.onKeyDown(e));
     });
   }
@@ -1421,7 +1454,6 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
       wrap: this.#wrapEl,
       grid: this.#gridEl,
       viewport: this.#viewportEl,
-      header: this.#headerEl,
       body: this.#viewportEl,
       actions: this.#actionsEl,
       exportButtons: this.#exportBtns,
@@ -1452,11 +1484,14 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
       fn(this.#extras);
       return;
     }
+    // Asks that came while the parts load go in order once they are in
+    this.#extrasWaiting.push(fn);
     if (this.#extrasPending) return;
     this.#extrasPending = true;
     Promise.all([editingPart.load(), extrasPart.load(), menuPart.load().then((m) => m ?? Promise.reject(new Error('menu'))), selectionPart.load().then((m) => m ?? Promise.reject(new Error('selection')))]).then(
       ([editing, mod, menuMod, selMod]) => {
         this.#extrasPending = false;
+        const waiting = this.#extrasWaiting.splice(0);
         if (!this.isConnected) return;
         if (this.#shellMounted) {
           this.#makeMenu(menuMod);
@@ -1464,10 +1499,12 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
         }
         if (!this.edit && this.#shellMounted) this.#attachEditing(editing);
         if (!this.#extras && this.#shellMounted && this.edit) this.#extras = mod.createExtras(this.#extrasHost(this.edit));
-        if (this.#extras) fn(this.#extras);
+        const extras = this.#extras;
+        if (extras) for (const run of waiting) run(extras);
       },
       () => {
         this.#extrasPending = false;
+        this.#extrasWaiting = [];
         this.#notify(this.#ctx.t('loadFailed'));
       }
     );
@@ -1480,6 +1517,7 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
       menu: this.#menu as MenuController<T>,
       selection: this.#selection as SelectionController<T>,
       element: this,
+      addCss: (css) => this.#addCss(css),
       wrap: this.#wrapEl,
       before: this.#gridEl.parentElement as HTMLElement,
       notify: (text) => this.#notify(text),
@@ -1577,13 +1615,17 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
     if (this.#menu) return fn(this.#menu);
     const ready = menuPart.get();
     if (ready) return fn(this.#makeMenu(ready));
+    this.#menuWaiting.push(fn);
     if (this.#menuPending) return;
     this.#menuPending = true;
     void menuPart.load().then((m) => {
       this.#menuPending = false;
+      const waiting = this.#menuWaiting.splice(0);
       if (!this.#shellMounted || !this.isConnected) return;
-      if (m) fn(this.#makeMenu(m));
-      else this.#notify(this.#ctx.t('loadFailed'));
+      if (m) {
+        const menu = this.#makeMenu(m);
+        for (const run of waiting) run(menu);
+      } else this.#notify(this.#ctx.t('loadFailed'));
     });
   }
 
@@ -1664,7 +1706,10 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
     const start = (m: NonNullable<ReturnType<typeof headerPart.get>>): void => {
       if (this.#header) return;
       this.#header = m.createHeaderView<T>(this.#headerEl);
-      if (!this.#headerFeatureCss) this.#addCss(m.HEADER_FEATURE_CSS);
+      if (!this.#headerFeatureCss) {
+        this.#headerFeatureCss = true;
+        this.#addCss(m.HEADER_FEATURE_CSS);
+      }
     };
     const have = headerPart.get();
     if (have) return start(have);
@@ -1980,6 +2025,8 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
   /** Draws the grid with the shared view: the header here, and the rows and the pinned rows there */
   #paintShared(state: GridState<T>): void {
     if (!this.#syncFeatures(state)) return;
+    // An element out of the page draws no view: it would mount custom cells that nothing then lets go of
+    if (!this.#view && !this.isConnected) return;
     const hideHeader = this.hideHeader;
     if (hideHeader && this.#headerNav?.target) this.#headerNav.clear();
     const created = this.#view === null;
@@ -1996,6 +2043,12 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
     // The view paints after the element on an engine change, so the editor is looked for once that is done
     if (this.#editing) queueMicrotask(() => this.#checkEditor());
     this.#loadVisible(state);
+    const pending = this.#pendingScroll;
+    if (pending) {
+      this.#pendingScroll = null;
+      if (pending.colIndex === undefined) this.scrollToRow(pending.rowIndex);
+      else this.scrollToCell(pending.rowIndex, pending.colIndex);
+    }
   }
 
   /** A server grid asks for the blocks of the rows in view */

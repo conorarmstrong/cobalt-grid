@@ -27,6 +27,8 @@ button.btn:focus-visible,input:focus-visible,select:focus-visible,.grid:focus-vi
 .gridbox{position:relative;flex:1;min-height:0;display:flex;flex-direction:column}
 .grid{position:relative;flex:1;min-height:0;display:flex;flex-direction:column;outline:none}
 .viewport{position:relative;flex:1;min-height:0;overflow:auto}
+.cg-viewport:focus-visible{outline:2px solid var(--cg-accent);outline-offset:-2px}
+@media (forced-colors:active){.cg-viewport:focus-visible{outline-color:Highlight}}
 .cell-input{width:100%;background:var(--cg-bg);color:var(--cg-text);border:1px solid var(--cg-accent);border-radius:3px;padding:2px 5px;font:inherit}
 .overlay{position:absolute;inset-inline:0;bottom:0;display:flex;align-items:center;justify-content:center;gap:8px;color:var(--cg-text-muted);pointer-events:none}
 .overlay button{pointer-events:auto}
