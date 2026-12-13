@@ -242,6 +242,8 @@ export interface RowContext<T = Record<string, unknown>> {
   getNote?: (row: GridRowModel<T>, col: ColumnDef<T>) => string | undefined;
   /** The style the conditional format rules give a cell, if any */
   getCellFormat?: (row: GridRowModel<T>, col: ColumnDef<T>) => React.CSSProperties | undefined;
+  /** The caption of a row, as the class and style it gives the row and the line itself. Null for none. */
+  caption?: (row: GridRowModel<T>) => { cls: string; style: React.CSSProperties; node: React.ReactNode } | null;
 }
 
 export interface GridRowProps<T = Record<string, unknown>> {
@@ -1069,13 +1071,19 @@ function GridRowInner<T>(props: GridRowProps<T>) {
   if (rowChange?.pending) rowCls += ' cg-row-pending';
   if (rowChange?.rejection) rowCls += ' cg-row-rejected';
 
+  const cap = !pinned && !isGroup && !isTotal ? ctx.caption?.(row) : null;
+  if (cap) rowCls += cap.cls;
+
   const draggableRow = layout.hasRowDrag && !isGroup && !isTotal && !pinned && (ctx.rowDraggable?.(row) ?? true);
   const dragWhole = draggableRow && ctx.dragWholeRow === true && editingCol < 0;
 
   return (
     <div
       className={rowCls}
-      style={extraStyle ? { ...extraStyle, ...(pinned ? { height, width: layout.totalWidth } : rowStyle) } : pinned ? { height, width: layout.totalWidth } : rowStyle}
+      style={{
+        ...(extraStyle ? { ...extraStyle, ...(pinned ? { height, width: layout.totalWidth } : rowStyle) } : pinned ? { height, width: layout.totalWidth } : rowStyle),
+        ...cap?.style,
+      }}
       role="row"
       aria-rowindex={pinned ? undefined : ariaRowIndex}
       aria-selected={layout.selectsRows && !pinned ? selected : undefined}
@@ -1198,6 +1206,7 @@ function GridRowInner<T>(props: GridRowProps<T>) {
           />
         </div>
       )}
+      {cap?.node}
       {left}
       <div className="cg-center" style={{ width: layout.centerWidth }}>
         {center}

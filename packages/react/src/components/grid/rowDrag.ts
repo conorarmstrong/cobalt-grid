@@ -4,6 +4,7 @@ import type { UseCobaltGridResult } from '../../hooks/useCobaltGrid.js';
 import type { Translate } from './locale.js';
 import type { BeforeActionHandler } from './beforeAction.js';
 import { rowDragPart } from '../lazyParts.js';
+import type { CobaltGridRowExtrasProps } from './rowExtrasProps.js';
 
 /** What `canRowDrop` is asked about a drop. */
 export interface RowDropParams<T = Record<string, unknown>> {
@@ -73,7 +74,7 @@ export interface RowDragInput<T> {
   engine: GridEngine<T>;
   stateRef: React.MutableRefObject<GridState<T>>;
   gridId: string;
-  props: CobaltGridRowDragProps<T> & { enableRowDrag?: boolean };
+  props: CobaltGridRowDragProps<T> & { enableRowDrag?: boolean; enableRowActions?: boolean };
   /** The mark of a drag begun in this grid. Touch input reads it too. */
   dragRowId: React.MutableRefObject<RowId | null>;
   setDragOverRowId: (id: RowId | null) => void;
@@ -103,16 +104,23 @@ export interface RowDrag<T> {
 
 const plain = (row: GridRow<unknown>): boolean => row.kind !== 'group' && row.kind !== 'detail' && !row.total;
 
-/** Row dragging. The work is in a part that loads when `enableRowDrag` is set. */
-export function useRowDrag<T>(input: RowDragInput<T>): RowDrag<T> {
-  const [dropMark, setDropMark] = useState<RowDrag<T>['dropMark']>(null);
-  const live = useRef(input);
-  live.current = input;
-  const wanted = Boolean(input.props.enableRowDrag);
+/**
+ * The code behind row dragging, row actions and the pieces around the rows, once it has loaded. It
+ * loads when a prop of one of them is set, so a grid that uses none never loads it.
+ */
+export function useRowPart<T>(p: CobaltGridRowExtrasProps<T> & { enableRowDrag?: boolean }) {
+  const wanted = p.enableRowDrag || p.enableRowActions || p.frozenRows || p.rowCaption || p.onLoadMore || p.draftRow || p.indexBar || p.onAddColumn || p.endPanel || p.overscrollX || p.overscrollY;
   useEffect(() => {
     if (wanted) rowDragPart.request();
   }, [wanted]);
-  const part = useSyncExternalStore(rowDragPart.subscribe, rowDragPart.get, () => undefined);
+  return useSyncExternalStore(rowDragPart.subscribe, rowDragPart.get, () => undefined);
+}
+
+/** Row dragging. The work is in the row part. */
+export function useRowDrag<T>(input: RowDragInput<T>, part: ReturnType<typeof useRowPart>): RowDrag<T> {
+  const [dropMark, setDropMark] = useState<RowDrag<T>['dropMark']>(null);
+  const live = useRef(input);
+  live.current = input;
   const handlers = useMemo(() => (part ? part.createRowDrag<T>(live, setDropMark) : null), [part]);
   // Rows keep the functions they were drawn with, so these read the handlers when they run
   const now = useRef(handlers);

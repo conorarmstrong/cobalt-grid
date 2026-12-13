@@ -739,35 +739,68 @@ describe('whole column references in the grid', () => {
 });
 
 describe('frozen rows', () => {
-  const pinned = (wb: Workbook, i: number) => wb.sheets[i].engine.getState().pinnedTopRows.map((r) => r.data.A);
+  const frozenTexts = (c: HTMLElement) => Array.from(c.querySelectorAll('.cg-frozen-rows .cg-row')).map((r) => r.textContent);
+  const bodyTexts = (c: HTMLElement) => Array.from(c.querySelectorAll('.cg-body-rows .cg-row')).map((r) => r.textContent);
 
-  it('pins the first rows of a sheet to the top', () => {
+  it('keeps the first rows of a sheet in view, in the body', () => {
     const wb = new Workbook({
       sheets: [
-        {
-          name: 'Alpha',
-          columns: cols(),
-          rows: [{ A: 'one', B: 1 }, { A: 'two', B: 2 }, { A: 'three', B: 3 }],
-          frozenRows: 2,
-        },
+        { name: 'Alpha', columns: cols(), rows: [{ A: 'one', B: 1 }, { A: 'two', B: 2 }, { A: 'three', B: 3 }], frozenRows: 2 },
         { name: 'Beta', columns: cols(), rows: [{ A: 'x', B: 1 }] },
       ],
     });
-    mount({ workbook: wb });
-    expect(pinned(wb, 0)).toEqual(['one', 'two']);
-    expect(wb.sheets[0].engine.getState().visibleRows.map((r) => r.data.A)).toEqual(['three']);
-    expect(pinned(wb, 1)).toEqual([]);
+    const { container } = mount({ workbook: wb });
+    expect(frozenTexts(container)).toEqual(['one1', 'two2']);
+    expect(bodyTexts(container)).toEqual(['three3']);
+    // Nothing is pinned: the rows are ordinary rows, so they edit, select and undo as rows do
+    expect(wb.sheets[0].engine.getState().pinnedTopRows).toEqual([]);
+    expect(wb.sheets[0].engine.getState().visibleRows.map((r) => r.data.A)).toEqual(['one', 'two', 'three']);
   });
 
-  it('follows setFrozen, and a sort leaves the frozen rows where they are', () => {
+  it('lets a frozen row be edited', () => {
+    const wb = new Workbook({ sheets: [{ name: 'Alpha', columns: cols(), rows: [{ A: 'one', B: 1 }, { A: 'two', B: 2 }], frozenRows: 1 }] });
+    const { container } = mount({ workbook: wb });
+    const cell = container.querySelector('.cg-frozen-rows .cg-cell') as HTMLElement;
+    dblclick(cell);
+    const input = container.querySelector('.cg-frozen-rows input') as HTMLInputElement;
+    expect(input).not.toBeNull();
+    type(input, 'changed');
+    key(input, 'Enter');
+    expect(wb.sheets[0].engine.getState().rawRows[0].data.A).toBe('changed');
+    expect(frozenTexts(container)[0]).toContain('changed');
+  });
+
+  it('follows setFrozen', () => {
     const wb = makeWorkbook(['Alpha']);
-    mount({ workbook: wb });
-    expect(pinned(wb, 0)).toEqual([]);
+    const { container } = mount({ workbook: wb });
+    expect(frozenTexts(container)).toEqual([]);
     act(() => wb.setFrozen(wb.sheets[0].id, { rows: 1 }));
-    expect(pinned(wb, 0)).toEqual(['Alpha one']);
-    act(() => wb.sheets[0].engine.setSortModel([{ colKey: 'B', direction: 'asc' }] as never));
-    expect(pinned(wb, 0)).toEqual(['Alpha one']);
+    expect(frozenTexts(container)).toEqual(['Alpha one3']);
     act(() => wb.setFrozen(wb.sheets[0].id, { rows: 0 }));
-    expect(pinned(wb, 0)).toEqual([]);
+    expect(frozenTexts(container)).toEqual([]);
+  });
+
+  it('keeps A1 references and formulas in place', () => {
+    const wb = new Workbook({
+      sheets: [{ name: 'S', columns: cols(), rows: [{ A: 'a', B: 5 }, { A: 'b', B: '=B1*2' }], frozenRows: 1 }],
+    });
+    const { container } = mount({ workbook: wb });
+    expect(frozenTexts(container)).toEqual(['a5']);
+    expect(bodyTexts(container)).toEqual(['b10']);
+  });
+});
+
+describe('frozen columns', () => {
+  const pinnedTitles = (c: HTMLElement) =>
+    Array.from(c.querySelectorAll('.cg-header-cell.cg-pinned-left')).map((h) => h.textContent?.trim());
+
+  it('pins the leading columns of a sheet left, and follows setFrozen', () => {
+    const wb = new Workbook({ sheets: [{ name: 'S', columns: cols(), rows: [{ A: 'a', B: 1 }], frozenColumns: 1 }] });
+    const { container } = mount({ workbook: wb });
+    expect(pinnedTitles(container)).toEqual(['A']);
+    act(() => wb.setFrozen(wb.sheets[0].id, { columns: 2 }));
+    expect(pinnedTitles(container)).toEqual(['A', 'B']);
+    act(() => wb.setFrozen(wb.sheets[0].id, { columns: 0 }));
+    expect(pinnedTitles(container)).toEqual([]);
   });
 });

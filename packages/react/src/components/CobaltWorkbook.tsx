@@ -18,7 +18,6 @@ import {
   workbookToXlsxBytes,
   type ColumnDef,
   type FormulaCellProvider,
-  type RowId,
   type SheetNameError,
   type WorkbookEvent,
   type WorkbookSheet,
@@ -79,7 +78,7 @@ export interface CobaltWorkbookProps {
   localeText?: Partial<LocaleText>;
   /** Passed to every sheet's `CobaltGrid` */
   gridProps?: Partial<
-    Omit<CobaltGridProps<Rec>, 'engine' | 'formulaSheet' | 'extendFormulaProvider' | 'columns' | 'rows' | 'theme' | 'height' | 'localeText'>
+    Omit<CobaltGridProps<Rec>, 'engine' | 'formulaSheet' | 'extendFormulaProvider' | 'frozenRows' | 'columns' | 'rows' | 'theme' | 'height' | 'localeText'>
   >;
   apiRef?: React.MutableRefObject<CobaltWorkbookApi | null>;
 }
@@ -102,6 +101,19 @@ function readOnlyColumns(cols: ColumnDef<Rec>[]): ColumnDef<Rec>[] {
     out = cols.map((c) => ({ ...c, editable: false }));
     readOnlyCache.set(cols, out);
   }
+  return out;
+}
+
+const frozenColumnsCache = new WeakMap<ColumnDef<Rec>[], Map<number, ColumnDef<Rec>[]>>();
+
+/** The columns of a sheet with its first `frozenColumns` pinned left. Cached, so an unchanged sheet keeps its array. */
+function withFrozenColumns(cols: ColumnDef<Rec>[], frozenColumns: number): ColumnDef<Rec>[] {
+  const n = Math.min(frozenColumns, cols.length);
+  if (n <= 0) return cols;
+  let byCount = frozenColumnsCache.get(cols);
+  if (!byCount) frozenColumnsCache.set(cols, (byCount = new Map()));
+  let out = byCount.get(n);
+  if (!out) byCount.set(n, (out = cols.map((c, i) => (i < n ? { ...c, pinned: 'left' as const } : c))));
   return out;
 }
 
@@ -497,7 +509,7 @@ export function CobaltWorkbook(props: CobaltWorkbookProps) {
   // ---- read-only toggles columns on the shared engines ----
   const appliedColumns = useRef(new WeakMap<object, ColumnDef<Rec>[]>());
   const displayColumns = (sheet: WorkbookSheet): ColumnDef<Rec>[] =>
-    readOnly ? readOnlyColumns(sheet.columns) : sheet.columns;
+    withFrozenColumns(readOnly ? readOnlyColumns(sheet.columns) : sheet.columns, sheet.frozenColumns);
   useIsomorphicLayoutEffect(() => {
     for (const sheet of sheets) {
       const wanted = displayColumns(sheet);
@@ -507,23 +519,6 @@ export function CobaltWorkbook(props: CobaltWorkbookProps) {
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sheets, readOnly]);
-
-  // ---- a sheet's frozen rows are its first rows, pinned to the top ----
-  // They are read again when the sheet is shown, so rows added since then count.
-  const frozenApplied = useRef(new WeakMap<object, RowId[]>());
-  useIsomorphicLayoutEffect(() => {
-    for (const sheet of sheets) {
-      const had = frozenApplied.current.get(sheet.engine) ?? [];
-      const want = sheet.engine
-        .getState()
-        .rawRows.slice(0, sheet.frozenRows)
-        .map((r) => r.id);
-      if (had.length === want.length && had.every((id, i) => id === want[i])) continue;
-      sheet.engine.pinRows(had, null);
-      sheet.engine.pinRows(want, 'top');
-      frozenApplied.current.set(sheet.engine, want);
-    }
-  }, [sheets, activeId]);
 
   const tabId = (id: string) => `${baseId}-tab-${id}`;
   const panelId = (id: string) => `${baseId}-panel-${id}`;
@@ -559,6 +554,7 @@ export function CobaltWorkbook(props: CobaltWorkbookProps) {
                   localeText={localeText}
                   engine={sheet.engine}
                   formulaSheet={sheet.formulas}
+                  frozenRows={sheet.frozenRows}
                   columns={displayColumns(sheet)}
                   extendFormulaProvider={extendFor(sheet.id)}
                 />

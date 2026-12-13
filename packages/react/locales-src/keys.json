@@ -409,7 +409,20 @@
     "pinRowTop",
     "pinRowBottom",
     "unpinRow",
-    "unpinAllRows"
+    "unpinAllRows",
+    "loadMore",
+    "loadingMore",
+    "draftRowPlaceholder",
+    "draftRowAdd",
+    "draftRowUnreadable",
+    "indexBar",
+    "indexBarOther",
+    "addColumn",
+    "cutRows",
+    "pasteRowsAbove",
+    "pasteRowsBelow",
+    "moveRowUp",
+    "moveRowDown"
   ],
   "element": {
     "keys": [

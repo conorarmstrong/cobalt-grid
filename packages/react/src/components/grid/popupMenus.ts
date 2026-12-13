@@ -5,6 +5,7 @@ import type { UseCobaltGridResult } from '../../hooks/useCobaltGrid.js';
 import { chooseExport, type ExportOptions } from './exportSelection.js';
 import { selectedRowRanges } from './copyRows.js';
 import { pinMenuItems } from './pinMenus.js';
+import { rowActionItems } from './rowActions.js';
 import type { MenuEntry } from './menuTree.js';
 import type { Translate } from './locale.js';
 
@@ -26,6 +27,10 @@ export interface PopupHost<T> {
   clearRanges: UseCobaltGridResult<T>['clearRanges'];
   withClipboard: (action: (c: Clipboard) => Promise<unknown>) => Promise<void>;
   pasteText: (text: string) => unknown;
+  /** Splits clipboard text into rows and cells */
+  parseMatrix: (text: string) => string[][];
+  /** Reads pasted text for a column, as a paste does */
+  coerce: (raw: string, column: ColumnDef<T>) => unknown;
   deleteCells: (ranges: CellRange[]) => void;
   insertRow: UseCobaltGridResult<T>['insertRow'];
   deleteRows: UseCobaltGridResult<T>['deleteRows'];
@@ -112,6 +117,7 @@ export function contextItems<T>(host: PopupHost<T>, rowIndex: number, colIndex: 
       );
     }
     if (!sse || sse.remove) items.push({ key: 'deleteRows', label: t('deleteRows'), icon: 'trash', onSelect: () => host.deleteRows(doomed) });
+    if (props.enableRowActions && !sse) items.push(...rowActionItems(host, menuRow));
     const pins = pinMenuItems({ engine, props, t }, menuRow, s.selectedRowIds);
     if (pins.length > 0) items.push({ kind: 'separator', key: 'separatorPins' }, ...pins);
   }
