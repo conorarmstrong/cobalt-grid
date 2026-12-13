@@ -96,4 +96,4 @@ The element module extends `HTMLElement` when it loads. The wrapper imports it w
 
 `element` is the raw `<cobalt-grid>` element. The handle also has `selectedRowIds`, `setQuickSearch`, `exportCSV`, `exportJSON`, `exportXLSX`, `exportPDF`, `loadFromUrl`, `hydrateFromHtmlTable`, `undo` and `redo`. The four export methods take the same optional options object as the element, for example `exportCSV({ delimiter: ';' })` or `exportPDF({ title: 'Report' })`. `exportXLSX` and `exportPDF` return promises. Calling them before mount, or on the server, throws.
 
-Angular has no package. See the [Angular guide](../../docs/guides/angular.md). MIT licensed.
+Angular has its own package, [@cobalt-grid/angular](../angular/README.md). MIT licensed.
