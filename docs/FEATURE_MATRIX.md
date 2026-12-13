@@ -64,7 +64,7 @@ Known limits of this check:
 
 | Grid | Version read | Licence | Frameworks | Free | Paid | Note |
 | --- | --- | --- | --- | --- | --- | --- |
-| Cobalt Grid | 2.0.0 | MIT | React, plus Vue, Angular, Svelte, Solid, Preact and Lit over a custom element, and the element on its own | Everything | Nothing | New. No production track record, one maintainer, no support contract. |
+| Cobalt Grid | 2.0.0 | MIT | React, plus Vue, Angular, Svelte, Solid, Preact and Lit over a custom element, and the element on its own | Everything | Nothing | New. In production use since 2.0, but a short track record, one maintainer, no support contract. |
 | AG Grid | 37.0.0 | Community is MIT. Enterprise is commercial. | React, Angular and Vue. Solid and Svelte through community integrations. | Sorting, filtering, editing, pagination, column pinning, row selection, CSV export | Row grouping, aggregation, pivot, tree data, master-detail, server-side row model, range selection, fill handle, clipboard, Excel and PDF export, formulas, side bar, menus, charts, AI Toolkit | The licensing page does not show a price until you configure a licence. Check the vendor's page. |
 | MUI X Data Grid | 9.19.0 | Community is MIT. Pro and Premium are commercial. | React only | The core grid. The pages read did not give a full list. | Pro: tree data, master-detail, advanced filtering. Premium: row grouping, aggregation, pivot, cell selection, Excel export, AI assistant. | The pricing page showed Pro at $299 and Premium at $599 per developer per year on 14 December 2026. Check the vendor's page. |
 | Handsontable | 19.0 | Commercial. It was MIT until 6.2.2 in December 2018. | JavaScript, React, Angular and Vue 3 | Nothing, except a free non-commercial licence for teaching and academic work. | Everything. There is one tier, which includes every feature and the XLSX add-on. Formulas use HyperFormula, which is licensed separately. | Priced by number of end users and not shown on the page. Trial of 45 days. |
@@ -203,7 +203,7 @@ Each table has Cobalt Grid first. A Paid cell names the edition where a page doe
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | Live updates pushed to every browser | Yes | Not checked | Not checked | Not checked | Partial | Not checked | Partial | Not checked | Not checked |
 
-- Live updates pushed to every browser, Cobalt Grid: New, not used in production.
+- Live updates pushed to every browser, Cobalt Grid: New, not yet confirmed in production use.
 - Live updates pushed to every browser, Syncfusion: Partial. WebSocket or SignalR.
 - Live updates pushed to every browser, Kendo: Partial. Streaming and remote sources.
 - Live updates pushed to every browser: Cobalt has a written wire protocol, a client, and Node and PHP reference servers.
@@ -306,7 +306,7 @@ The survey of 11 December 2026 also read these grids. The count is how many of t
 
 ## Where Cobalt Grid is weaker
 
-1. It is new. Version 2.0.0 reached npm in December 2026. Nobody has run it for years at scale, so expect edge cases. Live data, workbooks and the shared renderer have not been used in production.
+1. It is new. Version 2.0.0 reached npm in December 2026. Version 2.0 is in active use in a production system, but nobody has run it for years at scale, so expect edge cases. Live data and workbooks are not yet confirmed in production use.
 2. It has one maintainer and no support contract. Issues go to GitHub.
 3. The first load is large next to the small cores of TanStack Table and Tabulator. A page that uses `<CobaltGrid />` downloads 419 kB, or 152 kB gzipped. The custom element is 244 kB, or 88 kB gzipped. Formulas, export, menus and charts load when first used.
 4. The custom element has fewer features than the React component. It has no charts, no formula help, no cell notes, no manual merging and no side bar. The full list is [Not in the element](API.md#not-in-the-element). The Vue, Angular, Svelte, Solid, Preact and Lit packages sit on the element.
