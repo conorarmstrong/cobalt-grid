@@ -4,6 +4,48 @@ All notable changes to Cobalt Grid are recorded here. The format follows [Keep a
 
 ## [Unreleased]
 
+## [1.6.5] - 2026-12-13
+
+Fixes for 13 of 14 reported bugs, a smaller first load, and a minified stylesheet.
+
+### Changed
+
+- The React stylesheets ship minified from `dist/styles`. `@cobalt-grid/react/styles.css` is 62 KB, 10.5 KB gzipped, down from 79 KB and 13.8 KB. The import paths are the same.
+- The React first load is 0.5 KB gzipped smaller and the element's 0.25 KB, from moving the floating filter operator, group show helpers, cell reference parsing and currency decimals out of it.
+- `@cobalt-grid/core/internal/lazy` is a new internal entry for code only lazy parts use.
+- `CHAR` and `CODE` use Windows-1252 for 128 to 159, as Excel does. `CHAR(128)` is the euro sign.
+
+### Fixed
+
+Core:
+
+- With paging, a selected row that moves to another page no longer hands its selection to the row now at its old place. The active cell is cleared.
+- Editing a tree id, parent or children field, or any cell while a custom filter test is active, runs the filter again, so tree filter modes and custom tests stay right.
+- A `NaN` number cell counts as blank, so it no longer passes `gt`, `gte`, `lt`, `lte` or `equals`, and the (Blanks) choice of `in` and `notIn` matches it.
+- A regex filter that hides overlapping alternatives inside a nested group, such as `((a|aa))+$`, is refused like `(a|aa)+`.
+
+Formulas:
+
+- A reference qualified with the sheet's own name, such as `=P!A1` on sheet `P`, recalculates when its cell changes.
+- Only `DATE` adds 1900 to a year below 1900. Date text before 1900 is `#VALUE!`, and `EDATE` or `EOMONTH` before the first serial is `#NUM!`.
+- `LARGE` and `SMALL` truncate k, and k below 1 is `#NUM!`.
+- `SUMIF` and `AVERAGEIF` widen a short sum range to the criteria range's shape, as Excel does.
+- `EOMONTH` and `EDATE` count Excel's 29 February 1900.
+
+Custom element and sync:
+
+- The element's editor reads `1,234.5`, `$12.50` and `(1,234.50)` as numbers on number, currency and percent columns, as the React grid and paste do.
+- The sync client places an add or move whose anchor row arrives later in the same change event, including chains of such rows, and keeps later entries for a waiting row behind it.
+- An emptied number cell in the element's editor stores `null`, as in the React grid.
+- Shift+F2 pressed before the note code has loaded opens the note once it arrives, and no longer starts a cell edit.
+
+Example servers:
+
+- With row rules on, the Node server sends several adds in one event so a client applying them in order reaches the server's order.
+- The PHP server counts row keys in characters, not bytes.
+
+Not changed: unary plus stays a no-op, as in Excel, so `=+TRUE` is `TRUE`.
+
 ## [1.6.4] - 2026-12-13
 
 Closes the two gaps left open in 1.6.3.
