@@ -185,7 +185,12 @@ export async function importFile<T>(host: { current: ImportHost<T> }, file: Blob
       let v = record[h];
       if (v === null || v === undefined || v === '') return;
       if (typeof v === 'string') {
-        const parsed = col.valueParser ? col.valueParser(v, own, col) : undefined;
+        let parsed: unknown;
+        try {
+          parsed = col.valueParser ? col.valueParser(v, own, col) : undefined;
+        } catch (e) {
+          warnings.push({ row: line, message: `${col.title}: the value parser failed (${e instanceof Error ? e.message : String(e)}), so the value was read as typed` });
+        }
         v = parsed !== undefined ? parsed : coercePastedValue(v, col);
       }
       values[col.key] = v;
