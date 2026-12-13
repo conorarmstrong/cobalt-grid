@@ -73,6 +73,22 @@ describe('grid parts', () => {
     expect(el.querySelector('[role="grid"]')?.getAttribute('aria-rowcount')).toBe('1001');
   });
 
+  it('is reachable by keyboard and takes an aria-label', () => {
+    const data = rows(3);
+    function Labelled({ tabIndex }: { tabIndex?: number }) {
+      const api = useCobaltGrid<Rec>({ rows: data, columns });
+      return (
+        <GridPartsRoot api={api} aria-label="People" {...(tabIndex === undefined ? {} : { tabIndex })}>
+          <GridPartsBody />
+        </GridPartsRoot>
+      );
+    }
+    const el = mount(<Labelled />);
+    expect(el.querySelector('[role="grid"]')?.getAttribute('tabindex')).toBe('0');
+    expect(el.querySelector('[role="grid"]')?.getAttribute('aria-label')).toBe('People');
+    expect(mount(<Labelled tabIndex={-1} />).querySelector('[role="grid"]')?.getAttribute('tabindex')).toBe('-1');
+  });
+
   it('shows the formatted value in each cell', () => {
     const el = mount(<Basic data={rows(3)} />);
     const first = el.querySelector('[data-row="0"]')!;

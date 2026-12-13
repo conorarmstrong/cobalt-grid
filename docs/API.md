@@ -3141,7 +3141,7 @@ The parts have only the structure and the styles they need to work: positions, s
 
 | Name | Description |
 | --- | --- |
-| `GridPartsRoot` | The scrolling container, with `role="grid"`. Props: `api` (the result of `useCobaltGrid`), `rowHeight` in pixels (default 32), `height` (default 400) and the props of a `div`. It reads its size, tracks the scroll position and gives both to the parts inside it. It sets the engine's default row height. |
+| `GridPartsRoot` | The scrolling container, with `role="grid"`. Props: `api` (the result of `useCobaltGrid`), `rowHeight` in pixels (default 32), `height` (default 400) and the props of a `div`, such as `aria-label`, which names the grid. It takes `tabIndex={0}` so the scrolling area can be reached with the keyboard, and a `tabIndex` of yours replaces it. It reads its size, tracks the scroll position and gives both to the parts inside it. It sets the engine's default row height. |
 | `GridPartsHeader` | The header row, sticky at the top. Its `children` is a function `(column) => node` that draws each header cell. The default draws a `GridPartsHeaderCell` for each visible column. |
 | `GridPartsHeaderCell` | One header cell. Props: `column` and optional `children`. A click sorts, and Shift, Ctrl or Cmd adds the column to the sort. It sets `aria-sort`. The default content is the title and a sort mark. A column with `sortable: false` does not sort. |
 | `GridPartsBody` | The rows. Only the rows in view and a few around them are drawn. Its `children` is a function `(row, index) => node`. The default draws a `GridPartsRow` for each. |
