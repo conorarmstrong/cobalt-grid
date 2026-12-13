@@ -221,6 +221,8 @@ describe('createGridView', () => {
       expect(order).toEqual(['0', '1', '2', '3']);
       // Hosts take no box, so the cells are still the flex children of the row
       expect(row.querySelector('.cg-row-slots-pinned')).toBeNull();
+      // Cells that follow each other share a host, as a host costs a framework its listeners: one for each zone here
+      expect(row.querySelectorAll(".cg-row-slots").length).toBe(3);
     }
   });
 

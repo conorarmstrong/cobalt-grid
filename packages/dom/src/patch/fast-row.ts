@@ -7,7 +7,7 @@ import { px } from '../model/header-zone.js';
 import { make, syncOrdered } from './dom-util.js';
 import { late } from '../late.js';
 import type { PatchContext } from './row-patch.js';
-import { MAX_FREE_CELLS, slotHost, type RowRec } from './row-rec.js';
+import { MAX_FREE_CELLS, slotRuns, type RowRec } from './row-rec.js';
 
 /**
  * A text cell written without a model. A grid that scrolls draws a window of rows again on every frame, and for a plain cell
@@ -204,21 +204,19 @@ export function bindFastRow<T>(rec: RowRec<T>, row: GridRow<T>, ri: number, f: F
   const trail: HTMLElement[] = [];
   const wanted = cx.slots ? new Map<string, { model: CellModel; kind: CellSlot<T>['kind']; host: HTMLElement }>() : new Map<string, { model: CellModel; kind: CellSlot<T>['kind']; host: HTMLElement }>();
 
+  const runs = slotRuns(rec, cx.doc);
   const model = (m: CellModel, utility: boolean) => {
     const key = utility ? `u${m.utility}` : `c${m.ci}`;
     const into = m.zone === 'left' ? (utility ? lead : left) : m.zone === 'right' ? (utility ? trail : right) : centre;
     if (m.content.kind === 'slot') {
-      const host = slotHost(rec, key, cx.doc);
-      wanted.set(key, { model: m, kind: 'cell', host });
-      into.push(host);
+      wanted.set(key, { model: m, kind: 'cell', host: runs.slot(into) });
       return;
     }
     if (m.content.kind === 'editor' && cx.editorSlot(m.ci)) {
-      const host = slotHost(rec, `editor:${m.colKey}`, cx.doc);
-      wanted.set(`editor:${m.colKey}`, { model: m, kind: 'editor', host });
-      into.push(host);
+      wanted.set(`editor:${m.colKey}`, { model: m, kind: 'editor', host: runs.slot(into) });
       return;
     }
+    runs.plain();
     let cr = rec.cells.get(key);
     if (!cr) {
       cr = rec.free.pop() ?? late.slow!.createCellRec(cx.doc);
@@ -304,6 +302,7 @@ export function bindFastRow<T>(rec: RowRec<T>, row: GridRow<T>, ri: number, f: F
       }
       c.active = isActive;
     }
+    runs.plain();
     (ci < layout.leftCount ? left : ci >= layout.centerEnd ? right : centre).push(c.el);
   };
 

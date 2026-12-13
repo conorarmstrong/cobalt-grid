@@ -11,7 +11,7 @@ export interface CellSlot<T> {
   readonly key: string;
   readonly kind: 'cell' | 'groupCell' | 'loadingCell' | 'editor';
   /**
-   * Where the framework draws this cell. A div with `display: contents` that the view puts among the row's other cells in column order,
+   * Where the framework draws this cell. A div with `display: contents` that the view puts among the row's other cells in column order (cells that follow each other share one host),
    * so the reading order of the row is the order of its columns. The adapter draws the whole `.cg-cell` element into it.
    */
   readonly host: HTMLElement;

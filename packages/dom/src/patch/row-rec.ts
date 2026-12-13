@@ -18,15 +18,40 @@ export type SlotRowState<T> = Omit<SlotRow<T>, 'cells' | 'pinnedHost' | 'version
   row: { kind: 'groupRow' | 'detail' | 'fullWidth' | 'caption'; params: unknown; rev: number } | undefined;
 };
 
-/** The host a framework cell is drawn in, made when the cell first asks for one */
-export function slotHost(rec: { slotHosts: Map<string, HTMLElement> }, key: string, doc: Document): HTMLElement {
-  let h = rec.slotHosts.get(key);
-  if (!h) {
-    h = make(doc, 'div', 'cg-row-slots');
-    h.style.display = 'contents';
-    rec.slotHosts.set(key, h);
-  }
-  return h;
+/**
+ * Gives the cells a framework draws their hosts while a row is written, in column order. Cells that follow each other in a zone share one
+ * host, so a grid whose cells are all drawn by the framework has one host for each zone, and a plain cell between two of them splits the
+ * run in two. The hosts sit among the plain cells in the row, so the reading order of the row is the order of its columns. A host is a
+ * portal target, which costs a framework its listeners, and that is why the cells of a run share one.
+ */
+export function slotRuns(rec: { slotHosts: Map<string, HTMLElement> }, doc: Document) {
+  const used = new Map<string, HTMLElement>();
+  let into: unknown = null;
+  let host: HTMLElement | null = null;
+  return {
+    used,
+    /** The host for a framework cell that goes into the list `list`. It is pushed on the list when the run starts. */
+    slot(list: HTMLElement[]): HTMLElement {
+      if (host && into === list) return host;
+      const key = `r${used.size}`;
+      let h = rec.slotHosts.get(key);
+      if (!h) {
+        h = make(doc, 'div', 'cg-row-slots');
+        h.style.display = 'contents';
+        rec.slotHosts.set(key, h);
+      }
+      used.set(key, h);
+      list.push(h);
+      into = list;
+      host = h;
+      return h;
+    },
+    /** A plain cell ends the run */
+    plain(): void {
+      host = null;
+      into = null;
+    },
+  };
 }
 
 /** Most idle cell elements a row keeps for reuse */

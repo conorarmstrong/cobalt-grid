@@ -160,7 +160,7 @@ const RowSlot = memo(function RowSlot({ id }: { id: string }) {
   );
   const sr = store.row(id);
   if (!sr || !bridge) return null;
-  const cells: React.ReactNode[] = [];
+  const byHost = new Map<HTMLElement, Array<[number, React.ReactNode]>>();
   // A tree or detail mark goes in the button of the first cell. When the app draws that cell, React draws the button too, so the mark goes in it here, where the app's renderer cannot overwrite it.
   const inCell = sr.icon !== undefined && (sr.icon.params as { kind: string }).kind !== 'group' && [...sr.cells.values()].some((c) => c.model.ci === 0 && c.model.wrap !== undefined);
   for (const s of sr.cells.values()) {
@@ -177,12 +177,14 @@ const RowSlot = memo(function RowSlot({ id }: { id: string }) {
         icon={inCell && s.model.ci === 0 && sr.icon ? <ExpandIcon icon={sr.icon} rowCtx={bridge.rowCtx} /> : undefined}
       />
     );
-    // Each cell has its own host, which the view keeps among the row's cells in column order
-    cells.push(createPortal(node, s.host, s.key));
+    // The cells that follow each other share a host, which the view keeps among the row's cells in column order
+    const list = byHost.get(s.host);
+    if (list) list.push([s.model.ci, node]);
+    else byHost.set(s.host, [[s.model.ci, node]]);
   }
   return (
     <>
-      {cells}
+      {[...byHost].map(([host, list], i) => createPortal(list.sort((a, b) => a[0] - b[0]).map((x) => x[1]), host, String(i)))}
       {sr.icon && sr.iconHost && !inCell ? createPortal(<ExpandIcon icon={sr.icon} rowCtx={bridge.rowCtx} />, sr.iconHost) : null}
       {sr.row && sr.rowHost ? createPortal(<RowContent row={sr.row} rowCtx={bridge.rowCtx} />, sr.rowHost) : null}
     </>

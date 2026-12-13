@@ -125,7 +125,11 @@ export class ElementSlots<T> implements BodySlotHost<T> {
         this.#draw(m, p);
       }
       // The view keeps the cell's host among the row's cells in column order
-      if (m.rec.el.parentNode !== slot.host) slot.host.appendChild(m.rec.el);
+      if (m.rec.el.parentNode !== slot.host) {
+        // Cells that follow each other share a host, and go in it in column order
+        const after = Array.from(slot.host.children).find((c) => Number((c as HTMLElement).dataset.ci) > p.colIndex);
+        slot.host.insertBefore(m.rec.el, after ?? null);
+      }
     }
   }
 
