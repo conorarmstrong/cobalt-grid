@@ -155,7 +155,7 @@ export type CobaltGridTheme =
   | 'midnight'
   | 'paper';
 
-export type ExportFormat = 'csv' | 'xlsx' | 'json' | 'pdf';
+export type ExportFormat = 'csv' | 'xlsx' | 'xml2003' | 'json' | 'pdf';
 
 /** Imperative handle passed to `onGridReady` and `apiRef`. Always reads live state. */
 export interface CobaltGridApi<T = Record<string, unknown>> extends UseCobaltGridResult<T>, PanelApi {

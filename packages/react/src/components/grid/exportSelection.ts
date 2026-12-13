@@ -52,6 +52,14 @@ export interface ExportOptions {
   hyperlinks?: XlsxSheetOptions<any>['hyperlinks'];
   /** XLSX: put a picture in cells that hold a `data:image` PNG, JPEG or GIF URL, or what the function returns. Default false. */
   images?: XlsxSheetOptions<any>['images'];
+  /** XLSX: write the header and rows as an Excel table. Not in a chunked file. */
+  table?: XlsxSheetOptions<any>['table'];
+  /** XLSX: how the sheet prints: orientation, paper, fit, margins, headers and footers. */
+  pageSetup?: XlsxSheetOptions<any>['pageSetup'];
+  /** XLSX: protect the sheet. The cells of editable columns stay unlocked. */
+  protect?: XlsxSheetOptions<any>['protect'];
+  /** CSV and XLSX: lines to write under a row, in the columns from the second. Formulas are written as values. */
+  detailRows?: XlsxSheetOptions<any>['detailRows'];
 }
 
 /** What `onBeforeExport` and `onAfterExport` are told. */

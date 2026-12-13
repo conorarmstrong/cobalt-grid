@@ -47,6 +47,10 @@ function needsOnePieceXlsx(options: ExportOptions): boolean {
     on(options.notes) ||
     on(options.hyperlinks) ||
     on(options.images) ||
+    !!options.table ||
+    !!options.protect ||
+    !!options.pageSetup ||
+    typeof options.detailRows === 'function' ||
     on(options.groupHeaders) ||
     on(options.columnOutline) ||
     (typeof options.freezeColumns === 'number' && options.freezeColumns > 0) ||
@@ -93,7 +97,7 @@ function holdsFormula<T>(state: GridState<T>): boolean {
 export async function exportAs<T>(host: { current: ExportHost<T> }, format: ExportFormat, options: ExportOptions): Promise<void> {
   const { engine, showNotice, dismissNotice, t } = host.current;
   const loads: Promise<unknown>[] = [];
-  if ((format === 'xlsx' || format === 'pdf') && !exportPart.get()) loads.push(exportPart.load());
+  if ((format === 'xlsx' || format === 'xml2003' || format === 'pdf') && !exportPart.get()) loads.push(exportPart.load());
   if ((format === 'csv' || format === 'json') && !textPart.get()) loads.push(textPart.load());
   // A CSV holds the results of formulas, so it needs them worked out. So does a processCell, which is given them.
   if ((format === 'csv' || options.processCell) && host.current.formulas && !host.current.formulaEngine && holdsFormula(host.current.state())) {
@@ -148,7 +152,7 @@ function exportNow<T>(host: ExportHost<T>, format: ExportFormat, options: Export
   const cut: string[] = [];
   // The pinned grand total is part of a CSV or XLSX file that holds every row, as the first or last row
   const grand = (options.rows ?? 'all') === 'all' ? s.pinnedTopRows.concat(s.pinnedBottomRows).find((r) => r.total === 'grand') : undefined;
-  const grandRow = grand && (format === 'csv' || format === 'xlsx') ? { ...grand, kind: 'group' as const } : undefined;
+  const grandRow = grand && (format === 'csv' || format === 'xlsx' || format === 'xml2003') ? { ...grand, kind: 'group' as const } : undefined;
   // skipRow runs first, so the A1 references in formulas are worked out for the rows that are in the file
   let input = rows;
   let keepGrand = true;
@@ -159,7 +163,7 @@ function exportNow<T>(host: ExportHost<T>, format: ExportFormat, options: Export
     input = grandRow ? kept.filter((r) => r !== grandRow) : kept;
   }
   // A CSV holds values, so formulas go out as what they compute. They are read before they become A1 text.
-  const body = format === 'csv' ? valuesForExport(input, cols) : prepareRowsForExport(input, cols);
+  const body = format === 'csv' || format === 'xml2003' || (format === 'xlsx' && options.detailRows) ? valuesForExport(input, cols) : prepareRowsForExport(input, cols);
   const withGrand: GridRow<T>[] =
     grandRow && keepGrand
       ? grand!.kind === 'pinned-top'
@@ -194,9 +198,12 @@ function exportNow<T>(host: ExportHost<T>, format: ExportFormat, options: Export
     cut.push(t('exportLoadedOnly', { n: rows.length.toLocaleString(), total: s.filteredRowCount.toLocaleString() + (s.serverSide.moreRows ? '+' : '') }));
   }
   if (format === 'csv') {
-    downloadBlob(new Blob([texts().exportToCSV(sheetRows, cols, { formatted: true, bom: true, groupHeaders: options.groupHeaders })], { type: 'text/csv;charset=utf-8' }), `${base}.csv`);
+    downloadBlob(new Blob([texts().exportToCSV(sheetRows, cols, { formatted: true, bom: true, groupHeaders: options.groupHeaders, detailRows: options.detailRows })], { type: 'text/csv;charset=utf-8' }), `${base}.csv`);
   } else if (format === 'json') {
     downloadBlob(new Blob([texts().exportToJSON(sheetRows, cols)], { type: 'application/json' }), `${base}.json`);
+  } else if (format === 'xml2003') {
+    const xml = writers().exportToExcelXml(sheetRows, cols, { sheetName: t('exportSheetName'), prependRows: options.prependRows, appendRows: options.appendRows });
+    downloadBlob(new Blob([xml], { type: 'application/xml;charset=utf-8' }), `${base}.xml`);
   } else if (format === 'xlsx') {
     const xlsxOptions = {
       sheetName: t('exportSheetName'),
