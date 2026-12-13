@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { expect, test, type Locator, type Page } from '@playwright/test';
+import { serveElementPage } from './element-fixture';
 
 /**
  * The drawing half of the <cobalt-grid> element in a real browser: pinned rows, spans, the sticky
@@ -8,18 +9,10 @@ import { expect, test, type Locator, type Page } from '@playwright/test';
  *   npm run build:packages
  */
 const root = process.cwd();
-const BUNDLE = path.join(root, 'packages/web-components/dist/cobalt-grid.bundle.js');
 const PAGE = path.join(root, 'e2e/fixtures/element-draw.html');
 
 async function open(page: Page): Promise<void> {
-  await page.route('**/wc/**', async (route) => {
-    const url = new URL(route.request().url());
-    if (url.pathname.endsWith('/cobalt-grid.bundle.js')) {
-      await route.fulfill({ body: readFileSync(BUNDLE), contentType: 'text/javascript' });
-    } else {
-      await route.fulfill({ body: readFileSync(PAGE), contentType: 'text/html' });
-    }
-  });
+  await serveElementPage(page, '**/wc/**', readFileSync(PAGE));
   await page.goto('/wc/index.html');
   await page.waitForFunction(() => (window as unknown as { __ready?: boolean }).__ready === true);
   await page.locator('cobalt-grid .body .row[data-ri]').first().waitFor();

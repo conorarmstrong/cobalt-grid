@@ -1,14 +1,11 @@
-import { readFileSync } from 'node:fs';
-import path from 'node:path';
 import { expect, test, type Locator, type Page } from '@playwright/test';
+import { serveElementPage } from './element-fixture';
 
 /**
  * Editing in the <cobalt-grid> element: checkboxes, fill by dragging, the context menu and undo.
  * The page and the bundle are served by route interception. Build the bundle first:
  *   node packages/web-components/scripts/build-bundle.mjs
  */
-const BUNDLE = path.join(process.cwd(), 'packages/web-components/dist/cobalt-grid.bundle.js');
-
 const PAGE = `<!doctype html><html lang="en"><head><meta charset="utf-8">
 <style>body{margin:0;padding:16px;font-family:system-ui,sans-serif}cobalt-grid{display:block}</style></head>
 <body><cobalt-grid id="grid" height="360px" row-selection context-menu undo-buttons formula-bar></cobalt-grid>
@@ -27,13 +24,7 @@ window.__ready = true;
 </script></body></html>`;
 
 async function open(page: Page, query = ''): Promise<void> {
-  await page.route('**/ee/**', async (route) => {
-    if (new URL(route.request().url()).pathname.endsWith('/cobalt-grid.bundle.js')) {
-      await route.fulfill({ body: readFileSync(BUNDLE), contentType: 'text/javascript' });
-    } else {
-      await route.fulfill({ body: PAGE, contentType: 'text/html' });
-    }
-  });
+  await serveElementPage(page, '**/ee/**', PAGE);
   await page.goto(`/ee/index.html${query}`);
   await page.waitForFunction(() => (window as unknown as { __ready?: boolean }).__ready === true);
   await page.locator('cobalt-grid .body .row[data-ri]').first().waitFor();
