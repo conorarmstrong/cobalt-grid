@@ -1,9 +1,9 @@
 import { expect, test, type Page } from '@playwright/test';
 import { mouseDrag } from './helpers';
 
-const rowOf = (grid: string, ri: number) => `#${grid} .cg-viewport .cg-body .cg-row[data-ri="${ri}"]`;
+const rowOf = (grid: string, ri: number) => `#${grid} .cg-viewport[data-cg-live] .cg-body .cg-row[data-ri="${ri}"]`;
 const names = (page: Page, grid: string) =>
-  page.locator(`#${grid} .cg-viewport .cg-body .cg-row[data-ri] [data-ci="0"]`).allTextContents();
+  page.locator(`#${grid} .cg-viewport[data-cg-live] .cg-body .cg-row[data-ri] [data-ci="0"]`).allTextContents();
 
 async function open(page: Page, query = ''): Promise<void> {
   await page.goto(`/?v=drag${query}#/rows`);

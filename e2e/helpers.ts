@@ -21,7 +21,7 @@ export const DEMO_ROUTES = [
 /** Open a demo and wait for its first grid to paint a data row. */
 export async function openDemo(page: Page, id = ''): Promise<void> {
   await page.goto(`/#/${id}`);
-  await page.locator('.cg-viewport .cg-body .cg-row[data-ri]').first().waitFor({ timeout: 90_000 });
+  await page.locator('.cg-viewport[data-cg-live] .cg-body .cg-row[data-ri]').first().waitFor({ timeout: 90_000 });
 }
 
 /** The scrolling element of the first grid on the page. */

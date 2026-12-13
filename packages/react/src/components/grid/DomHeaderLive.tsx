@@ -1,9 +1,11 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { createContext, memo, useContext, useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { createPortal } from 'react-dom';
 import { headerFeatures } from '@cobalt-grid/dom/header-features';
 import { createHeaderView, type BandCellModel, type HeaderHooks, type HeaderView } from '@cobalt-grid/dom/header';
 import { useIsomorphicLayoutEffect } from '../../hooks/useIsomorphicLayoutEffect.js';
 import type { HeaderProps } from './Header.js';
-import { HeaderSlotLayer, HeaderSlotStore, useHeaderIconsReplaced, type HeaderBridge } from './DomHeaderSlots.js';
+import { BridgeContext, HeaderSlotStore, SlottedCell, type HeaderBridge } from './DomHeaderSlots.js';
+import { IconOverridesContext } from './icons.js';
 import { columnsPart } from '../lazyParts.js';
 import { configure, hostStyle, modelInput } from './DomHeader.js';
 
@@ -131,4 +133,48 @@ export function LiveHeader<T>(p: HeaderProps<T>) {
       <HeaderSlotLayer store={store} bridge={bridge} />
     </div>
   );
+}
+
+// ---------- the cells the app draws ----------
+
+const StoreContext = createContext<HeaderSlotStore<never> | null>(null);
+
+/** One portal target: draws the cells of a header row the framework owns, and draws again when its version changes. */
+const RowSlot = memo(function RowSlot({ id }: { id: string }) {
+  const store = useContext(StoreContext) as unknown as HeaderSlotStore<Record<string, unknown>>;
+  const bridge = useContext(BridgeContext) as unknown as HeaderBridge<Record<string, unknown>>;
+  useSyncExternalStore(
+    (fn) => store.subscribeRow(id, fn),
+    () => store.version(id)
+  );
+  const slot = store.slot(id);
+  if (!slot || !bridge) return null;
+  return createPortal(
+    <>
+      {slot.cells.map((m) => (
+        <SlottedCell key={`${m.type}:${m.key}`} m={m} b={bridge} />
+      ))}
+    </>,
+    slot.host
+  );
+});
+
+/** Draws every portal target of a view. It renders no element of its own. */
+export function HeaderSlotLayer<T>({ store, bridge }: { store: HeaderSlotStore<T>; bridge: HeaderBridge<T> }) {
+  const ids = useSyncExternalStore(store.subscribeIds, store.idsSnapshot);
+  return (
+    <StoreContext.Provider value={store as unknown as HeaderSlotStore<never>}>
+      <BridgeContext.Provider value={bridge as unknown as HeaderBridge<never>}>
+        {ids.map((id) => (
+          <RowSlot key={id} id={id} />
+        ))}
+      </BridgeContext.Provider>
+    </StoreContext.Provider>
+  );
+}
+
+/** True when the app replaced one of the icons a header draws, so those cells are left to the framework. */
+export function useHeaderIconsReplaced(): boolean {
+  const o = useContext(IconOverridesContext);
+  return Boolean(o && ['sortAsc', 'sortDesc', 'filter', 'menu', 'chevronRight', 'chevronDown'].some((k) => (o as Record<string, unknown>)[k] != null));
 }

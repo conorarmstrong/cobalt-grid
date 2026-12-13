@@ -3,7 +3,7 @@ import { header } from './helpers';
 
 async function open(page: Page, query = ''): Promise<void> {
   await page.goto(`/e2e-columns.html${query}`);
-  await page.locator('.cg-viewport .cg-body .cg-row[data-ri]').first().waitFor({ timeout: 90_000 });
+  await page.locator('.cg-viewport[data-cg-live] .cg-body .cg-row[data-ri]').first().waitFor({ timeout: 90_000 });
 }
 
 test.describe('column header sizing', () => {

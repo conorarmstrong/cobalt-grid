@@ -372,6 +372,7 @@ export function LiveViewport<T>(p: DomViewportProps<T>) {
     <div
       ref={hostRef}
       className="cg-viewport"
+      data-cg-live=""
       onScroll={fwd('scroll')}
       onKeyDown={fwd('keydown', h.onKeyDown)}
       onCopy={fwd('copy', h.onCopy)}

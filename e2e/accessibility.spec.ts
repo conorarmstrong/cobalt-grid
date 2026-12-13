@@ -12,7 +12,7 @@ async function scan(page: Page, route: string) {
   await expect(page.locator('main.content > *').first()).toBeVisible();
   await expect(page.locator('.demo-loading')).toHaveCount(0, { timeout: 30_000 });
   // Grid demos build their data first, so wait for a painted row when the grid shows straight away
-  if (!GRIDLESS.has(route)) await page.locator('.cg-body .cg-row[data-ri]').first().waitFor({ timeout: 90_000 });
+  if (!GRIDLESS.has(route)) await page.locator('.cg-viewport[data-cg-live] .cg-body .cg-row[data-ri]').first().waitFor({ timeout: 90_000 });
   const results = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).analyze();
   return results.violations.map((v) => ({
     id: v.id,
@@ -41,7 +41,7 @@ for (const route of DEMO_ROUTES) {
 
 test('axe finds no violations in the open column menu', async ({ page }) => {
   await page.goto('/#/');
-  await page.locator('.cg-body .cg-row[data-ri]').first().waitFor();
+  await page.locator('.cg-viewport[data-cg-live] .cg-body .cg-row[data-ri]').first().waitFor();
   await header(page, 'arr').hover();
   await header(page, 'arr').locator('.cg-header-menu-btn').click();
   await expect(page.locator('.cg-popover')).toBeVisible();
@@ -56,7 +56,7 @@ test('axe finds no violations in the open column menu', async ({ page }) => {
 
 test('axe finds no violations in the open cell menu', async ({ page }) => {
   await page.goto('/#/');
-  await page.locator('.cg-body .cg-row[data-ri]').first().waitFor();
+  await page.locator('.cg-viewport[data-cg-live] .cg-body .cg-row[data-ri]').first().waitFor();
   await page.locator('.cg-body [data-ci="3"]').first().click({ button: 'right' });
   await expect(page.locator('.cg-popover')).toBeVisible();
   // The menu fades in, and faint text part way through is not a fault

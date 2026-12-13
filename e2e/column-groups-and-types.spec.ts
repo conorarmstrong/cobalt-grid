@@ -93,7 +93,7 @@ test.describe('nested column groups, types and row actions', () => {
 test.describe('in a mirrored grid and a grid fitted to its width', () => {
   test('group rows line up with their columns right to left', async ({ page }) => {
     await page.goto('/?dir=rtl#/columns');
-    await page.locator('.cg-viewport .cg-body .cg-row[data-ri]').first().waitFor();
+    await page.locator('.cg-viewport[data-cg-live] .cg-body .cg-row[data-ri]').first().waitFor();
     const sales = (await page.locator('.cg-header-row-bands').first().locator('.cg-header-band', { hasText: 'Sales' }).boundingBox())!;
     const q1 = (await page.locator('.cg-header-row-bands').nth(1).locator('.cg-header-band', { hasText: 'Q1' }).boundingBox())!;
     const q2 = (await page.locator('.cg-header-row-bands').nth(1).locator('.cg-header-band', { hasText: 'Q2' }).boundingBox())!;
@@ -109,7 +109,7 @@ test.describe('in a mirrored grid and a grid fitted to its width', () => {
 
   test('fills the grid width with no sideways scroll, and a resize keeps its size', async ({ page }) => {
     await page.goto('/?fit=width#/columns');
-    await page.locator('.cg-viewport .cg-body .cg-row[data-ri]').first().waitFor();
+    await page.locator('.cg-viewport[data-cg-live] .cg-body .cg-row[data-ri]').first().waitFor();
     const fits = () => viewport(page).evaluate((el) => el.scrollWidth - el.clientWidth);
     await expect.poll(fits).toBeLessThanOrEqual(1);
     const before = (await header(page, 'name').boundingBox())!;

@@ -81,10 +81,16 @@ export function createGestureHost<T>(deps: GestureHostDeps<T>): GestureHost {
     let raf = 0;
     let at = deps.now();
     const hitAt = () => deps.view().pointToCell(last.x, last.y, { clamp: true });
-    try {
-      root.setPointerCapture?.(id);
-    } catch {
-      // A pointer that is gone cannot be captured. The gesture still follows the viewport's events.
+    // A press the page handles too (a drag that grows a selection) is not captured: the capture would send the click that follows to
+    // the viewport and not to the cell. Such a gesture follows the pointer on the document instead.
+    const shared = s.passThrough === true;
+    const listen: EventTarget = shared ? root.ownerDocument : root;
+    if (!shared) {
+      try {
+        root.setPointerCapture?.(id);
+      } catch {
+        // A pointer that is gone cannot be captured. The gesture still follows the viewport's events.
+      }
     }
     const area = (): ScrollArea => {
       const r = root.getBoundingClientRect();
@@ -136,15 +142,15 @@ export function createGestureHost<T>(deps: GestureHostDeps<T>): GestureHost {
       s.cancel();
       deps.view().flush();
     };
-    root.addEventListener('pointermove', move);
-    root.addEventListener('pointerup', up);
-    root.addEventListener('pointercancel', cancel);
+    listen.addEventListener('pointermove', move);
+    listen.addEventListener('pointerup', up);
+    listen.addEventListener('pointercancel', cancel);
     root.ownerDocument.addEventListener('keydown', key, true);
     stop = () => {
       if (raf) deps.caf(raf);
-      root.removeEventListener('pointermove', move);
-      root.removeEventListener('pointerup', up);
-      root.removeEventListener('pointercancel', cancel);
+      listen.removeEventListener('pointermove', move);
+      listen.removeEventListener('pointerup', up);
+      listen.removeEventListener('pointercancel', cancel);
       root.ownerDocument.removeEventListener('keydown', key, true);
       try {
         if (root.hasPointerCapture?.(id)) root.releasePointerCapture(id);

@@ -60,7 +60,7 @@ test.describe('row drag', () => {
   test('dragging a row handle onto another row moves it', async ({ page }) => {
     await page.goto('/#/multiview');
     await page.getByRole('button', { name: 'Grid', exact: true }).click();
-    await page.locator('.cg-body .cg-row[data-ri]').first().waitFor();
+    await page.locator('.cg-viewport[data-cg-live] .cg-body .cg-row[data-ri]').first().waitFor();
 
     const titles = () =>
       page.locator('.cg-body .cg-row[data-ri]').evaluateAll((rows) =>

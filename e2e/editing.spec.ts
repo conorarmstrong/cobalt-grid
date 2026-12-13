@@ -3,7 +3,7 @@ import { cell } from './helpers';
 
 async function open(page: Page, query = ''): Promise<void> {
   await page.goto(`/${query}#/editing`);
-  await page.locator('.cg-viewport .cg-body .cg-row[data-ri]').first().waitFor({ timeout: 90_000 });
+  await page.locator('.cg-viewport[data-cg-live] .cg-body .cg-row[data-ri]').first().waitFor({ timeout: 90_000 });
 }
 
 const combo = (page: Page) => page.getByRole('combobox');

@@ -172,6 +172,20 @@ describe('the gesture host', () => {
     expect(release).toHaveBeenCalledWith(1);
   });
 
+  it('does not capture the pointer for a press the page handles too, so the click that follows reaches the cell', () => {
+    const t = setup([rangeDragGesture<Rec>({ press: false })]);
+    const set = vi.fn();
+    t.root.setPointerCapture = set;
+    t.engine.setActiveCell({ rowIndex: 0, colIndex: 0 });
+    // The press goes on to the page's own handlers, and the gesture still follows the pointer, on the document
+    expect(t.host.press(pointer('pointerdown', 50, 60), t.hitOf(0, 0))).toBe(false);
+    expect(set).not.toHaveBeenCalled();
+    t.root.ownerDocument.dispatchEvent(pointer('pointermove', 250, 60 + 36 * 2));
+    expect(t.engine.getState().selectionRanges.at(-1)).toMatchObject({ end: { rowIndex: 2, colIndex: 2 } });
+    t.root.ownerDocument.dispatchEvent(pointer('pointerup', 250, 60 + 36 * 2));
+    expect(t.host.active()).toBe(false);
+  });
+
   it('scrolls the body while the pointer is past the bottom edge, and stops when it comes back', () => {
     const t = setup([rangeDragGesture<Rec>({ press: true })]);
     t.host.press(pointer('pointerdown', 50, 60), t.hitOf(0, 0));

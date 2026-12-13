@@ -2,7 +2,7 @@ import { expect, test, type Page } from '@playwright/test';
 
 async function open(page: Page, query = ''): Promise<void> {
   await page.goto(`/e2e-panels.html${query}`);
-  await page.locator('.cg-viewport .cg-body .cg-row[data-ri]').first().waitFor({ timeout: 90_000 });
+  await page.locator('.cg-viewport[data-cg-live] .cg-body .cg-row[data-ri]').first().waitFor({ timeout: 90_000 });
 }
 
 // The tooltip listeners come with a lazy part, so a hover before it loads shows nothing. Hover again until it does.
@@ -117,7 +117,7 @@ test.describe('saved layout', () => {
       .poll(() => page.evaluate(() => localStorage.getItem('e2e-panels-layout')))
       .toMatch(/"hiddenColumns":\[[^\]]*"team"/);
     await page.reload();
-    await page.locator('.cg-viewport .cg-body .cg-row[data-ri]').first().waitFor({ timeout: 90_000 });
+    await page.locator('.cg-viewport[data-cg-live] .cg-body .cg-row[data-ri]').first().waitFor({ timeout: 90_000 });
     await expect(page.locator('.cg-header-cell[data-col-key="team"]')).toHaveCount(0);
   });
 });

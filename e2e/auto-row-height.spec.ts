@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { header, mouseDrag, renderedRows, scrollGrid, viewport } from './helpers';
 
-const ROW = '.cg-viewport .cg-body .cg-row[data-ri]';
+const ROW = '.cg-viewport[data-cg-live] .cg-body .cg-row[data-ri]';
 
 async function openWrap(page: Page, rows?: number): Promise<void> {
   await page.goto(rows ? `/?rows=${rows}#/wrap` : '/#/wrap');

@@ -3,7 +3,7 @@ import { cell } from './helpers';
 
 async function open(page: Page): Promise<void> {
   await page.goto('/#/records');
-  await page.locator('.cg-viewport .cg-body .cg-row[data-ri]').first().waitFor({ timeout: 90_000 });
+  await page.locator('.cg-viewport[data-cg-live] .cg-body .cg-row[data-ri]').first().waitFor({ timeout: 90_000 });
 }
 
 test('a check that waits, then held edits that save together', async ({ page }) => {

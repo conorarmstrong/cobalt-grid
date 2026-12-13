@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 
-const ROW = '.cg-viewport .cg-body .cg-row[data-ri]';
+const ROW = '.cg-viewport[data-cg-live] .cg-body .cg-row[data-ri]';
 
 async function open(page: Page, query: string): Promise<void> {
   await page.goto(`/?${query}#/rows`);

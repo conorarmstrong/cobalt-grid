@@ -5,7 +5,7 @@ import { expect, test, type Locator, type Page } from '@playwright/test';
 
 async function open(page: Page, query = ''): Promise<void> {
   await page.goto(`/e2e-dom-body.html${query}`);
-  await page.locator('.cg-body .cg-row[data-ri="0"] .cg-cell[data-ci="0"] b.mine').waitFor();
+  await page.locator('.cg-viewport[data-cg-live] .cg-body .cg-row[data-ri="0"] .cg-cell[data-ci="0"] b.mine').waitFor();
 }
 
 const row0 = (page: Page): Locator => page.locator('.cg-body .cg-row[data-ri="0"]');
