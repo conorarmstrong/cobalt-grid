@@ -31,8 +31,8 @@
         "dom-contract.test.tsx": 2,
         "select-all-scope.test.tsx": 2,
         "row-features.test.tsx": 1,
-        "clipboard-hooks.test.tsx": 1,
         "selection-tools.test.tsx": 1,
+        "clipboard-hooks.test.tsx": 1,
         "p16-charts.test.tsx": 1,
         "p18-menus.test.tsx": 1,
         "panels.test.tsx": 1,
@@ -344,8 +344,8 @@
     }
   },
   "totals": {
-    "testsWithAGrid": 1538,
-    "testsDrawnByTheSharedBodyOnly": 1111,
+    "testsWithAGrid": 1537,
+    "testsDrawnByTheSharedBodyOnly": 1110,
     "testsThatKeptTheReactBody": 427
   }
 }
