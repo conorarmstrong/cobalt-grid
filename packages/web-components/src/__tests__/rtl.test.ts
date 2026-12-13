@@ -1,7 +1,8 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import type { ColumnDef } from '@cobalt-grid/core';
 import { CobaltGridElement, defineCobaltGridElement } from '../index';
-import { columnStepForKey, resolveDirection, toLogicalScrollLeft, toNativeScrollLeft } from '../layout';
+import { columnStepForKey } from '../column-rules';
+import { resolveDirection, toLogicalScrollLeft, toNativeScrollLeft } from '../layout';
 import { S } from '../../../../e2e/element-selectors';
 
 defineCobaltGridElement();

@@ -1,8 +1,8 @@
 import { formatCellValue, type ColumnDef, type ColumnFilter, type FilterOperator, type GridRow } from '@cobalt-grid/core';
 import type { GridContext } from './context.js';
 import { el } from './dom.js';
-import { resolveFilterType } from './layout.js';
-import { DATE_OPS, filterValueKey, NUMBER_OPS, percentBoxText, percentFilterValue, TEXT_OPS } from '@cobalt-grid/core/internal';
+import { resolveFilterType } from './column-rules.js';
+import { filterValueKey, percentBoxText, percentFilterValue, type FilterOperatorKey } from '@cobalt-grid/core/internal';
 
 const MAX_SET_VALUES = 400;
 const STUB_ROW = { id: '', data: {} } as unknown as GridRow<never>;
@@ -39,6 +39,14 @@ function valueLabel<T extends Record<string, unknown>>(ctx: GridContext<T>, col:
   if (opt) return opt.label;
   return formatCellValue(value, STUB_ROW as unknown as GridRow<T>, col);
 }
+
+const opKey = (op: string): FilterOperatorKey => `op${op[0].toUpperCase()}${op.slice(1)}` as FilterOperatorKey;
+const opList = (...names: FilterOperator[]): Array<[FilterOperator, FilterOperatorKey]> => names.map((n) => [n, opKey(n)]);
+// The same conditions and names as core's TEXT_OPS, NUMBER_OPS and DATE_OPS. Core's file also holds what the
+// first load needs, so this module keeps its own copy and a test checks that they agree.
+export const TEXT_OPS = opList('contains', 'notContains', 'equals', 'notEquals', 'startsWith', 'endsWith', 'regex', 'isEmpty', 'isNotEmpty');
+export const NUMBER_OPS = opList('equals', 'notEquals', 'gt', 'gte', 'lt', 'lte', 'between', 'isEmpty', 'isNotEmpty');
+export const DATE_OPS: Array<[FilterOperator, FilterOperatorKey]> = [['equals', 'opEquals'], ['lt', 'opBefore'], ['gt', 'opAfter'], ['between', 'opBetween'], ['isEmpty', 'opIsEmpty'], ['isNotEmpty', 'opIsNotEmpty']];
 
 /**
  * The column menu's filter UI: a condition editor and, where the column has a small set of

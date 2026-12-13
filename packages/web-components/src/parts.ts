@@ -9,6 +9,15 @@ export const extrasPart = createLazyPart('menus', () => import('./extras.js'));
 /** The header: column names, sort marks, group headers, floating filters and column drag and drop. Loads as the grid is drawn. */
 export const headerPart = createLazyPart('header', () => import('./header-part.js'));
 
+/** The column menu, the columns panel and the filter panel. Loads when the grid is first used, or at the first menu. */
+export const menuPart = lazyPart(() => import('./menu-part.js'));
+
+/** The pagination bar. Loads the first time a grid turns pagination on. */
+export const pagerPart = lazyPart(() => import('./pager-part.js'));
+
+/** Range selection, keyboard navigation and copy for the body. Loads as the grid is drawn. */
+export const selectionPart = lazyPart(() => import('./selection.js'));
+
 /** The themes other than obsidian, alpine and auto. Loads the first time a grid uses one. */
 export const themesPart = createLazyPart('themes', () => import('./themes.js'));
 

@@ -11,13 +11,6 @@ export function el<K extends keyof HTMLElementTagNameMap>(
   return node;
 }
 
-export function button(className: string, label: string, onClick: (e: MouseEvent) => void, text?: string): HTMLButtonElement {
-  const b = el('button', className, { type: 'button', 'aria-label': label, title: label });
-  b.textContent = text ?? label;
-  b.addEventListener('click', onClick);
-  return b;
-}
-
 /** Makes `parent`'s children exactly `children`, in order, touching the DOM only where it differs. */
 export function syncChildren(parent: Element, children: Element[]): void {
   for (let i = 0; i < children.length; i++) {

@@ -1,12 +1,10 @@
 export { computeRowScale, computeZoneLayout as computeLayout, type ColInfo, type GridLayout, type RowScale } from '@cobalt-grid/dom/layout';
 
 export {
-  columnStepForKey,
   detectRtlScrollType,
   isNumericColumn,
   MAX_CANVAS_HEIGHT,
   maxCanvasHeight,
-  resolveFilterType,
   SCALE_REBASE_STEP,
   toLogicalScrollLeft,
   toNativeScrollLeft,

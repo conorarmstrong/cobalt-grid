@@ -10,7 +10,7 @@ import {
 } from '@cobalt-grid/core/internal';
 import type { ColumnLayout } from '@cobalt-grid/dom/layout';
 import type { GridContext } from './context.js';
-import { columnStepForKey } from './layout.js';
+import { columnStepForKey } from './column-rules.js';
 
 export { RESIZE_STEP };
 

@@ -3,7 +3,8 @@ import { ClipboardKeys, type ClipboardKeyHandlers } from './clipboard.js';
 import type { GridContext } from './context.js';
 import { el } from './dom.js';
 import type { EditController } from './edit.js';
-import { isFormField, normalizeRect, type SelectionController } from './selection.js';
+import type { SelectionController } from './selection.js';
+import { isFormField, normalizeRect } from './selection-util.js';
 
 /** Width of the checkbox column, in px. The same as the React grid. */
 export const ROW_SELECT_WIDTH = 38;

@@ -26,7 +26,7 @@ import {
   type CellChangeSource,
 } from '@cobalt-grid/core';
 import type { Translate } from './locale.js';
-import { normalizeRect } from './selection.js';
+import { normalizeRect } from './selection-util.js';
 
 // A copy puts a quote in front of text that looks like a formula, and a paste takes exactly one off
 const GUARDED_LOOKALIKE = /^'+=/;

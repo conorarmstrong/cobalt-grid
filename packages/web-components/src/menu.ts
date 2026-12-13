@@ -1,5 +1,5 @@
 import type { ColumnDef } from '@cobalt-grid/core';
-import { canGroupColumn, canHideColumn, canPinColumn } from '@cobalt-grid/core/internal';
+import { canGroupColumn, canHideColumn, canPinColumn } from './column-rules.js';
 import type { GridContext } from './context.js';
 import { el } from './dom.js';
 import { buildFilterPanel } from './filters.js';

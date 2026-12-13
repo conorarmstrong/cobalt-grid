@@ -38,7 +38,7 @@ import type { EditUi } from './edit-ui.js';
 import type { EditController } from './edit.js';
 import type { ContextMenuParams, ExportFormat, ExtrasHost, MenuEntry } from './extras-types.js';
 import type { Extras } from './extras.js';
-import { editingPart, extrasPart, headerPart, themesPart } from './parts.js';
+import { editingPart, extrasPart, headerPart, menuPart, pagerPart, selectionPart, themesPart } from './parts.js';
 import { buildEditor, coerceEditValue, editText, toBoolean, type EditExit } from './editor.js';
 import { columnsInGroup } from '@cobalt-grid/core';
 import type { HeaderHooks, HeaderTranslate, HeaderView } from '@cobalt-grid/dom/header';
@@ -59,11 +59,12 @@ import {
   type RowScale,
 } from './layout.js';
 import { createTranslator, LAZY_LOCALE, type LocaleText, type Translate } from './locale.js';
-import { filterToText, parseFloatingFilter } from './filters.js';
-import { MenuController } from './menu.js';
-import { Pager } from './pager.js';
+import type { MenuController } from './menu.js';
+import type { Pager } from './pager.js';
 import { clampZoom, columnFilterChanges, createLazyEnterpriseHook, exportPart, formulasPart, groupSnapshot, type GroupSnapshot, groupToggles, textPart, wheelZoom, ZOOM_MAX, ZOOM_MIN } from '@cobalt-grid/core/internal';
-import { SelectionController, isFormField, normalizeRect } from './selection.js';
+import { copyHtml, copyText } from './selection-copy.js';
+import type { SelectionController } from './selection.js';
+import { isFormField, normalizeRect } from './selection-util.js';
 import { SpanCache } from './spans.js';
 import { LATE_THEMES, SHADOW_STYLES } from './styles.js';
 import { addShadowCss } from './shadow-css.js';
@@ -197,7 +198,7 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
   #headerFeatureCss = false;
   #colLayout: ColumnLayout<T> | null = null;
   readonly #headerHooks: HeaderHooks<T> = {
-    openMenu: (col, r) => this.#menu.openColumnMenu(col, { x: this.#rtl ? r.right : r.left, y: r.height ? r.bottom + 2 : r.bottom }),
+    openMenu: (col, r) => this.#withMenu((menu) => menu.openColumnMenu(col, { x: this.#rtl ? r.right : r.left, y: r.height ? r.bottom + 2 : r.bottom })),
     startResize: (e, ci) => {
       const lay = this.#colLayout;
       const col = lay?.columns[ci];
@@ -233,9 +234,16 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
   #detailConfig: Partial<MasterDetailConfig<T>> | undefined;
   #serverSource: ServerDataSource<T> | null = null;
   #collapsedBands: Record<string, boolean> = {};
-  #pager!: Pager<T>;
-  #menu!: MenuController<T>;
-  #selection!: SelectionController<T>;
+  /** Null until pagination is first turned on, which loads its module */
+  #pager: Pager<T> | null = null;
+  #pagerAsked = false;
+  #pagerEl!: HTMLDivElement;
+  /** Null until the first menu opens, which loads its module */
+  #menu: MenuController<T> | null = null;
+  #menuPending = false;
+  /** Null until the selection module has loaded, which starts as the grid is drawn */
+  #selection: SelectionController<T> | null = null;
+  #selectionWaiting: Array<(selection: SelectionController<T>) => void> = [];
   private edit: EditController<T> | null = null;
   #ui: EditUi<T> | null = null;
   #editPending = false;
@@ -367,7 +375,7 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
     this.#dirObserver = null;
     if (this.#shellMounted) {
       for (const b of [this.#body, this.#pinnedTop, this.#pinnedBottom]) b.releaseAll();
-      this.#menu.close(false);
+      this.#menu?.close(false);
       this.#ui?.destroy();
     }
   }
@@ -709,7 +717,7 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
   public copySelection(includeHeaders = false): string {
     this.#mountShell();
     const range = this.engine.getState().selectionRanges.at(-1);
-    return range ? this.#selection.copyText(range, includeHeaders) : '';
+    return range ? copyText(this.#ctx, range, includeHeaders) : '';
   }
 
   /** Scrolls so the row at this index in the visible rows is in view. In scaled mode this maps onto the scroll bar. */
@@ -740,11 +748,11 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
     if (!col) return;
     const cell = Array.from(this.#headerEl.querySelectorAll<HTMLElement>('[data-col-key]')).find((h) => h.dataset.colKey === colKey);
     const r = (cell ?? this.#gridEl).getBoundingClientRect();
-    this.#menu.openColumnMenu(col, { x: this.#rtl ? r.right : r.left, y: r.bottom });
+    this.#withMenu((menu) => menu.openColumnMenu(col, { x: this.#rtl ? r.right : r.left, y: r.bottom }));
   }
 
   public closeMenu(): void {
-    if (this.#shellMounted) this.#menu.close();
+    this.#menu?.close();
   }
 
   /** Reverses the last edit, paste, cut, clear, fill or row change. Does nothing when there is none. */
@@ -966,7 +974,7 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
     this.#columnsBtn = el('button', 'btn', { type: 'button', 'aria-haspopup': 'dialog' });
     this.#columnsBtn.addEventListener('click', () => {
       const r = this.#columnsBtn.getBoundingClientRect();
-      this.#menu.openColumnsPanel({ x: this.#rtl ? r.right : r.left, y: r.bottom + 2 });
+      this.#withMenu((menu) => menu.openColumnsPanel({ x: this.#rtl ? r.right : r.left, y: r.bottom + 2 }));
     });
     actions.append(this.#clearFiltersBtn, this.#columnsBtn);
 
@@ -1013,8 +1021,10 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
     box.append(grid, this.#overlayEl);
     wrap.appendChild(box);
 
-    this.#pager = new Pager<T>(this.#ctx);
-    wrap.appendChild(this.#pager.el);
+    // Empty and hidden until pagination is on, when the pager module fills it
+    this.#pagerEl = el('div', 'pager');
+    this.#pagerEl.hidden = true;
+    wrap.appendChild(this.#pagerEl);
 
     const status = el('div', 'status');
     this.#statusRows = el('span');
@@ -1055,11 +1065,31 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
     this.#statusEl = status;
     this.#shadow.appendChild(wrap);
 
-    this.#menu = new MenuController<T>(this.#ctx, this.#shadow, this, {
-      autosize: (keys) => this.#autosize(keys),
-      canGroup: () => this.hasAttribute('group-panel'),
+    this.#startSelection();
+    this.#wireEvents();
+    this.#applyLocale();
+    this.#drawZoom();
+  }
+
+  /** Draws no selection until its module is in. It starts loading as the grid is drawn. */
+  #startSelection(): void {
+    const ready = selectionPart.get();
+    if (ready) {
+      this.#makeSelection(ready);
+      return;
+    }
+    void selectionPart.load().then((m) => {
+      if (!m) return this.#notify(this.#ctx.t('loadFailed'));
+      if (!this.#shellMounted || this.#selection) return;
+      this.#makeSelection(m);
+      // The editing that waited for it can go on
+      this.#render();
     });
-    this.#selection = new SelectionController<T>(this.#ctx, {
+  }
+
+  #makeSelection(m: typeof import('./selection.js')): SelectionController<T> {
+    if (this.#selection) return this.#selection;
+    const selection = new m.SelectionController<T>(this.#ctx, {
       scrollToCell: (r, c) => {
         this.#ensureVisible(r, c);
         this.#paint();
@@ -1074,9 +1104,16 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
       pageRows: () => Math.max(1, Math.floor(this.#bodyHeight / this.engine.getDefaultRowHeight()) - 1),
       onKey: (e) => this.#ui?.onKeyDown(e) ?? false,
     });
-    this.#wireEvents();
-    this.#applyLocale();
-    this.#drawZoom();
+    this.#selection = selection;
+    // What waited for the module goes on
+    for (const fn of this.#selectionWaiting.splice(0)) fn(selection);
+    return selection;
+  }
+
+  /** Runs `fn` with the selection controller, as soon as it has loaded. */
+  #withSelection(fn: (selection: SelectionController<T>) => void): void {
+    if (this.#selection) fn(this.#selection);
+    else this.#selectionWaiting.push(fn);
   }
 
   #applyLocale(): void {
@@ -1091,7 +1128,7 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
     this.#exportBtns[2].textContent = t('exportPdf');
     this.#zoomSlider.setAttribute('aria-label', t('zoom'));
     this.#zoomReset.title = t('zoomReset');
-    this.#pager.relabel();
+    this.#pager?.relabel();
     this.#header?.refresh();
     this.#ui?.relabel();
     this.#extras?.relabel();
@@ -1134,14 +1171,14 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
       const hit = hitOf(e.target);
       if (!hit) return;
       this.#headerNav?.clear();
-      this.#selection.onMouseDown(e, hit);
+      this.#withSelection((selection) => selection.onMouseDown(e, hit));
       this.#focusGrid();
       // A checkbox needs its default action to toggle
       if (!check) e.preventDefault();
     });
     body.el.addEventListener('mouseover', (e) => {
       const hit = hitOf(e.target);
-      if (hit) this.#selection.onMouseOver(hit);
+      if (hit) this.#selection?.onMouseOver(hit);
     });
     body.el.addEventListener('click', (e) => {
       const target = e.target instanceof Element ? e.target : null;
@@ -1189,7 +1226,7 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
       if (!this.#editing && !this.hideHeader && this.#headerNav?.onKeyDown(e)) return;
       if (!this.#headerNav && !this.#editing && !this.hideHeader && e.key === 'ArrowUp') this.#enterHeaderLate(e);
       if (this.#editing || isFormField(e.target)) return;
-      this.#selection.onKeyDown(e);
+      this.#withSelection((selection) => selection.onKeyDown(e));
     });
   }
 
@@ -1197,10 +1234,10 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
     if (isFormField(e.target)) return;
     const range = this.engine.getState().selectionRanges.at(-1);
     if (!range) return;
-    const text = this.#selection.copyText(range, false, true);
+    const text = copyText(this.#ctx, range, false, true);
     e.preventDefault();
     e.clipboardData?.setData('text/plain', text);
-    e.clipboardData?.setData('text/html', this.#selection.copyHtml(range, false));
+    e.clipboardData?.setData('text/html', copyHtml(this.#ctx, range, false));
     const n = normalizeRect(range);
     this.#emit('cobalt-copy', { text, rows: n.r1 - n.r0 + 1, columns: n.c1 - n.c0 + 1 });
   }
@@ -1286,8 +1323,8 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
         } else {
           this.#commitValue(row, col, coerceEditValue(col, text));
         }
-        if (exit === 'enter') this.#selection.select(currentIndex() + 1, colIndex);
-        else if (exit === 'tab') this.#selection.select(currentIndex(), colIndex + 1);
+        if (exit === 'enter') this.#selection?.select(currentIndex() + 1, colIndex);
+        else if (exit === 'tab') this.#selection?.select(currentIndex(), colIndex + 1);
         if (exit !== 'blur') this.#focusGrid();
       },
       () => {
@@ -1331,7 +1368,7 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
     if (!wanted) return;
     const attach = (mod: NonNullable<ReturnType<typeof editingPart.get>>) => {
       // It may arrive after the element has left the page. Coming back asks for it again.
-      if (this.edit || !this.#shellMounted || !this.isConnected) return;
+      if (this.edit || !this.#shellMounted || !this.isConnected || !this.#selection) return;
       this.#attachEditing(mod);
     };
     const ready = editingPart.get();
@@ -1369,7 +1406,7 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
     this.#ui = new mod.EditUi<T>({
       ctx: this.#ctx,
       edit,
-      selection: this.#selection,
+      selection: this.#selection as SelectionController<T>,
       host: this,
       wrap: this.#wrapEl,
       grid: this.#gridEl,
@@ -1408,10 +1445,14 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
     }
     if (this.#extrasPending) return;
     this.#extrasPending = true;
-    Promise.all([editingPart.load(), extrasPart.load()]).then(
-      ([editing, mod]) => {
+    Promise.all([editingPart.load(), extrasPart.load(), menuPart.load().then((m) => m ?? Promise.reject(new Error('menu'))), selectionPart.load().then((m) => m ?? Promise.reject(new Error('selection')))]).then(
+      ([editing, mod, menuMod, selMod]) => {
         this.#extrasPending = false;
         if (!this.isConnected) return;
+        if (this.#shellMounted) {
+          this.#makeMenu(menuMod);
+          this.#makeSelection(selMod);
+        }
         if (!this.edit && this.#shellMounted) this.#attachEditing(editing);
         if (!this.#extras && this.#shellMounted && this.edit) this.#extras = mod.createExtras(this.#extrasHost(this.edit));
         if (this.#extras) fn(this.#extras);
@@ -1427,8 +1468,8 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
     return {
       ctx: this.#ctx,
       edit,
-      menu: this.#menu,
-      selection: this.#selection,
+      menu: this.#menu as MenuController<T>,
+      selection: this.#selection as SelectionController<T>,
       element: this,
       wrap: this.#wrapEl,
       before: this.#gridEl.parentElement as HTMLElement,
@@ -1501,10 +1542,57 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
     this.#paint();
   }
 
+  /** Makes the menu controller from its module, and adds the rules the menus use. */
+  #makeMenu(m: typeof import('./menu-part.js')): MenuController<T> {
+    if (!this.#menu) {
+      this.#addCss(m.MENU_CSS);
+      this.#menu = new m.MenuController<T>(this.#ctx, this.#shadow, this, {
+        autosize: (keys) => this.#autosize(keys),
+        canGroup: () => this.hasAttribute('group-panel'),
+      });
+    }
+    return this.#menu;
+  }
+
+  /** Runs `fn` with the menu controller, loading its module first when this is the first menu. */
+  #withMenu(fn: (menu: MenuController<T>) => void): void {
+    if (this.#menu) return fn(this.#menu);
+    const ready = menuPart.get();
+    if (ready) return fn(this.#makeMenu(ready));
+    if (this.#menuPending) return;
+    this.#menuPending = true;
+    void menuPart.load().then((m) => {
+      this.#menuPending = false;
+      if (!this.#shellMounted || !this.isConnected) return;
+      if (m) fn(this.#makeMenu(m));
+      else this.#notify(this.#ctx.t('loadFailed'));
+    });
+  }
+
+  /** Draws the pagination bar. Its module loads the first time pagination is on. */
+  #syncPager(state: GridState<T>): void {
+    if (this.#pager) return this.#pager.update(state);
+    if (!state.pagination.enabled) return;
+    const make = (m: NonNullable<ReturnType<typeof pagerPart.get>>): void => {
+      this.#addCss(m.PAGER_CSS);
+      this.#pager = new m.Pager<T>(this.#ctx, this.#pagerEl);
+      this.#pager.update(this.engine.getState());
+    };
+    const ready = pagerPart.get();
+    if (ready) return make(ready);
+    if (this.#pagerAsked) return;
+    this.#pagerAsked = true;
+    void pagerPart.load().then((m) => {
+      if (!m) return this.#notify(this.#ctx.t('loadFailed'));
+      if (this.#shellMounted && !this.#pager) make(m);
+    });
+  }
+
   /** Loads the group bands, the header keys and the group panel the first time one is needed. */
   #loadChrome(): void {
     if (this.#chromeAsked) return;
     this.#chromeAsked = true;
+    void menuPart.load();
     void this.#parts.chrome.load().then((m) => {
       if (!m || !this.#shellMounted || !this.isConnected) {
         // Loaded after the element left the page, so asked for again when it comes back
@@ -1522,13 +1610,13 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
           const col = this.engine.getState().visibleColumns.find((c) => c.key === colKey);
           if (!col) return;
           const r = below?.getBoundingClientRect();
-          this.#menu.openColumnMenu(col, r ? { x: this.#rtl ? r.right : r.left, y: r.bottom } : anchor);
+          this.#withMenu((menu) => menu.openColumnMenu(col, r ? { x: this.#rtl ? r.right : r.left, y: r.bottom } : anchor));
         },
         announce: (text) => {
           this.#liveEl.textContent = text;
         },
         focusGrid: () => this.#focusGrid(),
-        selectCell: (r, c) => this.#selection.select(r, c),
+        selectCell: (r, c) => this.#selection?.select(r, c),
         scrollToColumn: (ci) => this.#ensureColumnVisible(ci),
         changed: () => this.#paint(),
         idOf: (level, ci) => `${this.#uid}-hdr-${level}-${ci}`,
@@ -1760,7 +1848,7 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
           rtl: this.#rtl,
           hooks: this.#headerHooks,
           features: headerPart.get()?.headerFeatures as never,
-          text: { filterToText, parseFloatingFilter },
+          text: headerPart.get() as never,
         });
       } else {
         // The select-all box is drawn unticked. The interactive header counts the selection when it takes over.
@@ -1868,7 +1956,7 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
     this.#gridEl.setAttribute('aria-rowcount', state.serverSide.moreRows ? '-1' : String(rowCount + (hideHeader ? 0 : 1 + (this.#colLayout?.bandRows ?? 0))));
     this.#gridEl.setAttribute('aria-colcount', String(state.visibleColumns.length));
     this.#clearFiltersBtn.hidden = !(state.filters.length > 0 || state.compoundFilter || state.quickSearch);
-    this.#pager.update(state);
+    this.#syncPager(state);
     this.#ui?.sync();
     this.#syncEditing();
 

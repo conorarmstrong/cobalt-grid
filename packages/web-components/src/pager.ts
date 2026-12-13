@@ -1,12 +1,19 @@
 import type { GridState } from '@cobalt-grid/core';
 import type { GridContext } from './context.js';
-import { button, el } from './dom.js';
+import { el } from './dom.js';
 
 const PAGE_SIZES = [25, 50, 100, 250, 500];
 
+export function button(className: string, label: string, onClick: (e: MouseEvent) => void, text?: string): HTMLButtonElement {
+  const b = el('button', className, { type: 'button', 'aria-label': label, title: label });
+  b.textContent = text ?? label;
+  b.addEventListener('click', onClick);
+  return b;
+}
+
 /** Pagination controls: first, previous, next, last, a page label and a page size select. */
 export class Pager<T extends Record<string, unknown>> {
-  public readonly el = el('div', 'pager');
+  public readonly el: HTMLElement;
   #first: HTMLButtonElement;
   #prev: HTMLButtonElement;
   #next: HTMLButtonElement;
@@ -17,8 +24,10 @@ export class Pager<T extends Record<string, unknown>> {
 
   #ctx: GridContext<T>;
 
-  constructor(ctx: GridContext<T>) {
+  /** `host` is the empty hidden bar the element drew first, which this takes over */
+  constructor(ctx: GridContext<T>, host?: HTMLElement) {
     this.#ctx = ctx;
+    this.el = host ?? el('div', 'pager');
     const { engine, t } = ctx;
     this.el.setAttribute('role', 'navigation');
     this.el.setAttribute('aria-label', t('page'));

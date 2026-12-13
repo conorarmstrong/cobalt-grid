@@ -1,5 +1,5 @@
 import type { GridState } from '@cobalt-grid/core';
-import { canGroupColumn } from '@cobalt-grid/core/internal';
+import { canGroupColumn } from './column-rules.js';
 import type { GridContext } from './context.js';
 import { el } from './dom.js';
 
