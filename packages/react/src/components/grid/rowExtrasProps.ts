@@ -9,6 +9,17 @@ export interface CobaltGridRowExtrasProps<T = Record<string, unknown>> {
    * first rows in view order, so a sort changes which rows they are. Default 0.
    */
   frozenRows?: number;
+  /**
+   * Keep the group rows above the rows in view under the header while their children scroll, so you always see
+   * which group you are in. Nested groups stack, outermost first, under any frozen rows. The copies are for
+   * the eye: they open and close their group, and carry no focus or selection.
+   */
+  stickyGroupRows?: boolean;
+  /**
+   * Keep the totals row of each group the view is inside at the foot of the grid until its own row comes
+   * into view, innermost above outermost. Needs `groupTotals: 'bottom'`.
+   */
+  stickyGroupTotals?: boolean;
   /** Text above or below each row, from the row. Return nothing for a row with no caption. It is not a detail row: it is part of the row and is not opened or closed. */
   rowCaption?: (row: GridRow<T>) => React.ReactNode;
   /** Where `rowCaption` goes. Default `'below'`. */

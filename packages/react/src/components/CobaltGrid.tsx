@@ -1259,6 +1259,10 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
   const frozenCount = frozen?.count ?? 0;
   const frozenHeight = frozen?.height ?? 0;
   const rowItems = frozen?.items ?? rowRange.items;
+  const sticky =
+    extras && (props.stickyGroupRows || props.stickyGroupTotals) && state.grouping.columns.length > 0
+      ? extras.stickyGroups({ rows: state.visibleRows, virtualizer: virtualizer as never, top: virtualTop, bodyHeight: bodyViewHeight, frozenHeight, groups: !!props.stickyGroupRows, totals: !!props.stickyGroupTotals && state.totals.groupTotals === 'bottom' })
+      : null;
 
   useScrollAnchor(viewportRef, virtualizer, state, scaled);
   // Grouping, tree, pivot or master-detail still loading its code: no rows to show yet, and a loading overlay
@@ -1277,8 +1281,8 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
     onFirstDataRendered,
   });
 
-  const scaleRef = useRef({ scaled, scaleRatio, bodyViewHeight, virtualTop, frozenCount, frozenHeight });
-  scaleRef.current = { scaled, scaleRatio, bodyViewHeight, virtualTop, frozenCount, frozenHeight };
+  const scaleRef = useRef({ scaled, scaleRatio, bodyViewHeight, virtualTop, frozenCount, frozenHeight, stickyTop: 0, stickyBottom: 0 });
+  scaleRef.current = { scaled, scaleRatio, bodyViewHeight, virtualTop, frozenCount, frozenHeight, stickyTop: sticky?.topHeight ?? 0, stickyBottom: sticky?.bottomHeight ?? 0 };
   const layoutRef = useRef(layout);
   layoutRef.current = layout;
   const autoHeaderHeight = useAutoHeaderHeight(!hideHeader && headerHeight === 'auto', headerRef, layout.columns as CobaltGridColumn<T>[], layout.widths);
@@ -1340,8 +1344,8 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
         const currentTop = s.scaled ? s.virtualTop : el.scrollTop;
         let target: number | null = null;
         // Rows under the frozen rows are out of sight
-        if (offset < currentTop + s.frozenHeight) target = Math.max(0, offset - s.frozenHeight);
-        else if (offset + size > currentTop + s.bodyViewHeight) target = offset + size - s.bodyViewHeight;
+        if (offset < currentTop + s.frozenHeight + s.stickyTop) target = Math.max(0, offset - s.frozenHeight - s.stickyTop);
+        else if (offset + size > currentTop + s.bodyViewHeight - s.stickyBottom) target = offset + size - s.bodyViewHeight + s.stickyBottom;
         if (target !== null) el.scrollTop = s.scaled ? target / s.scaleRatio : target;
       }
       if (colIndex >= lay.leftCount && colIndex < lay.centerEnd) {
@@ -1845,7 +1849,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
           return;
         }
         const s = scaleRef.current;
-        const offset = Math.max(0, engine.getVirtualizer().getRowOffset(index) - (index >= s.frozenCount ? s.frozenHeight : 0));
+        const offset = Math.max(0, engine.getVirtualizer().getRowOffset(index) - (index >= s.frozenCount ? s.frozenHeight + s.stickyTop : 0));
         el.scrollTop = s.scaled ? offset / s.scaleRatio : offset;
       },
       autoSizeColumns: (colKeys?: string[], options?: AutoSizeOptions<T>) => autoSizeColumns(colKeys, false, options),
@@ -2874,26 +2878,26 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
   const fillRow = enableFillHandle && !state.readOnly && currentRect && !editing ? currentRect.r1 : -1;
   const fillColIndex = currentRect ? currentRect.c1 : -1;
 
-  const bodyRows: React.ReactNode[] = [];
-  for (const item of rowItems) {
+  // A row of the body, or when `copy` is set, the sticky copy of a group or totals row, which takes no focus, edit or fill
+  const bodyRow = (item: { index: number; offset: number; size: number }, key: React.Key, top: number, copy = false) => {
     const row = state.visibleRows[item.index];
     const isDetail = row?.kind === 'detail';
     const groupSel = row ? engine.getGroupSelection(row) : null;
     const styling = row && rowStyling ? rowStyling(row) : null;
-    bodyRows.push(
+    return (
       <GridRowView<T>
-        key={item.index % slotCount}
+        key={key}
         row={row}
         rowIndex={item.index}
-        top={item.offset - rebase}
+        top={top}
         height={item.size - rowGap}
         layout={layout}
         colStart={colStart}
         colEnd={colEnd}
-        activeCol={state.activeCell && state.activeCell.rowIndex === item.index ? state.activeCell.colIndex : -1}
-        editingCol={editing && editing.rowIndex === item.index ? editing.colIndex : -1}
-        rangeKey={isDetail ? '' : rowRangeKey(rects, item.index)}
-        fillCol={fillRow === item.index ? fillColIndex : -1}
+        activeCol={!copy && state.activeCell && state.activeCell.rowIndex === item.index ? state.activeCell.colIndex : -1}
+        editingCol={!copy && editing && editing.rowIndex === item.index ? editing.colIndex : -1}
+        rangeKey={isDetail || copy ? '' : rowRangeKey(rects, item.index)}
+        fillCol={!copy && fillRow === item.index ? fillColIndex : -1}
         selected={row ? (groupSel ? groupSel === 'all' : state.selectedRowIds.has(row.id)) : false}
         partial={groupSel ? groupSel === 'some' : undefined}
         dragOver={row ? dragOverRowId === row.id : false}
@@ -2916,7 +2920,14 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
         hideHeader={hideHeader}
       />
     );
-  }
+  };
+  const bodyRows: React.ReactNode[] = [];
+  for (const item of rowItems) bodyRows.push(bodyRow(item, item.index % slotCount, item.offset - rebase));
+  const stickyTop = sticky && sticky.top.length > 0 ? extras!.stickyGroupBlock(sticky.top.map((e) => bodyRow(e, `sg${e.index}`, e.offset, true)), chrome.header + frozenHeight) : null;
+  const stickyBottom =
+    sticky && sticky.bottom.length > 0
+      ? extras!.stickyTotalsBlock(sticky.bottom.map((e) => bodyRow(e, `st${e.index}`, e.offset - sticky.bottomHeight, true)), chrome.bottom, canvasHeight)
+      : null;
 
   const ex = extras?.shape({ props, engine, state, layout, colStart, colEnd, rowRange, rowHeight: effectiveRowHeight, chrome, hideHeader, rows: bodyRows, frozenCount, tools: ROW_TOOLS, api, t });
   const contentWidth = ex?.width ?? layout.totalWidth;
@@ -3273,6 +3284,8 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
               {ex?.rest ?? bodyRows}
             </div>
             {ex?.frozen}
+            {stickyTop}
+            {stickyBottom}
             {ex?.body}
             {state.editingCell && <FormulaRefsHost draft={assistCtx.draft} />}
             {touch && !state.editingCell && TouchHandles && <TouchHandles ranges={state.selectionRanges} rtl={rtl} />}

@@ -139,6 +139,8 @@ Formulas, Excel and PDF export, menus, charts and the searchable drop-down edito
 | `columnOverscan` | `number \| 'all'` | `2` | Columns drawn left and right of the visible ones. `'all'` draws every column, so keep it for few columns. The React grid only. |
 | `enableRowPinning` | `boolean` | `false` | Adds Pin to top and Pin to bottom to the row menu (Unpin all rows too, once any row is pinned), and a menu on a pinned row with Unpin row. Acts on the selected rows when the row is selected. See [Pinning rows](#pinning-rows). |
 | `pinSelectedRows` | `'top' \| 'bottom'` | none | Selected rows stay pinned to the top or bottom while they are selected. Unselecting a row in the pinned zone puts it back. |
+| `stickyGroupRows` | `boolean` | `false` | Keeps the group rows above the rows in view under the header while their children scroll. Nested groups stack. See [Sticky group rows and totals](#sticky-group-rows-and-totals). |
+| `stickyGroupTotals` | `boolean` | `false` | Keeps the totals row of each group the view is inside at the foot of the grid until its own row comes into view. Needs `groupTotals: 'bottom'`. |
 | `frozenRows` | `number` | `0` | Keeps the first rows in view while the rest scroll. They stay in the body and edit like any row. See [Frozen rows and row captions](#frozen-rows-and-row-captions). |
 | `rowCaption` | `(row: GridRow<T>) => ReactNode` | none | A line of text above or below each row it returns something for. Not a detail row. |
 | `rowCaptionPosition` | `'above' \| 'below'` | `'below'` | Where `rowCaption` goes. |
@@ -728,7 +730,13 @@ Pinned rows from `pinnedTopRows` and `pinnedBottomRows` are set in code. These p
 
 `rowCaption(row)` draws a line of text above or below each row that returns something. It is part of the row, so it moves, selects and scrolls with it, and it is not a [detail row](#detail-rows): there is nothing to open. `rowCaptionPosition` is `'above'` or `'below'` (default `'below'`). `rowCaptionHeight` is the height of the line in pixels (default 20), added to the height of a row that has a caption. Whether a row has a caption is read when the row is measured, so a caption that appears later needs the rows measured again, for example by changing `rows`. Group, total and detail rows have no caption.
 
-`CobaltGridRowExtrasProps<T>` holds `frozenRows`, `rowCaption`, `rowCaptionPosition`, `rowCaptionHeight` and the props of the next two sections.
+#### Sticky group rows and totals
+
+`stickyGroupRows` keeps the group rows you are inside at the top of a grouped grid. Scroll through the children of a group and its row stays under the header, with the rows of the groups it sits in above it, outermost first. They stack under any frozen rows. A group row that is next in view is not copied. `stickyGroupTotals` does the same at the foot for the totals rows of `groupTotals: 'bottom'`, innermost above outermost, and a totals row leaves the foot when its own row comes into view.
+
+The held rows are copies drawn for the eye. They are hidden from assistive tech, open and close their group when clicked, and take no focus, edit or selection. Keyboard moves and `api.scrollToRow` leave a row clear of them. The stack changes at group edges without the next group pushing the old one out. Only client-side grouping is covered, not tree data, pivots or server-side groups. React only, and listed in [Not in the element](#not-in-the-element). The code loads with the first grid that sets one of the props.
+
+`CobaltGridRowExtrasProps<T>` holds `frozenRows`, `stickyGroupRows`, `stickyGroupTotals`, `rowCaption`, `rowCaptionPosition`, `rowCaptionHeight` and the props of the next two sections.
 
 ### Load more, draft rows and the ends of the grid
 
@@ -3600,7 +3608,7 @@ The element does not have these React grid features:
 - Detail grids (`detailGrid`). Use `renderDetailRow` to draw a grid in the panel.
 - The column options `editInPlace` and `editorPlacement`.
 - Importing a file: `api.importFile`, `fileImport` and `onImport`. The element has no `xml2003` export either. The core writers take the `table`, `pageSetup`, `protect` and `detailRows` options.
-- Frozen rows, row captions, `onLoadMore`, the draft row, `indexBar`, `onAddColumn`, `endPanel`, `overscrollX`, `overscrollY` and `enableRowActions`.
+- Frozen rows, sticky group rows and totals, row captions, `onLoadMore`, the draft row, `indexBar`, `onAddColumn`, `endPanel`, `overscrollX`, `overscrollY` and `enableRowActions`.
 - Export options that pick what is written: `rows`, `columns`, `onBeforeExport`, `onAfterExport` and print. The element writes the processed rows and visible columns. `skipRow` and `processCell` shape the file, and the writer options of each format are passed through.
 - Methods for JSON Lines, Arrow, Parquet and background export. Call the core functions. `exportPDF` takes every PDF option, so the layout, colour and right-to-left options work, and `rtl` is not set from the page direction.
 - `readOnly`. Use `editable: false` on the columns. The engine accepts the option, but the element's own edit code does not read it.
