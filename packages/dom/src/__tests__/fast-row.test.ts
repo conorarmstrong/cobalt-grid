@@ -154,4 +154,43 @@ describe('the fast path of plain text cells', () => {
     expect(row.querySelector('.cg-center > .cg-cell[data-ci="1"] > .cg-cell-text')).not.toBeNull();
     expect(slotsLog[0]).toContain('c2');
   });
+
+  it('keeps the quick path for the columns a feature says it does not touch, and writes the same DOM', () => {
+    const seen = new Set<string>();
+    const tag = (columns: boolean): RenderFeature<Rec> => ({
+      id: 'tag',
+      part: 'tag',
+      cssParts: [],
+      needed: () => true,
+      deps: Dirty.DATA,
+      install: () => ({
+        ...(columns ? { columns: (col: ColumnDef<Rec>) => col.key === 'c' } : {}),
+        cellModel: (m, p) => {
+          if (columns) seen.add(p.column.key);
+          if (p.column.key === 'c') m.cls.push('tagged');
+          return p.column.key === 'c' ? 'tag' : '';
+        },
+      }),
+    });
+    const scoped = mount(fakeEngine(ROWS, COLS), [tag(true)]);
+    const whole = mount(fakeEngine(ROWS, COLS), [tag(false)]);
+    expect(rows(scoped.host)).toBe(rows(whole.host));
+    expect(scoped.host.querySelectorAll('.tagged').length).toBeGreaterThan(10);
+    // The boolean column always goes through the model
+    expect([...seen].sort()).toEqual(['c', 'd']);
+  });
+
+  it('gives up the quick path for every column when a feature touches rows', () => {
+    const seen = new Set<string>();
+    const rowFeature: RenderFeature<Rec> = {
+      id: 'rowy',
+      part: 'rowy',
+      cssParts: [],
+      needed: () => true,
+      deps: Dirty.DATA,
+      install: () => ({ columns: () => false, rowModel: () => '', cellModel: (_m, p) => (seen.add(p.column.key), '') }),
+    };
+    mount(fakeEngine(ROWS, COLS), [rowFeature]);
+    expect(seen.size).toBeGreaterThan(3);
+  });
 });

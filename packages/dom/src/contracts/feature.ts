@@ -76,6 +76,12 @@ export interface FeatureHooks<T> {
   cellContent?(col: ColumnDef<T>): ContentBuilder<T> | null;
   /** Decorates a cell: classes, title, before and after VNodes. Returns a key part. */
   cellModel?(m: CellModel, p: CellParams<T>, ri: number): string;
+  /**
+   * Says which columns `cellModel` and `cellContent` touch. The view writes the cells of the other columns on its quick path, which skips
+   * the models, so a feature that decorates a few columns does not take the quick path from the rest. Asked once per column per frame.
+   * Without it, a feature with `cellModel` or `cellContent` may touch every cell. Only for a feature that has no other row hook.
+   */
+  columns?(col: ColumnDef<T>): boolean;
 
   // ---- write and after phases
   /** Writes into the DOM after the core patch of a row. Only for what a VNode cannot express (animations restart). */

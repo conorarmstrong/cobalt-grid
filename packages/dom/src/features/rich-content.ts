@@ -141,6 +141,7 @@ export const richContent: RenderFeature<never> = {
   install(ctx): FeatureHooks<never> {
     const made = new WeakMap<CellParams<never>, CellContent>();
     return {
+      columns: (col) => col.dataType !== undefined && RICH_TYPES.has(col.dataType),
       cellContent(col): ContentBuilder<never> | null {
         const fn = build<never>(col, ctx.t);
         if (!fn) return null;

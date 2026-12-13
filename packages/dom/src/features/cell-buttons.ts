@@ -16,6 +16,7 @@ export const cellButtons: RenderFeature<never> = {
   needed: (options, state) => options.cellButtons !== undefined && state.visibleColumns.some((c) => Boolean((c as Flags).copyButton || (c as Flags).longText)),
   install(ctx): FeatureHooks<never> {
     return {
+      columns: (col) => Boolean((col as Flags).copyButton || (col as Flags).longText),
       cellModel(m, p) {
         const col = p.column as Flags & { title: string };
         const row = p.row;
