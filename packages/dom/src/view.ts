@@ -325,7 +325,10 @@ export function createGridView<T>(host: HTMLElement, input: GridViewInput<T>): G
     if (destroyed || painting) return;
     painting = true;
     try {
-      rafId && (env.caf(rafId), (rafId = 0));
+      if (rafId) {
+        env.caf(rafId);
+        rafId = 0;
+      }
       const state = engine.getState();
       settleFeatures();
       // ----- read
@@ -678,6 +681,16 @@ export function createGridView<T>(host: HTMLElement, input: GridViewInput<T>): G
     },
   });
 
+  /** An event the view reads. What it changes in the engine is drawn once, when the outermost event is done. */
+  const run = (type: DomEventType, e: Event): boolean => {
+    depth++;
+    try {
+      return dispatcher(type, e);
+    } finally {
+      depth--;
+      if (depth === 0 && dirty && !destroyed) paint();
+    }
+  };
   const onScroll = () => {
     mark(Dirty.SCROLL);
     schedule();
@@ -688,7 +701,7 @@ export function createGridView<T>(host: HTMLElement, input: GridViewInput<T>): G
     host.addEventListener('scroll', onScroll, { passive: true });
     nativeListeners.push(['scroll', onScroll]);
     for (const type of EVENT_TYPES) {
-      const fn: EventListener = (e) => void dispatcher(type, e);
+      const fn: EventListener = (e) => void run(type, e);
       host.addEventListener(type, fn);
       nativeListeners.push([type, fn]);
     }
@@ -812,7 +825,7 @@ export function createGridView<T>(host: HTMLElement, input: GridViewInput<T>): G
         onScroll();
         return false;
       }
-      return dispatcher(type, e);
+      return run(type, e);
     },
     flush() {
       if (dirty) paint();

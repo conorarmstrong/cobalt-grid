@@ -32,7 +32,7 @@ function Page() {
         showToolbar={false}
         showStatusBar={false}
         dir={q.get('dir') === 'rtl' ? 'rtl' : 'ltr'}
-        defaultZoom={q.get('zoom') ? Number(q.get('zoom')) : undefined}
+        zoom={q.get('zoom') ? Number(q.get('zoom')) : undefined}
         __renderer={{ body: 'dom' }}
       />
     </div>

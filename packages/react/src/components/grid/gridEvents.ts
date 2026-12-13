@@ -215,6 +215,7 @@ export function useGridEvents<T>(options: Options<T>): void {
   }, [has.click, has.dblclick, has.contextmenu, has.keydown, has.hover, has.headerClick, has.headerContext, options.headerMounted, swaps]);
 
   // The shared body makes its own viewport and header elements, and after hydration swaps them. The listeners go on the new ones.
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- it runs on every commit on purpose: it asks only whether an element was swapped
   useEffect(() => {
     if (opts.current.viewportRef.current !== onViewport.current || opts.current.headerRef.current !== onHeader.current) setSwaps((n) => n + 1);
   });
