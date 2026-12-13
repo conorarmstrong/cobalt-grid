@@ -43,8 +43,11 @@ import { buildEditor, coerceEditValue, editText, toBoolean, type EditExit } from
 import { columnsInGroup } from '@cobalt-grid/core';
 import type { HeaderHooks, HeaderTranslate, HeaderView } from '@cobalt-grid/dom/header';
 import { drawStaticHeader } from '@cobalt-grid/dom/header-static';
+import { BODY_CSS } from '@cobalt-grid/dom/body-css';
 import { HEADER_CSS } from '@cobalt-grid/dom/header-css';
-import { computeColumnLayout, type ColumnLayout } from '@cobalt-grid/dom/layout';
+import { computeCenterColumnRange, computeColumnLayout, type ColumnLayout } from '@cobalt-grid/dom/layout';
+import { Dirty, type GridView, type ViewOptions } from '@cobalt-grid/dom/internal';
+import { createSharedView, ElementSlots, whyNot } from './shared-body.js';
 import type { DragState } from './group-panel.js';
 import type { GroupPanel, HeaderNav, HeaderNavHooks } from './chrome.js';
 import { lazyPart } from './parts.js';
@@ -103,6 +106,8 @@ const THEME_ROW_HEIGHT: Record<string, number> = { 'compact-terminal': 28 };
 const FALLBACK_WIDTH = 960;
 const FALLBACK_HEIGHT = 380;
 const FALLBACK_HEADER = 38;
+/** Centre columns drawn beyond the ones in view */
+const COLUMN_OVERSCAN = 3;
 /** The header reads the pinned shadows and the drop marks in the direction of the grid. */
 const HEADER_DIR_CSS = '.wrap[dir=rtl]{--cg-dir-sign:-1}';
 let nextUid = 0;
@@ -192,8 +197,9 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
   readonly #dragState: DragState = { key: null };
   /** Null until the header part has loaded. Until then the header is drawn as plain markup. */
   #header: HeaderView<T> | null = null;
-  /** The element the header view draws into */
+  /** The element the header view draws into: the view's header host while the view draws the grid, else the element's own */
   #headerEl!: HTMLDivElement;
+  #ownHeaderEl!: HTMLDivElement;
   #headerFeatureCss = false;
   #colLayout: ColumnLayout<T> | null = null;
   readonly #headerHooks: HeaderHooks<T> = {
@@ -217,6 +223,9 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
   };
   #colLayoutKey: unknown[] = [];
   #body!: BodyRenderer<T>;
+  /** The shared view, while it draws the grid. Null while the element's own body does. */
+  #view: GridView<T> | null = null;
+  #slots: ElementSlots<T> | null = null;
   #topEl!: HTMLDivElement;
   #pinnedTop!: BodyRenderer<T>;
   #pinnedBottom!: BodyRenderer<T>;
@@ -257,6 +266,8 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
   #scale: RowScale = { scaled: false, canvasHeight: 0, virtualTop: 0, rebase: 0, shift: 0, ratio: 1 };
   #bodyHeight = 0;
   #lastWidth = -1;
+  /** The size of the viewport the shared view was last given */
+  #sizeSeen = { width: -1, height: -1 };
   #colAxis = new AxisVirtualizer({ count: 0, defaultSize: 150, overscan: 3 });
   #colAxisKey: unknown[] = [];
   #prev: Snapshot | null = null;
@@ -374,6 +385,7 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
     this.#dirObserver = null;
     if (this.#shellMounted) {
       for (const b of [this.#body, this.#pinnedTop, this.#pinnedBottom]) b.releaseAll();
+      this.#leaveShared();
       this.#menu?.close(false);
       this.#ui?.destroy();
     }
@@ -724,8 +736,10 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
     this.#mountShell();
     const virt = this.engine.getVirtualizer();
     const offset = virt.getRowOffset(Math.max(0, rowIndex));
-    this.#viewportEl.scrollTop = this.#scale.scaled ? offset / this.#scale.ratio : offset;
-    this.#paint();
+    const scale = this.#view ? this.#view.viewport().scale : this.#scale;
+    this.#viewportEl.scrollTop = scale.scaled ? offset / scale.ratio : offset;
+    if (this.#view) this.#scrolled();
+    else this.#paint();
   }
 
   /** Scrolls the minimum distance so a cell is in view. */
@@ -811,7 +825,7 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
   }
 
   #focusGrid(): void {
-    this.#gridEl?.focus({ preventScroll: true });
+    (this.#view ? this.#viewportEl : this.#gridEl)?.focus({ preventScroll: true });
   }
 
   /** Gives the formula sheet the rows and the view the engine holds now */
@@ -997,9 +1011,9 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
     // The header keys live in a module that loads the first time the grid is used
     grid.addEventListener('focusin', () => this.#loadChrome(), { once: true });
     this.#gridEl = grid;
-    const viewport = el('div', 'viewport', { role: 'presentation' });
+    const viewport = el('div', 'viewport cg-viewport', { role: 'presentation' });
     this.#viewportEl = viewport;
-    this.#headerEl = el('div', 'cg-header', { role: 'rowgroup' });
+    this.#headerEl = this.#ownHeaderEl = el('div', 'cg-header', { role: 'rowgroup' });
     const edit = (row: GridRow<T>, col: ColumnDef<T>, ri: number, ci: number, initial?: string) => this.#makeEditor(row, col, ri, ci, initial);
     this.#body = new BodyRenderer<T>(this.#ctx, edit);
     this.#pinnedTop = new BodyRenderer<T>(this.#ctx, edit, 'top');
@@ -1057,7 +1071,7 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
     // With the header part in already, its rules go in with the first style sheet
     const headerIn = headerPart.get();
     this.#headerFeatureCss = Boolean(headerIn);
-    this.#addCss(SHADOW_STYLES + HEADER_CSS + HEADER_DIR_CSS + (headerIn?.HEADER_FEATURE_CSS ?? ''));
+    this.#addCss(SHADOW_STYLES + HEADER_CSS + HEADER_DIR_CSS + BODY_CSS + (headerIn?.HEADER_FEATURE_CSS ?? ''));
     this.#startHeader();
     this.#loadTheme();
     this.#actionsEl = actions;
@@ -1100,7 +1114,7 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
       },
       toggleRow: (r) => this.#toggleRow(r),
       toggleBoolean: (r, c) => this.#toggleBoolean(r, c),
-      pageRows: () => Math.max(1, Math.floor(this.#bodyHeight / this.engine.getDefaultRowHeight()) - 1),
+      pageRows: () => Math.max(1, Math.floor((this.#view ? this.#view.viewport().bodyHeight : this.#bodyHeight) / this.engine.getDefaultRowHeight()) - 1),
       onKey: (e) => this.#ui?.onKeyDown(e) ?? false,
     });
     this.#selection = selection;
@@ -1137,7 +1151,6 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
   #wireEvents(): void {
     const viewport = this.#viewportEl;
     const grid = this.#gridEl;
-    const body = this.#body;
     viewport.addEventListener(
       'wheel',
       (e) => {
@@ -1149,8 +1162,10 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
     );
     viewport.addEventListener(
       'scroll',
-      () => {
-        this.#paint();
+      (e) => {
+        // The header, which the element draws, and the rows follow the scroll at once, as the element's own body does
+        if (this.#view) this.#scrolled(e);
+        else this.#paint();
         this.#emit('cobalt-scroll', { scrollTop: viewport.scrollTop, scrollLeft: viewport.scrollLeft });
       },
       { passive: true }
@@ -1158,14 +1173,19 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
 
     const hitOf = (target: EventTarget | null): { ri: number; ci: number } | null => {
       if (!(target instanceof Element)) return null;
-      const cell = target.closest<HTMLElement>('.cell[data-ci]');
-      const row = target.closest<HTMLElement>('.row[data-ri]');
+      // The shared view marks its rows and cells with data-ri and data-ci alone, and its pinned rows have no data-ri
+      const shared = this.#view !== null;
+      const cell = target.closest<HTMLElement>(shared ? '[data-ci]' : '.cell[data-ci]');
+      const row = target.closest<HTMLElement>(shared ? '.cg-row[data-ri]' : '.row[data-ri]');
       if (!cell || !row) return null;
       return { ri: Number(row.dataset.ri), ci: Number(cell.dataset.ci) };
     };
+    /** The box of a boolean cell: the element's own, or the view's */
+    const checkOf = (target: EventTarget | null): boolean => target instanceof Element && target.closest(this.#view ? '[data-cg-part="cellCheckbox"]' : '.cell-check') !== null;
 
-    body.el.addEventListener('mousedown', (e) => {
-      const check = e.target instanceof Element && e.target.closest('.cell-check') !== null;
+    // Both bodies are in the viewport, so the events are read there. A press in the header has no row, and so no hit.
+    viewport.addEventListener('mousedown', (e) => {
+      const check = checkOf(e.target);
       if ((isFormField(e.target) && !check) || (e.target instanceof Element && e.target.closest('.tog'))) return;
       const hit = hitOf(e.target);
       if (!hit) return;
@@ -1175,11 +1195,11 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
       // A checkbox needs its default action to toggle
       if (!check) e.preventDefault();
     });
-    body.el.addEventListener('mouseover', (e) => {
+    viewport.addEventListener('mouseover', (e) => {
       const hit = hitOf(e.target);
       if (hit) this.#selection?.onMouseOver(hit);
     });
-    body.el.addEventListener('click', (e) => {
+    viewport.addEventListener('click', (e) => {
       const target = e.target instanceof Element ? e.target : null;
       // The group label is not inside a cell
       const label = target?.closest('.gov');
@@ -1199,6 +1219,8 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
         this.#focusGrid(); // the button is redrawn, which would drop focus
         return;
       }
+      // The view's box does not toggle the value itself
+      if (this.#view && checkOf(target)) this.#toggleBoolean(hit.ri, hit.ci);
       const col = state.visibleColumns[hit.ci];
       this.#emit('cobalt-row-click', { rowId: row.id, row: row.data });
       if (col) {
@@ -1211,7 +1233,7 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
         });
       }
     });
-    body.el.addEventListener('dblclick', (e) => {
+    viewport.addEventListener('dblclick', (e) => {
       if (isFormField(e.target) || (e.target instanceof Element && e.target.closest('.tog'))) return;
       const hit = hitOf(e.target);
       if (!hit) return;
@@ -1411,12 +1433,14 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
       grid: this.#gridEl,
       viewport: this.#viewportEl,
       header: this.#headerEl,
-      body: this.#body.el,
+      // Both bodies are in the viewport, so its events are the body's
+      body: this.#viewportEl,
       pinned: [this.#pinnedTop.el, this.#pinnedBottom.el],
+      shared: () => this.#view !== null,
       actions: this.#actionsEl,
       exportButtons: this.#exportBtns,
       status: this.#statusEl,
-      getCellEl: (r, c) => this.#body.getCellEl(r, c),
+      getCellEl: (r, c) => (this.#view ? this.#view.getCellEl(r, c) : this.#body.getCellEl(r, c)),
       isEditing: () => this.#editing !== null,
       announce: (text) => {
         this.#liveEl.textContent = text;
@@ -1680,7 +1704,8 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
   #drawZoom(): void {
     if (!this.#shellMounted) return;
     const zoom = this.#zoomLevel;
-    const top = this.#scale.scaled ? this.#scale.virtualTop : this.#viewportEl.scrollTop;
+    const before = this.#view ? this.#view.viewport().scale : this.#scale;
+    const top = before.scaled ? before.virtualTop : this.#viewportEl.scrollTop;
     const moved = zoom !== this.#drawnZoom;
     this.#drawnZoom = zoom;
     if (zoom === 1) this.#viewportEl.style.removeProperty('zoom');
@@ -1693,8 +1718,9 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
     if (!moved) return;
     this.#paint();
     // The scroll bar can map onto the rows differently now, so they are put back where they were
-    this.#viewportEl.scrollTop = top / this.#scale.ratio;
-    this.#paint();
+    this.#viewportEl.scrollTop = top / (this.#view ? this.#view.viewport().scale : this.#scale).ratio;
+    if (this.#view) this.#scrolled();
+    else this.#paint();
   }
 
   /** A zoom the user asked for, which the page is told about */
@@ -1731,6 +1757,10 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
 
   /** Brings a cell into view with the least scrolling. */
   #ensureVisible(rowIndex: number, colIndex: number): void {
+    if (this.#view) {
+      this.#view.scrollToCell(rowIndex, colIndex);
+      return;
+    }
     const vp = this.#viewportEl;
     const virt = this.engine.getVirtualizer();
     const top = virt.getRowOffset(rowIndex);
@@ -1771,6 +1801,12 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
       state = this.engine.getState();
       if (state.version !== before) return; // the engine notified, and the nested render painted
     }
+    // The shared view draws the grids it can, and the element's own body the rest
+    if (this.#why(state) === null) {
+      this.#paintShared(state);
+      return;
+    }
+    if (this.#view) this.#leaveShared();
     const layout = computeLayout(state, 150);
     this.#layout = layout;
     const floating = this.hasAttribute('floating-filters');
@@ -1917,6 +1953,165 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
     }
   }
 
+  // ==================== THE SHARED VIEW ====================
+
+  /** Why the shared view cannot draw the grid, or null when it can */
+  #why(state: GridState<T>): string | null {
+    return whyNot({ state, spans: this.#spanCache.get(state, this.#autoMerge) });
+  }
+
+  /** What a cell shows: its value, and a formula's result */
+  readonly #cellValue = (ri: number, ci: number): unknown => {
+    const s = this.engine.getState();
+    const row = s.visibleRows[ri];
+    const col = s.visibleColumns[ci];
+    if (!row || !col) return undefined;
+    const raw = getCellValue(row, col);
+    return typeof raw === 'string' && raw.startsWith('=') ? this.#evaluateCell(ri, ci) : raw;
+  };
+
+  #viewOptions(state: GridState<T>, layout: ColumnLayout<T>, focus: Parameters<HeaderNav<T>['idOf']>[0] | null): ViewOptions<T> {
+    const { width, height } = this.#viewportSize();
+    this.#sizeSeen = { width, height };
+    return {
+      gridId: this.#uid,
+      rowHeight: this.engine.getDefaultRowHeight(),
+      rowOverscan: this.engine.getRowOverscan(),
+      columnOverscan: COLUMN_OVERSCAN,
+      defaultColumnWidth: 150,
+      zoom: this.#zoomLevel,
+      dir: this.#rtl ? 'rtl' : 'ltr',
+      hideHeader: this.hideHeader,
+      testIds: false,
+      t: this.#ctx.t as ViewOptions<T>['t'],
+      rowDrag: false,
+      rowDragRight: false,
+      rowSelect: layout.hasRowSelect,
+      rowSelectRight: false,
+      readOnly: state.readOnly,
+      layout,
+      initialSize: { width, height },
+      activeDescendant: focus && this.#headerNav ? this.#headerNav.idOf(focus) : null,
+      // An editor or a focused cell whose row scrolls out of view goes with it, as it does in the element's own body
+      keepRows: false,
+      fillHandle: this.#ui?.fillHandleOn() ? 'fill' : false,
+      cellValue: this.#cellValue,
+    };
+  }
+
+  /** Hands the viewport to the shared view: the element's own body leaves, and the viewport becomes the grid */
+  #enterShared(state: GridState<T>): GridView<T> {
+    for (const b of [this.#body, this.#pinnedTop, this.#pinnedBottom]) b.releaseAll();
+    const vp = this.#viewportEl;
+    vp.replaceChildren();
+    const layout = this.#columnLayout(state, this.#ui?.leadWidth() ?? 0);
+    const slots = new ElementSlots<T>((row, col, ri, ci) => this.#makeEditor(row, col, ri, ci, this.#editing?.initial));
+    this.#slots = slots;
+    // The role, the focus and the keys of the grid are the viewport's, as in the React grid
+    for (const name of ['role', 'tabindex', 'aria-multiselectable', 'aria-rowcount', 'aria-colcount', 'aria-activedescendant']) this.#gridEl.removeAttribute(name);
+    this.#gridEl.setAttribute('role', 'presentation');
+    vp.removeAttribute('role');
+    const view = createSharedView<T>({ host: vp, engine: this.engine, options: this.#viewOptions(state, layout, null), slots });
+    this.#view = view;
+    // The header draws into the view's header host now
+    this.#header?.destroy();
+    this.#header = null;
+    this.#headerEl = view.dom.headerHost as HTMLDivElement;
+    this.#startHeader();
+    return view;
+  }
+
+  /** Takes the viewport back for the element's own body */
+  #leaveShared(): void {
+    const view = this.#view;
+    if (!view) return;
+    this.#view = null;
+    this.#slots = null;
+    view.destroy();
+    const vp = this.#viewportEl;
+    vp.replaceChildren(this.#topEl, this.#body.el, this.#pinnedBottom.el);
+    vp.setAttribute('role', 'presentation');
+    for (const name of ['tabindex', 'aria-rowcount', 'aria-colcount', 'aria-multiselectable', 'aria-activedescendant']) vp.removeAttribute(name);
+    for (const [name, value] of [['role', 'grid'], ['tabindex', '0'], ['aria-multiselectable', 'true']] as const) this.#gridEl.setAttribute(name, value);
+    this.#header?.destroy();
+    this.#header = null;
+    this.#headerEl = this.#ownHeaderEl;
+    for (const b of [this.#body, this.#pinnedTop, this.#pinnedBottom]) b.invalidate();
+    this.#startHeader();
+  }
+
+  /** Draws the header into the view's header host, with the centre columns the view draws */
+  #drawSharedHeader(state: GridState<T>): void {
+    const view = this.#view;
+    if (!view || this.hideHeader) return;
+    const vp = this.#viewportEl;
+    const layout = this.#columnLayout(state, this.#ui?.leadWidth() ?? 0);
+    const { width } = this.#viewportSize();
+    const [colStart, colEnd] = computeCenterColumnRange(layout, toLogicalScrollLeft(vp.scrollLeft, this.#rtl, vp), width, COLUMN_OVERSCAN);
+    if (!this.#chromeAsked && layout.bandRows > 0) this.#loadChrome();
+    const focus = this.#headerNav?.target ?? null;
+    const input = {
+      state,
+      layout,
+      colStart,
+      colEnd,
+      gridId: this.#uid,
+      t: this.#ctx.t as unknown as HeaderTranslate,
+      showFloatingFilters: this.hasAttribute('floating-filters'),
+      enableColumnMenu: true,
+      collapsedGroups: this.#collapsedBands,
+      focus,
+      engine: this.engine,
+    };
+    if (this.#header) {
+      this.#header.update({ ...input, rtl: this.#rtl, hooks: this.#headerHooks, features: headerPart.get()?.headerFeatures as never, text: headerPart.get() as never });
+    } else {
+      const select = layout.hasRowSelect ? { checked: false, indeterminate: false, single: this.engine.getSelectionMode() === 'single' } : null;
+      drawStaticHeader<T>(this.#headerEl, { ...input, select, groupKeys: (key, level) => this.#groupKeys(key, level) });
+    }
+  }
+
+  /** The viewport moved. The header and the rows follow at once, as the element's own body does. */
+  #scrolled(e: Event = new Event('scroll')): void {
+    const view = this.#view;
+    if (!view) return;
+    // A viewport the page resized without a resize event of its own is measured again
+    const { width, height } = this.#viewportSize();
+    if (width !== this.#sizeSeen.width || height !== this.#sizeSeen.height) this.#paint();
+    else this.#drawSharedHeader(this.engine.getState());
+    view.dispatch('scroll', e);
+    view.flush();
+    this.#checkEditor();
+  }
+
+  /** An editor whose cell was recycled or scrolled away is gone, so leave edit mode or the keyboard stays dead */
+  #checkEditor(): void {
+    const at = this.#editing;
+    if (at && this.#view && !this.#view.getCellEl(at.rowIndex, at.colIndex)?.querySelector('.cell-input')) {
+      this.#editing = null;
+      this.engine.setEditingCell(null);
+    }
+  }
+
+  /** Draws the grid with the shared view: the header here, and the rows and the pinned rows there */
+  #paintShared(state: GridState<T>): void {
+    const hideHeader = this.hideHeader;
+    if (hideHeader && this.#headerNav?.target) this.#headerNav.clear();
+    const created = this.#view === null;
+    const view = this.#view ?? this.#enterShared(state);
+    const layout = this.#columnLayout(state, this.#ui?.leadWidth() ?? 0);
+    this.#colLayout = layout;
+    this.#drawSharedHeader(state);
+    const focus = hideHeader ? null : (this.#headerNav?.target ?? null);
+    // The header was drawn after the view first measured it, so the view measures again
+    if (created) view.invalidate(Dirty.SIZE);
+    view.update({ options: this.#viewOptions(state, layout, focus) });
+    this.#ui?.paint(state);
+    // The view paints after the element on an engine change, so the editor is looked for once that is done
+    if (this.#editing) queueMicrotask(() => this.#checkEditor());
+    if (state.serverSide.enabled && state.visibleRows.length > 0) this.engine.ensureRowsLoaded(view.viewport().rowStart, view.viewport().rowEnd);
+  }
+
   #render(): void {
     this.#mountShell();
     const state = this.engine.getState();
@@ -1927,8 +2122,11 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
 
     const rowCount = state.visibleRows.length;
     const hideHeader = this.hideHeader;
-    this.#gridEl.setAttribute('aria-rowcount', state.serverSide.moreRows ? '-1' : String(rowCount + (hideHeader ? 0 : 1 + (this.#colLayout?.bandRows ?? 0))));
-    this.#gridEl.setAttribute('aria-colcount', String(state.visibleColumns.length));
+    // The shared view writes these on the viewport, which is the grid then
+    if (!this.#view) {
+      this.#gridEl.setAttribute('aria-rowcount', state.serverSide.moreRows ? '-1' : String(rowCount + (hideHeader ? 0 : 1 + (this.#colLayout?.bandRows ?? 0))));
+      this.#gridEl.setAttribute('aria-colcount', String(state.visibleColumns.length));
+    }
     this.#clearFiltersBtn.hidden = !(state.filters.length > 0 || state.compoundFilter || state.quickSearch);
     this.#syncPager(state);
     this.#ui?.sync();
@@ -1942,7 +2140,7 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
     const blockError = ss.enabled ? ss.error : null;
     const firstLoad = (ss.enabled && ss.initialLoad && blockError === null) || waiting;
     this.#overlayEl.hidden = !(empty || blockError !== null || firstLoad);
-    this.#overlayEl.style.top = `${this.#topEl.offsetHeight || (hideHeader ? 0 : FALLBACK_HEADER)}px`;
+    this.#overlayEl.style.top = `${(this.#view ? this.#view.viewport().headerHeight : this.#topEl.offsetHeight) || (hideHeader ? 0 : FALLBACK_HEADER)}px`;
     if (this.hasAttribute('group-panel')) this.#loadChrome();
     if (this.#groupPanel) {
       this.#groupPanel.el.hidden = !this.hasAttribute('group-panel');

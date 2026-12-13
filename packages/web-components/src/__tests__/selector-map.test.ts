@@ -1,7 +1,7 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { ELEMENT_MARKUP, HEADER_KEYS, REACT_MARKUP, S } from '../../../../e2e/element-selectors';
+import { BODY_KEYS, ELEMENT_MARKUP, HEADER_KEYS, REACT_MARKUP, S } from '../../../../e2e/element-selectors';
 
 const root = path.resolve(__dirname, '../../../..');
 
@@ -33,19 +33,21 @@ describe('selector map', () => {
     }
   });
 
-  it('targets the shared renderer for the header and the element markup for the body', () => {
+  it('targets the shared renderer for the header and for plain rows, and the element markup for the rest of the body', () => {
+    const shared = [...HEADER_KEYS, ...BODY_KEYS] as readonly string[];
     for (const k of Object.keys(ELEMENT_MARKUP) as Array<keyof typeof S>) {
-      expect(S[k], k).toBe((HEADER_KEYS as readonly string[]).includes(k) ? REACT_MARKUP[k] : ELEMENT_MARKUP[k]);
+      expect(S[k], k).toBe(shared.includes(k) ? REACT_MARKUP[k] : ELEMENT_MARKUP[k]);
     }
   });
 
   it('names classes that the element source draws', () => {
-    const headerKeys = new Set<string>(HEADER_KEYS);
-    for (const [k, v] of Object.entries(ELEMENT_MARKUP)) if (v && !headerKeys.has(k)) expect(drawn(elementSrc, v), v).toBe(true);
+    const shared = new Set<string>([...HEADER_KEYS, ...BODY_KEYS]);
+    for (const [k, v] of Object.entries(ELEMENT_MARKUP)) if (v && !shared.has(k)) expect(drawn(elementSrc, v), v).toBe(true);
   });
 
   it('names header classes that the shared renderer draws', () => {
-    for (const k of HEADER_KEYS) {
+    // The pinned cells, the viewport and the fill handle are classes the shared renderer's CSS and models write
+    for (const k of [...HEADER_KEYS, ...BODY_KEYS]) {
       const v = S[k];
       if (v) expect(drawn(domSrc, v), v).toBe(true);
     }

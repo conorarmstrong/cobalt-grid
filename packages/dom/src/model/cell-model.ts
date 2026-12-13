@@ -147,6 +147,8 @@ export function buildCellModel<T>(env: ModelEnv<T>, row: GridRow<T>, ri: number,
   const parts: string[] = [];
   const builder = env.contentBuilders.get(col.key);
   if (builder && content.kind === 'nodes') parts.push(builder.key(params));
+  // The state of a box is in its node, which the key does not see, so a cell whose value changed is written again
+  if (col.dataType === 'boolean' && content.kind === 'nodes') parts.push(String(value === true));
   for (const h of env.hooks) {
     const part = h.cellModel?.(m, params, ri);
     if (part) parts.push(part);

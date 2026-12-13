@@ -234,7 +234,7 @@ describe('fill', () => {
     const el = mount();
     click(el, 0, 1);
     el.gridEngine.setSelectionRanges([{ start: { rowIndex: 0, colIndex: 1 }, end: { rowIndex: 1, colIndex: 1 } }]);
-    const handle = q(el, '.fill');
+    const handle = q(el, `${S.fillHandle}`);
     expect(handle.parentElement).toBe(cell(el, 1, 1));
     handle.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, button: 0 }));
     cell(el, 3, 1).dispatchEvent(new MouseEvent('mouseover', { bubbles: true }));
@@ -247,13 +247,13 @@ describe('fill', () => {
   it('can be turned off, and is absent on a grid with nothing to edit', () => {
     const el = mount(['no-fill-handle']);
     click(el, 0, 1);
-    expect(el.shadowRoot!.querySelector('.fill')).toBeNull();
+    expect(el.shadowRoot!.querySelector(`${S.fillHandle}`)).toBeNull();
     const plain = document.createElement('cobalt-grid') as CobaltGridElement<Row>;
     document.body.appendChild(plain);
     plain.columns = [{ key: 'a', title: 'A' }];
     plain.rows = [{ id: 1, a: 'x' }];
     click(plain, 0, 0);
-    expect(plain.shadowRoot!.querySelector('.fill')).toBeNull();
+    expect(plain.shadowRoot!.querySelector(`${S.fillHandle}`)).toBeNull();
   });
 
   it('continues a series with Ctrl+D', () => {
@@ -325,7 +325,7 @@ describe('row selection', () => {
 
   it('shifts the columns right and removes the column when the attribute goes', () => {
     const el = mount(['row-selection']);
-    expect(q(el, `${S.row}`).firstElementChild!.classList.contains('rs')).toBe(true);
+    expect(q(el, `${S.row}`).firstElementChild!.matches(S.rowSelect)).toBe(true);
     el.removeAttribute('row-selection');
     expect(el.shadowRoot!.querySelector(`${S.rowSelect}`)).toBeNull();
   });

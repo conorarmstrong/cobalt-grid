@@ -12,6 +12,7 @@ async function fresh(attrs: Record<string, string> = {}) {
   vi.resetModules();
   const lib = await import('../index');
   const parts = await import('../parts');
+  await import('@cobalt-grid/dom/late-all');
   const name = `lazy-ui-${tag++}`;
   customElements.define(name, class extends lib.CobaltGridElement {});
   const el = document.createElement(name) as CobaltGridElement<Row>;

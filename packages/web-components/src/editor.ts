@@ -64,7 +64,7 @@ export function buildEditor<T>(
   const useSelect = col.options !== undefined && (col.dataType === 'select' || col.dataType === 'badge');
   let inp: HTMLInputElement | HTMLSelectElement;
   if (useSelect) {
-    const select = el('select', 'cell-input', { 'aria-label': col.title });
+    const select = el('select', 'cell-input cg-cell-editor', { 'aria-label': col.title });
     for (const opt of col.options ?? []) {
       const o = el('option');
       o.value = String(opt.value);
@@ -74,7 +74,7 @@ export function buildEditor<T>(
     select.value = initialText;
     inp = select;
   } else {
-    const input = el('input', 'cell-input', { 'aria-label': col.title });
+    const input = el('input', 'cell-input cg-cell-editor', { 'aria-label': col.title });
     // Typing over a cell starts a text edit, which a date input cannot take
     if (col.dataType === 'date' && !typed && !initialText.startsWith('=')) input.type = 'date';
     input.value = initialText;

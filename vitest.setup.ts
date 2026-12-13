@@ -21,6 +21,8 @@ if (/packages\/(web-components|dom|react|vue|lit|svelte|solid|preact|angular)\//
   await pagerPart.load();
   await selectionPart.load();
   await toolsPart.load();
+  // The shared view's own parts (the model path, the pinned rows and the rest) load at first use too, and a test reads the rows in the same turn
+  await import('@cobalt-grid/dom/late-all');
 }
 if (/packages\/react\//.test(file)) {
   const { preload, domHeaderPart, domBodyPart } = await import('./packages/react/src/components/lazyParts');

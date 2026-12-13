@@ -415,7 +415,7 @@ export function createGridView<T>(host: HTMLElement, input: GridViewInput<T>): G
         used.add(rec);
       }
       // Rows held by the active cell, an editor or `keepAlive` stay drawn outside the window. A part does it, which a grid that needs no holds never loads.
-      const keepers = late.keepAlive ? late.keepAlive.keepers(state, rowCount, held) : null;
+      const keepers = late.keepAlive && opts.keepRows !== false ? late.keepAlive.keepers(state, rowCount, held) : null;
       let extra = false;
       if (keepers) for (const ri of keepers) {
         if (order.some((r) => r.ri === ri)) continue;

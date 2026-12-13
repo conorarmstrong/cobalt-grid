@@ -110,6 +110,8 @@ export interface HostViewOptions<T> {
   rowVersion?: (row: GridRow<T>) => number;
   /** Optimistic changes not yet accepted by a server, and the reasons for rejected ones. Given a row only, it answers for the row. */
   change?: (row: GridRow<T>, col?: ColumnDef<T>) => CellChange | undefined;
+  /** False: the view draws only the rows of the window, and the active and the edited row go when they scroll out of it. Default true, which keeps them drawn. */
+  keepRows?: boolean;
   /** Inline custom properties for .cg-header: the header row heights */
   headerStyle?: Readonly<Record<string, string>>;
 }

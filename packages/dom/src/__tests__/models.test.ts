@@ -54,6 +54,14 @@ describe('the row and cell models of a plain grid', () => {
     expect(node.attrs).toMatchObject({ type: 'checkbox', disabled: true, checked: true });
   });
 
+  it('gives a box another key when its value changes, so the cell is written again', () => {
+    const e = engine();
+    const [, before] = buildModels(e);
+    e.updateCell(before.rowId, 'done', false);
+    const [, after] = buildModels(e);
+    expect(before.cells[3].key).not.toBe(after.cells[3].key);
+  });
+
   it('marks the active cell, the range edges and the selected row', () => {
     const e = engine();
     e.setActiveCell({ rowIndex: 1, colIndex: 1 });
