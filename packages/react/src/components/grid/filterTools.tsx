@@ -520,7 +520,7 @@ export function FilterPills<T>({ engine, localeText, locale, sections = ALL_SECT
   const edit = (e: Editing) => setEditing((now) => (now && JSON.stringify(now) === JSON.stringify(e) ? null : e));
   const isEditing = (e: Editing) => editing !== null && JSON.stringify(editing) === JSON.stringify(e);
 
-  const pill = (key: string, label: string, opts: { onEdit: () => void; onRemove: () => void; removeLabel: string; editing: boolean; extra?: React.HTMLAttributes<HTMLSpanElement> & { 'data-group-pill'?: string }; labelProps?: React.ButtonHTMLAttributes<HTMLButtonElement> }) => (
+  const pill = (key: string, label: string, opts: { onEdit: () => void; onRemove: () => void; removeLabel: string; editing: boolean; extra?: React.HTMLAttributes<HTMLSpanElement> & { 'data-group-pill'?: string; 'data-column-pill'?: string }; labelProps?: React.ButtonHTMLAttributes<HTMLButtonElement> }) => (
     <span key={key} className={`cg-chip cg-pill${opts.editing ? ' cg-pill-editing' : ''}`} {...opts.extra}>
       <button
         type="button"

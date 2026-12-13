@@ -229,6 +229,52 @@ describe('draft row', () => {
     expect(inputs(m.container)[0].value).toBe('');
   });
 
+  describe('commit on leave', () => {
+    const leave = (el: Element, to: Element | null = null) =>
+      act(() => {
+        el.dispatchEvent(new FocusEvent('focusout', { bubbles: true, relatedTarget: to }));
+      });
+
+    it('adds the row when focus leaves it, as one undo step', () => {
+      const m = mount({ draftRow: { position: 'bottom', commit: 'onLeave' } });
+      const [name, qty] = inputs(m.container);
+      expect(q(m.container, '.cg-pinned-rows-bottom .cg-row-draft')).not.toBeNull();
+      typeInto(name, 'Hal');
+      // Moving to another box of the row is not leaving
+      leave(name, qty);
+      expect(m.api().engine.getState().rawRows).toHaveLength(8);
+      typeInto(qty, '42');
+      leave(qty);
+      const rows = m.api().engine.getState().rawRows;
+      expect(rows).toHaveLength(9);
+      expect(rows[8].data).toEqual({ name: 'Hal', qty: 42 });
+      expect(inputs(m.container)[0].value).toBe('');
+      act(() => m.api().undo());
+      expect(m.api().engine.getState().rawRows).toHaveLength(8);
+    });
+
+    it('adds nothing from an empty draft, and checks validators without taking the focus back', () => {
+      const m = mount({ draftRow: { position: 'bottom', commit: 'onLeave' } });
+      const [name, qty] = inputs(m.container);
+      leave(name);
+      expect(m.api().engine.getState().rawRows).toHaveLength(8);
+      typeInto(qty, 'abc');
+      leave(qty);
+      expect(m.api().engine.getState().rawRows).toHaveLength(8);
+      expect(q(m.container, '.cg-draft-error')!.textContent).toContain('Qty');
+      expect(inputs(m.container)[1].value).toBe('abc');
+    });
+
+    it('does nothing on leave by default, and the object form accepts the top', () => {
+      const m = mount({ draftRow: 'bottom' });
+      typeInto(inputs(m.container)[0], 'Hal');
+      leave(inputs(m.container)[0]);
+      expect(m.api().engine.getState().rawRows).toHaveLength(8);
+      const top = mount({ draftRow: { position: 'top' } });
+      expect(q(top.container, '.cg-header .cg-row-draft')).not.toBeNull();
+    });
+  });
+
   it('starts from the defaults, and onDraftRowCommit can change or refuse the record', () => {
     const onDraftRowCommit = vi.fn((r: Rec) => (r.name === 'No' ? false : ({ ...r, name: `${String(r.name)}!` } as Rec)));
     const m = mount({ draftRow: 'bottom', draftRowDefaults: { qty: 7 }, onDraftRowCommit });
