@@ -1,14 +1,6 @@
 {
   "about": "Work queue for renderer steps 5 to 7. `skip` lists tests that do not run under `npm run test:dom-body`. `fallback` lists what the shared body does not draw yet: a grid that uses one of these keeps the React body, so the tests that use it pass on the React body and do not test the shared one. Counts come from `CG_BODY_PROBE`, see vitest.setup.ts.",
-  "skip": [
-    {
-      "file": "__tests__/small-ui.test.tsx",
-      "test": "panels, keys, tooltips and drag select aria-activedescendant only points at a cell that is drawn",
-      "feature": "keepAlive",
-      "step": 5,
-      "why": "The shared body keeps the active row drawn when it scrolls out of the window (contract section 4.4, allowed difference 3), so the active cell stays in the DOM and aria-activedescendant keeps pointing at it. The test asserts the React body's behaviour, where the row unmounts."
-    }
-  ],
+  "skip": [],
   "fallback": {
     "grouping": {
       "step": 5,
