@@ -37,7 +37,7 @@ export function staticHooks<T>(engine: GridEngine<T>, options: ViewOptions<T>, l
   return out;
 }
 
-/** The data types of cells whose content runs code in the cell, so the framework draws them from the same code the React body has */
+/** The data types of cells whose content runs code in the cell, so the framework draws them from React code */
 const FRAMEWORK_TYPES: ReadonlySet<string> = new Set(['markdown', 'link', 'button', 'actions', 'sparkline']);
 
 /** Whether a column's cells are rating or progress cells that edit in place, which the framework draws */

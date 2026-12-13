@@ -1,10 +1,10 @@
 /**
- * DOM contract snapshots (roadmap 3.9, design step 0a).
+ * DOM contract snapshots.
  *
  * Each fixture mounts the React grid and writes the normalised HTML of `.cg-viewport` (header, pinned areas, body and
- * footer) to `__snapshots__/dom-contract/<name>.html`. The files are the contract the shared DOM renderer has to
- * honour: the same classes, roles, ARIA attributes and structure. When the renderer replaces a region, its output is
- * compared with these files, and every difference is either a bug or an entry in a reviewed list of allowed changes.
+ * footer) to `__snapshots__/dom-contract/<name>.html`. The files are the contract the shared DOM renderer
+ * honours: the same classes, roles, ARIA attributes and structure. A change to the output is either a bug or an entry in
+ * the reviewed list of allowed changes (`__snapshots__/dom-contract/ALLOWED.md`).
  *
  * Normalisation makes the files stable and diff-friendly: generated ids become `GID`, attributes, class tokens and style
  * declarations are sorted, SVG interiors are collapsed, and one node is written per line.

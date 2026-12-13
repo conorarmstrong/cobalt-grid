@@ -1,29 +1,22 @@
-import React from 'react';
 import { createRoot } from 'react-dom/client';
 import { CobaltGrid } from '@cobalt-grid/react';
 import '@cobalt-grid/react/styles.css';
 import { makeColumns, makeRows, ROW_HEIGHT, ZOOM, type Rec, type Variant } from './data';
-import { ProtoGrid } from './proto/ProtoGrid';
 
 const q = new URLSearchParams(location.search);
-// `react` and `dom` are the grid, drawn by the shared body, `proto` the step 0b spike
-const impl = q.get('impl') === 'proto' ? 'proto' : q.get('impl') === 'dom' ? 'dom' : 'react';
 const variant = (q.get('variant') ?? 'plain') as Variant;
 const height = Number(q.get('height') ?? window.innerHeight);
-const probe = q.get('probe') === '1';
-const strict = q.get('strict') === '1';
-const bridge = q.get('bridge') === 'cell' ? 'cell' : 'row';
 
 // An app that wants the live view at the first draw asks for its part before it builds its data, so the download overlaps that work
-const partLoad = impl !== 'proto' ? import('../../packages/react/src/components/lazyParts').then((m) => Promise.all([m.domLivePart.load(), m.domHeaderLivePart.load()])) : null;
+const partLoad = import('../../packages/react/src/components/lazyParts').then((m) => Promise.all([m.domLivePart.load(), m.domHeaderLivePart.load()]));
 
 const rows: Rec[] = makeRows();
 const columns = makeColumns(variant);
 
-const grid =
-  impl === 'proto' ? (
-    <ProtoGrid rows={rows} columns={columns} rowHeight={ROW_HEIGHT} zoom={ZOOM} height={height} probe={probe} bridge={bridge} />
-  ) : (
+(window as unknown as { __ready: number }).__ready = performance.now();
+// An app that loads the live views first draws them at once
+void partLoad.then(() =>
+  createRoot(document.getElementById('root')!).render(
     <CobaltGrid<Rec>
       rows={rows}
       columns={columns}
@@ -34,10 +27,5 @@ const grid =
       showToolbar={false}
       showStatusBar={false}
     />
-  );
-
-(window as unknown as { __ready: number }).__ready = performance.now();
-const mount = () => createRoot(document.getElementById('root')!).render(strict ? <React.StrictMode>{grid}</React.StrictMode> : grid);
-// An app that loads the live views first draws them at once
-if (partLoad) void partLoad.then(mount);
-else mount();
+  )
+);

@@ -348,7 +348,7 @@ export function userContent<T>(params: CellParams<T>, renderCell: BodyBridge<T>[
   return rowCtx ? builtinContent(params, rowCtx, interactive) : null;
 }
 
-/** The built-in content the framework draws: link, button, actions, sparkline and markdown cells, from the code the React body has */
+/** The built-in content the framework draws: link, button, actions, sparkline and markdown cells, from React code */
 export function builtinContent<T>(params: CellParams<T>, rowCtx: RowContext<T>, interactive = true): React.ReactNode {
   const col = rowColumn(params.column, params.row);
   const type = col.dataType;
@@ -564,7 +564,7 @@ function StaticViewport<T>(p: DomViewportProps<T>) {
   const layout = options.layout as ColumnLayout<T>;
   const renderCell = p.rowCtx.renderCell;
   const bridge: BodyBridge<T> = { rowCtx: p.rowCtx, renderCell, rev: 0, ctxRev: 0, editTick: 0, engine };
-  // The first draw is the one the React body makes before it has measured: the starting size, at the top, with the header's starting height
+  // The first draw is the one made before the grid has measured: the starting size, at the top, with the header's starting height
   const width = options.initialSize?.width ?? 960;
   const body = Math.max(0, (options.initialSize?.height ?? 420) - (options.hideHeader ? 0 : 40));
   const virt = engine.getVirtualizer();

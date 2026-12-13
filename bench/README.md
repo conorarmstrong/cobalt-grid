@@ -32,22 +32,19 @@ node bench/render-bench.mjs --wide --browsers=chromium,firefox,webkit --runs=2
 node bench/render-bench.mjs --wide --quick                           # one short run of each case
 ```
 
-This is the go/no-go gate of the shared renderer (design step 0b, decision 6.1). It does not use the demo site. It builds the spike in `bench/spike` and compares today's React grid with the spike's prototype renderer. The page is 2560 by 1440 at zoom 0.5, with 200 columns of 50 px and 8,000 rows, so about 11,000 cells are on screen. Each case runs in four variants: `plain`, `custom3` (three columns with a trivial renderer), `trivial` (every column has `<b>{value}</b>`) and `heavy` (every column has a renderer with five elements and two hooks).
+It does not use the demo site. It builds the page in `bench/spike`, which mounts the real `CobaltGrid`, and measures it in a browser. The page is 2560 by 1440 at zoom 0.5, with 200 columns of 50 px and 8,000 rows, so about 11,000 cells are on screen. Each run uses four variants: `plain`, `custom3` (three columns with a trivial renderer), `trivial` (every column has `<b>{value}</b>`) and `heavy` (every column has a renderer with five elements and two hooks).
 
 | Measure | How |
 | --- | --- |
-| Vertical scroll | `scrollTop` moves 20 rows every animation frame. This is the gate. |
+| Vertical scroll | `scrollTop` moves 20 rows every animation frame. |
 | Diagonal scroll | The same, and `scrollLeft` sweeps back and forth by 150 px a frame, so cells are created and removed on every frame. |
 | Frame p50 and p95 | The gap between animation frames. |
 | Busy p95 | Main thread time per frame, from a message loop that runs between tasks. It counts the tasks React runs after a frame, which the frame gap also shows once frames are slower than the display. |
 | First render | From navigation start to the paint after the last cell has text. |
-| Commit probe | Slots bound in a scroll frame and not yet rendered by React at the microtask after the frame, and after the paint. Zero means the portal commit lands before the browser paints. |
-| `addEventListener` calls | What a portal target costs, counted in a separate run. |
-| StrictMode | The prototype mounted inside `React.StrictMode`. |
 
-Grids: `react` is `CobaltGrid` as it is today. `proto-row` is the prototype with one portal target for each row. `proto-cell` is the prototype with one portal target for each cell, which is how the design first described the bridge. The gate is evaluated for both. See `bench/spike/README.md`.
+To compare two versions, run the command on each checkout and compare the tables. See `bench/spike/README.md`.
 
-Frames in this scenario are slower than the display, so the frame gap is the cost of the frame. The machine has no GPU in headless mode, so layout, style and paint are slower than on a desktop. Compare the grids with each other, not with a display.
+Frames in this scenario are slower than the display, so the frame gap is the cost of the frame. The machine has no GPU in headless mode, so layout, style and paint are slower than on a desktop. Compare runs with each other, not with a display.
 
 ## Limits
 

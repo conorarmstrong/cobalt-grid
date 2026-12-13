@@ -3,7 +3,7 @@
 //   node bench/render-bench.mjs --quick  fewer samples and shorter runs, for a smoke test
 //   node bench/render-bench.mjs --json   JSON on stdout instead of a Markdown table
 //   node bench/render-bench.mjs --headed run with a visible window
-//   node bench/render-bench.mjs --wide   the renderer spike gate instead of the scenarios below: bench/wide-bench.mjs.
+//   node bench/render-bench.mjs --wide   the wide scenario instead of the scenarios below: bench/wide-bench.mjs.
 //                                        Add --browsers=chromium,firefox,webkit and --runs=N.
 // Not part of the normal e2e run. See bench/README.md for what each number means and its limits.
 import os from 'node:os';
@@ -341,19 +341,16 @@ function report(env) {
 }
 
 if (args.includes('--wide')) {
-  const { runWide, reportWide, reportBody } = await import('./wide-bench.mjs');
+  const { runWide, reportWide } = await import('./wide-bench.mjs');
   const browsersArg = args.find((a) => a.startsWith('--browsers='));
   const runsArg = args.find((a) => a.startsWith('--runs='));
-  const implsArg = args.find((a) => a.startsWith('--impls='));
   const results = await runWide({
-    ...(implsArg ? { impls: implsArg.slice('--impls='.length).split(',') } : {}),
     browsers: browsersArg ? browsersArg.slice('--browsers='.length).split(',') : ['chromium'],
     quick: QUICK,
     ...(runsArg ? { runs: Number(runsArg.slice('--runs='.length)) } : {}),
     json: JSON_OUT,
   });
   if (JSON_OUT) console.log(JSON.stringify({ env: { cpu: os.cpus()[0].model, platform: `${os.platform()} ${os.arch()}`, node: process.version }, results }, null, 2));
-  else if (implsArg) reportBody(results);
   else reportWide(results);
   process.exit(0);
 }

@@ -2,7 +2,7 @@
 
 The DOM layer that the React and Web Components packages of [Cobalt Grid](../../README.md) share. It has no framework and depends only on `@cobalt-grid/core`.
 
-It holds the layout maths, the class names and the header renderer.
+It holds the layout maths, the class names, the stylesheet, and the renderer that draws the header, the rows and the cells.
 
 | Export | What it is |
 | --- | --- |
@@ -105,4 +105,4 @@ The view keeps the active row and the editing row drawn when they leave the wind
 
 The stylesheet source of the grid lives in `src/css`. `@cobalt-grid/react/styles.css` is built from it.
 
-You do not need to install this package yourself. It comes with `@cobalt-grid/react` and `@cobalt-grid/web-components`, and its API is internal until the shared renderer ships.
+You do not need to install this package yourself. It comes with `@cobalt-grid/react` and `@cobalt-grid/web-components`, and its API is internal.

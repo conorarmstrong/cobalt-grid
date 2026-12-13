@@ -4493,7 +4493,7 @@ The menu holds Rename, Duplicate, Delete, Move left and Move right. The strip sc
 
 ## The custom element
 
-`<cobalt-grid>` is a Shadow DOM element for pages that are not React. It draws the same kind of grid as `CobaltGrid`, with its own dependency-free DOM renderer on top of `GridEngine`. Importing `@cobalt-grid/web-components` registers it.
+`<cobalt-grid>` is a Shadow DOM element for pages that are not React. It draws the same kind of grid as `CobaltGrid`, with the same renderer, `@cobalt-grid/dom`, on top of `GridEngine`. Importing `@cobalt-grid/web-components` registers it.
 
 What it has:
 
