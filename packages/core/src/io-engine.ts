@@ -15,7 +15,10 @@ import { groupBands, groupDepth } from './column-groups.js';
 import { isLiteralColumn, type ExportExtraCell } from './export-shaping.js';
 import { ZipStreamWriter, crc32Update } from './zip-writer.js';
 import { parseAttrs, decodeXmlText, isDateFormatCode, isDateNumFmtId, readZipDirectory, readZipEntry, resolveXlsxTarget, serialToIso, shapeSheet } from './xlsx-read-kit.js';
+import { pageSetupXml, protectionXml, tableName, tableXml, uniqueTitles, type XlsxPageSetup, type XlsxProtection, type XlsxTableOptions } from './xlsx-extras.js';
 import { parseCellStyle, type XlsxBorderSide, type XlsxCellStyle } from './xlsx-styles.js';
+
+export type { XlsxHeaderFooter, XlsxMargins, XlsxPageSetup, XlsxProtection, XlsxTableOptions } from './xlsx-extras.js';
 
 /** Worksheet row of the first data row (row 1 is the header) */
 const FIRST_DATA_ROW = 2;
@@ -386,6 +389,26 @@ export interface XlsxSheetOptions<T = Record<string, unknown>> {
    * cell holds no text. Default false.
    */
   images?: boolean | ((params: { value: unknown; row: GridRow<T>; column: ColumnDef<T> }) => string | null | undefined);
+  /**
+   * Write the header and rows as an Excel table, with filter buttons and banded rows. `true` uses the defaults. Header
+   * titles that repeat are made unique, since a table needs it. The table is left out when the sheet has no data
+   * rows, merged cells below the header or `detailRows`, and `autoFilter` is left out when there is a table. Not
+   * available to the streaming writer.
+   */
+  table?: boolean | XlsxTableOptions;
+  /** How the sheet prints: orientation, paper, fit to width, margins, headers, footers and repeated header row. */
+  pageSetup?: XlsxPageSetup;
+  /**
+   * Protect the sheet. `true` locks every cell with no password. The cells of editable columns stay unlocked
+   * unless `unlockEditable` is false. Not available to the streaming writer.
+   */
+  protect?: boolean | XlsxProtection;
+  /**
+   * Lines to write under a row, one array per line, in the columns from the second. They are grouped under
+   * the row, so Excel can fold them, and a row can have any number. Called for data rows. With this set, formulas
+   * are written as the text they hold, and merged cells are left out. Not available to the streaming writer.
+   */
+  detailRows?: (row: GridRow<T>) => ExportExtraCell[][] | null | undefined;
 }
 
 /** What an XLSX export cut to fit the format. Cell text is limited to 32,767 characters and a sheet to 1,048,576 rows. */
@@ -479,6 +502,8 @@ interface XfKey {
   align?: string;
   /** What a column's `cellStyle` gave, read once by `StyleRegistry.style` */
   css?: XlsxCellStyle | null;
+  /** Not locked, on a protected sheet */
+  unlocked?: boolean;
 }
 
 const BASE_FONT = '<font><sz val="11"/><name val="Calibri"/><family val="2"/></font>';
@@ -501,7 +526,7 @@ function borderSide(tag: string, side: XlsxBorderSide | null): string {
 class StyleRegistry {
   #customFmts = new Map<string, number>();
   #xfIndex = new Map<string, number>();
-  #xfs: Array<{ numFmtId: number; font: number; fill: number; border: number; align?: string }> =
+  #xfs: Array<{ numFmtId: number; font: number; fill: number; border: number; align?: string; unlocked?: boolean }> =
     [{ numFmtId: 0, font: 0, fill: 0, border: 0 }];
   #fonts = [BASE_FONT, BOLD_FONT];
   #fills = [NO_FILL, GRAY_FILL, HEADER_FILL];
@@ -544,7 +569,7 @@ class StyleRegistry {
 
   xf(key: XfKey): number {
     const css = this.#xfs.length < MAX_XFS ? key.css : null;
-    const id = `${key.fmt ?? ''}|${key.bold ? 1 : 0}|${key.header ? 1 : 0}|${key.align ?? ''}${css ? `|${css.sig}` : ''}`;
+    const id = `${key.fmt ?? ''}|${key.bold ? 1 : 0}|${key.header ? 1 : 0}|${key.align ?? ''}${css ? `|${css.sig}` : ''}${key.unlocked ? '|u' : ''}`;
     const existing = this.#xfIndex.get(id);
     if (existing !== undefined) return existing;
     let numFmtId = 0;
@@ -566,6 +591,7 @@ class StyleRegistry {
       fill: key.header ? 2 : 0,
       border: key.header ? 1 : 0,
       align: key.align,
+      unlocked: key.unlocked,
     };
     if (css) {
       entry.font = this.#slot(
@@ -592,7 +618,7 @@ class StyleRegistry {
       }
       if (css.align) entry.align = css.align;
     }
-    if (numFmtId === 0 && entry.font === 0 && entry.fill === 0 && entry.border === 0 && !entry.align) {
+    if (numFmtId === 0 && entry.font === 0 && entry.fill === 0 && entry.border === 0 && !entry.align && !entry.unlocked) {
       this.#xfIndex.set(id, 0);
       return 0;
     }
@@ -614,8 +640,10 @@ class StyleRegistry {
           (x.font ? ' applyFont="1"' : '') +
           (x.fill ? ' applyFill="1"' : '') +
           (x.border ? ' applyBorder="1"' : '') +
-          (isAlign(x.align) ? ' applyAlignment="1"' : '');
-        return align ? `<xf ${attrs}>${align}</xf>` : `<xf ${attrs}/>`;
+          (isAlign(x.align) ? ' applyAlignment="1"' : '') +
+          (x.unlocked ? ' applyProtection="1"' : '');
+        const inner = align + (x.unlocked ? '<protection locked="0"/>' : '');
+        return inner ? `<xf ${attrs}>${inner}</xf>` : `<xf ${attrs}/>`;
       })
       .join('');
     return (
@@ -682,6 +710,12 @@ interface XlsxContext {
   noteParts?: number;
   /** Blocks of 1,024 shape ids given to note drawings so far. */
   noteBlocks?: number;
+  /** Table parts made so far. */
+  tables?: number;
+  /** Table names taken, in lower case. */
+  tableNames?: Set<string>;
+  /** The sheet being written leaves the cells of editable columns unlocked. */
+  unlockEditable?: boolean;
 }
 
 function newCut(): XlsxTruncation {
@@ -752,8 +786,9 @@ function sheetCell<T>(
       // A style that fails on one cell must not lose the file
     }
   }
+  const unlocked = ctx.unlockEditable === true && !!col.editable;
   const sty = (fmt: string | null): string => {
-    const s = ctx.styles.xf({ fmt, bold, header: false, align, css });
+    const s = ctx.styles.xf({ fmt, bold, header: false, align, css, unlocked });
     return s ? ` s="${s}"` : '';
   };
 
@@ -816,7 +851,7 @@ function sheetCell<T>(
   }
 
   const enc = encode(raw);
-  if (!enc) return bold || css ? `<c r="${ref}"${sty(null)}/>` : '';
+  if (!enc) return bold || css || unlocked ? `<c r="${ref}"${sty(null)}/>` : '';
   if (enc.t === 'str') {
     return stringCell(ctx, ref, sty(null), enc.v);
   }
@@ -931,15 +966,16 @@ interface SheetParts {
   rels: string | null;
   drawing: { index: number; xml: string; rels: string } | null;
   notes: { index: number; comments: string; vml: string } | null;
+  table: { index: number; xml: string } | null;
 }
 
-function extraRowXml(rowNum: number, cells: ExportExtraCell[], ctx: XlsxContext): string {
+function extraRowXml(rowNum: number, cells: ExportExtraCell[], ctx: XlsxContext, indent = 0, level = 0): string {
   const out: string[] = [];
-  const n = Math.min(cells.length, 16384);
-  for (let ci = 0; ci < n; ci++) {
-    const v = cells[ci];
+  const n = Math.min(cells.length, 16384 - indent);
+  for (let i = 0; i < n; i++) {
+    const v = cells[i];
     if (v === null || v === undefined || v === '') continue;
-    const ref = `${colIndexToLetter(ci)}${rowNum}`;
+    const ref = `${colIndexToLetter(i + indent)}${rowNum}`;
     if (typeof v === 'number') {
       out.push(Number.isFinite(v) ? `<c r="${ref}"><v>${v}</v></c>` : stringCell(ctx, ref, '', String(v)));
     } else if (typeof v === 'boolean') {
@@ -948,7 +984,7 @@ function extraRowXml(rowNum: number, cells: ExportExtraCell[], ctx: XlsxContext)
       out.push(stringCell(ctx, ref, '', clipText(ctx, String(v))));
     }
   }
-  return `<row r="${rowNum}">${out.join('')}</row>`;
+  return `<row r="${rowNum}"${level ? ` outlineLevel="${level}"` : ''}>${out.join('')}</row>`;
 }
 
 function buildSheetXml<T>(
@@ -968,6 +1004,11 @@ function buildSheetXml<T>(
   const firstDataRow = headerRow + 1;
   const merges: string[] = [];
   const lastCol = columns.length > 0 ? colIndexToLetter(columns.length - 1) : 'A';
+  const protect = sheet.protect ? (sheet.protect === true ? {} : sheet.protect) : null;
+  ctx.unlockEditable = protect !== null && protect.unlockEditable !== false;
+  const detail = sheet.detailRows;
+  const wantTable = !!sheet.table && !detail && columns.length > 0;
+  const titles = wantTable ? uniqueTitles(columns.map((c) => c.title)) : columns.map((c) => c.title);
 
   top.forEach((cells, i) => rowXml.push(extraRowXml(i + 1, cells, ctx)));
 
@@ -989,7 +1030,7 @@ function buildSheetXml<T>(
   }
   const headerCells = columns
     .map((col, ci) => {
-      return stringCell(ctx, `${colIndexToLetter(ci)}${headerRow}`, hAttr, clipText(ctx, col.title));
+      return stringCell(ctx, `${colIndexToLetter(ci)}${headerRow}`, hAttr, clipText(ctx, titles[ci]));
     })
     .join('');
   rowXml.push(`<row r="${headerRow}">${headerCells}</row>`);
@@ -998,13 +1039,13 @@ function buildSheetXml<T>(
   const links: Array<{ ref: string; url: string }> = [];
   const pictures: Array<{ ci: number; row: number; target: string }> = [];
   const handMerges = sheet.merges ?? [];
-  const wantSpans = (sheet.mergeCells === true && columns.some((c) => c.colSpan || c.rowSpan)) || handMerges.length > 0;
+  const wantSpans = !detail && ((sheet.mergeCells === true && columns.some((c) => c.colSpan || c.rowSpan)) || handMerges.length > 0);
   const wantLinks = !!sheet.hyperlinks;
   const noteText = sheet.notes && sheet.notes.length > 0 ? noteMap(sheet.notes) : null;
   const colKeys = noteText ? columns.map((c) => c.key) : [];
   const noteCells: Array<{ ci: number; row: number; text: string }> = [];
   const wantImages = !!sheet.images;
-  const rowShape = { ...sheet, firstDataRow };
+  const rowShape = { ...sheet, firstDataRow, ...(detail ? { formulas: 'none' as const } : {}) };
   // One map of every span and merge, by position among the rows written. Spans are not made at a group row
   // and a callback that fails leaves its cell unmerged.
   let spans = new Map<number, CellSpanInfo>();
@@ -1117,6 +1158,23 @@ function buildSheetXml<T>(
     rowXml.push(built.xml);
     rowNum++;
     dataIndex++;
+    if (detail && row.kind !== 'group') {
+      let lines: ExportExtraCell[][] | null | undefined;
+      try {
+        lines = detail(row);
+      } catch {
+        // A callback that fails leaves its row without lines
+      }
+      const level = Math.min(7, built.level + 1);
+      for (const cells of Array.isArray(lines) ? lines : []) {
+        if (rowNum > MAX_ROWS) {
+          ctx.cut.rowsDropped++;
+          continue;
+        }
+        rowXml.push(extraRowXml(rowNum++, Array.isArray(cells) ? cells : [], ctx, 1, level));
+        if (level > maxLevel) maxLevel = level;
+      }
+    }
   }
   const lastRow = rowNum - 1;
   let endRow = lastRow;
@@ -1134,7 +1192,12 @@ function buildSheetXml<T>(
   if (outline) {
     for (const c of columns) colLevels = Math.max(colLevels, Math.min(7, groupDepth([c])));
   }
-  const sheetPr = maxLevel > 0 ? '<sheetPr><outlinePr summaryBelow="0"/></sheetPr>' : '';
+  const print = sheet.pageSetup ? pageSetupXml(sheet.pageSetup, xmlText) : null;
+  const sheetPr =
+    maxLevel > 0 || print?.fit
+      ? `<sheetPr>${maxLevel > 0 ? '<outlinePr summaryBelow="0"/>' : ''}${print?.fit ? '<pageSetUpPr fitToPage="1"/>' : ''}</sheetPr>`
+      : '';
+  const tableOk = wantTable && lastRow > headerRow && merges.every((m) => Number(/\d+/.exec(m)?.[0]) < headerRow);
   const dimension = `<dimension ref="A1:${lastCol}${Math.min(endRow, MAX_ROWS)}"/>`;
   const xSplit = Math.max(0, Math.min(columns.length, Math.floor(sheet.freezeColumns ?? 0)));
   const ySplit = freeze && columns.length > 0 ? headerRow : 0;
@@ -1171,7 +1234,7 @@ function buildSheetXml<T>(
           .join('')}</cols>`
       : '';
   const filter =
-    (sheet.autoFilter ?? false) && columns.length > 0
+    (sheet.autoFilter ?? false) && columns.length > 0 && !tableOk
       ? `<autoFilter ref="A${headerRow}:${lastCol}${lastRow}"/>`
       : '';
   const mergeXml =
@@ -1214,6 +1277,17 @@ function buildSheetXml<T>(
         targets.map((t, i) => `<Relationship Id="rId${i + 1}" Type="${REL_NS}/image" Target="${t}"/>`).join('') +
         `</Relationships>`,
     };
+  }
+
+  let table: SheetParts['table'] = null;
+  let tableParts = '';
+  if (tableOk) {
+    const index = (ctx.tables = (ctx.tables ?? 0) + 1);
+    const opts = sheet.table === true ? {} : (sheet.table as XlsxTableOptions);
+    const name = tableName(opts.name, (ctx.tableNames ??= new Set()), index);
+    rels.push(`<Relationship Id="rId${rels.length + 1}" Type="${REL_NS}/table" Target="../tables/table${index}.xml"/>`);
+    tableParts = `<tableParts count="1"><tablePart r:id="rId${rels.length}"/></tableParts>`;
+    table = { index, xml: tableXml(index, name, `A${headerRow}:${lastCol}${lastRow}`, titles, opts, xmlAttr) };
   }
 
   let notes: SheetParts['notes'] = null;
@@ -1259,8 +1333,8 @@ function buildSheetXml<T>(
   const xml =
     `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n` +
     `<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="${REL_NS}">` +
-    `${sheetPr}${dimension}${views}${fmtPr}${cols}<sheetData>${rowXml.join('')}</sheetData>${filter}${mergeXml}` +
-    `${linkXml.length ? `<hyperlinks>${linkXml.join('')}</hyperlinks>` : ''}${drawingXml}${legacyXml}</worksheet>`;
+    `${sheetPr}${dimension}${views}${fmtPr}${cols}<sheetData>${rowXml.join('')}</sheetData>${protect ? protectionXml(protect) : ''}${filter}${mergeXml}` +
+    `${linkXml.length ? `<hyperlinks>${linkXml.join('')}</hyperlinks>` : ''}${print?.xml ?? ''}${drawingXml}${legacyXml}${tableParts}</worksheet>`;
   return {
     xml,
     lastRow,
@@ -1269,6 +1343,7 @@ function buildSheetXml<T>(
       rels: rels.length ? `${XML_DECL}<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${rels.join('')}</Relationships>` : null,
       drawing,
       notes,
+      table,
     },
   };
 }
@@ -1298,7 +1373,7 @@ function buildPackageParts(
   filterNames: string[],
   options: XlsxWorkbookOptions,
   shared: boolean,
-  extra?: { drawings: number; exts: string[]; notes?: number }
+  extra?: { drawings: number; exts: string[]; notes?: number; tables?: number }
 ) {
   const XML = XML_DECL;
   const n = count;
@@ -1309,6 +1384,7 @@ function buildPackageParts(
     (extra?.exts ?? []).map((e) => `<Default Extension="${e}" ContentType="image/${e}"/>`).join('') +
     ((extra?.notes ?? 0) > 0 ? `<Default Extension="vml" ContentType="application/vnd.openxmlformats-officedocument.vmlDrawing"/>` : '') +
     Array.from({ length: extra?.notes ?? 0 }, (_, i) => `<Override PartName="/xl/comments${i + 1}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.comments+xml"/>`).join('') +
+    Array.from({ length: extra?.tables ?? 0 }, (_, i) => `<Override PartName="/xl/tables/table${i + 1}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.table+xml"/>`).join('') +
     Array.from({ length: extra?.drawings ?? 0 }, (_, i) => `<Override PartName="/xl/drawings/drawing${i + 1}.xml" ContentType="application/vnd.openxmlformats-officedocument.drawing+xml"/>`).join('') +
     `<Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>` +
     Array.from({ length: count }, (_, i) => i)
@@ -1401,12 +1477,20 @@ export function exportWorkbookToXlsxBytes<T = Record<string, unknown>>(
       sheetFiles.push({ name: `xl/comments${n.index}.xml`, data: enc.encode(n.comments) });
       sheetFiles.push({ name: `xl/drawings/vmlDrawing${n.index}.vml`, data: enc.encode(n.vml) });
     }
-    if ((sheet.autoFilter ?? false) && sheet.columns.length > 0) {
+    if (built.parts.table) {
+      const t = built.parts.table;
+      sheetFiles.push({ name: `xl/tables/table${t.index}.xml`, data: enc.encode(t.xml) });
+    }
+    if ((sheet.autoFilter ?? false) && sheet.columns.length > 0 && !built.parts.table) {
       const last = colIndexToLetter(sheet.columns.length - 1);
       const q = names[i].replace(/'/g, "''");
       filterNames.push(
         `<definedName name="_xlnm._FilterDatabase" localSheetId="${i}" hidden="1">'${xmlAttr(q)}'!$A$${built.headerRow}:$${last}$${built.lastRow}</definedName>`
       );
+    }
+    if (sheet.pageSetup?.printTitles && sheet.columns.length > 0) {
+      const q = names[i].replace(/'/g, "''");
+      filterNames.push(`<definedName name="_xlnm.Print_Titles" localSheetId="${i}">'${xmlAttr(q)}'!$${built.headerRow}:$${built.headerRow}</definedName>`);
     }
   });
   const media = [...(ctx.media?.values() ?? [])];
@@ -1415,6 +1499,7 @@ export function exportWorkbookToXlsxBytes<T = Record<string, unknown>>(
   const pkg = buildPackageParts(list.length, names, filterNames, options, true, {
     drawings: ctx.drawings ?? 0,
     notes: ctx.noteParts ?? 0,
+    tables: ctx.tables ?? 0,
     exts: [...new Set(media.map((m) => m.ext))],
   });
 
