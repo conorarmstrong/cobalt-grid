@@ -410,5 +410,9 @@
   "pinRowTop": "Fissa in alto",
   "pinRowBottom": "Fissa in basso",
   "unpinRow": "Sblocca riga",
-  "unpinAllRows": "Sblocca tutte le righe"
+  "unpinAllRows": "Sblocca tutte le righe",
+  "treeLoading": "Loading",
+  "treeLoadFailed": "Could not load. Select to try again.",
+  "groupsPanelTitle": "Row groups",
+  "groupsAddColumn": "Add a group"
 }

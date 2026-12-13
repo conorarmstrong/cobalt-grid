@@ -163,6 +163,8 @@ export const ja: LocaleText = {
   densityStandard: '標準',
   densityComfortable: 'ゆったり',
   announceDensity: '行の密度: {name}',
+  treeLoading: 'Loading',
+  treeLoadFailed: 'Could not load. Select to try again.',
   clearSort: '並べ替えを解除',
   pinLeft: '左に固定',
   pinRight: '右に固定',
@@ -418,4 +420,6 @@ export const ja: LocaleText = {
   pinRowBottom: '下に固定',
   unpinRow: '行の固定を解除',
   unpinAllRows: 'すべての行の固定を解除',
+  groupsPanelTitle: 'Row groups',
+  groupsAddColumn: 'Add a group',
 };

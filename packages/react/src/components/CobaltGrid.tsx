@@ -27,6 +27,7 @@ import {
   type CellRange,
   type CobaltGridPlugin,
   type ColumnDef,
+  type ColumnFilter,
   type CalculatedColumn,
   type ColumnResetPart,
   type ColumnDefaults,
@@ -66,6 +67,7 @@ import {
   GridRowView,
   type CellRendererParams,
   type GroupRowRendererParams,
+  type ExpandIconParams,
   type CobaltGridColumn,
   type EditMove,
   type RowContext,
@@ -304,6 +306,45 @@ export interface OverlayParams<T = Record<string, unknown>> extends GridPartPara
   kind: OverlayKind;
 }
 
+/** What `renderFindBar` receives. The find stays the grid's: this is how to drive it from your own bar. */
+export interface FindBarRenderParams<T = Record<string, unknown>> extends GridPartParams<T> {
+  query: string;
+  /** Sets the text to find. The search runs as it changes. */
+  onQuery: (text: string) => void;
+  /** Matches found so far */
+  count: number;
+  /** The current match, from 0, or -1 */
+  index: number;
+  /** False while the search is still running */
+  done: boolean;
+  /** True when more matches were found than `cap` */
+  capped: boolean;
+  cap: number;
+  onNext: () => void;
+  onPrev: () => void;
+  /** Closes the find and clears its marks */
+  onClose: () => void;
+  /** Goes up each time Ctrl+F is pressed, to put the cursor back in your box */
+  focusTick: number;
+}
+
+/** What `renderFloatingFilter` receives for the filter box of one column. */
+export interface FloatingFilterParams<T = Record<string, unknown>> {
+  column: ColumnDef<T>;
+  colIndex: number;
+  /** The filter on this column when it is one condition, else `undefined` */
+  filter: ColumnFilter | undefined;
+  /** Every filter on this column */
+  filters: ColumnFilter[];
+  /** Sets the filter of this column. `null` clears it. */
+  setFilter: (filter: ColumnFilter | null) => void;
+  api: CobaltGridApi<T>;
+  /** The box the grid draws. Return it to keep it, or wrap it. */
+  defaultNode: React.ReactNode;
+}
+
+export type GroupPanelShow = 'always' | 'onlyWhenGrouping' | 'never';
+
 export interface LoadingCellParams<T = Record<string, unknown>> {
   rowIndex: number;
   colIndex: number;
@@ -373,6 +414,13 @@ export interface CobaltGridProps<T = Record<string, unknown>>
   showStatusBar?: boolean;
   /** Bar above the header where columns can be dropped to group rows */
   showGroupPanel?: boolean;
+  /**
+   * When the group panel shows: `'always'`, `'onlyWhenGrouping'` (while rows are grouped) or `'never'`.
+   * Takes the place of `showGroupPanel` when set. With `groupPanelPosition="sideBar"` it is `'always'` unless set.
+   */
+  groupPanelShow?: GroupPanelShow;
+  /** Where the group panel is: `'top'`, above the header (default), or `'sideBar'`, as a Row groups panel in the side bar. The side bar must be on. */
+  groupPanelPosition?: 'top' | 'sideBar';
   enableContextMenu?: boolean;
   enableColumnMenu?: boolean;
   /** Adds a Total entry to the column menu, to choose the total a column shows on group rows and in totals rows */
@@ -419,6 +467,14 @@ export interface CobaltGridProps<T = Record<string, unknown>>
   renderCell?: (params: CellRendererParams<T>) => React.ReactNode;
   /** Draws the label of a group row, or of a tree parent that is a group, in place of the field, value and count. The chevron stays. Called once for the row, not per column. Use a column's `groupCellRenderer` for the aggregate cells. */
   groupRowRenderer?: (params: GroupRowRendererParams<T>) => React.ReactNode;
+  /** Draws a whole group row as one panel across the grid, in place of its label and its aggregate cells. Gets the same params as `groupRowRenderer`. Totals rows are not group rows here. */
+  renderGroupRow?: (params: GroupRowRendererParams<T>) => React.ReactNode;
+  /** Draws the open and close mark of a row group, a tree node and a master-detail row, in place of the chevron. The button around it stays. */
+  renderExpandIcon?: (params: ExpandIconParams<T>) => React.ReactNode;
+  /** Replaces the find bar. Gets the find's state and its controls. Shows while find is open. */
+  renderFindBar?: (params: FindBarRenderParams<T>) => React.ReactNode;
+  /** Replaces the filter box of a column in the floating filter row. */
+  renderFloatingFilter?: (params: FloatingFilterParams<T>) => React.ReactNode;
   renderDetailRow?: (row: GridRow<T>) => React.ReactNode;
   onGridReady?: (api: CobaltGridApi<T>) => void;
   apiRef?: React.MutableRefObject<CobaltGridApi<T> | null>;
@@ -719,6 +775,8 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
     showFloatingFilters = false,
     showStatusBar = true,
     showGroupPanel = false,
+    groupPanelShow,
+    groupPanelPosition = 'top',
     enableContextMenu = true,
     enableColumnMenu = true,
     enableColumnTotals = false,
@@ -745,6 +803,10 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
     renderStatusBar,
     renderCell,
     groupRowRenderer,
+    renderGroupRow,
+    renderExpandIcon,
+    renderFindBar,
+    renderFloatingFilter,
     renderDetailRow,
     onGridReady,
     apiRef,
@@ -1966,6 +2028,9 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
   rowCtx.getColumnTitle = (key) => state.columns.find((c) => c.key === key)?.title ?? key;
   rowCtx.renderCell = renderCell;
   rowCtx.renderGroupRow = groupRowRenderer;
+  rowCtx.renderGroupRowFull = renderGroupRow;
+  rowCtx.renderExpandIcon = renderExpandIcon;
+  rowCtx.treeGuideLines = state.treeData.enabled && state.treeData.guideLines === true;
   rowCtx.renderDetailRow = renderDetailRow;
   rowCtx.renderLoadingCell = renderLoadingCell;
   rowCtx.context = context;
@@ -2051,6 +2116,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
       .map((r) => ({ rowId: r.id, colKey: col.key, value: checked }));
     if (edits.length > 0) commitCellEdits(edits, 'Cell Edit', undefined, 'toggle');
   };
+  headerCtx.renderFloatingFilter = renderFloatingFilter ? (p) => renderFloatingFilter({ ...p, api }) : undefined;
   headerCtx.renameGroup = (key, name) => setGroupNames((prev) => ({ ...prev, [key]: name }));
   headerCtx.autoSize = (key) => autoSizeAsked([key]);
   headerCtx.openMenu = (column, anchor, tab) =>
@@ -2922,6 +2988,8 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
     .map((k) => state.columns.find((c) => c.key === k))
     .filter((c): c is ColumnDef<T> => Boolean(c));
 
+  const groupPanelMode: GroupPanelShow = groupPanelShow ?? (showGroupPanel || groupPanelPosition === 'sideBar' ? 'always' : 'never');
+  const groupPanelAbove = groupPanelPosition === 'top' && (groupPanelMode === 'always' || (groupPanelMode === 'onlyWhenGrouping' && groupedColumns.length > 0));
   const SideBarView = sideBarControl.part?.SideBar;
   const sideBarAtStart = sideBarControl.options.position === 'start';
   const sideBarNode = sideBarControl.enabled
@@ -2936,6 +3004,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
           t={t}
           localeText={localeText}
           locale={gridOptions.locale}
+          groupPanel={groupPanelPosition === 'sideBar' ? groupPanelMode : undefined}
         />
       ) : (
         // Holds the strip's place while the part loads
@@ -3039,7 +3108,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
         </div>
       ))}
 
-      {showGroupPanel && (
+      {groupPanelAbove && (
         <div
           className={`cg-group-panel${groupPanelOver ? ' cg-group-panel-over' : ''}`}
           onDragOver={(e) => {
@@ -3229,7 +3298,9 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
       <div className="cg-sr-only" aria-live="polite">
         {announcement}
       </div>
-      {find.open && FindBar && <FindBar {...find.bar} t={t} locale={gridOptions.locale} />}
+      {find.open && (renderFindBar
+        ? renderFindBar({ ...find.bar, api, defaultNode: FindBar ? <FindBar {...find.bar} t={t} locale={gridOptions.locale} /> : null })
+        : FindBar && <FindBar {...find.bar} t={t} locale={gridOptions.locale} />)}
       {recordForm.element}
       {HeldBar && hook.heldEdits.count > 0 && <HeldBar held={hook.heldEdits} t={t} onSave={() => void hook.saveEdits()} onRevert={hook.revertEdits} />}
       {notice.text !== null && <Notice text={notice.text} action={notice.action} dismissLabel={t('noticeDismiss')} onDismiss={notice.dismiss} />}
@@ -3480,7 +3551,7 @@ function StatusBar<T>({ state, engine, t, locale, stats, loading, zoom, onZoom, 
   );
 }
 
-export type { CellRendererParams, GroupRowRendererParams, CellEditorParams, CobaltGridColumn, EditMove, FilterComponentParams, HeaderButton } from './grid/GridRow.js';
+export type { CellRendererParams, GroupRowRendererParams, ExpandIconParams, CellEditorParams, CobaltGridColumn, EditMove, FilterComponentParams, HeaderButton } from './grid/GridRow.js';
 export type { GridFeatures } from './grid/features.js';
 export type { RowDragCellParams, RowDragColumnOptions, RowSelectCellParams, RowSelectColumnOptions } from './grid/utilityColumns.js';
 export type { GroupHeaderOptions, GroupHeaderParams, GroupHeaderRenderParams } from './grid/groupHeaders.js';

@@ -410,5 +410,9 @@
   "pinRowTop": "הצמדה למעלה",
   "pinRowBottom": "הצמדה למטה",
   "unpinRow": "ביטול הצמדת שורה",
-  "unpinAllRows": "ביטול הצמדת כל השורות"
+  "unpinAllRows": "ביטול הצמדת כל השורות",
+  "treeLoading": "Loading",
+  "treeLoadFailed": "Could not load. Select to try again.",
+  "groupsPanelTitle": "Row groups",
+  "groupsAddColumn": "Add a group"
 }

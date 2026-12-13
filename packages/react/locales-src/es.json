@@ -410,5 +410,9 @@
   "pinRowTop": "Fijar arriba",
   "pinRowBottom": "Fijar abajo",
   "unpinRow": "Soltar fila",
-  "unpinAllRows": "Soltar todas las filas"
+  "unpinAllRows": "Soltar todas las filas",
+  "treeLoading": "Loading",
+  "treeLoadFailed": "Could not load. Select to try again.",
+  "groupsPanelTitle": "Row groups",
+  "groupsAddColumn": "Add a group"
 }

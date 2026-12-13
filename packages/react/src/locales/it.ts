@@ -163,6 +163,8 @@ export const it: LocaleText = {
   densityStandard: 'Standard',
   densityComfortable: 'Comoda',
   announceDensity: 'Densità righe: {name}',
+  treeLoading: 'Loading',
+  treeLoadFailed: 'Could not load. Select to try again.',
   clearSort: 'Rimuovi ordinamento',
   pinLeft: 'Blocca a sinistra',
   pinRight: 'Blocca a destra',
@@ -418,4 +420,6 @@ export const it: LocaleText = {
   pinRowBottom: 'Fissa in basso',
   unpinRow: 'Sblocca riga',
   unpinAllRows: 'Sblocca tutte le righe',
+  groupsPanelTitle: 'Row groups',
+  groupsAddColumn: 'Add a group',
 };

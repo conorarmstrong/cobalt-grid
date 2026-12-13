@@ -410,5 +410,9 @@
   "pinRowTop": "Oben anheften",
   "pinRowBottom": "Unten anheften",
   "unpinRow": "Zeile lösen",
-  "unpinAllRows": "Alle Zeilen lösen"
+  "unpinAllRows": "Alle Zeilen lösen",
+  "treeLoading": "Loading",
+  "treeLoadFailed": "Could not load. Select to try again.",
+  "groupsPanelTitle": "Row groups",
+  "groupsAddColumn": "Add a group"
 }

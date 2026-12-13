@@ -163,6 +163,8 @@ export const zh: LocaleText = {
   densityStandard: '标准',
   densityComfortable: '宽松',
   announceDensity: '行密度：{name}',
+  treeLoading: 'Loading',
+  treeLoadFailed: 'Could not load. Select to try again.',
   clearSort: '清除排序',
   pinLeft: '固定到左侧',
   pinRight: '固定到右侧',
@@ -418,4 +420,6 @@ export const zh: LocaleText = {
   pinRowBottom: '固定到底部',
   unpinRow: '取消固定行',
   unpinAllRows: '取消固定所有行',
+  groupsPanelTitle: 'Row groups',
+  groupsAddColumn: 'Add a group',
 };

@@ -256,4 +256,6 @@ export const LAZY_LOCALE_TEXT = {
   pinRowBottom: 'Pin to bottom',
   unpinRow: 'Unpin row',
   unpinAllRows: 'Unpin all rows',
+  groupsPanelTitle: 'Row groups',
+  groupsAddColumn: 'Add a group',
 } as const;

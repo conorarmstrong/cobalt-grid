@@ -163,6 +163,8 @@ export const ru: LocaleText = {
   densityStandard: 'Стандартная',
   densityComfortable: 'Свободная',
   announceDensity: 'Плотность строк: {name}',
+  treeLoading: 'Loading',
+  treeLoadFailed: 'Could not load. Select to try again.',
   clearSort: 'Сбросить сортировку',
   pinLeft: 'Закрепить слева',
   pinRight: 'Закрепить справа',
@@ -418,4 +420,6 @@ export const ru: LocaleText = {
   pinRowBottom: 'Закрепить снизу',
   unpinRow: 'Открепить строку',
   unpinAllRows: 'Открепить все строки',
+  groupsPanelTitle: 'Row groups',
+  groupsAddColumn: 'Add a group',
 };

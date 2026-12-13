@@ -410,5 +410,9 @@
   "pinRowTop": "固定到顶部",
   "pinRowBottom": "固定到底部",
   "unpinRow": "取消固定行",
-  "unpinAllRows": "取消固定所有行"
+  "unpinAllRows": "取消固定所有行",
+  "treeLoading": "Loading",
+  "treeLoadFailed": "Could not load. Select to try again.",
+  "groupsPanelTitle": "Row groups",
+  "groupsAddColumn": "Add a group"
 }

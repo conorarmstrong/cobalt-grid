@@ -410,5 +410,9 @@
   "pinRowTop": "تثبيت في الأعلى",
   "pinRowBottom": "تثبيت في الأسفل",
   "unpinRow": "إلغاء تثبيت الصف",
-  "unpinAllRows": "إلغاء تثبيت كل الصفوف"
+  "unpinAllRows": "إلغاء تثبيت كل الصفوف",
+  "treeLoading": "Loading",
+  "treeLoadFailed": "Could not load. Select to try again.",
+  "groupsPanelTitle": "Row groups",
+  "groupsAddColumn": "Add a group"
 }

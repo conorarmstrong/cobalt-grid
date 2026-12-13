@@ -410,5 +410,9 @@
   "pinRowTop": "Закрепить сверху",
   "pinRowBottom": "Закрепить снизу",
   "unpinRow": "Открепить строку",
-  "unpinAllRows": "Открепить все строки"
+  "unpinAllRows": "Открепить все строки",
+  "treeLoading": "Loading",
+  "treeLoadFailed": "Could not load. Select to try again.",
+  "groupsPanelTitle": "Row groups",
+  "groupsAddColumn": "Add a group"
 }

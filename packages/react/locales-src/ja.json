@@ -410,5 +410,9 @@
   "pinRowTop": "上に固定",
   "pinRowBottom": "下に固定",
   "unpinRow": "行の固定を解除",
-  "unpinAllRows": "すべての行の固定を解除"
+  "unpinAllRows": "すべての行の固定を解除",
+  "treeLoading": "Loading",
+  "treeLoadFailed": "Could not load. Select to try again.",
+  "groupsPanelTitle": "Row groups",
+  "groupsAddColumn": "Add a group"
 }

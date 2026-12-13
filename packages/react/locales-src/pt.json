@@ -410,5 +410,9 @@
   "pinRowTop": "Fixar no topo",
   "pinRowBottom": "Fixar no fundo",
   "unpinRow": "Desafixar linha",
-  "unpinAllRows": "Desafixar todas as linhas"
+  "unpinAllRows": "Desafixar todas as linhas",
+  "treeLoading": "Loading",
+  "treeLoadFailed": "Could not load. Select to try again.",
+  "groupsPanelTitle": "Row groups",
+  "groupsAddColumn": "Add a group"
 }

@@ -163,6 +163,8 @@ export const pl: LocaleText = {
   densityStandard: 'Standardowa',
   densityComfortable: 'Luźna',
   announceDensity: 'Gęstość wierszy: {name}',
+  treeLoading: 'Loading',
+  treeLoadFailed: 'Could not load. Select to try again.',
   clearSort: 'Wyczyść sortowanie',
   pinLeft: 'Przypnij z lewej',
   pinRight: 'Przypnij z prawej',
@@ -418,4 +420,6 @@ export const pl: LocaleText = {
   pinRowBottom: 'Przypnij na dole',
   unpinRow: 'Odepnij wiersz',
   unpinAllRows: 'Odepnij wszystkie wiersze',
+  groupsPanelTitle: 'Row groups',
+  groupsAddColumn: 'Add a group',
 };

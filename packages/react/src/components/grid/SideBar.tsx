@@ -18,13 +18,16 @@ export interface SideBarProps<T> {
   /** Given to the built-in panels, which make their own words */
   localeText?: Partial<LocaleText>;
   locale?: string;
+  /** With `groupPanelPosition="sideBar"`: when the Row groups panel shows */
+  groupPanel?: 'always' | 'onlyWhenGrouping' | 'never';
 }
 
 /** The strip of buttons and the open panel. It is a separate part, so the first paint does not carry it. */
-export function SideBar<T>({ options, open, onOpen, api, engine, state, t, localeText, locale }: SideBarProps<T>) {
+export function SideBar<T>({ options, open, onOpen, api, engine, state, t, localeText, locale, groupPanel }: SideBarProps<T>) {
   const id = useId();
   const stripRef = useRef<HTMLDivElement | null>(null);
-  const panels = useMemo(() => resolvePanels(options.panels, t), [options.panels, t]);
+  const grouped = state.grouping.columns.length > 0;
+  const panels = useMemo(() => resolvePanels(options.panels, t, groupPanel, grouped), [options.panels, t, groupPanel, grouped]);
   const current = panels.find((p) => p.key === open) ?? null;
   const start = options.position === 'start';
 

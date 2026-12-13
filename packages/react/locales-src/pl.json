@@ -410,5 +410,9 @@
   "pinRowTop": "Przypnij u góry",
   "pinRowBottom": "Przypnij na dole",
   "unpinRow": "Odepnij wiersz",
-  "unpinAllRows": "Odepnij wszystkie wiersze"
+  "unpinAllRows": "Odepnij wszystkie wiersze",
+  "treeLoading": "Loading",
+  "treeLoadFailed": "Could not load. Select to try again.",
+  "groupsPanelTitle": "Row groups",
+  "groupsAddColumn": "Add a group"
 }

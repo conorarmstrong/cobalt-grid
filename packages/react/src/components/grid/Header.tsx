@@ -14,6 +14,7 @@ import { selectionSummary } from './rowSelection.js';
 import { HeaderBands } from './HeaderBands.js';
 import { menusPart } from '../lazyParts.js';
 import { columnsPart } from '../lazyParts.js';
+import type { FloatingFilterParams } from '../CobaltGrid.js';
 
 export const COLUMN_DRAG_MIME = 'application/x-cg-column';
 
@@ -40,6 +41,8 @@ export interface HeaderContext<T> {
   beginGroupRename?: (key: string) => void;
   /** Sets every editable cell of a boolean column in the filtered rows, from its check-all box */
   checkAll?: (col: ColumnDef<T>, checked: boolean) => void;
+  /** Replaces the box of a floating filter. `api` is added by the grid. */
+  renderFloatingFilter?: (params: Omit<FloatingFilterParams<T>, 'api'>) => React.ReactNode;
 }
 
 export interface HeaderProps<T> {
@@ -458,14 +461,20 @@ function HeaderInner<T>({
         className={`cg-floating-filter-cell${cls}${headerFocus?.level === 'filter' && headerFocus.ci === ci ? ' cg-header-focused' : ''}`}
         style={style}
       >
-        {filterable && (
-          <FloatingFilter
-            col={col}
-            filter={state.filters.find((f) => f.colKey === col.key)}
-            filters={state.filters.filter((f) => f.colKey === col.key)}
-            ctx={ctx}
-          />
-        )}
+        {filterable && (() => {
+          const filters = state.filters.filter((f) => f.colKey === col.key);
+          const box = <FloatingFilter col={col} filter={state.filters.find((f) => f.colKey === col.key)} filters={filters} ctx={ctx} />;
+          return ctx.renderFloatingFilter
+            ? ctx.renderFloatingFilter({
+                column: col,
+                colIndex: ci,
+                filter: filters.length === 1 ? filters[0] : undefined,
+                filters,
+                setFilter: (f) => ctx.engine.setColumnFilter(f, col.key),
+                defaultNode: box,
+              })
+            : box;
+        })()}
       </div>
     );
   };
