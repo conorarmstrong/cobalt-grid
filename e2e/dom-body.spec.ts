@@ -55,7 +55,7 @@ for (const dir of ['', 'rtl'] as const) {
     test('the pinned cells stay while the centre scrolls, and the centre cell the app draws moves with its column', async ({ page }) => {
       await open(page, q);
       const before = { left: (await cell(page, 0).boundingBox())!, right: (await cell(page, 31).boundingBox())!, mid: (await cell(page, 3).boundingBox())! };
-      await scroll(page, 300 * sign < 0 ? -300 : 300);
+      await scroll(page, 900 * sign);
       const left = (await cell(page, 0).boundingBox())!;
       const right = (await cell(page, 31).boundingBox())!;
       expect(Math.abs(left.x - before.left.x)).toBeLessThan(1.5);
@@ -64,7 +64,7 @@ for (const dir of ['', 'rtl'] as const) {
       const drawn = await row0(page).locator('.cg-center .cg-cell').evaluateAll((els) => els.map((e) => Number((e as HTMLElement).dataset.ci)));
       expect(drawn.length).toBeGreaterThan(0);
       expect(drawn).not.toContain(1);
-      const first = drawn[0];
+      const first = drawn.find((ci) => ci > 3 && ci < 31)!;
       const moved = (await cell(page, first).boundingBox())!;
       const vp = (await page.locator('.cg-viewport').boundingBox())!;
       expect(moved.x + moved.width).toBeGreaterThan(vp.x);
