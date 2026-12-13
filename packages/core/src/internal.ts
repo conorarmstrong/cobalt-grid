@@ -15,6 +15,8 @@ export * from './internal/filter-text.js';
 export * from './internal/floating-text.js';
 export * from './internal/numeric-column.js';
 export * from './internal/percent.js';
+export { roundTo } from './internal/round.js';
+export { coerceNumberEntry } from './spreadsheet-coerce.js';
 export * from './internal/row-order.js';
 export * from './internal/scroll.js';
 export * from './internal/sort-rules.js';

@@ -16,6 +16,8 @@ import {
   type ColumnDef,
   type GridRow, FormulaEngine, FormulaError, isFormulaError, colIndexToLetter, colLetterToIndex, shiftFormulaReferences,
 } from '../index';
+import { coerceNumberEntry } from '../internal';
+import { toAggNumber } from '../aggregation-helpers';
 
 const range = (r1: number, c1: number, r2: number, c2: number): CellRange => ({
   start: { rowIndex: r1, colIndex: c1 },
@@ -350,6 +352,43 @@ describe('clipboard TSV', () => {
     expect(m[19999]).toEqual(['19999', 'name 19999', 'q 19999']);
     // Loose budget: catches complexity blow-ups without failing on slow CI runners.
     expect(performance.now() - t0).toBeLessThan(5000);
+  });
+});
+
+describe('coerceNumberEntry', () => {
+  const col = (dataType: ColumnDef['dataType']): ColumnDef => ({ key: 'k', title: 'K', dataType });
+
+  it('reads the same text as paste for plain numbers', () => {
+    const c = col('number');
+    for (const t of ['(1,234.50)', '−3', '₹100', '$1,250.50', '  12 ', '-$5.25']) expect(coerceNumberEntry(t, c)).toBe(coercePastedValue(t, c));
+    expect(coerceNumberEntry('(1,234.50)', c)).toBe(-1234.5);
+    expect(coerceNumberEntry('−3', c)).toBe(-3);
+    expect(coerceNumberEntry('₹100', c)).toBe(100);
+  });
+
+  it('keeps non-finite numbers and other text as typed, and clears on blank', () => {
+    const c = col('number');
+    for (const t of ['Infinity', '-Infinity', '1e309', 'n/a', '1.2.3', '$']) expect(coerceNumberEntry(t, c)).toBe(t);
+    expect(coerceNumberEntry('  ', c)).toBeNull();
+  });
+
+  it('applies the percent rule', () => {
+    const c = col('percent');
+    expect(coerceNumberEntry('1.1%', c)).toBe(0.011);
+    expect(coerceNumberEntry('0.5%', c)).toBe(0.005);
+    expect(coerceNumberEntry('0.125', c)).toBe(0.125);
+    expect(coerceNumberEntry('12.5', c)).toBe(0.125);
+    expect(coerceNumberEntry('(5%)', c)).toBe(-0.05);
+    expect(coerceNumberEntry('Infinity%', c)).toBe('Infinity%');
+  });
+});
+
+describe('toAggNumber', () => {
+  it('drops numbers and text that are not finite', () => {
+    for (const v of [NaN, Infinity, -Infinity, 'Infinity', '1e309', '-Infinity']) expect(toAggNumber(v)).toBeNull();
+    expect(toAggNumber(3)).toBe(3);
+    expect(toAggNumber('4')).toBe(4);
+    expect(toAggNumber(2n)).toBe(2);
   });
 });
 
