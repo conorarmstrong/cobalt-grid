@@ -129,6 +129,7 @@ PHP_CLI_SERVER_WORKERS=4 CG_SSE=1 php -S localhost:8080 -t public
 - There is no rate limiting.
 - Quick search and sorting fold ASCII letters only, which is what the protocol requires. Other letters are compared as they are.
 - `regex` filters, presence and WebSocket are not offered.
+- Viewport and pivot are not supported. `features` leaves them out, and a `viewport` message or a block request with `pivot` is answered with `400 bad_request`, as the protocol asks.
 - Grouping is on (`features.grouping`). One level is read per request. Group values, filters and search terms are bound parameters, and group and aggregate columns come from the allow-list.
 - Only the fixture table exists. To serve your own, add a table to `cg_tables()` in `src/db.php` and start with a fresh database file.
 

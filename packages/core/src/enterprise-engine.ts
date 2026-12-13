@@ -36,6 +36,7 @@ import type {
   ServerBlockRequest,
   ServerBlockResponse,
   ServerPivotColumn,
+  ServerViewportPush,
   ServerDataSource,
   TotalsPosition,
   TreeDataConfig,
@@ -1453,6 +1454,10 @@ export class ServerSideRowModel<T = Record<string, unknown>> {
   #grandTotal: Record<ColumnKey, unknown> | null = null;
   /** Bumped by a refresh: blocks are cached under it, so entries from before the refresh are never read. 0 until the first refresh. */
   #generation = 0;
+  /** With `viewport`: the blocks asked for now, and what the server was last told. */
+  #window: { first: number; last: number; sig: string } | null = null;
+  #viewportWaiters: Array<{ epoch: number; resolve: () => void }> = [];
+  #viewportStop: (() => void) | null = null;
   /** With a server-side pivot: the columns the server made, from the last answer that had them. */
   #pivotColumns: ServerPivotColumn[] = [];
   /** With a server-side pivot: the columns the rows are grouped by, which make a row's key. */
@@ -1478,7 +1483,94 @@ export class ServerSideRowModel<T = Record<string, unknown>> {
       keyOptions.fieldFor
     );
     this.groups.subscribe(() => this.#notify());
+    const stop = dataSource.viewport?.connect((push) => this.#receivePush(push));
+    if (typeof stop === 'function') this.#viewportStop = stop;
   }
+
+  /** Stop listening to a data source that pushes rows. */
+  public disconnect(): void {
+    this.#viewportStop?.();
+    this.#viewportStop = null;
+  }
+
+  /** Put pushed rows in the blocks they belong to, in the window the server was last told. */
+  #receivePush(push: ServerViewportPush<T>): void {
+    const win = this.#window;
+    if (!win || !Array.isArray(push.rows)) return;
+    if (push.grandTotal) this.#grandTotal = push.grandTotal;
+    if (typeof push.totalRows === 'number' && Number.isFinite(push.totalRows) && push.totalRows >= 0) {
+      this.#totalRows = Math.floor(push.totalRows);
+      this.#more = false;
+    }
+    this.#sized = true;
+    const bs = this.#blockSize;
+    const rows = this.#normalizeBlock(push.rows, push.startRow);
+    for (let i = 0; i < rows.length; i++) {
+      const index = push.startRow + i;
+      const b = Math.floor(index / bs);
+      // Rows outside the window are from before it moved
+      if (b < win.first || b > win.last) continue;
+      let block = this.#cache.get(b);
+      if (!block) {
+        block = { blockIndex: b, rows: [], lastAccessed: ++this.#tick, loadedAt: Date.now() };
+        this.#cache.set(b, block);
+      }
+      block.rows[index % bs] = rows[i];
+      block.loadedAt = Date.now();
+      this.#stale.delete(b);
+    }
+    for (const k of Array.from(this.#cache.keys())) {
+      if (k * bs >= this.#totalRows) this.#cache.delete(k);
+    }
+    this.#places = null;
+    // Whoever waits is let go once every block of the window has some rows, so none is left out of the draw
+    const end = Math.min(win.last, Math.max(0, Math.ceil(this.#totalRows / bs) - 1));
+    let complete = true;
+    for (let b = win.first; b <= end; b++) if (!this.#cache.has(b)) complete = false;
+    if (complete) {
+      const waiting = this.#viewportWaiters;
+      this.#viewportWaiters = [];
+      for (const w of waiting) w.resolve();
+    }
+    this.#notify();
+  }
+
+  /**
+   * With a data source that pushes rows: tell it the window these blocks make, drop the blocks outside it,
+   * and wait for the server to send rows. Resolves with the first push after the window was sent.
+   */
+  #loadWindow(firstBlock: number, lastBlock: number, query: Omit<ServerBlockRequest, 'startRow' | 'endRow'>): Promise<void> {
+    const source = this.#dataSource.viewport as NonNullable<ServerDataSource<T>['viewport']>;
+    const bs = this.#blockSize;
+    let missing = false;
+    for (let b = firstBlock; b <= lastBlock; b++) {
+      const block = this.#cache.get(b);
+      if (!block) missing = true;
+      else {
+        block.lastAccessed = ++this.#tick;
+        if (this.isBlockStale(b)) missing = true;
+      }
+    }
+    for (const k of Array.from(this.#cache.keys())) {
+      if (k < firstBlock || k > lastBlock) {
+        this.#cache.delete(k);
+        this.#stale.delete(k);
+        this.#places = null;
+      }
+    }
+    const sig = `${firstBlock}:${lastBlock}`;
+    const moved = !this.#window || this.#window.sig !== sig;
+    this.#window = { first: firstBlock, last: lastBlock, sig };
+    if (!missing && !moved) return Promise.resolve();
+    // The server needs the window when the blocks in view changed, or rows are missing or stale
+    const epoch = this.#epoch;
+    const wait = missing
+      ? new Promise<void>((resolve) => this.#viewportWaiters.push({ epoch, resolve }))
+      : Promise.resolve();
+    source.setViewport({ ...query, startRow: firstBlock * bs, endRow: (lastBlock + 1) * bs });
+    return wait;
+  }
+
 
   public subscribe(listener: () => void): () => void {
     this.#listeners.add(listener);
@@ -1577,6 +1669,11 @@ export class ServerSideRowModel<T = Record<string, unknown>> {
 
   #reset(): void {
     this.#epoch++;
+    // The server is told the window again with the first blocks of the new query
+    this.#window = null;
+    const waiting = this.#viewportWaiters;
+    this.#viewportWaiters = [];
+    for (const w of waiting) w.resolve();
     if (this.#dataSource.keepPreviousRows) {
       // Rows of a query that has not finished loading are not worth showing in place of older, fuller ones
       if (this.#cache.size > 0 && (this.#awaiting === null || this.#awaiting.size === 0)) this.#previous = new Map(this.#cache);
@@ -1707,6 +1804,12 @@ export class ServerSideRowModel<T = Record<string, unknown>> {
   ): Promise<void> {
     if (!Number.isFinite(startRow) || !Number.isFinite(endRow)) return;
     this.setQuery(query);
+    if (this.#dataSource.viewport && !this.#dataSource.paging && !query.pivot) {
+      const lo = Math.min(startRow, endRow);
+      const hi = Math.max(startRow, endRow);
+      const firstBlock = Math.max(0, Math.floor(lo / this.#blockSize));
+      return this.#loadWindow(firstBlock, Math.max(firstBlock, Math.floor(hi / this.#blockSize)), query);
+    }
 
     const first = this.#previous !== null && this.#awaiting === null;
     if (first) this.#awaiting = new Set();

@@ -1,6 +1,6 @@
 # Protocol conformance kit
 
-Checks a server against the [live data protocol](../../docs/PROTOCOL.md). It runs every line of the conformance checklist, numbers 1 to 83, using only the HTTP polling binding, the fixture table `cg_conformance` and the reset endpoint. Tests 84 to 92 are optional presence checks. See [Presence checks](#presence-checks).
+Checks a server against the [live data protocol](../../docs/PROTOCOL.md). It runs every line of the conformance checklist, numbers 1 to 83, using only the HTTP polling binding, the fixture table `cg_conformance` and the reset endpoint. Tests 84 to 92 are optional presence checks. See [Presence checks](#presence-checks). Tests 93 to 102 are optional viewport checks and tests 103 to 112 optional pivot checks.
 
 It has no dependencies. You need Node 20 or later.
 
@@ -33,7 +33,7 @@ SKIP  63  long poll waits, then replies early when a change arrives
 66 passed, 1 failed, 10 skipped, 77 run
 ```
 
-The exit code is 0 when nothing failed, 1 when a test failed and 2 for bad arguments. A skip is not a failure. Tests 63 and 68 skip when `limits.maxWait` is below 2. Tests 69 to 83 skip when `tableInfo.features.grouping` is not `true`. Tests 84 to 92 skip when `features.presence` is not `true`.
+The exit code is 0 when nothing failed, 1 when a test failed and 2 for bad arguments. A skip is not a failure. Tests 63 and 68 skip when `limits.maxWait` is below 2. Tests 69 to 83 skip when `tableInfo.features.grouping` is not `true`. Tests 84 to 92 skip when `features.presence` is not `true`. Tests 93 to 102 skip when `features.viewport` is not `true`, and test 94 skips when it is. Tests 103 to 112 skip when `features.pivot` is not `true`, and test 112 skips when it is.
 
 Each test calls the reset endpoint first and uses a fresh client id. Test 7 reads every reply from the whole run, so it runs last and covers only the tests you chose.
 
@@ -100,7 +100,7 @@ This starts the reference server on a free port, and checks that the kit passes 
 | File | Contents |
 | --- | --- |
 | `run.mjs` | Command line entry point. |
-| `kit.mjs` | The 92 tests and the runner. |
+| `kit.mjs` | The 112 tests and the runner. |
 | `fixture.mjs` | The fixture columns and seed rows, written from the protocol page. |
 | `reference-server.mjs` | The reference server and its broken modes. |
 | `selftest.test.mjs` | The self-test. |

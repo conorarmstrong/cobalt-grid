@@ -530,6 +530,7 @@ export class GridEngine<T = Record<string, unknown>> {
    * fetched are dropped, and answers still in flight are ignored. The first block loads at once.
    */
   public setServerSide(source: ServerDataSource<T> | null): void {
+    this.#ssrm?.disconnect();
     this.#ssrmUnsub?.();
     this.#ssrmUnsub = null;
     this.#ssrm = null;

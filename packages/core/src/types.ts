@@ -810,6 +810,35 @@ export interface ServerBlockRequest {
   pivot?: ServerPivotRequest;
 }
 
+/**
+ * A data source that pushes the rows in view, in place of answering a request for each block. See
+ * `ServerDataSource.viewport`.
+ */
+export interface ServerViewportSource<T = Record<string, unknown>> {
+  /**
+   * The rows in view changed, or the sort, filter or search did. `request` has the first and last rows
+   * of the window, as `startRow` and `endRow`, and the query. Start sending those rows, and stop sending
+   * rows outside them. It is called again with the same window when blocks have gone stale.
+   */
+  setViewport(request: ServerBlockRequest): void;
+  /**
+   * Called once, when the grid takes the data source. Call `receive` with each push, from the first
+   * rows of a window to a change to one row. Returns a function that stops the pushes.
+   */
+  connect(receive: (push: ServerViewportPush<T>) => void): (() => void) | void;
+}
+
+/** Rows the server sends for the window. They go in at `startRow`, and rows outside the window are dropped. */
+export interface ServerViewportPush<T = Record<string, unknown>> {
+  /** The index in the result of `rows[0]`. */
+  startRow: number;
+  rows: T[];
+  /** The number of rows in the result. Say it with the first push of a window, and whenever it moves. */
+  totalRows?: number;
+  /** As in `ServerBlockResponse`. */
+  grandTotal?: Record<ColumnKey, unknown>;
+}
+
 /** What a server-side pivot is made of. The server answers with one row for each combination of `rowColumns`. */
 export interface ServerPivotRequest {
   /** The columns the rows are grouped by, outermost first. They are the grid's `pivot.rowGroupColumns`. */
@@ -1000,6 +1029,14 @@ export interface ServerDataSource<T = Record<string, unknown>> {
    * Off by default.
    */
   customAggregates?: boolean;
+  /**
+   * The server pushes the rows in view, in place of answering a request for each block. As the grid scrolls it
+   * calls `viewport.setViewport` with the blocks in view and drops the rows outside them. Rows arrive through
+   * the function `viewport.connect` is given. `getRows` is still needed, for exports with `allFromServer` and
+   * for `getRowIds`, and is not called to fill the grid. Flat grids only: with group columns, tree data,
+   * `paging` or a pivot the grid asks with `getRows` as before.
+   */
+  viewport?: ServerViewportSource<T>;
   /**
    * The server works out pivots. With the grid's `pivot` on, each request has `pivot` set and the
    * answer is the pivoted rows, with `pivotColumns` describing the columns it made. Without it the

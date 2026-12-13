@@ -14,20 +14,22 @@ The words MUST, MUST NOT, SHOULD, SHOULD NOT and MAY are used as in RFC 2119. A 
 4. [Table information](#table-information)
 5. [Reading rows](#reading-rows)
 6. [Grouping (optional)](#grouping-optional)
-7. [Writing: the mutation](#writing-the-mutation)
-8. [Mutation results](#mutation-results)
-9. [Pushed changes](#pushed-changes)
-10. [Ordering, gaps and resync](#ordering-gaps-and-resync)
-11. [Idempotent replay](#idempotent-replay)
-12. [Client behaviour](#client-behaviour)
-13. [Presence (optional)](#presence-optional)
-14. [Request errors](#request-errors)
-15. [Binding: HTTP with polling](#binding-http-with-polling)
-16. [Binding: Server-Sent Events (optional)](#binding-server-sent-events-optional)
-17. [Binding: WebSocket (optional)](#binding-websocket-optional)
-18. [Security requirements](#security-requirements)
-19. [Conformance](#conformance)
-20. [Decisions](#decisions)
+7. [Pivot (optional)](#pivot-optional)
+8. [Viewport (optional)](#viewport-optional)
+9. [Writing: the mutation](#writing-the-mutation)
+10. [Mutation results](#mutation-results)
+11. [Pushed changes](#pushed-changes)
+12. [Ordering, gaps and resync](#ordering-gaps-and-resync)
+13. [Idempotent replay](#idempotent-replay)
+14. [Client behaviour](#client-behaviour)
+15. [Presence (optional)](#presence-optional)
+16. [Request errors](#request-errors)
+17. [Binding: HTTP with polling](#binding-http-with-polling)
+18. [Binding: Server-Sent Events (optional)](#binding-server-sent-events-optional)
+19. [Binding: WebSocket (optional)](#binding-websocket-optional)
+20. [Security requirements](#security-requirements)
+21. [Conformance](#conformance)
+22. [Decisions](#decisions)
 
 ## Overview
 
@@ -43,6 +45,8 @@ The words MUST, MUST NOT, SHOULD, SHOULD NOT and MAY are used as in RFC 2119. A 
 | `reset` | server to client | The client is too far behind or ahead. It must reload. |
 | `heartbeat` | server to client | Keeps a push stream alive and reports the current sequence number. |
 | `subscribe` | client to server | WebSocket only. Start the change stream after a sequence number. |
+| `viewport` | client to server | Optional. The rows the client has on show. |
+| `viewportAck` | server to client | Optional. The reply to `viewport`. |
 | `presence` | both | Optional. Which cell a user is on. |
 | `presenceList` | server to client | Optional. Everyone else's presence. |
 | `error` | server to client | The whole request failed. |
@@ -176,7 +180,7 @@ Column object:
 | `maxChanges` | integer | yes | Most events in one `changes` reply. At least `100`. |
 | `maxWait` | integer | yes | Longest long-poll wait in seconds, `0` to `30`. `0` means no long polling. |
 
-`features`, every field a boolean. These five are required: `longPoll`, `sse`, `websocket`, `presence`, `regex`. `grouping` is optional and means `false` when absent, so a server written before server-side grouping stays valid. See [Grouping (optional)](#grouping-optional).
+`features`, every field a boolean. These five are required: `longPoll`, `sse`, `websocket`, `presence`, `regex`. `grouping`, `viewport` and `pivot` are optional and mean `false` when absent, so a server written before them stays valid. See [Grouping (optional)](#grouping-optional), [Pivot (optional)](#pivot-optional) and [Viewport (optional)](#viewport-optional).
 
 ```json
 {
@@ -214,6 +218,7 @@ The block request and response carry exactly the fields of `ServerBlockRequest` 
 | `groupColumns` | array of column keys | yes | `ServerBlockRequest.groupColumns`. May be empty. Non-empty only with `features.grouping`. |
 | `groupKeys` | array of group values | no | `ServerBlockRequest.groupKeys`. The path of the group being opened. Default `[]`. Only with `features.grouping`. |
 | `aggregates` | array of aggregate items | no | `ServerBlockRequest.aggregates`. Default `[]`. Only with `features.grouping`. |
+| `pivot` | pivot object | no | `ServerBlockRequest.pivot`. Only with `features.pivot`. See [Pivot (optional)](#pivot-optional). |
 
 Sort item, as `SortModelItem`:
 
@@ -321,8 +326,10 @@ Servers that support grouping follow [Grouping (optional)](#grouping-optional).
 | `endRow` | integer | yes | Echoes the request. |
 | `totalRows` | integer | yes | `ServerBlockResponse.totalRows`: rows passing the filters and search. |
 | `seq` | integer | yes | The sequence number this read reflects. |
-| `rows` | array of row objects | yes | `ServerBlockResponse.rows`. Empty when `groups` is present. |
+| `rows` | array of row objects | yes | `ServerBlockResponse.rows`. Empty when `groups` or `pivotRows` is present. |
 | `groups` | array of group objects | no | Present only when the request opened a group level. See [Grouping (optional)](#grouping-optional). |
+| `pivotRows` | array of objects | no | Present only when the request had `pivot`. Then `rows` is `[]`. See [Pivot (optional)](#pivot-optional). |
+| `pivotColumns` | array of column objects | no | Present with `pivotRows`. The columns the pivot made. |
 
 Row object:
 
@@ -424,6 +431,89 @@ Change events are the same with or without grouping. A client that holds grouped
 - An `update` entry that changes a column used by an aggregate, a filter or the search, or a column of the sort, can change counts, aggregates or order. The client marks the affected paths stale, or all of them when it cannot tell which.
 - A `move` entry changes nothing at a group level. It can reorder leaf rows when the sort is empty.
 - A stale group keeps showing its old counts and rows until the client asks again. The server needs no special handling.
+
+## Pivot (optional)
+
+A server that supports it sets `features.pivot: true`. The server groups the rows, spreads the values of the pivot columns over new columns and aggregates each cell. The grid then shows a pivot of data it never holds. A server without it answers a request with `pivot` with `400 bad_request`, and a client leaves the pivot to the grid, which pivots the rows it holds.
+
+Request fields. `pivot` is an object:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `rowColumns` | array of column keys | yes | The columns the rows are grouped by, outermost first. May be empty. |
+| `pivotColumns` | array of column keys | yes | The columns whose values become columns of the answer. May be empty. |
+| `valueColumns` | array of items | yes | At least one `{ "colKey": "qty", "fn": "sum" }`. The functions and the column types they take are those of [aggregates](#request-fields), and the same pair may appear once. |
+| `rowTotals` | boolean | no | Add a column for each value that totals it across the pivot columns. Default `false`. |
+| `sortColumns` | `"asc"` or `"desc"` | no | The order of the columns the pivot makes. Default `"asc"`. |
+
+A pivot request has `groupColumns: []` and no `groupKeys` or `aggregates`, else `400 bad_request`. Every column named MUST be visible, and none is named twice in one list. A bad `fn`, a function on a column type that does not take it, or an empty `valueColumns` is `400 bad_request`. Filters and quick search apply to the rows before they are pivoted, and `startRow` and `endRow` page the pivoted rows.
+
+How the answer is made:
+
+- There is one pivoted row for each combination of values of `rowColumns` among the rows that pass. An empty cell, which is `null`, or `""` in a text column, is the value `null`. With no `rowColumns` there is one row, if any row passes.
+- There is one column for each combination of values of `pivotColumns`, and each `valueColumns` item. Combinations are ordered by their values, each compared as in [Sorting](#sorting) with `null` last, and reversed for `"desc"`, with `null` still last. Within a combination the columns follow `valueColumns`. With no `pivotColumns` there is one combination, the empty one. With `rowTotals`, the total columns come last, in `valueColumns` order.
+- A cell is the function over the value column's cells of the rows that have that row combination and that pivot combination. It is `null` when no row has both. A total is the function over every row with that row combination.
+- Rows are ordered by the sort items in turn, then by the values of `rowColumns` in order, ascending, with `null` last. A sort item names a row column or a key of a column the pivot made. Any other column is `400 bad_request`.
+- A server MAY answer `413 too_large` when the pivot would make too many columns. It MUST say how many it allows in the message.
+
+The reply is a `blockResponse` with `rows: []`, `totalRows` the number of pivoted rows, and:
+
+| Field | Description |
+| --- | --- |
+| `pivotRows` | At most `endRow - startRow` objects. Each has one entry for each of `rowColumns`, by column key, and one for each column of `pivotColumns` below, by its `key`. |
+| `pivotColumns` | Every column the pivot made, in the order to show them, in every reply, even when `pivotRows` is empty. |
+
+A column object has `key` (string, unique in the reply, otherwise for the server to choose), `title` (string), `groupHeader` (string or array of strings, optional, a header over it), `valueColumn` (column key), `fn` (string), `kind` (`"value"` or `"total"`) and `pivotValues` (array of scalars or `null`, one for each of `pivotColumns`, and `[]` for a total).
+
+```json
+{
+  "type": "blockResponse",
+  "table": "orders",
+  "startRow": 0,
+  "endRow": 50,
+  "totalRows": 2,
+  "seq": 1042,
+  "rows": [],
+  "pivotColumns": [
+    { "key": "pv:[false]:qty:sum", "title": "false", "groupHeader": ["false"], "valueColumn": "qty", "fn": "sum", "kind": "value", "pivotValues": [false] },
+    { "key": "pv:[true]:qty:sum", "title": "true", "groupHeader": ["true"], "valueColumn": "qty", "fn": "sum", "kind": "value", "pivotValues": [true] }
+  ],
+  "pivotRows": [
+    { "status": "closed", "pv:[false]:qty:sum": 150, "pv:[true]:qty:sum": 225 },
+    { "status": null, "pv:[false]:qty:sum": 150, "pv:[true]:qty:sum": null }
+  ]
+}
+```
+
+Pivoted rows have no key or version, because they are not rows of the table. They cannot be edited. Pushed changes are the same as ever, and any of them can change any cell, so a client with a pivot on show reads it again. The server needs no special handling.
+
+## Viewport (optional)
+
+A server that supports it sets `features.viewport: true`. Without it, a client follows every change to the table, and a table with many rows and few on show wastes most of what it receives. With it, a client tells the server which rows it has on show, and the server leaves out the changes the window does not need. A server without it answers a `viewport` message with `400 bad_request`, and the client follows every change as before.
+
+The client sends `viewport` to set, move or clear its window:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `type` | `"viewport"` | yes | |
+| `table` | string | yes | MUST match the path. |
+| `clientId` | string | yes | The client's id, as in a mutation. |
+| `window` | object or `null` | yes | `null` clears the viewport. Otherwise the fields `startRow`, `endRow`, `sortModel`, `filters` and `quickSearch` of a `blockRequest`, with the same rules, `limits.maxBlockSize` included. |
+
+The server reads the window once, as for a `blockRequest` with no group columns, and answers `viewportAck` with `table`, `clientId`, `seq` (the `seq` of that read), and `window` (as sent). It keeps the keys of the rows in the window and the row count, as read. A new `viewport` for the same client replaces the old. A server forgets a viewport after a fixture reset and after a long time with no request from the client. A request that is not valid is `400 bad_request`, and leaves the old viewport as it was.
+
+From then on, the server narrows the events it sends to that client, whether in a `changes` reply, over SSE or over a WebSocket. The client is named by the `clientId` of the `changes` or events request, or the `subscribe` message.
+
+- An event with a `seq` up to the one in the `viewportAck` is not narrowed. Neither is an event made by the client's own mutation.
+- Of any other event, only entries are kept for a row that is in the window as the server recorded it, or is in it now. The server reads the window again for this. The rest are dropped. The event itself stays, with `entries: []` when none are left, so the client's sequence stays unbroken.
+- The event carries `shifted: true` when the keys now in the window, in order, or the row count, differ from those recorded. Then the client reads the window again, and sends a new `viewport`. Without that, every later event would be marked.
+
+A client that cannot tell which of its blocks the server is watching MUST treat the rest as out of date: when it moves its window, it marks stale the blocks that left it, and reads them again when they come back. It MAY send `viewport` after every block it reads, and a moment after the last of a run, so the server sees one window for blocks that were read together.
+
+```json
+{ "type": "viewport", "table": "orders", "clientId": "3b0e7d6a-51f2-4c55-9d0e-2a1f6c9b8e44",
+  "window": { "startRow": 100, "endRow": 160, "sortModel": [], "filters": [], "quickSearch": "" } }
+```
 
 ## Writing: the mutation
 
@@ -627,6 +717,7 @@ Each accepted mutation becomes one `change` event. The server sends it to every 
 | `mutationId` | string or `null` | yes | The mutation. `null` when `clientId` is `null`. |
 | `at` | string | no | When the server accepted it, RFC 3339 in UTC, such as `2026-12-10T14:03:22.118Z`. |
 | `entries` | array of entries | yes | At least one. For a protocol mutation, one per accepted operation, in operation order. |
+| `shifted` | `true` | no | Only for a client with a [viewport](#viewport-optional). The window shows other rows now, or the row count moved, so the client should read the window again. |
 
 Entry, by `kind`:
 
@@ -873,6 +964,7 @@ Every server MUST implement this binding. It needs no long-lived process, so it 
 | `GET` | `{base}/tables/{table}/changes?since={N}&wait={S}&limit={L}` | none | `200` `changes` or `reset` |
 | `GET` | `{base}/tables/{table}/presence?clientId={id}` | none | `200` `presenceList`. `clientId` is required and is the caller's client id, so the server can leave the caller's own entry out. Missing or malformed: `400 bad_request`. Only with `features.presence`. |
 | `POST` | `{base}/tables/{table}/presence` | client `presence` | `200` `presenceList`. Only with `features.presence`. |
+| `POST` | `{base}/tables/{table}/viewport` | `viewport` | `200` `viewportAck`. Only with `features.viewport`. A server without it answers `400 bad_request`. |
 | `POST` | `{base}/conformance/reset` | none, or `{}` | `200` `resetDone`. Test servers only. See [The fixture](#the-fixture). |
 
 A method a path does not support gets `405` with an `error` of code `bad_request` and an `Allow` header.
@@ -884,6 +976,7 @@ A method a path does not support gets `405` with an `error` of code `bad_request
 | `since` | yes | Integer `>= 0`. Missing or invalid: `400 bad_request`. |
 | `wait` | no | Integer seconds `>= 0`, default `0`. Invalid: `400 bad_request`. Values above `limits.maxWait` are treated as `limits.maxWait`. |
 | `limit` | no | Integer `>= 1`, default and cap `limits.maxChanges`. Invalid: `400 bad_request`. |
+| `clientId` | no | The caller's client id, as in a mutation. It names the client for a [viewport](#viewport-optional). A server without `features.viewport` ignores it. One with it answers `400 bad_request` for a value that is not a valid client id. |
 
 Long polling: when `wait` is greater than `0` and there are no events after `since`, the server holds the request until an event arrives or `wait` seconds pass, then replies. An empty `events` array after the full wait is a normal reply. A server with `features.longPoll: false` has `limits.maxWait: 0` and answers at once. A `reset` is never delayed. When a held request wakes, for any reason, the server checks `since` against its history again, exactly as for a new request. If a fixture reset or history expiry happened during the wait, the reply is a `reset`, not `changes`.
 
@@ -969,6 +1062,7 @@ GET {base}/tables/{table}/events?since={N}
 Accept: text/event-stream
 ```
 
+- `clientId` is optional, as for `changes`, and names the client for a [viewport](#viewport-optional). For a WebSocket, the `clientId` of `subscribe` does the same.
 - `since` is required, as for `changes`, unless a `Last-Event-ID` header is present. When both are present, `Last-Event-ID` wins. Browsers send it on automatic reconnect.
 - Errors before the stream starts use the HTTP status codes and `error` bodies of the HTTP binding.
 - `Cobalt-Protocol` is not sent, because `EventSource` cannot set headers. Servers MUST NOT require it here.
@@ -1194,7 +1288,7 @@ Each line is a MUST that the kit tests. The kit calls the reset endpoint before 
 
 1. `POST {base}/conformance/reset` returns `200` with a `resetDone` whose `table` is `cg_conformance` and whose `seq` is an integer.
 2. `GET {base}/tables/cg_conformance` returns `200` with a `tableInfo` that has `protocol: 1`, `keyMode: "both"`, `seq` equal to `S`, and `columns` equal to the fixture columns, in order, with the types and flags in the fixture table.
-3. `tableInfo.limits.maxBlockSize`, `maxOperations` and `maxChanges` are each at least `100`. `maxWait` is between `0` and `30`. `features` has the five booleans, and `grouping` is a boolean when present.
+3. `tableInfo.limits.maxBlockSize`, `maxOperations` and `maxChanges` are each at least `100`. `maxWait` is between `0` and `30`. `features` has the five booleans, and `grouping`, `viewport` and `pivot` are booleans when present.
 4. `GET {base}/tables/no_such_table` returns `404` with an `error` of code `not_found`.
 5. A request with `Cobalt-Protocol: 2` returns `400` with an `error` of code `unsupported_version`.
 6. A request without a `Cobalt-Protocol` header succeeds as version 1.
@@ -1322,6 +1416,36 @@ Every request below has `groupKeys: []` unless it says otherwise. A group is wri
 82. With `groupColumns: ["status"]`, three mutations in turn give these groups. A `set` of `r001` `status` to `"open"`: `closed 14`, `held 15`, `open 16`, `null 5`, `seq: S+1`. Then an `add` of `k-1` with `status` `"held"`: `held 16`, `seq: S+2`. Then a `remove` of `r003`: `open 15`, `seq: S+3`. After each, `groupKeys: ["open"]` returns `totalRows` equal to the `open` count.
 83. With `groupColumns: ["status"]`, the `count` of each group equals `totalRows` of the leaf request for its key, and the counts add up to `50`.
 
+**Viewport** (tests 93 to 102 run only when `features.viewport` is `true`, and the kit reports them as skipped otherwise. Test 94 runs only when it is not.)
+
+"The other client" is a second client id. A window is `startRow: 0`, `endRow: 10`, no sort, filters or search unless it says otherwise. Changes are read with `changes?since=S&clientId=<the registered client>`.
+
+93. A `viewport` with a window returns `200` and a `viewportAck` with the `table`, the `clientId` and `seq` equal to `S`.
+94. Without the feature, a `viewport` message returns `400 bad_request`.
+95. After the window is set, a `set` of `r030` by the other client gives one event with `seq: S+1`, `entries: []` and no `shifted`.
+96. A `set` of `r003` by the other client gives one entry for `r003`, an `update` at version `2`, and no `shifted`.
+97. With the window sorted by `qty` ascending, a `set` of `r001` `qty` to `999` by the other client gives an event with `shifted: true` and an entry for `r001`.
+98. A `remove` of `r003` by the other client gives `shifted: true` and an entry for `r003`. A later `add` of `k-1` gives `shifted: true` and `entries: []`.
+99. A `set` of `r030` by the client itself keeps its entry.
+100. Changes read without `clientId`, or with another client's, keep the entry for `r030` set by the other client.
+101. A `set` made before the window was set is not narrowed. A `viewport` with `window: null` is acknowledged with `window: null`, and a `set` after it is not narrowed.
+102. A window with `endRow` of `0`, with a `startRow` of `-1`, with a sort on an unknown column, with a `clientId` of `"bad id!"`, or that is not an object, a body with the wrong `table` or `type`, and `changes?since=0&clientId=bad%20id!` each return `400 bad_request`.
+
+**Pivot** (tests 103 to 112 run only when `features.pivot` is `true`, and the kit reports them as skipped otherwise. Test 112 runs only when it is not.)
+
+A pivot request below has `rowColumns: ["status"]`, `pivotColumns: ["active"]`, `valueColumns: [{ "colKey": "qty", "fn": "sum" }]` and `sortColumns: "asc"` unless it says otherwise, with `startRow: 0`, `endRow: 50` and `groupColumns: []`. A cell is written `false, true` for the cells of the columns with `pivotValues` `[false]` and `[true]`.
+
+103. The reply has `rows: []`, `pivotRows`, `pivotColumns`, `totalRows: 4` and `seq: S`. The columns have `pivotValues` `[false]` then `[true]`, each with `valueColumn: "qty"`, `fn: "sum"` and `kind: "value"`, and unique keys. The rows are `closed`, `held`, `open`, `null` by `status`, with cells `150, 225`, `164, 208`, `186, 192` and `150, null`.
+104. With `rowTotals: true` and `valueColumns` of `qty sum` then `amount avg`, the columns are `false qty`, `false amount`, `true qty`, `true amount`, then the totals for `qty` and `amount`, with `kind: "total"` and `pivotValues: []`. For `closed`, the totals are `375` and `62.5`.
+105. With `pivotColumns: []` there is one column with `pivotValues: []`, and `closed` has `375`. With `rowColumns: []` as well, `totalRows` is `1` and the one cell is `1275`.
+106. With the filter `qty lte 10`, the `open` cells are `6, 12`. With quick search `"held"`, the only row is `held`.
+107. With sort `status desc` the rows are `open`, `held`, `closed`, `null`. Sorted by the key of the `true` column, descending, they are `closed`, `held`, `open`, `null`. With `sortColumns: "desc"` the columns are `[true]` then `[false]`.
+108. With `startRow: 1` and `endRow: 3` the rows are `held` and `open`, and `totalRows` is `4`. With `startRow: 10` and `endRow: 20`, `pivotRows` is `[]`, `pivotColumns` still has both columns, and `totalRows` is `4`.
+109. After a `set` of `r001` `qty` to `1001`, the pivot has `seq: S+1`, and the `closed` cell of the `true` column is `1225`.
+110. With `pivotColumns: []` and `valueColumns` of `due min`, `due max`, `name count` and `amount avg`, the `closed` cells are `"2026-03-01"`, `"2026-03-28"`, `15` and `62.5`.
+111. Each of these returns `400 bad_request`: an unknown row column, `pivotColumns` that is not an array, a row column named twice, an empty `valueColumns`, `sum` on `name`, the function `median`, the same value twice, `sortColumns: "up"`, `rowTotals: "yes"`, a `groupColumns` that is not empty, a sort on `qty`, and a `pivot` that is not an object.
+112. Without the feature, a pivot request returns `400 bad_request`.
+
 ## Decisions
 
 These are judgement calls made in writing version 1. Each was picked for being simple to build and test.
@@ -1345,3 +1469,9 @@ These are judgement calls made in writing version 1. Each was picked for being s
 - **Reads stay on HTTP in every binding.** SSE and WebSocket only add faster delivery of changes, and for WebSocket a way to send mutations. A server can add them without touching the read path.
 - **Heartbeats are messages, not transport pings.** Browsers cannot see WebSocket ping frames or SSE comments. A heartbeat with `seq` also lets an idle client spot a missed change.
 - **The fixture defines its own expected results.** Every number in the checklist follows from the seed rule, so the kit and the servers need nothing but this page.
+- **Viewport and pivot are feature flags, and a server without them refuses.** Like grouping, each is optional and false when absent. A server without one answers its message with `400 bad_request`, so a client never takes flat or unpivoted rows for the real thing, and falls back to what it did before.
+- **A viewport narrows entries, not events.** Every `seq` still reaches the client, so gap detection and catch-up work as they did. An event whose entries are all dropped is a few bytes.
+- **The server decides what the window needs from the keys it recorded.** Replaying history for every client would cost far more than reading the window once per request. Entries for rows in the window when it was set, or now, are kept, so a row that moves out of view still gets its last update, and `shifted` tells the client to read again.
+- **A client re-registers after it reads.** The server compares with the window as it was recorded. Until the client sends the new one, every event after a shift would be marked, so a client sends a `viewport` after each run of block reads.
+- **Pivoted rows are not rows.** They have no key or version and cannot be edited, so they sit in `pivotRows` and `rows` stays empty. A client that does not know the field sees no rows, not wrong ones.
+- **Pivot column keys belong to the server.** Pivot values can be any scalar, and a column key built from them is easy to get wrong in one language. The server states `pivotValues` for each column, and the client matches columns by those and never parses a key.
