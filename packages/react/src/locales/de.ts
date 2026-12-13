@@ -163,6 +163,7 @@ export const de: LocaleText = {
   densityStandard: 'Standard',
   densityComfortable: 'Großzügig',
   announceDensity: 'Zeilendichte: {name}',
+  treeLoadFailed: 'Could not load. Select to try again.',
   clearSort: 'Sortierung aufheben',
   pinLeft: 'Links fixieren',
   pinRight: 'Rechts fixieren',
@@ -438,4 +439,6 @@ export const de: LocaleText = {
   pasteRowsBelow: 'Paste rows below',
   moveRowUp: 'Move row up',
   moveRowDown: 'Move row down',
+  groupsPanelTitle: 'Row groups',
+  groupsAddColumn: 'Add a group',
 };

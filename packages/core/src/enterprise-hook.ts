@@ -43,6 +43,9 @@ export function createLazyEnterpriseHook<T = Record<string, unknown>>(options: {
     get treeFilter() {
       return enterprisePart.get() ? take()?.treeFilter : undefined;
     },
+    get treeOps() {
+      return enterprisePart.get() ? take()?.treeOps : undefined;
+    },
     pending: (state) => needed(state) && !enterprisePart.get(),
     transformRows(rows, state) {
       if (!needed(state)) return rows;

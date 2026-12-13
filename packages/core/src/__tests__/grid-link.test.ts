@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { GridEngine } from '../grid-engine.js';
-import { createGridChannel, linkGrids } from '../grid-link.js';
+import { createGridChannel, createGridView, linkGrids } from '../grid-link.js';
 
 type Cust = { id: number; name: string };
 type Order = { id: number; customer: number; total: number };
@@ -103,5 +103,76 @@ describe('linkGrids', () => {
     m.toggleRowSelection(3);
     expect(got).toEqual([[], [1], [1, 3]]);
     expect(applied).toEqual([0, 1, 2]);
+  });
+});
+
+describe('createGridView', () => {
+  type Row = { id: number; team: string; score: number };
+  const make = () =>
+    new GridEngine<Row>({
+      columns: [
+        { key: 'id', title: 'id' },
+        { key: 'team', title: 'team' },
+        { key: 'score', title: 'score', dataType: 'number' },
+      ],
+      rows: [
+        { id: 1, team: 'a', score: 3 },
+        { id: 2, team: 'b', score: 9 },
+        { id: 3, team: 'a', score: 5 },
+      ],
+    });
+  const ids = (e: GridEngine<Row>) => e.getState().visibleRows.map((r) => r.id);
+
+  it('starts with the rows and columns of the source and keeps its own sort and filter', () => {
+    const source = make();
+    const view = createGridView(source);
+    expect(ids(view.engine)).toEqual([1, 2, 3]);
+    view.engine.setSortModel([{ colKey: 'score', direction: 'desc' }]);
+    view.engine.setColumnFilter({ colKey: 'team', operator: 'equals', value: 'a' }, 'team');
+    expect(ids(view.engine)).toEqual([3, 1]);
+    expect(ids(source)).toEqual([1, 2, 3]);
+    expect(source.getState().sortModel).toEqual([]);
+    view.destroy();
+  });
+
+  it('shows an edit made in either engine in the other', () => {
+    const source = make();
+    const view = createGridView(source, { sortModel: [{ colKey: 'score', direction: 'desc' }] });
+    source.updateCell(1, 'score', 20);
+    expect(view.engine.getRowById(1)?.data.score).toBe(20);
+    expect(ids(view.engine)).toEqual([1, 2, 3]);
+    view.engine.updateCell(3, 'score', 50);
+    expect(source.getRowById(3)?.data.score).toBe(50);
+    expect(ids(view.engine)).toEqual([3, 1, 2]);
+    expect(ids(source)).toEqual([1, 2, 3]);
+    view.destroy();
+  });
+
+  it('passes on added, removed and replaced rows', () => {
+    const source = make();
+    const view = createGridView(source);
+    view.engine.addRow({ id: 4, team: 'c', score: 1 });
+    expect(source.getRowById(4)?.data.team).toBe('c');
+    source.removeRows([1]);
+    expect(view.engine.getRowById(1)).toBeUndefined();
+    source.setRows([{ id: 9, team: 'z', score: 0 }]);
+    expect(ids(view.engine)).toEqual([9]);
+    view.destroy();
+  });
+
+  it('can group in the view only, with its own columns', () => {
+    const source = make();
+    const view = createGridView(source, { columns: [{ key: 'team', title: 'team' }], grouping: { columns: ['team'], expandedGroups: {} } });
+    expect(view.engine.getState().visibleColumns.map((c) => c.key)).toEqual(['team']);
+    expect(source.getState().grouping.columns).toEqual([]);
+    view.destroy();
+  });
+
+  it('stops sharing after destroy', () => {
+    const source = make();
+    const view = createGridView(source);
+    view.destroy();
+    source.updateCell(1, 'score', 99);
+    expect(source.getRowById(1)?.data.score).toBe(99);
   });
 });

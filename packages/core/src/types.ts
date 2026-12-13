@@ -519,6 +519,10 @@ export interface GridRow<T = Record<string, unknown>> {
   parentId?: RowId | null;
   hasChildren?: boolean;
   isExpanded?: boolean;
+  /** True on a tree row that is open while its children load, with `treeData.getChildren` */
+  loadingChildren?: boolean;
+  /** True on a tree row whose children failed to load, with `treeData.getChildren` */
+  childrenError?: boolean;
   /** Master-detail parent row reference if kind === 'detail' */
   masterRowId?: RowId;
   /** Custom row height override */
@@ -693,6 +697,35 @@ export interface GroupingState {
    * `expandedGroups` keeps its own setting. Set by `expandToLevel`.
    */
   expandLevel?: number;
+  /**
+   * Fixes the order of the groups of a grouping column, by group label, as it shows in the group
+   * key: `{ region: ['North', 'South'] }`. Listed groups come first in that order. Others follow in
+   * the order `groupComparator` gives, or the order the rows hold. It does not depend on the rows,
+   * so it holds when data changes. Saved and restored with the state.
+   */
+  groupOrder?: Record<ColumnKey, string[]>;
+  /** Orders the groups of every level that `groupOrder` does not list. Not saved. */
+  groupComparator?: (a: GroupOrderEntry, b: GroupOrderEntry) => number;
+  /** A group that holds one row is not drawn. Its row sits at the group's place. Off by default. */
+  hideSingleRowGroups?: boolean;
+  /** A row with no value for a grouping column stops at that level, instead of going in a blank group. Off by default. */
+  allowUnbalancedGroups?: boolean;
+}
+
+/** What `groupComparator` is given for each of the two groups. */
+export interface GroupOrderEntry {
+  /** The grouping column */
+  column: ColumnKey;
+  /** The label in the group key. `(Blank)` for the blank group. */
+  label: string;
+  /** The value the group is made of. `null` for the blank group. */
+  value: unknown;
+  /** How many rows are under it, at any depth */
+  count: number;
+  /** 0 for the outermost level */
+  depth: number;
+  /** The group's aggregates, by column field */
+  aggregates: Record<string, unknown>;
 }
 
 /**
@@ -723,6 +756,30 @@ export interface TreeDataConfig<T = Record<string, unknown>> {
    * included and is replaced by the aggregate. Off by default.
    */
   aggregate?: boolean;
+  /**
+   * Opening a node closes the nodes beside it, so one branch is open at a time at each level.
+   * Off by default.
+   */
+  accordion?: boolean;
+  /** Within each parent, rows that have children come before rows that have none. The sort inside each part stays. Off by default. */
+  foldersFirst?: boolean;
+  /** Draw a vertical line for each level of indent. Read by the React grid. Off by default. */
+  guideLines?: boolean;
+  /**
+   * Loads the children of a row when it is first opened. Return their data, or a promise of it. The
+   * rows are added to the grid under the parent, so they sort, filter and select as any row. With
+   * `parentIdField` the engine sets that field on each child. With `childrenField` or `getSubRows`
+   * the rows are linked to the parent. Not used with `getDataPath`. A row whose children have not
+   * loaded shows an opener; `hasChildren` narrows which.
+   */
+  getChildren?: (parent: GridRow<T>) => readonly T[] | Promise<readonly T[]>;
+  /** With `getChildren`: whether a row can have children, from its data. Rows it says no to have no opener. Default: every row. */
+  hasChildren?: (data: T) => boolean;
+  /**
+   * With `getChildren`: where each node's children load stands, by node id. Kept by the engine.
+   * `loading` and `error` show on the row. `loaded` stays until `refreshTreeChildren` or new rows.
+   */
+  loadState?: Record<string, 'loading' | 'loaded' | 'error'>;
   /**
    * Controls which related tree rows are kept when a filter or quick search matches a node.
    * Defaults to `'strict'` (keep only matching rows).
@@ -1576,7 +1633,7 @@ export function createGridRowsFromRecords<T extends Record<string, unknown>>(
 const GRID_ROW_KEY_TABLE: Record<keyof GridRow, true> = {
   id: true, data: true, kind: true, depth: true, groupKey: true, groupField: true, groupValue: true,
   groupChildCount: true, treePath: true, parentId: true, hasChildren: true, isExpanded: true,
-  masterRowId: true, height: true, formulas: true, total: true,
+  masterRowId: true, height: true, formulas: true, total: true, loadingChildren: true, childrenError: true,
 };
 const GRID_ROW_KEYS: ReadonlySet<string> = new Set(Object.keys(GRID_ROW_KEY_TABLE));
 

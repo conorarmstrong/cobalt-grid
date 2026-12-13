@@ -163,6 +163,7 @@ export const zh: LocaleText = {
   densityStandard: '标准',
   densityComfortable: '宽松',
   announceDensity: '行密度：{name}',
+  treeLoadFailed: 'Could not load. Select to try again.',
   clearSort: '清除排序',
   pinLeft: '固定到左侧',
   pinRight: '固定到右侧',
@@ -438,4 +439,6 @@ export const zh: LocaleText = {
   pasteRowsBelow: 'Paste rows below',
   moveRowUp: 'Move row up',
   moveRowDown: 'Move row down',
+  groupsPanelTitle: 'Row groups',
+  groupsAddColumn: 'Add a group',
 };

@@ -156,7 +156,8 @@
     "densityCompact",
     "densityStandard",
     "densityComfortable",
-    "announceDensity"
+    "announceDensity",
+    "treeLoadFailed"
   ],
   "lazy": [
     "clearSort",
@@ -433,7 +434,9 @@
     "pasteRowsAbove",
     "pasteRowsBelow",
     "moveRowUp",
-    "moveRowDown"
+    "moveRowDown",
+    "groupsPanelTitle",
+    "groupsAddColumn"
   ],
   "element": {
     "keys": [

@@ -117,11 +117,26 @@ export type GridSelectorListener<R> = (next: R, prev: R) => void;
 export type GridSelectorEqualityFn<R> = (a: R, b: R) => boolean;
 export type RowsChangedListener<T = Record<string, unknown>> = (event: RowsChangedEvent<T>) => void;
 
+/** Tree work that sits in the code that loads when tree data is used, so the grid does not carry it. */
+export interface TreeOps<T = Record<string, unknown>> {
+  /** The ids of the open nodes that share a parent with `nodeId` */
+  siblings(rows: GridRow<T>[], nodeId: string): string[];
+  load(engine: GridEngine<T>, nodeId: string): Promise<void>;
+  refresh(engine: GridEngine<T>, nodeId?: string): void;
+  /** Starts the loads that open nodes are waiting for */
+  kick(engine: GridEngine<T>): void;
+  /** A node was opened: loads it, or tries again after a failure */
+  opened(engine: GridEngine<T>, nodeId: string): void;
+  stateOf(engine: GridEngine<T>, nodeId: string): { status: 'idle' | 'loading' | 'loaded' | 'error'; error?: unknown };
+}
+
 export interface RowPipelineHook<T = Record<string, unknown>> {
   transformRows?: (rows: GridRow<T>[], state: GridState<T>) => GridRow<T>[];
   /** Widens the rows a filter matched, as `treeData.filterMode` asks. Without a hook that has it, matches stay as they are. */
   treeFilter?: (all: GridRow<T>[], matched: GridRow<T>[], tree: TreeDataConfig<T>) => GridRow<T>[];
   transformColumns?: (columns: ColumnDef<T>[], state: GridState<T>) => ColumnDef<T>[];
+  /** The tree features that load later with the grouping code: accordion siblings and `treeData.getChildren`. */
+  treeOps?: TreeOps<T>;
   /** The pinned grand totals row for the rows that reach the pipeline, or null for none. */
   grandTotal?: (rows: GridRow<T>[], state: GridState<T>) => GridRow<T> | null;
   /** The pinned grand totals row for values the server worked out, by column key, or null for none. */
@@ -362,6 +377,7 @@ export class GridEngine<T = Record<string, unknown>> {
     this.#holdRowsWhileEditing = options.holdRowsWhileEditing ?? true;
 
     const treeData: TreeDataConfig<T> = {
+      ...options.treeData,
       enabled: options.treeData?.enabled ?? false,
       getDataPath: options.treeData?.getDataPath,
       idField: options.treeData?.idField,
@@ -424,6 +440,7 @@ export class GridEngine<T = Record<string, unknown>> {
         pageSize: options.pagination?.pageSize ?? 50,
       },
       grouping: {
+        ...options.grouping,
         columns: options.grouping?.columns ?? [],
         expandedGroups: options.grouping?.expandedGroups ?? {},
         defaultExpanded: options.grouping?.defaultExpanded ?? true,
@@ -1273,6 +1290,7 @@ export class GridEngine<T = Record<string, unknown>> {
     if (notify) {
       this.#emit();
     }
+    if (this.#state.treeData.getChildren && this.#state.treeData.enabled) this.#treeOps()?.kick(this);
   }
 
   #processedIds: Set<RowId> | null = null;
@@ -2244,6 +2262,7 @@ export class GridEngine<T = Record<string, unknown>> {
     for (const r of normalized) keep.add(r.id);
     this.#held = null;
     this.#state.rawRows = normalized;
+    if (this.#state.treeData.getChildren) this.#state.treeData = { ...this.#state.treeData, loadState: {} };
     this.#autoRowIndex = this.#nextAutoIndex;
     const pinned = new Set<RowId>();
     for (const r of this.#state.pinnedTopRows) pinned.add(r.id);
@@ -4081,12 +4100,40 @@ export class GridEngine<T = Record<string, unknown>> {
     const current = serverTree
       ? own(expandedIds, nodeId) === true
       : (own(expandedIds, nodeId) ?? this.#state.processedRows.find((r) => String(r.id) === nodeId)?.isExpanded ?? this.#state.treeData.defaultExpanded ?? true);
-    this.#state.treeData = {
-      ...this.#state.treeData,
-      expandedIds: { ...expandedIds, [nodeId]: !current },
-    };
+    const next = { ...expandedIds, [nodeId]: !current };
+    // One branch open at a time: opening a node closes the open nodes beside it
+    const ops = this.#treeOps();
+    if (!current && this.#state.treeData.accordion) for (const id of ops?.siblings(this.#state.processedRows, nodeId) ?? []) next[id] = false;
+    this.#state.treeData = { ...this.#state.treeData, expandedIds: next };
     this.recompute(true);
+    if (!current) ops?.opened(this, nodeId);
     if (serverTree && !current) this.ensureRowsLoaded(...this.#ssrmLastRange);
+  }
+
+  /**
+   * With `treeData.getChildren`: loads the children of a node, under its parent. Does nothing for a
+   * node that has loaded, or is loading. It asks again for a node whose last try failed. Never
+   * rejects: a failure shows on the row, as `childrenError`, and in `getTreeChildrenState`.
+   */
+  public loadTreeChildren(nodeId: string): Promise<void> {
+    return this.#treeOps()?.load(this, nodeId) ?? Promise.resolve();
+  }
+
+  /**
+   * With `treeData.getChildren`: forgets what it loaded under a node and loads it again when the node
+   * is open. Without an id, every node. The rows it added go, and new rows come in their place.
+   */
+  public refreshTreeChildren(nodeId?: string): void {
+    this.#treeOps()?.refresh(this, nodeId);
+  }
+
+  /** Where a node's `getChildren` stands: `idle` before it has been asked, then `loading`, `loaded` or `error`. */
+  public getTreeChildrenState(nodeId: string): { status: 'idle' | 'loading' | 'loaded' | 'error'; error?: unknown } {
+    return this.#treeOps()?.stateOf(this, nodeId) ?? { status: 'idle' };
+  }
+
+  #treeOps(): TreeOps<T> | undefined {
+    return this.#pipelineHooks.find((h) => h.treeOps)?.treeOps;
   }
 
   /** Opens every group, or every tree node. Not for server-side groups, whose keys are not known. */
@@ -4195,6 +4242,7 @@ export class GridEngine<T = Record<string, unknown>> {
         expandedGroups: { ...this.#state.grouping.expandedGroups },
         defaultExpanded: this.#state.grouping.defaultExpanded,
         expandLevel: this.#state.grouping.expandLevel,
+        groupOrder: cloneValue(this.#state.grouping.groupOrder),
       },
       treeData: cloneValue({
         expandedIds: this.#state.treeData.expandedIds,
@@ -4417,6 +4465,12 @@ export class GridEngine<T = Record<string, unknown>> {
         else if (g.expandLevel !== undefined) {
           if (Number.isInteger(g.expandLevel) && (g.expandLevel as number) >= 0) next.expandLevel = g.expandLevel as number;
           else drop('grouping.expandLevel', 'not a whole number of 0 or more');
+        }
+        if (g.groupOrder === null || (g.groupOrder === undefined && whole)) delete next.groupOrder;
+        else if (g.groupOrder !== undefined) {
+          const o = g.groupOrder;
+          if (isRecord(o) && Object.values(o).every((v) => Array.isArray(v) && v.every((x) => typeof x === 'string'))) next.groupOrder = cloneValue(o) as Record<string, string[]>;
+          else drop('grouping.groupOrder', 'not lists of text');
         }
         this.#state.grouping = next;
       }

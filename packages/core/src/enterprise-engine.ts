@@ -1,3 +1,4 @@
+import { createTreeOps } from './tree-lazy.js';
 import { plainText } from './dates.js';
 import { applyFilters, getCellValue, sortRows } from './data-pipeline.js';
 import {
@@ -30,6 +31,7 @@ import type {
   GridRow,
   GridState,
   GroupingState,
+  GroupOrderEntry,
   PivotConfig,
   RowId,
   SortModelItem,
@@ -112,7 +114,56 @@ export function buildGroupedRows<T = Record<string, unknown>>(
     }
 
     const isLast = depth + 1 >= groupCols.length;
-    for (const [bucketId, bucket] of buckets) {
+    const aggregatesOf = (items: GridRow<T>[]): Record<string, unknown> => {
+      const data: Record<string, unknown> = {};
+      for (const aggCol of aggCols) {
+        const vals = new Array<unknown>(items.length);
+        for (let i = 0; i < items.length; i++) vals[i] = getCellValue(items[i], aggCol);
+        data[aggCol.field ?? aggCol.key] = computeAggregation(aggCol.aggFunc!, vals, items);
+      }
+      return data;
+    };
+    type Entry = { bucketId: string | symbol; bucket: { value: unknown; items: GridRow<T>[] }; summary?: Record<string, unknown> };
+    let entries: Entry[] = Array.from(buckets, ([bucketId, bucket]) => ({ bucketId, bucket }));
+    // Rows with no value here stop at this level, after the groups
+    const unbalanced: GridRow<T>[] = [];
+    if (grouping.allowUnbalancedGroups && buckets.has(BLANK_BUCKET)) {
+      unbalanced.push(...buckets.get(BLANK_BUCKET)!.items);
+      entries = entries.filter((e) => e.bucketId !== BLANK_BUCKET);
+    }
+    const manual = grouping.groupOrder?.[groupCol.key];
+    const compare = grouping.groupComparator;
+    if (manual || compare) {
+      const labelOf = (e: Entry): string => (e.bucketId === BLANK_BUCKET ? '(Blank)' : (e.bucketId as string));
+      const rank = new Map<string, number>();
+      manual?.forEach((l, i) => {
+        if (!rank.has(l)) rank.set(l, i);
+      });
+      const asEntry = (e: Entry): GroupOrderEntry => {
+        e.summary ??= aggregatesOf(e.bucket.items);
+        return {
+          column: groupCol.key,
+          label: labelOf(e),
+          value: e.bucketId === BLANK_BUCKET ? null : e.bucket.value,
+          count: e.bucket.items.length,
+          depth,
+          aggregates: e.summary,
+        };
+      };
+      // Array.sort is stable, so groups that tie keep the order the rows hold
+      entries.sort((a, b) => {
+        const ra = rank.get(labelOf(a));
+        const rb = rank.get(labelOf(b));
+        if (ra !== undefined || rb !== undefined) return ra === undefined ? 1 : rb === undefined ? -1 : ra - rb;
+        return compare ? compare(asEntry(a), asEntry(b)) : 0;
+      });
+    }
+
+    for (const { bucketId, bucket, summary } of entries) {
+      if (grouping.hideSingleRowGroups && bucket.items.length === 1) {
+        out.push({ ...bucket.items[0], depth });
+        continue;
+      }
       const label = bucketId === BLANK_BUCKET ? '(Blank)' : (bucketId as string);
       let groupKey = parentGroupKey ? `${parentGroupKey}::${label}` : `${groupCol.key}=${label}`;
       if (usedKeys.has(groupKey)) {
@@ -131,12 +182,7 @@ export function buildGroupedRows<T = Record<string, unknown>>(
             ? maskText(bucket.value, groupCol.content?.keep, groupCol.content?.maskChar)
             : bucket.value;
 
-      const summaryData: Record<string, unknown> = {};
-      for (const aggCol of aggCols) {
-        const vals = new Array<unknown>(bucket.items.length);
-        for (let i = 0; i < bucket.items.length; i++) vals[i] = getCellValue(bucket.items[i], aggCol);
-        summaryData[aggCol.field ?? aggCol.key] = computeAggregation(aggCol.aggFunc!, vals, bucket.items);
-      }
+      const summaryData: Record<string, unknown> = summary ? { ...summary } : aggregatesOf(bucket.items);
       // What the children compare themselves to, before any column turns its total into a percentage
       const ownAgg: Record<string, unknown> = {};
       for (const c of asPercent) {
@@ -185,6 +231,7 @@ export function buildGroupedRows<T = Record<string, unknown>>(
       }
       if (totalRow && options.totals === 'bottom') out.push(totalRow);
     }
+    for (const row of unbalanced) out.push({ ...row, depth });
   };
 
   const result: GridRow<T>[] = [];
@@ -412,7 +459,12 @@ export function buildTreeRows<T = Record<string, unknown>>(
 
     const out: GridRow<T>[] = [];
     const traverse = (nodes: Map<string, PathNode>) => {
-      for (const node of nodes.values()) {
+      let list: Iterable<PathNode> = nodes.values();
+      if (treeConfig.foldersFirst) {
+        const all = Array.from(list);
+        list = all.filter((n) => n.children.size > 0).concat(all.filter((n) => n.children.size === 0));
+      }
+      for (const node of list) {
         const nodeAgg = aggByNode.get(node);
         const hasChildren = node.children.size > 0;
         const nodeId = node.row ? String(node.row.id) : `tree::${node.path.join('/')}`;
@@ -487,6 +539,18 @@ export function buildTreeRows<T = Record<string, unknown>>(
       }
     }
 
+    if (treeConfig.foldersFirst) {
+      // A stable split, so the sort the user chose still orders the folders and the leaves
+      const split = (list: GridRow<T>[]): GridRow<T>[] => {
+        const folders = list.filter((r) => childrenMap.has(keyOf(r)));
+        return folders.length === 0 || folders.length === list.length ? list : folders.concat(list.filter((r) => !childrenMap.has(keyOf(r))));
+      };
+      for (const [key, list] of childrenMap) childrenMap.set(key, split(list));
+      const first = split(roots);
+      roots.length = 0;
+      roots.push(...first);
+    }
+
     const out: GridRow<T>[] = [];
     const visited = new Set<GridRow<T>>();
 
@@ -520,11 +584,18 @@ export function buildTreeRows<T = Record<string, unknown>>(
         const id = keyOf(row);
         const kids = (childrenMap.get(id) ?? []).filter((k) => !visited.has(k));
         const hasChildren = kids.length > 0;
-        const isExpanded = (Object.hasOwn(expandedIds, id) ? expandedIds[id] : undefined) ?? openAt(depth);
+        // A row whose children load when it opens shows an opener until they have, and stays closed until asked
+        const loadState = treeConfig.getChildren ? treeConfig.loadState?.[id] : undefined;
+        const lazy = !hasChildren && treeConfig.getChildren !== undefined && loadState !== 'loaded' && (treeConfig.hasChildren ? treeConfig.hasChildren(row.data) : true);
+        const isExpanded = lazy
+          ? expandedIds[id] === true
+          : (Object.hasOwn(expandedIds, id) ? expandedIds[id] : undefined) ?? openAt(depth);
 
         let outRow: GridRow<T> | null = null;
         if (visible) {
-          outRow = { ...row, depth, parentId, hasChildren, isExpanded };
+          outRow = { ...row, depth, parentId, hasChildren: hasChildren || lazy, isExpanded };
+          if (lazy && isExpanded && loadState !== 'error') outRow.loadingChildren = true;
+          if (lazy && loadState === 'error') outRow.childrenError = true;
           out.push(outRow);
         }
 
@@ -1281,6 +1352,7 @@ export function createEnterprisePipelineHook<T = Record<string, unknown>>(option
     filtered: GridRow<T>[];
   } | null = null;
 
+  const treeOps = createTreeOps<T>();
   const pivotCache = newPivotCache<T>();
   // The pivot rows of the last build. Paging or a change that leaves the rows and the pivot as they were reuses them.
   let tableMemo: {
@@ -1327,6 +1399,7 @@ export function createEnterprisePipelineHook<T = Record<string, unknown>>(option
       grandMemo = null;
     },
     treeFilter: expandTreeFilterMatches,
+    treeOps,
     transformRows(rows, state) {
       if (pivotIsActive(state.pivot)) {
         const m = tableMemo;

@@ -163,6 +163,7 @@ export const sv: LocaleText = {
   densityStandard: 'Standard',
   densityComfortable: 'Luftig',
   announceDensity: 'Radtäthet: {name}',
+  treeLoadFailed: 'Could not load. Select to try again.',
   clearSort: 'Ta bort sortering',
   pinLeft: 'Fäst till vänster',
   pinRight: 'Fäst till höger',
@@ -438,4 +439,6 @@ export const sv: LocaleText = {
   pasteRowsBelow: 'Paste rows below',
   moveRowUp: 'Move row up',
   moveRowDown: 'Move row down',
+  groupsPanelTitle: 'Row groups',
+  groupsAddColumn: 'Add a group',
 };

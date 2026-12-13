@@ -163,6 +163,7 @@ export const he: LocaleText = {
   densityStandard: 'רגילה',
   densityComfortable: 'מרווחת',
   announceDensity: 'צפיפות שורות: {name}',
+  treeLoadFailed: 'Could not load. Select to try again.',
   clearSort: 'ניקוי המיון',
   pinLeft: 'נעיצה בצד שמאל',
   pinRight: 'נעיצה בצד ימין',
@@ -438,4 +439,6 @@ export const he: LocaleText = {
   pasteRowsBelow: 'Paste rows below',
   moveRowUp: 'Move row up',
   moveRowDown: 'Move row down',
+  groupsPanelTitle: 'Row groups',
+  groupsAddColumn: 'Add a group',
 };

@@ -163,6 +163,7 @@ export const ar: LocaleText = {
   densityStandard: 'قياسية',
   densityComfortable: 'مريحة',
   announceDensity: 'كثافة الصفوف: {name}',
+  treeLoadFailed: 'Could not load. Select to try again.',
   clearSort: 'إلغاء الترتيب',
   pinLeft: 'تثبيت على اليسار',
   pinRight: 'تثبيت على اليمين',
@@ -438,4 +439,6 @@ export const ar: LocaleText = {
   pasteRowsBelow: 'Paste rows below',
   moveRowUp: 'Move row up',
   moveRowDown: 'Move row down',
+  groupsPanelTitle: 'Row groups',
+  groupsAddColumn: 'Add a group',
 };

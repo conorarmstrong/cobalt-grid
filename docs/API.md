@@ -94,6 +94,8 @@ Formulas, Excel and PDF export, menus, charts and the searchable drop-down edito
 | `showFloatingFilters` | `boolean` | `false` | A filter input row under the header. See [floating filter syntax](GETTING_STARTED.md#floating-filter-quick-syntax). |
 | `showStatusBar` | `boolean` | `true` | Row counts, selection statistics and pagination controls. |
 | `showGroupPanel` | `boolean` | `false` | A bar above the header. Drop a column header on it to group by that column. |
+| `groupPanelShow` | `'always' \| 'onlyWhenGrouping' \| 'never'` | none | When the group panel shows. `'onlyWhenGrouping'` shows it only while rows are grouped. When set it takes the place of `showGroupPanel`. Without it, the panel follows `showGroupPanel`, and is `'always'` when `groupPanelPosition` is `'sideBar'`. See [Group panel](#group-panel). |
+| `groupPanelPosition` | `'top' \| 'sideBar'` | `'top'` | Where the group panel is. `'sideBar'` puts it in the side bar as a Row groups panel, and needs `sideBar`. |
 | `enableContextMenu` | `boolean` | `true` | Right-click menu on body cells. |
 | `enableColumnMenu` | `boolean` | `true` | Menu button on each header, and right-click on a header. |
 | `enableColumnTotals` | `boolean` | `false` | Adds a Total entry (key `columnTotal`, with `separatorTotal` before it) to the column menu. It lists the functions that suit the column, with the current one ticked: for a numeric column sum, average, min, max, count, median, standard deviation, variance, range and distinct count, for any other count, distinct count and unique values. The names of the first five are the status bar's `sum`, `avg`, `min`, `max` and `count`. It sets what the column shows on group rows, totals rows and the grand total. Shown only when grouping, `groupTotals`, `grandTotal` or an aggregating tree shows totals, and not for server-side rows or a pivot. Calls `engine.setColumnAggFunc`. |
@@ -184,6 +186,10 @@ Formulas, Excel and PDF export, menus, charts and the searchable drop-down edito
 | `enableFullScreen` | `boolean` | `false` | A toolbar button, and `setFullScreen`, to fill the screen with the grid. |
 | `onFullScreenChange` | `(on: boolean) => void` | none | Fired when the grid enters or leaves full screen. |
 | `sideBar` | `boolean \| SideBarOptions<T>` | off | A side bar of panels beside the rows. See [Side bar](#side-bar). |
+| `renderGroupRow` | `(params: GroupRowRendererParams<T>) => React.ReactNode` | none | Draws a whole group row as one panel across the grid, in place of its label, chevron and aggregate cells. It gets the same params as `groupRowRenderer`, and `toggle` opens or closes the group. The row stays a group row: it opens, closes and exports as before. Totals rows are not drawn by it. |
+| `renderExpandIcon` | `(params: ExpandIconParams<T>) => React.ReactNode` | none | Draws the mark that opens and closes a row group, a tree node or a master-detail row, in place of the chevron. The button around it stays and does the toggling. `params.defaultNode` is the mark the grid draws, which is a spinner while a lazy tree node loads. |
+| `renderFindBar` | `(params: FindBarRenderParams<T>) => React.ReactNode` | none | Replaces the find bar. It shows while find is open (`enableFind`), and gets the query, the match count and position, and `onQuery`, `onNext`, `onPrev` and `onClose` to drive the find. `defaultNode` is the built-in bar. |
+| `renderFloatingFilter` | `(params: FloatingFilterParams<T>) => React.ReactNode` | none | Replaces the filter box of a column in the floating filter row. It gets the column, its filters, `setFilter(filter \| null)` and `defaultNode`. Columns that are not filterable get no box. |
 | `groupRowRenderer` | `(params: GroupRowRendererParams<T>) => React.ReactNode` | none | Draws the label of a group row, in place of the field name, value and count. The chevron stays. Called once for the row. A click inside it still opens or closes the group unless you stop it, or call `toggle` yourself. For the aggregate cells use a column's `groupCellRenderer`. |
 | `renderCell` | `(params: CellRendererParams<T>) => React.ReactNode` | none | Grid-wide cell renderer. A column's own `cellRenderer` wins. Not called for group rows. |
 | `renderDetailRow` | `(row: GridRow<T>) => React.ReactNode` | none | Content of an expanded master-detail row. Without it the row's data is shown as JSON. |
@@ -1240,6 +1246,50 @@ The custom element's filter menu does not show these buttons, controls, value li
 | `toggle` | `() => void` | Opens or closes the group. |
 | `aggregates` | `T` | The group's aggregates, by column field. |
 
+### ExpandIconParams
+
+What `renderExpandIcon` is given.
+
+| Field | Type | Description |
+| --- | --- | --- |
+| `row` | `GridRow<T>` | The group, tree or master row. |
+| `rowIndex` | `number` | Index in `state.visibleRows`. |
+| `kind` | `'group' \| 'tree' \| 'detail'` | What the mark opens. |
+| `expanded` | `boolean` | Whether it is open. |
+| `loading` | `boolean` | A tree node whose children are loading. |
+| `failed` | `boolean` | A tree node whose children failed to load. |
+| `defaultNode` | `React.ReactNode` | The mark the grid draws. |
+
+### FindBarRenderParams
+
+What `renderFindBar` is given: `api`, `defaultNode`, and the find's state and controls.
+
+| Field | Type | Description |
+| --- | --- | --- |
+| `query` | `string` | The text being found. |
+| `onQuery` | `(text: string) => void` | Sets the text. The search runs as it changes. |
+| `count` | `number` | Matches found so far. |
+| `index` | `number` | The current match from 0, or -1. |
+| `done` | `boolean` | False while the search is still running. |
+| `capped`, `cap` | `boolean`, `number` | True when more matches were found than `cap`, the most that are kept. |
+| `onNext`, `onPrev` | `() => void` | Step to the next or previous match. |
+| `onClose` | `() => void` | Closes the find and clears its marks. |
+| `focusTick` | `number` | Goes up each time Ctrl+F is pressed, to put the cursor back in your box. |
+
+### FloatingFilterParams
+
+What `renderFloatingFilter` is given for one column.
+
+| Field | Type | Description |
+| --- | --- | --- |
+| `column` | `ColumnDef<T>` | The column. |
+| `colIndex` | `number` | Its index among the columns drawn. |
+| `filter` | `ColumnFilter \| undefined` | The filter on the column when it is one condition. |
+| `filters` | `ColumnFilter[]` | Every filter on the column. |
+| `setFilter` | `(filter: ColumnFilter \| null) => void` | Sets the column's filter. `null` clears it. |
+| `api` | `CobaltGridApi<T>` | The grid's api. |
+| `defaultNode` | `React.ReactNode` | The box the grid draws. |
+
 ### CellEditorParams
 
 | Field | Type | Description |
@@ -1815,8 +1865,10 @@ How the operators behave is described under [Filtering](GETTING_STARTED.md#filte
 | `SmartFillOptions` | `{ isFormulaColumn?: (colIndex: number) => boolean }`. Options for `computeSmartFill`. |
 | `FillRule` | `(cell: FillRuleCell) => unknown`. The value for the cell, or `undefined` to leave it to the built-in fill. |
 | `FillOperationParams<T>` | `values`, `index`, `direction`, `row: GridRow<T>`, `column: ColumnDef<T>`, `rowIndex`, `colIndex`. See `fillOperation`. |
-| `GroupingState` | `columns: ColumnKey[]`, `expandedGroups: Record<string, boolean>`, `defaultExpanded?: boolean`, `expandLevel?: number`. `expandLevel` replaces `defaultExpanded` for groups with no entry in `expandedGroups`: a group opens when it is nested less than `expandLevel` deep. Group keys look like `region=EMEA` and nested keys join with `::`. |
-| `TreeDataConfig<T>` | `enabled`, `getDataPath?: (data: T) => string[]`, `idField?`, `parentIdField?`, `childrenField?: keyof T & string`, `getSubRows?: (data: T) => readonly T[] \| undefined \| null`, `filterMode?: TreeFilterMode`, `expandedIds?: Record<string, boolean>`, `defaultExpanded?`, `expandLevel?: number` (as on `GroupingState`, for tree depth), `aggregate?: boolean`. Supports path arrays (`getDataPath`), adjacency lists (`parentIdField`), or nested child lists (`childrenField` / `getSubRows`). `TreeFilterMode` is `'strict' \| 'includeParents' \| 'includeChildren' \| 'includeBoth'` (default `'strict'`). `aggregate` is off by default. See [Tree aggregation](#tree-aggregation). |
+| `GroupingState` | `columns: ColumnKey[]`, `expandedGroups: Record<string, boolean>`, `defaultExpanded?: boolean`, `expandLevel?: number`. `expandLevel` replaces `defaultExpanded` for groups with no entry in `expandedGroups`: a group opens when it is nested less than `expandLevel` deep. Group keys look like `region=EMEA` and nested keys join with `::`. `groupOrder?: Record<ColumnKey, string[]>`, `groupComparator?: (a: GroupOrderEntry, b: GroupOrderEntry) => number`, `hideSingleRowGroups?: boolean` and `allowUnbalancedGroups?: boolean` shape the groups. See [Ordering and shaping groups](#ordering-and-shaping-groups). |
+| `GroupPanelShow` | `'always' \| 'onlyWhenGrouping' \| 'never'`. See [Group panel](#group-panel). |
+| `GroupOrderEntry` | `column: ColumnKey`, `label: string`, `value: unknown`, `count: number`, `depth: number`, `aggregates: Record<string, unknown>`. What `groupComparator` is given for each of the two groups. |
+| `TreeDataConfig<T>` | `enabled`, `getDataPath?: (data: T) => string[]`, `idField?`, `parentIdField?`, `childrenField?: keyof T & string`, `getSubRows?: (data: T) => readonly T[] \| undefined \| null`, `filterMode?: TreeFilterMode`, `expandedIds?: Record<string, boolean>`, `defaultExpanded?`, `expandLevel?: number` (as on `GroupingState`, for tree depth), `aggregate?: boolean`. Supports path arrays (`getDataPath`), adjacency lists (`parentIdField`), or nested child lists (`childrenField` / `getSubRows`). `TreeFilterMode` is `'strict' \| 'includeParents' \| 'includeChildren' \| 'includeBoth'` (default `'strict'`). `aggregate` is off by default. See [Tree aggregation](#tree-aggregation). `accordion?`, `foldersFirst?` and `guideLines?` are described in [Tree options](#tree-options). `getChildren?`, `hasChildren?` and `loadState?` load children when a node opens, as in [Lazy tree children](#lazy-tree-children). |
 | `PivotConfig` | `enabled`, `rowGroupColumns: ColumnKey[]`, `pivotColumns: ColumnKey[]`, `valueColumns: Array<{ colKey, aggFunc, label? }>`, `showRowTotals?`, `showGrandTotal?`. The pivot is active only when `enabled` is true and `valueColumns` is not empty. |
 | `MasterDetailConfig<T>` | `enabled`, `detailHeight?` (default 220), `isRowMaster?: (row) => boolean`, `getDetailHeight?: (row) => number \| undefined` (a height for one detail row, before `detailHeight`), `singleOpen?` (open one detail row at a time), `autoDetailHeight?` (detail rows take the height of their content) and `measuredHeights?` (set by `setDetailHeight`). See [Detail rows](#detail-rows). |
 
@@ -1875,6 +1927,59 @@ Set `treeData.aggregate` to `true` and parent rows show an aggregate of their le
 - Results are written to the column's `field`, or its `key` when there is no `field`. If two aggregated columns share a field, the later column wins. A `valueGetter` is used to read leaf values, but the result is still written to the field.
 
 Cost is one pass over the tree. `sum`, `avg`, `min`, `max` and `count` merge child totals, `first` and `last` read the ends of the leaf range, and `distinctCount` and custom functions receive a slice of the leaf values and rows under each parent. Custom functions therefore cost the size of each subtree. Float sums are added in tree order, so they can differ in the last digits from a flat sum of the same values.
+
+#### Ordering and shaping groups
+
+Row groups appear in the order their first row has, so they follow the sort of the rows. These settings on `grouping` change that. All are off or empty by default, and then groups are built as before.
+
+- **`groupOrder`.** `{ region: ['North', 'South'] }` puts those groups first, in that order, at the level of the `region` column. It names groups by their label, as in the group key: `(Blank)` is the blank group, and a date made into a month by `groupBy` is `2024-03`. The groups it does not name follow, in the order of `groupComparator` or, without one, of the rows. The order does not depend on the rows, so it holds when rows are added, edited or replaced. It is saved by `serializeState` and read by `restoreState`.
+- **`groupComparator`.** `(a, b) => number`, given two `GroupOrderEntry` values: the column, the label, the value, the row count, the depth and the group's aggregates. It orders the groups of every level that `groupOrder` does not name, so `(a, b) => Number(b.aggregates.sales) - Number(a.aggregates.sales)` puts the biggest group first. It is a function, so it is not saved.
+- **Changing it.** `engine.setGrouping({ groupOrder })` sets the order of every column. Set it to `undefined` to go back to the order of the rows.
+- **`hideSingleRowGroups`.** A group that holds one row is not drawn. The row sits where the group would, one level in from its parent. The group's totals row goes with it.
+- **`allowUnbalancedGroups`.** A row with no value for a grouping column stops at that level, after the groups of that level, in place of a `(Blank)` group. In a grid grouped by `region` then `team`, a row with a region and no team sits under its region, beside the team groups.
+
+The `grouping` prop of `CobaltGrid` and `useCobaltGrid` reads these settings when the grid is made. To change them later, use `engine.setGrouping`.
+
+#### Tree options
+
+Off by default. Set them on `treeData`:
+
+- **`accordion`.** Opening a node closes the open nodes beside it, so one branch is open at each level. It applies to a click, a key and `toggleTreeNodeExpanded`. `expandAll` and `expandToLevel` are not limited by it.
+- **`foldersFirst`.** Under each parent, rows that have children come before rows that have none. The sort stays within each part. It works for every tree mode.
+- **`guideLines`.** The React grid draws a vertical line for each level of indent, with CSS in the colour of `--cg-border-strong`. The element does not draw them.
+- **Open events.** `onGroupOpened` and `onGroupClosed` report tree nodes too, including the nodes an accordion closes. See [Filter and group events](#filter-and-group-events).
+
+#### Group panel
+
+`showGroupPanel` shows a bar above the header that takes dropped column headers. `groupPanelShow` (`GroupPanelShow`: `'always'`, `'onlyWhenGrouping'` or `'never'`) decides when it shows, so `'onlyWhenGrouping'` keeps a clean grid until rows are grouped from the column menu. `groupPanelPosition="sideBar"` moves it into the side bar as a Row groups panel: a list of the grouped columns, each with a remove button, and a list to add a column. It needs `sideBar`. With `groupPanelShow` `'onlyWhenGrouping'` the panel's tab shows only while rows are grouped. `sideBar.panels` may also name `'groups'` to put the panel in the side bar without moving the top bar. The default list of `sideBar: true` does not include it.
+
+#### Lazy tree children
+
+`treeData.getChildren(parent)` loads the children of a row the first time it opens, for a tree that is held in the browser but fetched by node. It works with `parentIdField`, `childrenField` and `getSubRows`. It is not used with `getDataPath`.
+
+```tsx
+<CobaltGrid
+  rows={rootFolders}
+  columns={columns}
+  treeData={{
+    enabled: true,
+    parentIdField: 'parentId',
+    getChildren: (parent) => fetch(`/api/folders/${parent.id}/children`).then((r) => r.json()),
+    hasChildren: (folder) => folder.childCount > 0,
+  }}
+/>
+```
+
+- Every row without children shows an opener, unless `hasChildren(data)` says it has none. A row that has loaded and got no children becomes a leaf.
+- Opening the row asks for its children. The row shows a spinner, and `row.loadingChildren` is `true`, until they arrive. The rows are added to the grid under the parent, so they sort, filter, select and aggregate as any row. They are not part of undo.
+- With `parentIdField`, the engine sets that field on each child to the parent's key. With `childrenField` or `getSubRows`, a child may bring its own nested rows, and they open as the tree's defaults say.
+- Rows that have not loaded stay closed whatever `defaultExpanded` and `expandLevel` say. A row set to open in `expandedIds` loads when the grid starts.
+- The answer is kept. Closing and opening again does not ask again. `engine.refreshTreeChildren(id)` takes out what was loaded under one node and asks again if it is open. Without an id it does this for every node. New rows from `setRows` forget everything that was loaded.
+- When `getChildren` rejects, the row shows an error mark and has `row.childrenError`. Opening it again, or `engine.loadTreeChildren(id)`, tries again. An answer that arrives after the rows were replaced or refreshed is dropped.
+- `engine.getTreeChildrenState(id)` gives `{ status: 'idle' | 'loading' | 'loaded' | 'error', error? }`. `treeData.loadState` holds the same by id and is kept by the engine. Do not set it.
+- The node id is the row id, or the `idField` value with `parentIdField`, as in `expandedIds`.
+
+A later version could page the children of a large node, and give a progress count of its own.
 
 ### Cells and ranges
 
@@ -1989,7 +2094,7 @@ engine.setGrouping({ columns: ['region'] });
 console.log(engine.getState().visibleRows.length); // 4: two group rows and their two children
 ```
 
-`RowPipelineHook<T>` has two optional functions: `transformRows(rows, state)` and `transformColumns(columns, state)`. Hooks run in registration order after filter and sort and before pagination.
+`RowPipelineHook<T>` has two optional functions: `transformRows(rows, state)` and `transformColumns(columns, state)`. Hooks run in registration order after filter and sort and before pagination. It also has `treeOps`, a `TreeOps<T>` that the grouping code sets for accordion siblings and `treeData.getChildren`. Leave it out in your own hooks.
 
 ### Lifecycle, state and batching
 
@@ -2191,7 +2296,10 @@ While a held value exists, the grid keeps the editor's text. When the editor clo
 | `expandToLevel` | `(level: number) => void` | Opens the groups or tree nodes nested less than `level` deep and closes the rest. `1` opens the top level, so its children show. Sets `expandLevel` on the grouping state or tree config. Server-side groups only close. |
 | `setTotals` | `(totals: Partial<TotalsState>) => void` | Turns group totals rows and the grand totals row on, moves them or turns them off with `null`. See [Group and grand totals](#group-and-grand-totals). |
 | `setTreeData` | `(treeData: Partial<TreeDataConfig<T>>) => void` | Merges tree settings. |
-| `toggleTreeNodeExpanded` | `(nodeId: string) => void` | Flips one tree node. |
+| `toggleTreeNodeExpanded` | `(nodeId: string) => void` | Flips one tree node. With `treeData.accordion` it closes the open nodes beside it when it opens. With `treeData.getChildren` it loads the children of a node that has not loaded. |
+| `loadTreeChildren` | `(nodeId: string) => Promise<void>` | Loads the children of a node with `treeData.getChildren`. Does nothing for a node that has loaded or is loading, and asks again after a failure. Never rejects. See [Lazy tree children](#lazy-tree-children). |
+| `refreshTreeChildren` | `(nodeId?: string) => void` | Takes out the rows `getChildren` loaded under a node, or under every node, and loads them again where the node is open. |
+| `getTreeChildrenState` | `(nodeId: string) => { status: 'idle' \| 'loading' \| 'loaded' \| 'error'; error?: unknown }` | Where a node's `getChildren` stands. |
 | `setPivot` | `(pivot: Partial<PivotConfig>) => void` | Merges pivot settings. |
 | `setPivotRowsExpanded` | `(open: boolean) => void` | Opens or closes every row group of a pivot with `rowSubtotals`. |
 | `getPivotColumns` | `() => ColumnDef<T>[]` | Every column the pivot makes, including ones hidden by a closed column group. Empty when the pivot is off. |
@@ -2309,10 +2417,33 @@ Tick a customer and the orders grid shows that customer's orders. Tick two and i
 | `LinkGridsOptions.apply` | `(rows, target) => void`. Called with the selected rows after each change, to do anything else to the target. It runs after `match`. |
 | `LinkGridsOptions.channel`, `topic` | Also publishes each change to a `GridChannel`. `topic` defaults to `'cobalt-grid:selection'`. |
 | `GridLinkMessage` | What is published: `{ rows, ids }`, the selected rows of the source and their keys. |
+| `createGridView(source, options?)` | A second view of the rows of `source`. See [Two views of one dataset](#two-views-of-one-dataset). |
+| `GridView<T>` | What it returns: `{ engine, destroy }`. |
 | `createGridChannel()` | Makes a `GridChannel`. |
 | `GridChannel` | `publish(topic, payload)` and `subscribe(topic, listener)`, which returns an unsubscribe function. Topics are strings. Nothing is kept, so a subscriber hears only what is published after it joins. |
 
 A change is passed on only when the selected keys change. Editing a cell of a selected row does not run the link again. One source can have many links, and a target can have links from several sources if each uses its own column in `match`.
+
+### Two views of one dataset
+
+`createGridView(source, options?)` makes a second engine that shares the rows of `source` and has everything else of its own: sort, filters, quick search, grouping, tree data, pagination, selection and, if you pass `options.columns`, columns. Use it for two grids on one dataset, such as a flat list and a grouped summary. `options` is any `GridOptions` except `rows`.
+
+```tsx
+import { createGridView } from '@cobalt-grid/core/link';
+
+const main = useCobaltGrid<Order>({ rows, columns });
+const summary = useMemo(() => createGridView(main.engine, { grouping: { columns: ['region'], expandedGroups: {} } }), [main.engine]);
+useEffect(() => () => summary.destroy(), [summary]);
+
+<CobaltGrid engine={main.engine} />
+<CobaltGrid engine={summary.engine} />
+```
+
+- A cell edit, an added, removed or moved row, `setRows` and a replaced key in either engine show in the other. Sort, filters, grouping, selection and the active cell do not.
+- The view starts with the rows of `source` and, without `options.columns`, its columns. It has the grouping, tree and pivot code, so those options work in it.
+- Each change to the rows of one engine sets the rows of the other, which costs the size of the data. Keep it to a few views, and use `engine.batch` for many edits.
+- The `onRowsChanged` and cell events fire in the engine that was changed. The other engine gets its rows replaced, so its `onRowsChanged` does not fire. Undo history is per engine. Server-side data is not shared.
+- `destroy()` stops the sharing and destroys the view's engine. It leaves `source` as it is.
 
 ## Building a grid from parts
 
@@ -3568,6 +3699,7 @@ The grid is built from `div` elements with ARIA roles, not a `<table>`. Code tha
 The element does not have these React grid features:
 
 - Renaming from the header or menu (`renameable`, `onColumnRenamed`), `headerStyle`, `headerSummary`, `headerTooltipRenderer`, `columnDragImage`, `onColumnDragOutside` and `undoColumnChanges`. The engine side works: `setColumnTitle`, `headerValueGetter`, `headerClass` and `headerTooltip` as functions, `valueLabels` and `trackColumnHistory`.
+- `groupPanelShow` and `groupPanelPosition`, `renderGroupRow`, `renderExpandIcon`, `renderFindBar` and `renderFloatingFilter`, and `treeData.guideLines`. The grouping, tree and `getChildren` options work in the element, since they are engine settings.
 
 - The headless parts (`@cobalt-grid/react/parts`) and the developer tools panel. `linkGrids` and `engine.refreshRows` work on its engine. Its option `trackDataMutations` is not read from an attribute.
 - Row drag (`enableRowDrag`).
@@ -3943,6 +4075,9 @@ The chart, Kanban, Gantt and calendar keys also apply when those components are 
 | `deleteRows` | Delete rows |
 | `chartRange` | Chart selection |
 | `groupPanelHint` | Drag a column header here to group rows |
+| `groupsPanelTitle` | Row groups |
+| `groupsAddColumn` | Add a group |
+| `treeLoadFailed` | Could not load. Select to try again. |
 | `selectAllRows` | Select all rows |
 | `selectRow` | Select row |
 | `dragRow` | Drag to reorder |
