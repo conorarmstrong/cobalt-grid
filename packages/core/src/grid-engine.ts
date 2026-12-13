@@ -104,6 +104,7 @@ import {
   type RowChange,
   type StaleCheck,
 } from './history.js';
+import { ListenerSet } from './internal/listener-set.js';
 
 // This repo's own bundles set `__COBALT_DEV__` through `define`, so esbuild drops the development code at build time.
 // Anywhere else it is not declared and `isDevelopment()` decides.
@@ -322,8 +323,8 @@ export class GridEngine<T = Record<string, unknown>> {
   #txQueue: TransactionQueue<T> | null = null;
   #txWait: number;
   #history: HistoryManager;
-  #undoListeners = new Set<HistoryEventListener>();
-  #redoListeners = new Set<HistoryEventListener>();
+  #undoListeners = new ListenerSet<HistoryEvent>();
+  #redoListeners = new ListenerSet<HistoryEvent>();
 
   constructor(options: GridOptions<T>) {
     this.#history = new HistoryManager(options.maxUndoHistory ?? 100, () => this.#emit());
@@ -1043,18 +1044,12 @@ export class GridEngine<T = Record<string, unknown>> {
 
   /** Subscribe to undo events emitted after an undo step is applied. Returns an unsubscribe function. */
   public onUndo(listener: HistoryEventListener): () => void {
-    this.#undoListeners.add(listener);
-    return () => {
-      this.#undoListeners.delete(listener);
-    };
+    return this.#undoListeners.add(listener);
   }
 
   /** Subscribe to redo events emitted after a redo step is applied. Returns an unsubscribe function. */
   public onRedo(listener: HistoryEventListener): () => void {
-    this.#redoListeners.add(listener);
-    return () => {
-      this.#redoListeners.delete(listener);
-    };
+    return this.#redoListeners.add(listener);
   }
 
   /**
@@ -1078,21 +1073,7 @@ export class GridEngine<T = Record<string, unknown>> {
       undoCount: this.#history.getUndoCount(),
       redoCount: this.#history.getRedoCount(),
     };
-    let failure: unknown;
-    let failed = false;
-    for (const listener of Array.from(listeners)) {
-      try {
-        listener(event);
-      } catch (err) {
-        if (!failed) failure = err;
-        failed = true;
-      }
-    }
-    if (failed) {
-      queueMicrotask(() => {
-        throw failure;
-      });
-    }
+    listeners.emit(event);
   }
 
   #applyHistoryRowChanges(changes: RowChange[], forward: boolean, source: 'undo' | 'redo'): void {
