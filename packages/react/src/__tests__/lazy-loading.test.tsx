@@ -77,6 +77,33 @@ describe('the live views of the body and the header', () => {
   });
 });
 
+describe('the static header', () => {
+  it('draws a box for each floating filter and no header style, and the live header adds the filter text and the style', async () => {
+    const { React, lib, parts, host, root } = await fresh(false);
+    const cols = [
+      { key: 'a', title: 'A', dataType: 'number' as const, headerStyle: { color: 'rgb(1, 2, 3)' } },
+      { key: 'b', title: 'B', dataType: 'number' as const, filterable: false },
+    ];
+    const api = { current: null as import('../index').CobaltGridApi | null };
+    await React.act(async () =>
+      root.render(<lib.CobaltGrid rows={rows} columns={cols} getRowId={(r: { id: number }) => r.id} showFloatingFilters apiRef={api as never} />)
+    );
+    await React.act(async () => api.current!.engine.setColumnFilter({ colKey: 'a', operator: 'equals', value: 7 }));
+    const box = () => host.querySelector<HTMLInputElement>('[data-filter-col="a"] .cg-floating-filter-input');
+    const cell = () => host.querySelector<HTMLElement>('.cg-header-cell[data-col-key="a"]')!;
+    // Static: the box is there, with nothing in it, the second column has none, and the style an app gave the header is not drawn yet
+    expect(box()).not.toBeNull();
+    expect(box()!.value).toBe('');
+    expect(host.querySelector('[data-filter-col="b"] input')).toBeNull();
+    expect(cell().style.color).toBe('');
+    await React.act(async () => {
+      await parts.domHeaderLivePart.load();
+    });
+    expect(box()!.value).not.toBe('');
+    expect(cell().style.color).toBe('rgb(1, 2, 3)');
+  });
+});
+
 describe('the takeover of the static body', () => {
   it('keeps the scroll position and the focus the user gave the static viewport', async () => {
     const { React, lib, parts, host, root } = await fresh(false);

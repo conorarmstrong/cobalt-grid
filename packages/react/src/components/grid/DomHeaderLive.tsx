@@ -1,6 +1,7 @@
 import React, { createContext, memo, useContext, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { createPortal } from 'react-dom';
 import { headerFeatures } from '@cobalt-grid/dom/header-features';
+import { filterToText, parseFloatingFilter } from '@cobalt-grid/core/internal';
 import { createHeaderView, type BandCellModel, type HeaderHooks, type HeaderView } from '@cobalt-grid/dom/header';
 import { useIsomorphicLayoutEffect } from '../../hooks/useIsomorphicLayoutEffect.js';
 import type { HeaderProps } from './Header.js';
@@ -96,6 +97,7 @@ export function LiveHeader<T>(p: HeaderProps<T>) {
       rtl: p.ctx.rtl,
       hooks,
       features: headerFeatures as never,
+      text: { filterToText, parseFloatingFilter },
     });
   });
 
