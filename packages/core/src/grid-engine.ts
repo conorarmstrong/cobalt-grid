@@ -225,6 +225,15 @@ function normaliseSelectionLimit(value: number | undefined | null): number | nul
  * Cobalt Grid — Core Reactive Engine (100% framework-agnostic).
  * Works directly in Vanilla JS, HTMX, Angular, Vue, Svelte, Solid, and React.
  */
+/** What an engine that shares the history of another needs from it. */
+export interface SharedHistory {
+  canUndo(): boolean;
+  canRedo(): boolean;
+  undo(isStale?: StaleCheck): HistoryEntry | null;
+  redo(isStale?: StaleCheck): HistoryEntry | null;
+  changedExternallySince(rowId: RowId, colKey: ColumnKey, stamp: number): boolean;
+}
+
 export class GridEngine<T = Record<string, unknown>> {
   /** Tells Vue never to wrap the engine in a Proxy, which its private fields do not survive. */
   readonly __v_skip = true;
@@ -1063,7 +1072,7 @@ export class GridEngine<T = Record<string, unknown>> {
    * The engine whose undo history this one uses, or null when it has its own. `createTransposedView` sets it
    * to its source, so the grid that shows the view undoes and redoes the source's steps.
    */
-  public historySource: GridEngine<any> | null = null;
+  public historySource: SharedHistory | null = null;
 
   /** Returns the engine's undo/redo `HistoryManager`. */
   public getHistory(): HistoryManager {

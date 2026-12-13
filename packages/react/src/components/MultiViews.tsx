@@ -1,6 +1,6 @@
 'use client';
 
-import React, { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
+import React, { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   addWorkingMinutes,
   baselineVariance,
@@ -849,13 +849,16 @@ function GanttTimeline<T = Record<string, unknown>>({
   const timelineW = totalDays * pxPerDay;
   const rowH = 40;
   // With working hours a day column shows the working time of the day, so a bar is as wide as the work in it
-  const xOf = (ms: number) => {
+  const xOf = useCallback(
+    (ms: number) => {
     if (!hoursMode) return ((ms - minMs) / DAY_MS) * pxPerDay;
     const day = Math.floor((ms - minMs) / DAY_MS);
     const dayStart = minMs + day * DAY_MS;
     const frac = isWorkingDay(dayStart / DAY_MS, calendar) ? workingMinutesBetween(dayStart, ms, calendar) / workingMinutesPerDay(calendar) : 0;
     return (day + frac) * pxPerDay;
-  };
+    },
+    [hoursMode, minMs, pxPerDay, calendar]
+  );
   const todayMs = Date.parse(todayDate);
   const todayX = !Number.isNaN(todayMs) ? xOf(todayMs) : null;
 
@@ -885,7 +888,7 @@ function GanttTimeline<T = Record<string, unknown>>({
       map.set(item.task.id, { rowIdx: idx, x1, x2, y: idx * rowH + rowH / 2 });
     });
     return map;
-  }, [displayItems, minMs, pxPerDay, hoursMode, calendar]);
+  }, [displayItems, xOf]);
 
   // Identify critical path tasks (tasks with dependencies or ending latest)
   const latestEnd = Math.max(...datedTasks.map((p) => p.endMs));
