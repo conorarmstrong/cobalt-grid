@@ -120,11 +120,23 @@ export type CellValidator<T = Record<string, unknown>> = (
 ) => ValidationResult | boolean | string;
 
 export interface SparklineConfig {
-  type: 'line' | 'area' | 'bar' | 'winloss';
+  type: 'line' | 'area' | 'bar' | 'winloss' | 'bullet' | 'pie' | 'timeline' | 'arrows';
   color?: string;
   negativeColor?: string;
   fillOpacity?: number;
   showPoints?: boolean;
+  /** Shows each value in a tooltip when the pointer is over it */
+  tooltip?: boolean;
+  /** Marks these points with a dot, or a different colour on bars: the lowest, the highest, the first and the last */
+  markers?: Array<'min' | 'max' | 'first' | 'last'>;
+  /** Colour of the `min` marker. Default `#ef4444`. */
+  minColor?: string;
+  /** Colour of the `max` marker. Default `#22c55e`. */
+  maxColor?: string;
+  /** Draws a line at zero, or along the bottom when the values do not reach zero. For line, area, bar and win and loss charts. */
+  axis?: boolean;
+  /** For `bullet`: the value the full bar stands for. Default: the largest value. */
+  max?: number;
 }
 
 export interface SelectOption {

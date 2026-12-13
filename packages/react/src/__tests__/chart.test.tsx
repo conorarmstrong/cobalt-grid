@@ -282,7 +282,7 @@ describe('chart, kanban, gantt and sparkline fixes', () => {
 
   function expectFullDisc(c: HTMLElement) {
     {
-      const slice = c.querySelector('svg [fill="var(--cg-accent)"]:not(rect)');
+      const slice = c.querySelector('svg [fill="var(--cg-chart-1)"]:not(rect)');
       expect(slice).not.toBeNull();
       if (slice!.tagName === 'path') {
         // A path whose arc ends where it starts is zero length and SVG skips it.

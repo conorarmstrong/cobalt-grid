@@ -115,6 +115,22 @@ All variables are declared on `.cg-vars`. The "Default" column shows the obsidia
 | `--cg-flash-up` | `rgba(52, 211, 153, 0.34)` | Flash when a `flashOnChange` value rises. |
 | `--cg-flash-down` | `rgba(248, 113, 113, 0.34)` | Flash when it falls. |
 
+### Charts
+
+The chart drawer, the charts made from models and the sparklines read these. Each is defined in terms of the variables above, so a theme changes the charts with no extra work. Set them on the grid, or pass a `ChartTheme` object to one chart. See [Chart themes](API.md#chart-themes). The custom element has no chart drawer and does not define them.
+
+| Variable | Default | Controls |
+| --- | --- | --- |
+| `--cg-chart-1` to `--cg-chart-8` | accent, `#22c55e`, `#38bdf8`, `#f59e0b`, `#ec4899`, `#a855f7`, `#14b8a6`, `#f97316` | Series and slice colours, in order. |
+| `--cg-chart-font-family` | `var(--cg-font-family)` | Font of the chart's text. |
+| `--cg-chart-text` | `var(--cg-text)` | Legend and slice labels. |
+| `--cg-chart-muted` | `var(--cg-text-muted)` | Axis labels. |
+| `--cg-chart-grid` | `var(--cg-border)` | Gridlines. |
+| `--cg-chart-axis` | `var(--cg-border-strong)` | The zero line and the top edge of the drawer. |
+| `--cg-chart-bg` | `var(--cg-surface)` | Chart background, and the hole of a donut. |
+| `--cg-chart-positive` | `var(--cg-success)` | Rises in a waterfall. |
+| `--cg-chart-negative` | `var(--cg-danger)` | Falls in a waterfall. |
+
 ### Variables you may meet but should not set
 
 | Variable | Set by | Notes |

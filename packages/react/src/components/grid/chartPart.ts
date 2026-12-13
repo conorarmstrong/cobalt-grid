@@ -2,3 +2,4 @@
 
 export { IntegratedChart } from '../IntegratedChart.js';
 export { chartModel } from './chartModel.js';
+export { ChartStack } from './ChartStack.js';
