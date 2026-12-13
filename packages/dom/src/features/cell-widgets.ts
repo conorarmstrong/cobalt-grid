@@ -13,10 +13,6 @@ import { sparklineNode } from './sparkline-nodes.js';
 /** The data types this feature draws */
 export const WIDGET_TYPES: ReadonlySet<string> = new Set(['sparkline', 'link', 'button', 'actions', 'markdown']);
 
-/** What the `data-cg-action` of a control starts with. The key of the action follows, so an action never takes the name of one the view draws. */
-const PREFIX = 'act:';
-const MORE = 'more';
-
 /** The actions of a row, with those a bad `actions` function or entry would break left out */
 export function rowActions<T>(col: ColumnDef<T>, row: GridRow<T>): RowAction<T>[] {
   if (!col.actions || row.kind === 'group' || row.kind === 'detail' || row.kind === 'loading') return [];
@@ -75,7 +71,7 @@ function actionsNode<T>(col: ColumnDef<T>, list: RowAction<T>[], t: (key: string
     .filter((a) => !a.inMenu)
     .map((a): VNode => {
       const href = a.disabled ? undefined : safeHref(a.href);
-      const attrs = { tabindex: -1, 'data-cg-action': PREFIX + a.key, 'aria-label': a.icon ? a.label : undefined, title: a.label };
+      const attrs = { tabindex: -1, 'data-cg-action': a.key, 'aria-label': a.icon ? a.label : undefined, title: a.label };
       return href
         ? { tag: 'a', key: a.key, cls: 'cg-action', attrs: { ...attrs, href }, children: visual(a) }
         : { tag: 'button', key: a.key, cls: 'cg-action', attrs: { ...attrs, type: 'button', disabled: a.disabled === true }, children: visual(a) };
@@ -83,9 +79,9 @@ function actionsNode<T>(col: ColumnDef<T>, list: RowAction<T>[], t: (key: string
   if (list.some((a) => a.inMenu)) {
     children.push({
       tag: 'button',
-      key: MORE,
+      key: 'more',
       cls: 'cg-action cg-action-more',
-      attrs: { type: 'button', tabindex: -1, 'data-cg-action': PREFIX + MORE, 'aria-haspopup': 'menu', 'aria-label': t('rowActionsMore'), title: t('rowActionsMore') },
+      attrs: { type: 'button', tabindex: -1, 'data-cg-action': 'more', 'aria-haspopup': 'menu', 'aria-label': t('rowActionsMore'), title: t('rowActionsMore') },
       children: [{ tag: 'span', attrs: { 'aria-hidden': 'true' }, text: '⋯' }],
     });
   }
@@ -147,12 +143,11 @@ export const cellWidgets: RenderFeature<never> = {
     /** Runs the action a control stands for. The row and column come from the cell the control is in. */
     const press = (control: HTMLElement, e: Event): void => {
       const hit = view?.cellAt(control);
-      const raw = control.getAttribute('data-cg-action');
-      if (!hit || !hit.colKey || !raw?.startsWith(PREFIX)) return;
+      const key = control.getAttribute('data-cg-action');
+      if (!hit || !hit.colKey || key === null) return;
       const row = ctx.engine.getRowById(hit.rowId);
       const col = ctx.engine.getColumn(hit.colKey);
       if (!row || !col) return;
-      const key = raw.slice(PREFIX.length);
       if (col.dataType === 'button') {
         const value = hit.zone === 'body' && ctx.options().cellValue ? ctx.options().cellValue!(hit.ri, hit.ci) : ctx.engine.getCellValue(row, col.key);
         if (!(col.content?.disabled?.(value, row) ?? false)) col.content?.onClick?.({ value, row, column: col });
@@ -160,7 +155,7 @@ export const cellWidgets: RenderFeature<never> = {
       }
       if (col.dataType !== 'actions') return;
       const list = rowActions(col, row);
-      if (key === MORE) {
+      if (control.classList.contains('cg-action-more')) {
         const items = list
           .filter((a) => a.inMenu)
           .map((a) => ({
@@ -189,7 +184,7 @@ export const cellWidgets: RenderFeature<never> = {
       };
       const inside = (e: Event): Element | null => (e.target instanceof Element ? e.target.closest('.cg-actions, .cg-markdown a') : null);
       on('click', (e) => {
-        const control = e.target instanceof Element ? e.target.closest<HTMLElement>('[data-cg-action^="act:"]') : null;
+        const control = e.target instanceof Element ? e.target.closest<HTMLElement>('.cg-actions [data-cg-action]') : null;
         if (control && host.contains(control)) press(control, e);
       });
       // A press on a control is not a press on the cell, as in the React grid

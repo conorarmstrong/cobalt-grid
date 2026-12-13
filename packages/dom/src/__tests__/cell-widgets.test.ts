@@ -80,7 +80,7 @@ describe('cellWidgets', () => {
       const [wrap] = nodesOf(row(), 'url');
       expect(wrap.cls).toBe('cg-link-cell');
       const [a] = find(wrap, (n) => n.tag === 'a');
-      expect(a.attrs).toMatchObject({ href: 'https://example.com', 'data-cg-action': 'act:link', tabindex: -1 });
+      expect(a.attrs).toMatchObject({ href: 'https://example.com', 'data-cg-action': 'link', tabindex: -1 });
       expect(find(a, (n) => n.cls === 'cg-action-label')[0].text).toBe('https://example.com');
     });
 
@@ -110,7 +110,7 @@ describe('cellWidgets', () => {
   describe('button', () => {
     it('draws one button with the label from the content or the column title', () => {
       const [b] = find(nodesOf(row(), 'go')[0], (n) => n.tag === 'button');
-      expect(b.attrs).toMatchObject({ 'data-cg-action': 'act:button', disabled: false });
+      expect(b.attrs).toMatchObject({ 'data-cg-action': 'button', disabled: false });
       expect(find(b, (n) => n.cls === 'cg-action-label')[0].text).toBe('Go');
       const plain: ColumnDef<Rec>[] = [{ key: 'go', title: 'Title', dataType: 'button' }];
       const [p] = find((model(row(), plain).cells[0].content as { nodes: N[] }).nodes[0], (n) => n.tag === 'button');
@@ -131,13 +131,13 @@ describe('cellWidgets', () => {
       expect(group()).toMatchObject({ tag: 'span', cls: 'cg-actions', attrs: { role: 'group', 'aria-label': 'Actions' } });
       const kids = group().children!;
       expect(kids.map((k) => [k.tag, k.attrs!['data-cg-action']])).toEqual([
-        ['button', 'act:edit'],
-        ['a', 'act:open'],
+        ['button', 'edit'],
+        ['a', 'open'],
         // An unsafe address is a button, so there is nothing to follow
-        ['button', 'act:bad'],
-        ['button', 'act:off'],
-        ['button', 'act:x'],
-        ['button', 'act:more'],
+        ['button', 'bad'],
+        ['button', 'off'],
+        ['button', 'x'],
+        ['button', 'more'],
       ]);
       expect(kids[1].attrs!.href).toBe('https://example.com/x');
       expect(kids[3].attrs!.disabled).toBe(true);
@@ -145,7 +145,7 @@ describe('cellWidgets', () => {
     });
 
     it('drops an action with a key already used, and draws an icon from the set as an svg', () => {
-      expect(group(row({ id: 2 })).children!.filter((k) => k.attrs!['data-cg-action'] === 'act:edit')).toHaveLength(1);
+      expect(group(row({ id: 2 })).children!.filter((k) => k.attrs!['data-cg-action'] === 'edit')).toHaveLength(1);
       const cols: ColumnDef<Rec>[] = [{ key: 'a', title: 'A', dataType: 'actions', actions: () => [{ key: 'd', label: 'Delete', icon: 'trash' }, { key: 'e', label: 'Emoji', icon: '*' }] }];
       const [d, e] = (model(row(), cols).cells[0].content as { nodes: N[] }).nodes[0].children!;
       expect(d.attrs).toMatchObject({ 'aria-label': 'Delete', title: 'Delete' });
@@ -243,14 +243,14 @@ describe('cellWidgets in a view', () => {
   it('draws the cells and runs an action with the row of its cell', () => {
     const { host } = mount();
     expect(at(host, 0, 'trend').querySelector('svg[role="img"]')).not.toBeNull();
-    press(at(host, 1, 'act').querySelector('[data-cg-action="act:edit"]')!);
+    press(at(host, 1, 'act').querySelector('[data-cg-action="edit"]')!);
     expect(onSelect).toHaveBeenCalledTimes(1);
     expect(onSelect.mock.calls[0][0]).toMatchObject({ id: 2 });
   });
 
   it('does not run a disabled action, and an action a click on the link does not own', () => {
     const { host } = mount();
-    const off = at(host, 0, 'act').querySelector<HTMLButtonElement>('[data-cg-action="act:off"]')!;
+    const off = at(host, 0, 'act').querySelector<HTMLButtonElement>('[data-cg-action="off"]')!;
     expect(off.disabled).toBe(true);
     press(off);
     expect(onSelect).not.toHaveBeenCalled();
@@ -268,7 +268,7 @@ describe('cellWidgets in a view', () => {
   it('opens the menu of the actions marked inMenu, and runs one when it is picked', () => {
     const actionMenu = vi.fn();
     const { host } = mount({ actionMenu });
-    const more = at(host, 0, 'act').querySelector<HTMLElement>('[data-cg-action="act:more"]')!;
+    const more = at(host, 0, 'act').querySelector<HTMLElement>('[data-cg-action="more"]')!;
     press(more);
     expect(actionMenu).toHaveBeenCalledTimes(1);
     const [anchor, items] = actionMenu.mock.calls[0];

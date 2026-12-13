@@ -70,7 +70,7 @@ describe('cell widgets in the element', () => {
     click(cell(el, 0, 2).querySelector('button')!);
     expect(onClick).toHaveBeenCalledTimes(1);
     expect(onClick.mock.calls[0][0]).toMatchObject({ value: 'x', row: { id: 1 }, column: { key: 'go' } });
-    click(cell(el, 0, 3).querySelector('[data-cg-action="act:edit"]')!);
+    click(cell(el, 0, 3).querySelector('[data-cg-action="edit"]')!);
     expect(onSelect).toHaveBeenCalledTimes(1);
     expect(onSelect.mock.calls[0][0]).toMatchObject({ id: 1 });
   });
@@ -85,6 +85,19 @@ describe('cell widgets in the element', () => {
     items[0].click();
     expect(onSelect).toHaveBeenCalledTimes(1);
     expect(q(el, '.popover')).toBeNull();
+  });
+
+  it('runs an action whose key starts with toggle- and does not toggle the row', async () => {
+    const el = mount();
+    el.columns = [{ key: 'act', title: 'Actions', dataType: 'actions', actions: () => [{ key: 'toggle-star', label: 'Star', onSelect }] }];
+    el.rows = [{ id: 1, act: null }];
+    await flush();
+    await vi.waitFor(() => expect(cell(el, 0, 0).querySelector('button')).not.toBeNull());
+    const toggled = vi.fn();
+    el.engine.subscribe(toggled);
+    click(cell(el, 0, 0).querySelector('[data-cg-action="toggle-star"]')!);
+    expect(onSelect).toHaveBeenCalledTimes(1);
+    expect(toggled).not.toHaveBeenCalled();
   });
 
   it('does not select the cell on a press in the controls, and still emits a click', async () => {
@@ -160,6 +173,22 @@ describe('cellRenderer', () => {
     await flush();
     expect(cell(el, 0, 0).querySelector('img')).toBeNull();
     expect(cell(el, 0, 0).textContent).toBe('<img src=x onerror=alert(1)>');
+  });
+
+  it('is not called for the cells of a group row', async () => {
+    const el = mount();
+    el.columns = [{ key: 'a', title: 'A' }, { key: 'b', title: 'B' }];
+    el.rows = [{ id: 1, a: 'x', b: 1 }, { id: 2, a: 'x', b: 2 }];
+    el.engine.setGrouping({ columns: ['a'], defaultExpanded: true } as never);
+    const kinds = new Set<string>();
+    el.cellRenderer = (p) => {
+      kinds.add(String(p.row.kind));
+      return 'R';
+    };
+    await flush();
+    await vi.waitFor(() => expect(kinds.has('data')).toBe(true));
+    expect(kinds.has('group')).toBe(false);
+    expect(q(el, `${S.body} .cg-row-group`)).not.toBeNull();
   });
 
   it('keeps a renderer set before the element was upgraded', async () => {

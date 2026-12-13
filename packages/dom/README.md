@@ -84,6 +84,7 @@ The view keeps the active row and the editing row drawn when they leave the wind
 | Export | What it is |
 | --- | --- |
 | `richContent`, `RICH_TYPES`, `safeSrc` | Badge, select, progress, rating, tags, image and avatar cells as nodes. `RICH_TYPES` names the data types it draws, and `safeSrc` is the check on an image address. |
+| `cellWidgets`, `WIDGET_TYPES`, `rowActions`, `sparklineNode` | Sparkline, link, button, actions and Markdown cells as nodes, with no framework. `WIDGET_TYPES` names the data types it draws. `rowActions(col, row)` is the list of a row's actions with bad entries left out, and `sparklineNode(values, config, label)` is the chart as a node. Every address goes through `safeHref`, and one that fails is drawn as text. The feature reads clicks and keys in its controls from the view's host. It uses the view option `actionMenu` to open the menu of the `inMenu` actions. It is not in `body-models`, so a static body leaves it out. |
 | `cellButtons` | The copy button and the read-more button of a cell. |
 | `cellDecor` | The `cellClass`, `cellStyle` and `tooltip` of a column, and the notes and conditional formats of the sheet tools. |
 | `spans` | Cells that span columns or rows. |

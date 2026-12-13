@@ -645,9 +645,9 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
     return this.#cellRenderer;
   }
 
-  /** What the view calls for a cell when the app set `cellRenderer`: the text of the cell when the renderer has no answer */
+  /** What the view calls for a cell when the app set `cellRenderer`: the text of the cell when the renderer has no answer, and in a group row */
   readonly #drawCell = (p: CellParams<T>): string | Node | null => {
-    const out = this.#cellRenderer?.(p);
+    const out = p.row.kind === 'group' ? undefined : this.#cellRenderer?.(p);
     return out === undefined ? p.formattedValue : out;
   };
 
@@ -1221,6 +1221,8 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
     const toggleOf = (target: EventTarget | null): number | null => {
       if (!(target instanceof Element)) return null;
       const mark = target.closest<HTMLElement>('[data-cg-action^="toggle-"]');
+      // A row action may be keyed `toggle-...`, and it is the actions cell's
+      if (mark?.closest('.cg-actions')) return null;
       const row = mark?.closest<HTMLElement>('.cg-row[data-ri]');
       return row ? Number(row.dataset.ri) : null;
     };
