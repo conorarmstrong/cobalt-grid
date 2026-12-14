@@ -160,6 +160,7 @@ import type { ChatOptions } from './grid/chatTypes.js';
 import type { NaturalLanguageFilterHook } from '@cobalt-grid/core';
 import type { AiLayerProps } from './grid/aiPart.js';
 import { guardEngine, type BeforeActionHandler, type BeforeActionParams } from './grid/beforeAction.js';
+import type { PopoverState } from './grid/popoverState.js';
 import type { KeyContext } from './grid/keyHandler.js';
 import type { MouseContext } from './grid/mouseHandler.js';
 import { type NavigateParams, type NavigateResult } from './grid/navigateCallback.js';
@@ -1016,16 +1017,6 @@ const LazyExtras = lazy<React.ComponentType<ExtrasProps<unknown>>>(() =>
     () => ({ default: () => null })
   )
 );
-
-export type PopoverState<T> =
-  | { kind: 'column'; x: number; y: number; column: ColumnDef<T>; tab: 'general' | 'filter' }
-  | { kind: 'context'; x: number; y: number; rowIndex: number; colIndex: number }
-  | { kind: 'reader'; x: number; y: number; rowIndex: number; colIndex: number; opener?: HTMLElement }
-  | { kind: 'export'; x: number; y: number; opener?: HTMLElement }
-  | { kind: 'columns'; x: number; y: number; opener?: HTMLElement }
-  | { kind: 'calc'; x: number; y: number; opener?: HTMLElement }
-  | { kind: 'actions'; x: number; y: number; items: MenuEntry[]; opener: HTMLElement }
-  | null;
 
 export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T>) {
   const {

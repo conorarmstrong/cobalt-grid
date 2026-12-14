@@ -4,7 +4,8 @@
 import type React from 'react';
 import type { CellRange, GridEngine, GridRow, GridState } from '@cobalt-grid/core';
 import { getCellValue } from '@cobalt-grid/core';
-import type { CobaltGridProps, PopoverState } from '../CobaltGrid.js';
+import type { CobaltGridProps } from '../CobaltGrid.js';
+import type { PopoverState } from './popoverState.js';
 import { fillPart } from '../lazyParts.js';
 import { fillDownExtent } from './fillRules.js';
 import { normalizeRect } from './layout.js';
