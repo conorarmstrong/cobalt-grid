@@ -2727,10 +2727,10 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
     inputPart.get()?.handleMouseOver(mouseContext(), e);
   };
   const onBodyDoubleClick = (e: React.MouseEvent) => whenInputLoaded(e, (part, click) => part.handleDoubleClick(mouseContext(), click));
-  const onBodyClick = (e: React.MouseEvent) => inputPart.get()?.handleClick(mouseContext(), e);
+  const onBodyClick = (e: React.MouseEvent) => whenInputLoaded(e, (part, click) => part.handleClick(mouseContext(), click));
   const onBodyContextMenu = (e: React.MouseEvent) => {
     // The browser's own menu would open while the part loads, and the replayed event is too late to stop it
-    if (enableContextMenu && !inputPart.get() && !isFormField(e.target)) e.preventDefault();
+    if (enableContextMenu && !inputPart.get() && !isFormField(e.target) && cellFromEvent(e.target)) e.preventDefault();
     whenInputLoaded(e, (part, press) => part.handleContextMenu(mouseContext(), press));
   };
 
@@ -2801,16 +2801,26 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
   });
 
   // The key handling is a part that loads when the grid mounts. A key pressed before it has arrived is replayed once it has.
+  const keyContext = (): KeyContext<T> => ({ props, shortcuts, headerNav, focusCellControls, stateRef, focusGrid, isFormField, hasCellTextSelection, clipboardKeys, find, redo, undo, rowResize, enableRowDrag, rowDrag, gridId, setPopover, rtl, enableColumnMenu, enableContextMenu, sheet, engine, selectCell, domView, virtualizer, rowRange, bodyViewHeight, effectiveRowHeight, rowGap, navigateToNextCell, api, columnSelectApi, selectsRows, rowNumbersApi, openReader, startEditing, rowCtx, deleteCells, toolsStore, commitCellEdit, whenFillLoaded, runFill, rootRef });
+  // The part replays a key with the grid as it is when the part arrives, not as it was at the keydown
+  const keyContextRef = useRef(keyContext);
+  keyContextRef.current = keyContext;
   const onKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
-    const ctx: KeyContext<T> = { props, shortcuts, headerNav, focusCellControls, stateRef, focusGrid, isFormField, hasCellTextSelection, clipboardKeys, find, redo, undo, rowResize, enableRowDrag, rowDrag, gridId, setPopover, rtl, enableColumnMenu, enableContextMenu, sheet, engine, selectCell, domView, virtualizer, rowRange, bodyViewHeight, effectiveRowHeight, rowGap, navigateToNextCell, api, columnSelectApi, selectsRows, rowNumbersApi, openReader, startEditing, rowCtx, deleteCells, toolsStore, commitCellEdit, whenFillLoaded, runFill, rootRef };
     const part = inputPart.get();
-    if (part) return part.handleKeyDown(ctx, e);
+    if (part) return part.handleKeyDown(keyContext(), e);
+    const inField = e.target !== e.currentTarget && isFormField(e.target);
+    // The browser sends its own copy, cut or paste event for these. Queued, the key would act a second time after it.
+    if ((e.metaKey || e.ctrlKey) && !e.shiftKey && !e.altKey && /^[cxv]$/i.test(e.key)) {
+      if (!inField && !stateRef.current.editingCell && !(/^c$/i.test(e.key) && hasCellTextSelection())) clipboardKeys.arm(e.key.toLowerCase() as 'c' | 'x' | 'v');
+      return;
+    }
+    // Whether the app claimed the key in onCellKeyDown, before the grid blocks the scroll itself
+    const claimed = e.nativeEvent.defaultPrevented;
     // The keys that move the cell would scroll the page while the part loads, and the replayed key is too late to stop that
-    if (/^(Arrow|Page|Home$|End$)/.test(e.key)) e.preventDefault();
-    const target = e.currentTarget;
-    const key = Object.create(e, { currentTarget: { value: target } }) as React.KeyboardEvent<HTMLDivElement>;
+    if (!inField && /^(Arrow|Page|Home$|End$)/.test(e.key)) e.preventDefault();
+    const key = Object.create(e, { currentTarget: { value: e.currentTarget }, appClaimed: { value: claimed } }) as React.KeyboardEvent<HTMLDivElement>;
     inputPart.load().then(
-      (loaded) => { if (fillAlive.current) loaded.handleKeyDown(ctx, key); },
+      (loaded) => { if (fillAlive.current) loaded.handleKeyDown(keyContextRef.current(), key); },
       () => { if (fillAlive.current) showNotice(t('loadFailed')); }
     );
   };

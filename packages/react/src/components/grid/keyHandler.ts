@@ -73,10 +73,11 @@ export function handleKeyDown<T>(c: KeyContext<T>, e: React.KeyboardEvent<HTMLDi
   const { props, shortcuts, headerNav, focusCellControls, stateRef, focusGrid, isFormField, hasCellTextSelection, clipboardKeys, find, redo, undo, rowResize, enableRowDrag, rowDrag, gridId, setPopover, rtl, enableColumnMenu, enableContextMenu, sheet, engine, selectCell, domView, virtualizer, rowRange, bodyViewHeight, effectiveRowHeight, rowGap, navigateToNextCell, api, columnSelectApi, selectsRows, rowNumbersApi, openReader, startEditing, rowCtx, deleteCells, toolsStore, commitCellEdit, whenFillLoaded, runFill, rootRef } = c;
   // The app's own key for an action, else the grid's key, given as `legacy`
   const act = (action: ShortcutAction, legacy: boolean) => (shortcuts.has(action) ? shortcuts.matches(action, e) : legacy);
-  // onCellKeyDown has run already. If it called preventDefault, the key is the app's.
-  if (props.onCellKeyDown && e.nativeEvent.defaultPrevented) return;
+  // onCellKeyDown has run already. If it called preventDefault, the key is the app's. A replayed key says so itself, as the grid blocked its scroll.
+  const claimed = (e as { appClaimed?: boolean }).appClaimed ?? e.nativeEvent.defaultPrevented;
+  if (props.onCellKeyDown && claimed) return;
   if (headerNav.onKeyDown(e)) return;
-  if (focusCellControls && e.key === 'Escape' && !stateRef.current.editingCell && !e.nativeEvent.defaultPrevented && inBodyCell(e.target, e.currentTarget)) {
+  if (focusCellControls && e.key === 'Escape' && !stateRef.current.editingCell && !claimed && inBodyCell(e.target, e.currentTarget)) {
     e.preventDefault();
     focusGrid();
     return;
