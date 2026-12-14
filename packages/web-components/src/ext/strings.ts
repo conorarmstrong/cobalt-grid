@@ -18,14 +18,20 @@ const TEXT = {
   exportXlsx: 'Excel (.xlsx)',
   exportCsv: 'CSV (.csv)',
   popupLabel: 'Details',
-  filterBoxLabel: 'Ask in plain words',
-  filterBoxPlaceholder: 'Filter in plain words, such as "price over 100"',
-  voiceStart: 'Speak',
-  voiceStop: 'Stop listening',
+  voiceStart: 'Start voice input',
+  voiceStop: 'Stop voice input',
+  voiceListening: 'Listening',
   voiceUnavailable: 'Voice input is not available in this browser',
+  askLabel: 'Ask in plain words',
+  askPlaceholder: 'Describe a filter in plain words',
+  askRun: 'Apply',
+  askWorking: 'Working',
+  askApplied: 'Applied: {summary}',
+  askFailed: 'Could not apply that: {message}',
+  chatUndo: 'Undo',
 } as const;
 
 addDefaultLocale(TEXT as unknown as Partial<Record<LocaleKey, string>>);
 
 /** The words of a part, in the grid's language where a pack or `localeText` has them */
-export const tx = (cx: PartCx, key: keyof typeof TEXT): string => (cx.ctx.t as (key: string) => string)(key);
+export const tx = (cx: PartCx, key: keyof typeof TEXT, vars?: Record<string, string | number>): string => (cx.ctx.t as (key: string, vars?: Record<string, string | number>) => string)(key, vars);

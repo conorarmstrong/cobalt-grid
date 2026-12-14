@@ -131,6 +131,24 @@ describe('sortWorker with setSortOptions', () => {
   });
 });
 
+describe('sortWorker given to setSortOptions', () => {
+  it('starts using a worker that was not set with the grid, and stops when it is cleared', async () => {
+    const e = new GridEngine<Rec>(base());
+    e.registerPipelineHook(createEnterprisePipelineHook<Rec>());
+    const w = fakeWorker();
+    e.setSortOptions({ sortWorker: { worker: w.worker, minRows: 100, filter: true } });
+    e.setFilters([{ colKey: 'n', operator: 'gt', value: 60 }]);
+    await settle();
+    expect(w.log.some((m) => m.type === 'filter')).toBe(true);
+    const seen = w.log.length;
+    e.setSortOptions({ sortWorker: undefined });
+    e.setFilters([{ colKey: 'n', operator: 'gt', value: 70 }]);
+    await settle();
+    expect(w.log.length).toBe(seen);
+    expect(ids(e).length).toBeGreaterThan(0);
+  });
+});
+
 describe('sortWorker filtering while rows change', () => {
   it('does not show a removed row while the worker works on the new rows', async () => {
     const { e } = make();

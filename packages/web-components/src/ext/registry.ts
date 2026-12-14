@@ -28,6 +28,12 @@ export const PARTS: Record<string, PartDef> = {
     methods: ['showPopup', 'hidePopup'],
     load: () => import('./shell.js'),
   },
+  sort: { props: ['sortTypes', 'postSort', 'sortWorker'], load: () => import('./sort.js') },
+  voiceAsk: {
+    props: ['naturalLanguageFilter', 'aiSampleRows', 'enableVoiceInput'],
+    attrs: ['enable-voice-input'],
+    load: () => import('./voice-ask.js'),
+  },
   display: {
     props: ['renderFocusOutline'],
     attrs: ['always-show-scrollbars', 'scroll-axis-lock', 'hide-focus-outline', 'state-marks', 'tab-behavior'],

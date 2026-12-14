@@ -3087,11 +3087,11 @@ export class GridEngine<T = Record<string, unknown>> {
 
   /**
    * Changes the named sort types and the step after sorting, then sorts again. A setting left out
-   * goes back to none. Call it again after something `postSort` reads has changed.
+   * goes back to none, except `sortWorker`, which stays unless it is given. Call it again after something `postSort` reads has changed.
    */
-  public setSortOptions(options: { sortTypes?: GridOptions<T>['sortTypes']; postSort?: GridOptions<T>['postSort'] }): void {
-    // The worker is set with the grid, not here
-    this.#sortOptions = { ...options, sortWorker: this.#sortOptions.sortWorker };
+  public setSortOptions(options: { sortTypes?: GridOptions<T>['sortTypes']; postSort?: GridOptions<T>['postSort']; sortWorker?: GridOptions<T>['sortWorker'] }): void {
+    // The worker stays as it is unless it is given: it is mostly set with the grid
+    this.#sortOptions = { ...options, sortWorker: 'sortWorker' in options ? options.sortWorker : this.#sortOptions.sortWorker };
     this.#sortVer++;
     this.recompute(true);
   }
