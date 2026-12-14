@@ -319,7 +319,7 @@ export const FLAG_ATTRS = ['pagination', 'editable', 'zoomControl', 'rowSelectio
 /** Properties the element takes as values, not attributes. */
 export const VALUE_PROPS = ['columns', 'autoMergeColumns', 'serverSide', 'masterDetail', 'rowOptions', 'contextMenuItems', 'localeText', 'fileImport', 'onBeforeExport', 'onAfterExport', 'swipeActions', 'onRefresh'] as const;
 /** Properties of the element's lazy parts, passed on as they are. Each loads its part when it is first given a value. */
-export const PART_PROPS = ['conditionalFormats', 'colourScales', 'cellNotes', 'cellMerges', 'titleBar', 'popups', 'emptyAreaMenu', 'sortTypes', 'postSort', 'sortWorker', 'naturalLanguageFilter', 'aiSampleRows', 'enableVoiceInput', 'renderFocusOutline', 'rangeHighlights', 'rangeHandle', 'copyOutline', 'pasteMode', 'pasteKey', 'pasteSkipBlanks', 'bulkActions', 'previewChanges', 'clipboardJson'] as const;
+export const PART_PROPS = ['conditionalFormats', 'colourScales', 'cellNotes', 'cellMerges', 'titleBar', 'popups', 'emptyAreaMenu', 'sortTypes', 'postSort', 'sortWorker', 'naturalLanguageFilter', 'aiSampleRows', 'enableVoiceInput', 'renderFocusOutline', 'rangeHighlights', 'rangeHandle', 'copyOutline', 'pasteMode', 'pasteKey', 'pasteSkipBlanks', 'bulkActions', 'previewChanges', 'clipboardJson', 'namedRanges', 'validateFormula', 'formulaHelp', 'overlays', 'groupHeaders'] as const;
 /** `quickSearch` becomes `quick-search`. */
 export const kebab = (name: string) => name.replace(/[A-Z]/g, (c) => '-' + c.toLowerCase());
 /** The TAG the wrappers render. */

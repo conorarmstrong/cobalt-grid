@@ -1,3 +1,4 @@
+import { isFormulaError } from '../formula-error.js';
 import { colIndexToLetter, colLetterToIndex } from '../formula-refs.js';
 
 // Reading a formula while it is typed: which cells it names, whether a click may add one, and what
@@ -236,4 +237,14 @@ export function signatureArg(fn: string, arg: number): number {
   if (!sig || sig.length === 0) return -1;
   if (arg < sig.length) return arg;
   return sig[sig.length - 1] === '...' ? sig.length - 2 : -1;
+}
+
+/** A formula's result as short text. A list shows its first value and an ellipsis. */
+export function previewValueText(v: unknown): string {
+  if (isFormulaError(v)) return v.code;
+  if (Array.isArray(v)) return `${previewValueText(Array.isArray(v[0]) ? v[0][0] : v[0])} \u2026`;
+  if (v === undefined || v === null || typeof v === 'symbol') return '';
+  if (typeof v === 'number') return String(Number(v.toPrecision(12)));
+  if (v instanceof Date) return Number.isNaN(v.getTime()) ? '' : v.toLocaleString();
+  return String(v);
 }

@@ -123,6 +123,15 @@ describe('@cobalt-grid/preact', () => {
     expect(onNotes).toHaveBeenCalledWith({ n: 1 });
   });
 
+  it('passes the formula, overlay and group header options to the element', async () => {
+    const vals = { namedRanges: { S: 'A1:A2' }, validateFormula: () => undefined, overlays: [], groupHeaders: { menu: true } } as Record<string, unknown>;
+    const t = put({ columns, rows, ...vals, formulaHelp: true });
+    await ready();
+    const g = el(t) as unknown as GridEl & Record<string, unknown>;
+    for (const k of ['namedRanges', 'validateFormula', 'overlays', 'groupHeaders']) expect(g[k], k).toBe(vals[k]);
+    expect(g.formulaHelp).toBe(true);
+  });
+
   it('passes the XLSX, server and pdf options of exportAs to the element', async () => {
     const gridRef = createRef<CobaltGridHandle>();
     const before = vi.fn(() => false);

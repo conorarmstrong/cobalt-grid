@@ -48,5 +48,11 @@ export const PARTS: Record<string, PartDef> = {
     load: () => import('./selection.js'),
   },
   columnRules: { columns: true, load: () => import('./column-rules.js') },
+  formulas: {
+    props: ['namedRanges', 'validateFormula', 'formulaHelp'],
+    attrs: ['formula-help'],
+    load: () => import('./formulas.js'),
+  },
+  overlays: { props: ['overlays'], load: () => import('./overlays.js') },
   groupMenu: { props: ['groupHeaders'], load: () => import('./group-menu.js') },
 };

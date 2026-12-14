@@ -1,4 +1,4 @@
-import type { GridEngine, GridState } from '@cobalt-grid/core';
+import type { FormulaSheet, GridEngine, GridState } from '@cobalt-grid/core';
 import type { RenderFeature, ViewOptions } from '@cobalt-grid/dom/internal';
 import type { GridContext } from '../context.js';
 import type { EditController } from '../edit.js';
@@ -23,6 +23,10 @@ export interface PartBridge<T extends Record<string, unknown>> {
   undo(label: string, action: { undo(): void; redo(): void }): boolean;
   /** The editing code of the element, or null while it has not loaded */
   edit(): EditController<T> | null;
+  /** The formula sheet of the element, given the rows and the view the engine holds now */
+  sheet(): FormulaSheet<T>;
+  /** Draws every cell again, for a change that is not in the engine, such as the names of ranges */
+  refresh(): void;
 }
 
 /** The places a part may put an element of its own. */
@@ -48,6 +52,10 @@ export interface PartCx<T extends Record<string, unknown> = Record<string, unkno
   slot(name: PartSlot): HTMLElement;
   /** The editing code, which paste, fill and undo go through. Null until it has loaded, which is just after the grid is drawn. */
   edit(): EditController<T> | null;
+  /** The formula sheet, given the rows and the view the engine holds now. Formulas load apart from it, so it may not be able to work formulas out yet. */
+  sheet(): FormulaSheet<T>;
+  /** Draws every cell again, with its text worked out afresh */
+  refresh(): void;
   /** Takes keys in the grid before the grid does. Return true to say the key was used. Return 'skip' to keep the key from the grid and leave it to the browser. */
   key(fn: (event: KeyboardEvent) => boolean | 'skip' | void): void;
   css(css: string): void;
@@ -216,6 +224,8 @@ export function createPartHost<T extends Record<string, unknown>>(el: HTMLElemen
         return box;
       },
       edit: () => bridge.edit(),
+      sheet: () => bridge.sheet(),
+      refresh: () => bridge.refresh(),
       key(fn) {
         const on = (e: Event) => {
           const used = fn(e as KeyboardEvent);

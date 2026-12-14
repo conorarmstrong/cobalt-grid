@@ -132,6 +132,15 @@ describe('@cobalt-grid/svelte', () => {
     expect(onNotes).toHaveBeenCalledWith({ n: 1 });
   });
 
+  it('passes the formula, overlay and group header options to the element', async () => {
+    const vals = { namedRanges: { S: 'A1:A2' }, validateFormula: () => undefined, overlays: [], groupHeaders: { menu: true } } as Record<string, unknown>;
+    const { el: get } = put(CobaltGrid, { columns, rows, ...vals, formulaHelp: true });
+    await ready();
+    const el = get() as unknown as GridEl & Record<string, unknown>;
+    for (const k of ['namedRanges', 'validateFormula', 'overlays', 'groupHeaders']) expect(el[k], k).toBe(vals[k]);
+    expect(el.formulaHelp).toBe(true);
+  });
+
   it('passes the XLSX, server and pdf options of exportAs to the element', async () => {
     const before = vi.fn(() => false);
     const { app } = put(CobaltGrid, { columns, rows, onBeforeExport: before });

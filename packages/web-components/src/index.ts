@@ -112,7 +112,7 @@ export type { CellRendererParams, ElementColumn, DetailRenderer } from './render
 import type { CellRendererParams, DetailRenderer, EditingState } from './renderers.js';
 export type { CorePart };
 export type { PartAttrs, PartMethods, PartProps } from './ext/types.js';
-export type { ElementBulkAction, ElementBulkActionName, ElementGroupHeaderParams, ElementGroupHeaders } from './ext/types.js';
+export type { ElementBulkAction, ElementBulkActionName, ElementGroupHeaderParams, ElementGroupHeaders, ElementOverlay, ElementOverlayAnchor, ElementValidateFormulaParams } from './ext/types.js';
 export type { PasteMode, RangeHighlight } from '@cobalt-grid/dom/selection-tools';
 export type { CellNotesChangeDetail, ElementEmptyAreaMenu, ElementFocusOutlineParams, ElementPopups, ElementTitleBar, MergeChangeDetail, PopupContent } from './ext/types.js';
 
@@ -244,7 +244,7 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
     if (this.#ph) return this.#ph.ask(name, args);
     return hostPart.load().then((m) => {
       if (!m) return void this.#notify(this.#ctx.t('loadFailed'));
-      this.#ph ??= m.createPartHost(this as never, { ctx: this.#ctx, paint: () => this.#paint(), notify: (text) => this.#notify(text), css: (css) => this.#addCss(css), undo: (label, action) => !!this.edit && (this.edit.history.pushAction(label, action), this.#ui?.sync(), true), edit: () => this.edit, feat: (f) => { this.#features = [...this.#features, f as never]; this.#view?.update({ features: this.#features }); } });
+      this.#ph ??= m.createPartHost(this as never, { ctx: this.#ctx, paint: () => this.#paint(), notify: (text) => this.#notify(text), css: (css) => this.#addCss(css), undo: (label, action) => !!this.edit && (this.edit.history.pushAction(label, action), this.#ui?.sync(), true), edit: () => this.edit, sheet: () => (this.#syncSheet(), this.#sheet), refresh: () => (this.#view?.invalidate(Dirty.DATA | Dirty.OPTIONS), this.#paint()), feat: (f) => { this.#features = [...this.#features, f as never]; this.#view?.update({ features: this.#features }); } });
       return this.#ph.ask(name, args);
     });
   }
@@ -934,6 +934,10 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
   declare public previewChanges: PartProps<T>['previewChanges'];
   declare public clipboardJson: PartProps<T>['clipboardJson'];
   declare public groupHeaders: PartProps<T>['groupHeaders'];
+  declare public overlays: PartProps<T>['overlays'];
+  declare public namedRanges: PartProps<T>['namedRanges'];
+  declare public validateFormula: PartProps<T>['validateFormula'];
+  declare public formulaHelp: PartProps<T>['formulaHelp'];
   declare public addRangeHighlight: PartMethods['addRangeHighlight'];
   declare public removeRangeHighlight: PartMethods['removeRangeHighlight'];
   declare public clearRangeHighlights: PartMethods['clearRangeHighlights'];

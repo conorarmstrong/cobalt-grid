@@ -326,7 +326,7 @@ const accept = () => true;
 const ELEMENT_METHODS = ['exportJSONL', 'exportArrow', 'exportParquet', 'exportXML2003', 'exportInBackground', 'exportAs', 'print', 'importFile', 'showPopup', 'hidePopup', 'addRangeHighlight', 'removeRangeHighlight', 'clearRangeHighlights'] as const;
 
 /** Properties of the element's lazy parts, passed on as they are. Each loads its part when it is first given a value. */
-const PART_PROPS = ['conditionalFormats', 'colourScales', 'cellNotes', 'cellMerges', 'titleBar', 'popups', 'emptyAreaMenu', 'sortTypes', 'postSort', 'sortWorker', 'naturalLanguageFilter', 'aiSampleRows', 'enableVoiceInput', 'renderFocusOutline', 'rangeHighlights', 'rangeHandle', 'copyOutline', 'pasteMode', 'pasteKey', 'pasteSkipBlanks', 'bulkActions', 'previewChanges', 'clipboardJson'] as const;
+const PART_PROPS = ['conditionalFormats', 'colourScales', 'cellNotes', 'cellMerges', 'titleBar', 'popups', 'emptyAreaMenu', 'sortTypes', 'postSort', 'sortWorker', 'naturalLanguageFilter', 'aiSampleRows', 'enableVoiceInput', 'renderFocusOutline', 'rangeHighlights', 'rangeHandle', 'copyOutline', 'pasteMode', 'pasteKey', 'pasteSkipBlanks', 'bulkActions', 'previewChanges', 'clipboardJson', 'namedRanges', 'validateFormula', 'formulaHelp', 'overlays', 'groupHeaders'] as const;
 /** The same props as Vue declares them: any type, no default */
 const partProp = <K extends (typeof PART_PROPS)[number]>() => ({ type: null as unknown as PropType<PartProps<Data>[K]>, default: undefined });
 
@@ -465,6 +465,16 @@ export const CobaltGrid = defineComponent({
     previewChanges: { type: Boolean, default: undefined },
     /** Copy and cut put JSON records on the clipboard, and paste reads them. */
     clipboardJson: { type: Boolean, default: undefined },
+    /** Names for ranges, such as { Sales: "B2:B10" }. */
+    namedRanges: partProp<'namedRanges'>(),
+    /** Asked about each typed or pasted formula. Return a message or false to refuse it. */
+    validateFormula: partProp<'validateFormula'>(),
+    /** Help while a formula is typed, and a check that it can be read. */
+    formulaHelp: { type: Boolean, default: undefined },
+    /** Your own content fixed to cells, ranges and column headers. */
+    overlays: partProp<'overlays'>(),
+    /** The menu of a right click on a group header. */
+    groupHeaders: partProp<'groupHeaders'>(),
     /** Offers Add note, Edit note and Delete note in the cell menu, and Shift+F2 on the active cell. */
     enableCellNotes: Boolean,
     /** Offers Merge cells and Unmerge cells in the cell menu. */

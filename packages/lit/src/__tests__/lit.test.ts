@@ -118,6 +118,22 @@ describe('@cobalt-grid/lit', () => {
     await vi.waitFor(() => expect(grid.shadowRoot!.querySelectorAll('.cg-mark-h').length).toBe(1));
   });
 
+  it('takes the formula, overlay and group header options as properties', async () => {
+    await defineCobaltGrid();
+    const target = document.createElement('div');
+    document.body.append(target);
+    const overlays: never[] = [];
+    const groupHeaders = { menu: true };
+    const validateFormula = () => undefined;
+    render(html`<cobalt-grid .columns=${[{ key: 'name', title: 'Name' }]} .rows=${rows} .namedRanges=${{ S: 'A1:A2' }} .validateFormula=${validateFormula} .formulaHelp=${true} .overlays=${overlays} .groupHeaders=${groupHeaders}></cobalt-grid>`, target);
+    const grid = target.querySelector('cobalt-grid')!;
+    expect(grid.namedRanges).toEqual({ S: 'A1:A2' });
+    expect(grid.validateFormula).toBe(validateFormula);
+    expect(grid.formulaHelp).toBe(true);
+    expect(grid.overlays).toBe(overlays);
+    expect(grid.groupHeaders).toBe(groupHeaders);
+  });
+
   it('types the XLSX, server and pdf options of exportAs', async () => {
     await defineCobaltGrid();
     const target = document.createElement('div');

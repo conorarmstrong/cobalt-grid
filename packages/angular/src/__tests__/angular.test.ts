@@ -125,10 +125,19 @@ class HostComponent {
       [previewChanges]="true"
       [clipboardJson]="true"
       [bulkActions]="true"
+      [namedRanges]="names"
+      [validateFormula]="check"
+      [formulaHelp]="true"
+      [overlays]="overlays"
+      [groupHeaders]="groupHeaders"
     />
   `,
 })
 class ToolsHost {
+  names = { S: 'A1:A2' };
+  check = () => undefined;
+  overlays: never[] = [];
+  groupHeaders = { menu: true };
   columns = columns;
   data = rows;
   highlights = [{ id: 'a', range: { start: { rowIndex: 0, colIndex: 0 }, end: { rowIndex: 1, colIndex: 0 } }, color: 'red' }];
@@ -220,6 +229,11 @@ describe('@cobalt-grid/angular', () => {
     const host = fixture.componentInstance;
     for (const [k, v] of Object.entries({ rangeHandle: true, copyOutline: true, pasteMode: 'insert', pasteKey: 'name', pasteSkipBlanks: true, previewChanges: true, clipboardJson: true, bulkActions: true })) expect(el[k], k).toBe(v);
     expect(el.rangeHighlights).toBe(host.highlights);
+    expect(el.namedRanges).toBe(host.names);
+    expect(el.validateFormula).toBe(host.check);
+    expect(el.formulaHelp).toBe(true);
+    expect(el.overlays).toBe(host.overlays);
+    expect(el.groupHeaders).toBe(host.groupHeaders);
     await vi.waitFor(() => expect(el.shadowRoot!.querySelectorAll('.cg-mark-h').length).toBe(2));
     await host.grid.addRangeHighlight({ id: 'b', range: { start: { rowIndex: 0, colIndex: 1 }, end: { rowIndex: 0, colIndex: 1 } }, color: 'blue' });
     await vi.waitFor(() => expect(el.shadowRoot!.querySelectorAll('.cg-mark-h').length).toBe(3));

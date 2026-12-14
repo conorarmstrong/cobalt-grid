@@ -217,6 +217,16 @@ export class CobaltGridComponent implements AfterViewInit, OnChanges, OnDestroy 
   @Input() previewChanges: PartProps<Data>['previewChanges'];
   /** Copy and cut put JSON records on the clipboard, and paste reads them. */
   @Input() clipboardJson: PartProps<Data>['clipboardJson'];
+  /** Names for ranges, such as { Sales: "B2:B10" }. */
+  @Input() namedRanges: PartProps<Data>['namedRanges'];
+  /** Asked about each typed or pasted formula. Return a message or false to refuse it. */
+  @Input() validateFormula: PartProps<Data>['validateFormula'];
+  /** Help while a formula is typed, and a check that it can be read. */
+  @Input() formulaHelp: PartProps<Data>['formulaHelp'];
+  /** Your own content fixed to cells, ranges and column headers. */
+  @Input() overlays: PartProps<Data>['overlays'];
+  /** The menu of a right click on a group header. */
+  @Input() groupHeaders: PartProps<Data>['groupHeaders'];
   /** Offers Add note, Edit note and Delete note in the cell menu, and Shift+F2 on the active cell. */
   @Input({ transform: booleanAttribute }) enableCellNotes = false;
   /** Offers Merge cells and Unmerge cells in the cell menu. */

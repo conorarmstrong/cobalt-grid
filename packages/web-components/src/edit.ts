@@ -74,6 +74,8 @@ export interface EditHooks {
   paste?: (text: string, rect: { r0: number; c0: number; r1: number; c1: number }) => boolean;
   /** Gets the cells a fill would change and a function that writes them. Returns true when it keeps the fill. */
   fill?: (changes: PreviewChange[], apply: () => void) => boolean;
+  /** Checks typed formula text. Returns why it is refused, or null. A refused formula is not stored and the reason is shown. */
+  validate?: (text: string, row: GridRow<Record<string, unknown>>, col: ColumnDef<Record<string, unknown>>) => string | null;
 }
 
 /** What the controller needs from the element. */
@@ -123,12 +125,26 @@ export class EditController<T extends Record<string, unknown>> {
     this.#session = {
       engine: host.engine,
       bind: (value) => host.bind(value),
-      gate: (edits, source) =>
-        applyChangeGate<T, (typeof edits)[number]>(edits, source, {
+      gate: (edits, source) => {
+        const gated = applyChangeGate<T, (typeof edits)[number]>(edits, source, {
           readOnly: host.engine.getState().readOnly,
           unreadable: () => '',
           shown: (_row, _col, stored) => stored,
-        }),
+        });
+        const check = this.hooks.validate;
+        if (!check || source === 'undo' || source === 'redo') return gated;
+        // A formula that is refused is held back, and the reason is shown
+        const accepted: typeof gated.accepted = [];
+        for (const e of gated.accepted) {
+          const message = typeof e.value === 'string' && e.value.startsWith('=') && e.col.formulas !== false ? check(e.value, e.row as never, e.col as never) : null;
+          if (message === null) accepted.push(e);
+          else {
+            gated.invalid.push({ edit: e, message });
+            host.notify(message);
+          }
+        }
+        return { ...gated, accepted };
+      },
       mode: () => undefined,
       formulas: true,
       wrote: ({ label, source, mutations, audit }) => {

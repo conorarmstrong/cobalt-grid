@@ -89,6 +89,34 @@ export interface ElementGroupHeaders {
   menu?: boolean | ((params: ElementGroupHeaderParams, defaults: MenuEntry[]) => MenuEntry[]);
 }
 
+/** What `validateFormula` is asked about. */
+export interface ElementValidateFormulaParams<T extends Record<string, unknown> = Record<string, unknown>> {
+  /** The typed text, starting with `=`, with references as typed (`A1`) */
+  formula: string;
+  row: GridRow<T>;
+  column: ColumnDef<T>;
+}
+
+/** What an overlay is fixed to. */
+export type ElementOverlayAnchor =
+  | { type: 'cell'; rowId: GridRow['id']; colKey: string }
+  | { type: 'range'; from: { rowId: GridRow['id']; colKey: string }; to: { rowId: GridRow['id']; colKey: string } }
+  | { type: 'header'; colKey: string };
+
+/** Your own content fixed to a cell, a range or a column header. It follows the anchor as the grid scrolls, sorts, filters, resizes and moves columns, and is not drawn while the anchor is not. */
+export interface ElementOverlay {
+  /** Names the overlay */
+  id: string;
+  anchor: ElementOverlayAnchor;
+  /** A node or text. A function gets the size of the anchor and is called again when that changes. */
+  content: Node | string | null | ((box: { width: number; height: number }) => Node | string | null);
+  /** `'cover'` (default) fills the anchor. `'below'` and `'above'` sit against its edge, at its start, at least as wide as it. */
+  placement?: 'cover' | 'below' | 'above';
+  className?: string;
+  /** Extra style for the box that holds the content. Its position and size are set by the grid. */
+  style?: Partial<CSSStyleDeclaration>;
+}
+
 /** A button of the bulk bar. */
 export interface ElementBulkAction<T extends Record<string, unknown> = Record<string, unknown>> {
   key: string;
@@ -142,6 +170,14 @@ export interface PartProps<T extends Record<string, unknown> = Record<string, un
   bulkActions: boolean | readonly (ElementBulkActionName | ElementBulkAction<T>)[] | undefined;
   /** Holds a paste or fill in a list of the cells it would change, until the user confirms. */
   previewChanges: boolean | undefined;
+  /** Names for ranges, such as `{ Sales: 'B2:B10' }`, so a formula can say `=SUM(Sales)`. Each range is `A1` text read against the grid as it is when this is set. */
+  namedRanges: Record<string, string> | undefined;
+  /** Asked about each typed or pasted formula. Return a message, or `false`, to refuse it. Anything else lets it through. */
+  validateFormula: ((params: ElementValidateFormulaParams<T>) => string | false | null | void) | undefined;
+  /** Help while a formula is typed: function and range names to pick from, the arguments of the function the caret is in, the result of the formula, boxes round the cells it names, and a click on a cell to put it in. A formula that cannot be read is refused. */
+  formulaHelp: boolean | undefined;
+  /** Your own content fixed to cells, ranges and column headers, following them as the grid scrolls. */
+  overlays: ElementOverlay[] | undefined;
   /** Group header behaviour: the menu of a right click on a group header. */
   groupHeaders: ElementGroupHeaders | undefined;
   /** Copy and cut put a JSON array of records on the clipboard, and paste reads one. */

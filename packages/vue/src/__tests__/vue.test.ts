@@ -382,6 +382,16 @@ describe('@cobalt-grid/vue v-model, props and events', () => {
     w.unmount();
   });
 
+  it('passes the formula, overlay and group header options to the element', async () => {
+    const vals = { namedRanges: { S: 'A1:A2' }, validateFormula: () => undefined, overlays: [], groupHeaders: { menu: true } } as Record<string, unknown>;
+    const w = mount(CobaltGrid, { props: { columns, rows, ...vals, formulaHelp: true }, attachTo: document.body });
+    await ready();
+    const el = w.element as GridEl & Record<string, unknown>;
+    for (const k of ['namedRanges', 'validateFormula', 'overlays', 'groupHeaders']) expect(el[k], k).toBe(vals[k]);
+    expect(el.formulaHelp).toBe(true);
+    w.unmount();
+  });
+
   it('passes the XLSX, server and pdf options of exportAs to the element', async () => {
     const handle = ref<CobaltGridHandle | null>(null);
     const before = vi.fn(() => false);
