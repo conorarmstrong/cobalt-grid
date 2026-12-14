@@ -35,6 +35,9 @@ export function attachColumnDragActions<T>({ root, engine, dragToPin, dragToHide
   let last: { x: number; y: number } | null = null;
   let outside = false;
   let escaped = false;
+  // The page is taking the dragged header, so a drop gives a drop event and Escape gives none
+  let taking = false;
+  let dropped = false;
   let shown: 'start' | 'end' | null = null;
 
   const viewport = () => root.querySelector<HTMLElement>('.cg-viewport') ?? root;
@@ -56,11 +59,15 @@ export function attachColumnDragActions<T>({ root, engine, dragToPin, dragToHide
     last = null;
     outside = false;
     escaped = false;
+    taking = false;
+    dropped = false;
     mark(null);
   };
 
   const onStart = (e: Event) => {
     escaped = false;
+    taking = false;
+    dropped = false;
     const cell = e.target instanceof Element ? e.target.closest<HTMLElement>('.cg-header-cell[data-col-key]') : null;
     key = cell && root.contains(cell) ? (cell.dataset.colKey ?? null) : null;
     const col = key ? engine.getState().columns.find((c) => c.key === key) : undefined;
@@ -89,6 +96,7 @@ export function attachColumnDragActions<T>({ root, engine, dragToPin, dragToHide
     const d = e as DragEvent;
     last = { x: d.clientX, y: d.clientY };
     outside = false;
+    taking = false;
     if (!key || !dragToPin || !root.contains(e.target as Node)) {
       mark(null);
       return;
@@ -102,6 +110,21 @@ export function attachColumnDragActions<T>({ root, engine, dragToPin, dragToHide
       e.stopPropagation();
       if (d.dataTransfer) d.dataTransfer.dropEffect = 'move';
     }
+  };
+  // Browsers give a drag no key event, and a drag dropped on nothing and one cancelled with Escape both end with the effect 'none'.
+  // So a header held outside the grid is taken by the page: a drop then gives a drop event, and an end with none and no drop was a cancel.
+  const outsideRoot = (e: Event) => !e.composedPath().includes(root);
+  const onPageOver = (e: Event) => {
+    if (!key || !dragToHide || e.defaultPrevented || !outsideRoot(e)) return;
+    e.preventDefault();
+    taking = true;
+    const dt = (e as DragEvent).dataTransfer;
+    if (dt) dt.dropEffect = 'move';
+  };
+  const onPageDrop = (e: Event) => {
+    if (!key || !taking || e.defaultPrevented || !outsideRoot(e)) return;
+    e.preventDefault();
+    dropped = true;
   };
   const onDrop = (e: Event) => {
     const d = e as DragEvent;
@@ -126,8 +149,9 @@ export function attachColumnDragActions<T>({ root, engine, dragToPin, dragToHide
   const onEnd = (e: Event) => {
     const d = e as DragEvent;
     const wasKey = key;
-    const cancelled = escaped;
-    const nowhere = d.dataTransfer?.dropEffect === 'none';
+    // Leaving the window ends the page's taking, so a cancel there cannot be told from a drop on the desktop and counts as a drop
+    const cancelled = escaped || (taking && !dropped && !outside);
+    const nowhere = d.dataTransfer?.dropEffect === 'none' || dropped;
     const r = root.getBoundingClientRect();
     // Firefox puts 0 in clientX on dragend and a position that is not the pointer's in clientY, so the last dragover stands in
     const at = typeof d.clientX === 'number' && d.clientX !== 0 && d.clientY !== 0 ? { x: d.clientX, y: d.clientY } : last;
@@ -149,6 +173,8 @@ export function attachColumnDragActions<T>({ root, engine, dragToPin, dragToHide
   on.addEventListener('dragend', onEnd, true);
   on.addEventListener('keydown', onKey, true);
   root.addEventListener('drop', onDrop, true);
+  doc.addEventListener('dragover', onPageOver);
+  doc.addEventListener('drop', onPageDrop);
   return () => {
     on.removeEventListener('dragstart', onStart, true);
     on.removeEventListener('dragover', onOver, true);
@@ -156,6 +182,8 @@ export function attachColumnDragActions<T>({ root, engine, dragToPin, dragToHide
     on.removeEventListener('dragend', onEnd, true);
     on.removeEventListener('keydown', onKey, true);
     root.removeEventListener('drop', onDrop, true);
+    doc.removeEventListener('dragover', onPageOver);
+    doc.removeEventListener('drop', onPageDrop);
     reset();
   };
 }
