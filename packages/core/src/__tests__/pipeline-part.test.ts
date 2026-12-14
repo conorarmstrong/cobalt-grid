@@ -95,8 +95,6 @@ describe('the filter and sort part', () => {
   it('holds rows in order while editing, once the part has loaded', async () => {
     const { GridEngine, names, preload } = await fresh();
     await preload('pipeline');
-    const { orderPart } = await import('../internal/lazy-parts.js');
-    await orderPart.load();
     const e = new GridEngine<Rec>({ columns, rows: data, sortModel: [{ colKey: 'n', direction: 'asc' }], deferReordering: true });
     expect(names(e)).toEqual(['a', 'b', 'c']);
     e.updateCell(e.getState().rawRows.find((r) => (r.data as Rec).name === 'a')!.id, 'n', 9);
@@ -104,6 +102,17 @@ describe('the filter and sort part', () => {
     expect(names(e)).toEqual(['a', 'b', 'c']);
     e.refreshOrder();
     expect(names(e)).toEqual(['b', 'c', 'a']);
+  });
+
+  it('holds an edited row in the same turn the editor opens, with nothing left to load', async () => {
+    const { GridEngine, names, preload } = await fresh();
+    await preload('pipeline');
+    const e = new GridEngine<Rec>({ columns, rows: data, sortModel: [{ colKey: 'n', direction: 'asc' }] });
+    const a = e.getState().rawRows.find((r) => (r.data as Rec).name === 'a')!.id;
+    e.setEditingCell({ rowId: a, colKey: 'n' });
+    e.updateCell(a, 'n', 9);
+    expect(names(e)).toEqual(['a', 'b', 'c']);
+    expect(e.getState().reorderHeld).toBe(true);
   });
 
   it('gives empty facet counts before the part, then the real ones', async () => {

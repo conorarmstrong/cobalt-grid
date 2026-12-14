@@ -91,9 +91,6 @@ export const pipelinePart = createLazyPart('pipeline', () => import('../pipeline
 /** Reading column types from the rows, for a grid that was given no columns. */
 export const inferPart = createLazyPart('infer', () => import('../infer-types.js'));
 
-/** Holding rows in place while a cell is edited, or until the order is refreshed. Not a `CorePart` name. */
-export const orderPart = createLazyPart('order', () => import('../deferred-order.js'));
-
 /** The queue that batches `queueTransaction` calls. Not a `CorePart` name. */
 export const queuePart = createLazyPart('queue', () => import('../transaction-queue.js'));
 

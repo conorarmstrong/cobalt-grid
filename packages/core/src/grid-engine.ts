@@ -21,7 +21,7 @@ import { isMultiSortGesture, limitSortColumns, type MultiSortKey, type SortGestu
 import { fitWidths } from './column-fit.js';
 import type { FilterFacets } from './filter-facets.js';
 import { planRowMoves, replayRowMoves } from './internal/row-order.js';
-import type { OrderHold } from './deferred-order.js';
+import { createHold, heldRows, holdIsCurrent, type OrderHold } from './deferred-order.js';
 import {
   changeKey,
   emptyPendingChanges,
@@ -40,7 +40,7 @@ import {
 import type { EnterpriseLabels, ServerSideRowModel } from './enterprise-engine.js';
 import type { ServerHost } from './server-engine.js';
 import { querySignature } from './server-total.js';
-import { columnEditsPart, enterprisePart, inferPart, orderPart, pipelinePart, queuePart } from './internal/lazy-parts.js';
+import { columnEditsPart, enterprisePart, inferPart, pipelinePart, queuePart } from './internal/lazy-parts.js';
 
 import type { ServerFetchOptions, ServerFetchResult } from './server-export.js';
 import { PIVOT_GROUP_PREFIX } from './pivot-prefix.js';
@@ -408,7 +408,6 @@ export class GridEngine<T = Record<string, unknown>> {
     this.#strictRowKeys = options.strictRowKeys ?? false;
     this.#trackData = options.trackDataMutations === true;
     this.#deferReordering = options.deferReordering ?? false;
-    if (this.#deferReordering) orderPart.request();
     this.#sortOptions = options;
     this.#holdRowsWhileEditing = options.holdRowsWhileEditing ?? true;
 
@@ -1695,8 +1694,7 @@ export class GridEngine<T = Record<string, unknown>> {
     const h = this.#held;
     if (!h) return null;
     const s = this.#state;
-    // A hold only exists once the code that makes it has loaded
-    if (!orderPart.get()?.holdIsCurrent(h, s) || (!this.#deferReordering && !s.editingCell)) {
+    if (!holdIsCurrent(h, s) || (!this.#deferReordering && !s.editingCell)) {
       this.#held = null;
       return null;
     }
@@ -1712,14 +1710,8 @@ export class GridEngine<T = Record<string, unknown>> {
     if (this.#ssrm || this.#pipelineWaiting()) return;
     if (!this.#held) {
       if (!this.#deferReordering && !(this.#holdRowsWhileEditing && this.#state.editingCell)) return;
-      // The code that holds rows loads when an edit starts, or when `deferReordering` is on. A change before it has arrived is not held.
-      const order = orderPart.get();
-      if (!order) {
-        orderPart.request();
-        return;
-      }
       const s = this.#state;
-      this.#held = order.createHold(this.#runFilterSort().sorted, s.rawRows, s);
+      this.#held = createHold(this.#runFilterSort().sorted, s.rawRows, s);
     }
     for (const id of ids) this.#held.changed.add(id);
   }
@@ -1738,8 +1730,7 @@ export class GridEngine<T = Record<string, unknown>> {
   public setDeferReordering(on: boolean): void {
     if (this.#deferReordering === on) return;
     this.#deferReordering = on;
-    if (on) orderPart.request();
-    else this.refreshOrder();
+    if (!on) this.refreshOrder();
   }
 
   #recomputeRows(): void {
@@ -1762,7 +1753,7 @@ export class GridEngine<T = Record<string, unknown>> {
     if (hold) {
       // The held view is built apart from the memoised stages and never writes to them
       const sortModel = s.sortModel;
-      sorted = filtered = orderPart.get()!.heldRows(
+      sorted = filtered = heldRows(
         hold,
         s.rawRows,
         this.#getRowIndexMap(),
@@ -3671,8 +3662,6 @@ export class GridEngine<T = Record<string, unknown>> {
 
   public setEditingCell(address: CellAddress | null): void {
     const prev = this.#state.editingCell;
-    // An edit can hold rows in place, which is code that loads with the first edit
-    if (address) orderPart.request();
     this.#state.editingCell = address ? this.#fill(address) : null;
     const next = this.#state.editingCell;
     if (prev && prev.rowId !== undefined && prev.colKey !== undefined && (!next || next.rowId !== prev.rowId || next.colKey !== prev.colKey)) {
