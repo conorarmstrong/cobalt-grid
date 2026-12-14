@@ -238,7 +238,7 @@ Formulas, Excel and PDF export, menus, charts and the searchable drop-down edito
 | `apiRef` | `React.MutableRefObject<CobaltGridApi<T> \| null>` | none | Receives the API object. |
 | `onCellValueChanged` | `(changes: CellMutation[], source: CellChangeSource) => void` | none | After an edit, paste, fill, clear, undo or redo. `source` is a `CellChangeSource`: `'edit'`, `'formulaBar'`, `'toggle'`, `'paste'`, `'cut'`, `'clear'`, `'fill'`, `'undo'`, `'redo'`, `'rowEdit'`, `'revert'`, `'drag'`, `'api'`, `'cascade'` or `'spread'`. It is the same value `onBeforeCellChange` was given. |
 | `onSelectedRowIdsChange` | `(selectedRowIds: RowId[]) => void` | none | When the checkbox row selection changes. Not called on mount. Controlled with `selectedRowIds`. |
-| `onRowClicked` | `(row: GridRow<T>, rowIndex: number) => void` | none | On mouse down with the primary button on a body cell. |
+| `onRowClicked` | `(row: GridRow<T>, rowIndex: number) => void` | none | When the primary button is let go after a press on a body cell, so it is a click. A press that becomes a drag, such as a row drag with `rowDragEntireRow`, does not fire it, and nor does a press that is only a right click. The cell is still selected on the press itself. Before 2.2 this fired on mouse down. |
 | `onRowDoubleClicked` | `(row: GridRow<T>, rowIndex: number) => void` | none | On double click of a body cell. |
 | `onRowsChanged` | `(event: RowsChangedEvent<T>) => void` | none | After rows are added, removed, moved or re-keyed, whatever the cause: the engine API, a transaction, or a row drag (source `'drag'`). Cell edits are not reported here. See [Row keys and row events](#row-keys-and-row-events). |
 | `onPasteResult` | `(result: PasteResult) => void` | none | After a paste, with `{ applied, skipped, unparsed }` counts of cells, `rowsAdded` when `pasteAddsRows` added rows and `refused` when it could not. See [Paste, notices and lost data](#paste-notices-and-lost-data). |
@@ -4687,7 +4687,7 @@ All events bubble and are composed, so they cross the shadow boundary. Events th
 | `cobalt-page-change` | `{ pageIndex, pageSize, pageCount }` | The page or the page size changes. |
 | `cobalt-selection-change` | `{ activeCell, ranges }` | The active cell or the selected ranges change. `ranges` is `CellRange[]`. |
 | `cobalt-column-change` | `{ change, colKey? }` | `change` is `'width'`, `'pin'`, `'visibility'` or `'order'`. `colKey` names the first column that changed, when there is one. |
-| `cobalt-row-click` | `{ rowId, row, rowIndex }` | A row is clicked. `row` is the record. |
+| `cobalt-row-click` | `{ rowId, row, rowIndex }` | A row is clicked. `row` is the record. A press that becomes a drag sends no click. |
 | `cobalt-row-dblclick` | `{ rowId, row, rowIndex }` | A row is double-clicked. |
 | `cobalt-cell-click` | `{ rowId, rowIndex, colKey, colIndex, value }` | A cell is clicked. The indexes are positions in the visible rows and columns. |
 | `cobalt-cell-edit` | `{ rowId, colKey, value }` | An edit is committed. |

@@ -2718,7 +2718,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
     if (!inputPart.get()) window.addEventListener('mouseup', up, { once: true });
     whenInputLoaded(e, (part, press) => {
       window.removeEventListener('mouseup', up);
-      part.handleMouseDown(mouseContext(), press);
+      part.handleMouseDown(mouseContext(), press, released);
       if (released && dragMode.current) endDrag();
     });
   };
