@@ -958,3 +958,22 @@ describe('the filter and sort code and the column reader', () => {
     expect(core.inferPart.preloaded()).toBe(true);
   });
 });
+
+describe('rows that wait for the filter and sort code', () => {
+  it('show as they are with no loading overlay, then sorted', async () => {
+    const { React, core, lib, host, root } = await fresh(false);
+    const many = [{ id: 1, a: 3 }, { id: 2, a: 1 }, { id: 3, a: 2 }];
+    const cols = [{ key: 'a', title: 'A', dataType: 'number' as const }];
+    const first = () => host.querySelector('.cg-body [role="gridcell"]')?.textContent;
+    await React.act(async () =>
+      root.render(<lib.CobaltGrid rows={many} columns={cols} getRowId={(r: { id: number }) => r.id} sortModel={[{ colKey: 'a', direction: 'asc' }]} />)
+    );
+    expect(core.pipelinePart.status()).not.toBe('ready');
+    expect(first()).toBe('3');
+    expect(host.querySelector('.cg-overlay-loading')).toBeNull();
+    await React.act(async () => {
+      await core.pipelinePart.load();
+    });
+    expect(first()).toBe('1');
+  });
+});

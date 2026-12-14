@@ -41,7 +41,7 @@ describe('the filter and sort part', () => {
   it('shows a sort in the first state as pending, then sorted once the part has loaded', async () => {
     const { GridEngine, pipelinePart, names, arrived } = await fresh();
     const e = new GridEngine<Rec>({ columns, rows: data, sortModel: [{ colKey: 'name', direction: 'asc' }] });
-    expect(e.getState().visibleRows).toEqual([]);
+    expect(names(e)).toEqual(['c', 'a', 'b']);
     expect(e.isLoadingParts()).toBe(true);
     await arrived();
     expect(pipelinePart.get()).toBeDefined();
@@ -63,8 +63,8 @@ describe('the filter and sort part', () => {
     const seen: number[] = [];
     e.subscribe((s) => seen.push(s.visibleRows.length));
     e.setFilters([{ colKey: 'name', operator: 'equals', value: 'b' }]);
-    // The state read right after the call is pending: no rows, and the grid says it is loading
-    expect(e.getState().visibleRows).toEqual([]);
+    // The state read right after the call is pending: the rows as they are, and the grid says it is loading
+    expect(names(e)).toEqual(['c', 'a', 'b']);
     expect(e.isLoadingParts()).toBe(true);
     await arrived();
     expect(names(e)).toEqual(['b']);
@@ -75,7 +75,7 @@ describe('the filter and sort part', () => {
     const { GridEngine, names, arrived } = await fresh();
     const e = new GridEngine<Rec>({ columns, rows: data });
     e.setQuickSearch('a');
-    expect(e.getState().visibleRows).toEqual([]);
+    expect(names(e)).toEqual(['c', 'a', 'b']);
     await arrived();
     expect(names(e)).toEqual(['a']);
     e.setQuickSearch('');
@@ -87,7 +87,7 @@ describe('the filter and sort part', () => {
     const e = new GridEngine<Rec>({ columns, rows: data, deferReordering: true });
     e.setSortModel([{ colKey: 'n', direction: 'asc' }]);
     e.updateCell(e.getState().rawRows[0]!.id, 'n', 0);
-    expect(e.getState().visibleRows).toEqual([]);
+    expect(names(e)).toEqual(['c', 'a', 'b']);
     await arrived();
     expect(names(e)).toEqual(['c', 'a', 'b']);
   });
@@ -160,7 +160,7 @@ describe('the filter and sort part', () => {
     const { GridEngine, pipelinePart, names } = await fresh();
     const e = new GridEngine<Rec>({ columns, rows: data, sortModel: [{ colKey: 'name', direction: 'asc' }] });
     await vi.waitFor(() => expect(pipelinePart.status()).toBe('failed'));
-    expect(e.getState().visibleRows).toEqual([]);
+    expect(names(e)).toEqual(['c', 'a', 'b']);
     ok = true;
     e.setSortModel([{ colKey: 'name', direction: 'desc' }]);
     await vi.waitFor(() => expect(names(e)).toEqual(['c', 'b', 'a']));

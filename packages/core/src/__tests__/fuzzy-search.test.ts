@@ -75,7 +75,9 @@ describe('fuzzy quick search', () => {
   it('is exact until its code has loaded, then filters again', async () => {
     vi.resetModules();
     const fresh = await import('../grid-engine.js');
-    const part = (await import('../internal/lazy-parts.js')).enterprisePart;
+    const lazy = await import('../internal/lazy-parts.js');
+    const part = lazy.enterprisePart;
+    await lazy.pipelinePart.load();
     expect(part.get()).toBeUndefined();
     const engine = new fresh.GridEngine<R>({ columns: cols, rows: rows.map((r) => r.data), searchOptions: fuzzy, getRowId: (d) => d.name as string });
     engine.setQuickSearch('alexandar');

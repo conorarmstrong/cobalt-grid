@@ -98,6 +98,15 @@ function holdsFormula<T>(state: GridState<T>): boolean {
  */
 export async function exportAs<T>(host: { current: ExportHost<T> }, format: ExportFormat, options: ExportOptions): Promise<void> {
   const { engine, showNotice, dismissNotice, t } = host.current;
+  // The rows of a filter or sort that has not been applied yet are not the rows to export
+  if (engine.isLoadingParts() || engine.getPartError()) {
+    try {
+      await engine.ready();
+    } catch {
+      showNotice(t('loadFailed'));
+      return;
+    }
+  }
   const loads: Promise<unknown>[] = [];
   const columnar = format === 'arrow' || format === 'parquet';
   if ((format === 'xlsx' || format === 'xml2003' || format === 'pdf' || columnar || options.background) && !exportPart.get()) loads.push(exportPart.load());

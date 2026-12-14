@@ -212,6 +212,9 @@ export interface RestoreReport {
   dropped: Array<{ path: string; reason: string }>;
 }
 
+/** Pauses before each new try at loading a part that failed. After the last the grid keeps the error. */
+const PART_RETRY_MS = [400, 1500, 4000];
+
 function isMissingKey(id: unknown): boolean {
   return id === undefined || id === null || id === '';
 }
@@ -563,7 +566,9 @@ export class GridEngine<T = Record<string, unknown>> {
 
   /** Release subscriptions (server-side row model). */
   public destroy(): void {
+    this.#destroyed = true;
     this.#txDestroyed = true;
+    this.#txFlushAsked = false;
     this.#txQueue?.cancel(new Error('The grid was destroyed before the queued transaction ran'));
     this.#ssrmUnsub?.();
     this.#ssrmUnsub = null;
@@ -578,6 +583,7 @@ export class GridEngine<T = Record<string, unknown>> {
    * (React StrictMode effects, a custom element moved in the DOM) reuse the engine.
    */
   public attach(): void {
+    this.#destroyed = false;
     if (this.#ssrm && !this.#ssrmUnsub) {
       this.#ssrmUnsub = this.#ssrm.subscribe(() => this.recompute(true, 'rows'));
       this.recompute(true, 'rows');
@@ -1006,7 +1012,73 @@ export class GridEngine<T = Record<string, unknown>> {
   /** Register an extensible pipeline hook (used by Grouping, Tree, Pivot, Master-Detail, Formulas). */
   /** True while a row feature that is turned on is still loading its code, so the grid has no rows to show yet. */
   public isLoadingParts(): boolean {
-    return (!this.#ssrm && this.#pipelineWaiting()) || this.#pipelineHooks.some((h) => h.pending?.(this.#state) === true);
+    return (!this.#ssrm && !this.#partError && (this.#pipelineWaiting() || this.#inferPending())) || this.#pipelineHooks.some((h) => h.pending?.(this.#state) === true);
+  }
+
+  /** The error of a part that could not be loaded after several tries, or null. The rows show as they are, unfiltered and unsorted, until `retryParts` works. */
+  public getPartError(): Error | null {
+    return this.#partError;
+  }
+
+  #partError: Error | null = null;
+  #destroyed = false;
+
+  /** Tries again to load a part that could not be loaded. Does nothing when none failed. */
+  public retryParts(): void {
+    if (!this.#partError) return;
+    this.#partError = null;
+    this.#pipelineAsked = false;
+    this.#inferAsked = false;
+    this.#emit();
+    this.recompute(true, 'all');
+  }
+
+  /**
+   * Resolves when no part the grid needs is still loading, so the rows are filtered, sorted and the columns read. Rejects with the
+   * error when a part could not be loaded. Wait for it before reading rows for an export or a select-all.
+   */
+  public ready(): Promise<void> {
+    if (this.#destroyed) return Promise.resolve();
+    if (this.#pipelineWaiting()) this.#askPipeline();
+    if (this.#inferPending()) this.#askInfer();
+    const done = (): boolean => !this.#pipelineWaiting() && !this.#inferPending() && !this.isLoadingParts();
+    if (this.#partError) return Promise.reject(this.#partError);
+    if (done()) return Promise.resolve();
+    return new Promise<void>((resolve, reject) => {
+      const stop = this.subscribe(() => {
+        if (this.#partError) {
+          stop();
+          reject(this.#partError);
+        } else if (done()) {
+          stop();
+          resolve();
+        }
+      });
+    });
+  }
+
+  /** True while the columns are to be read from the rows and the code that reads them has not arrived. */
+  #inferPending(): boolean {
+    return this.#autoColumns && this.#state.columns.length === 0 && this.#state.rawRows.length > 0 && !inferPart.get();
+  }
+
+  /** Loads a part, and tries again after a pause when that fails. After the last try the error is kept and subscribers are told. */
+  #loadPart(load: () => Promise<unknown>, done: () => void, reset: () => void, attempt = 0): void {
+    load().then(
+      () => {
+        if (!this.#destroyed) done();
+      },
+      (cause: unknown) => {
+        if (this.#destroyed) return;
+        if (attempt < PART_RETRY_MS.length) {
+          setTimeout(() => this.#loadPart(load, done, reset, attempt + 1), PART_RETRY_MS[attempt]);
+          return;
+        }
+        reset();
+        this.#partError = cause instanceof Error ? cause : new Error(String(cause));
+        this.#emit();
+      }
+    );
   }
 
   /** True when a filter, a quick search, a test of your own or a sort is on, which is when the filter and sort code is needed. */
@@ -1027,7 +1099,8 @@ export class GridEngine<T = Record<string, unknown>> {
   #askPipeline(): void {
     if (this.#pipelineAsked) return;
     this.#pipelineAsked = true;
-    pipelinePart.load().then(
+    this.#loadPart(
+      () => pipelinePart.load(),
       () => this.#refreshSort(),
       () => {
         this.#pipelineAsked = false;
@@ -1425,7 +1498,8 @@ export class GridEngine<T = Record<string, unknown>> {
    */
   #reanchorSelection(): void {
     const s = this.#state;
-    if (this.#ssrm) return;
+    // While the rows wait for the filter and sort code they are not the rows the selection is of
+    if (this.#ssrm || this.#pipelineWaiting()) return;
     if (this.#anchoredRows === s.visibleRows && this.#anchoredCols === s.visibleColumns) return;
     this.#anchoredRows = s.visibleRows;
     this.#anchoredCols = s.visibleColumns;
@@ -1585,10 +1659,11 @@ export class GridEngine<T = Record<string, unknown>> {
   #runFilterSort(): { filtered: GridRow<T>[]; sorted: GridRow<T>[] } {
     const s = this.#state;
     const c = this.#stageCache;
-    // The rows are pending until the filter and sort code has arrived. Nothing is kept, so they are laid out again when it has.
+    // Until the filter and sort code has arrived the rows show as they are, unfiltered and unsorted. Nothing is kept, so they are laid out again when it has.
     if (this.#pipelineWaiting()) {
       this.#askPipeline();
-      return { filtered: [], sorted: [] };
+      const raw = s.hiddenRowIds.size > 0 ? s.rawRows.filter((r) => !s.hiddenRowIds.has(r.id)) : s.rawRows;
+      return { filtered: raw, sorted: raw };
     }
 
     // Stage 1: filter (memoized on input identity)
@@ -1790,7 +1865,7 @@ export class GridEngine<T = Record<string, unknown>> {
     s.totalRowCount = s.rawRows.length;
     s.filteredRowCount = filtered.length;
     s.pageCount = pageCount;
-    if (s.pagination.pageIndex !== clampedPageIndex) {
+    if (s.pagination.pageIndex !== clampedPageIndex && !this.#pipelineWaiting()) {
       s.pagination = { ...s.pagination, pageIndex: clampedPageIndex };
     }
 
@@ -2532,17 +2607,26 @@ export class GridEngine<T = Record<string, unknown>> {
     if (mod) return this.#makeTxQueue(mod).add(tx);
     // The queue is code that loads with the first transaction. Each one waits for the same load, so they keep their order.
     this.#txLoading++;
-    return queuePart.load().then((loaded) => {
-      if (this.#txDestroyed) throw new Error('The grid was destroyed before the queued transaction ran');
-      const queue = this.#txQueue ?? this.#makeTxQueue(loaded);
-      const result = queue.add(tx);
-      // A flush asked for while the code loaded applies everything that was waiting for it
-      if (--this.#txLoading === 0 && this.#txFlushAsked) {
-        this.#txFlushAsked = false;
-        queue.flush();
+    return queuePart.load().then(
+      (loaded) => {
+        if (this.#txDestroyed) {
+          this.#txLoading--;
+          throw new Error('The grid was destroyed before the queued transaction ran');
+        }
+        const queue = this.#txQueue ?? this.#makeTxQueue(loaded);
+        const result = queue.add(tx);
+        // A flush asked for while the code loaded applies everything that was waiting for it
+        if (--this.#txLoading === 0 && this.#txFlushAsked) {
+          this.#txFlushAsked = false;
+          queue.flush();
+        }
+        return result;
+      },
+      (cause: unknown) => {
+        if (--this.#txLoading === 0) this.#txFlushAsked = false;
+        throw cause;
       }
-      return result;
-    });
+    );
   }
 
   #txLoading = 0;
@@ -3277,6 +3361,7 @@ export class GridEngine<T = Record<string, unknown>> {
 
   #warnFilterProblems(): void {
     if (typeof __COBALT_DEV__ !== 'undefined' ? !__COBALT_DEV__ : !isDevelopment()) return;
+    if (this.#state.filters.length === 0 && !this.#state.compoundFilter) return;
     // The checks of a regex or a range are in the filter code, so they are made when it has loaded
     if (!pipelinePart.get()) {
       pipelinePart.load().then(() => this.#warnFilterProblems(), () => undefined);
@@ -3448,21 +3533,31 @@ export class GridEngine<T = Record<string, unknown>> {
   }
 
   #inferAsked = false;
+  #queuedRestores: Array<{ snapshot: Partial<SerializedGridState>; options?: { only?: Array<keyof SerializedGridState> } }> = [];
 
   /** Asks for the code that reads columns from rows, once. Gives no columns, which stand until it has loaded. */
   #askInfer(): ColumnDef<T>[] {
     if (this.#inferAsked) return [];
     this.#inferAsked = true;
-    inferPart.load().then(
-      (mod) => {
+    this.#loadPart(
+      () => inferPart.load(),
+      () => {
         // Rows that came while it loaded are read as they are now. Columns set in the meantime stand.
+        const mod = inferPart.get()!;
         const rows = this.#state.rawRows;
-        if (!this.#autoColumns || this.#state.columns.length > 0 || rows.length === 0) return;
-        this.#applyColumnsInternal(mod.inferColumnsFromRows<T>(rows));
-        this.recompute(true, 'all');
+        if (this.#autoColumns && this.#state.columns.length === 0 && rows.length > 0) {
+          this.#applyColumnsInternal(mod.inferColumnsFromRows<T>(rows));
+          this.recompute(true, 'all');
+        }
+        // Saved state that came while the columns were being read applies now that they are there
+        const queued = this.#queuedRestores.splice(0);
+        for (const q of queued) this.restoreState(q.snapshot, q.options);
+        if (queued.length > 0) this.#emit();
       },
       () => {
         this.#inferAsked = false;
+        const queued = this.#queuedRestores.splice(0);
+        for (const q of queued) this.restoreState(q.snapshot, q.options);
       }
     );
     return [];
@@ -3981,6 +4076,12 @@ export class GridEngine<T = Record<string, unknown>> {
   }
 
   public selectAllRows(selected: boolean): void {
+    // The rows of a filter that has not been applied yet are not the rows to select, so it waits for them
+    if (selected && !this.#ssrm && this.#pipelineWaiting() && !this.#partError) {
+      this.#askPipeline();
+      this.ready().then(() => this.selectAllRows(selected), () => undefined);
+      return;
+    }
     const all = selected && this.#selectionMode === 'multiple';
     const limit = this.#effectiveMaxSelectedRows();
     const next = new Set<RowId>();
@@ -4581,6 +4682,12 @@ export class GridEngine<T = Record<string, unknown>> {
    * out, the rest is applied, and what was left out is returned.
    */
   public restoreState(snapshot: Partial<SerializedGridState>, options?: { only?: Array<keyof SerializedGridState> }): RestoreReport {
+    // The columns are read from the rows by code that loads. Until it has, a saved sort, filter, pin or order has no column to apply to, so it waits.
+    if (this.#inferPending() && !this.#partError) {
+      this.#queuedRestores.push({ snapshot, options });
+      this.#askInfer();
+      return { dropped: [] };
+    }
     // A state written by serializeState names every setting, so a setting it leaves out was unset. A hand-made one may leave out any.
     const whole = isRecord(snapshot) && typeof snapshot.version === 'number';
     // Only the named parts of a saved layout are applied

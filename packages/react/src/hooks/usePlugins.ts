@@ -35,7 +35,7 @@ export function usePlugins<T>(engine: GridEngine<T>, plugins: readonly CobaltGri
     };
     const ready = pluginsPart.get();
     if (ready) start(ready);
-    else pluginsPart.load().then(start, () => undefined);
+    else pluginsPart.load().then(start, (error) => console.error('[cobalt-grid] The plugin manager could not be loaded, so the plugins did not start.', error));
     return () => {
       stopped = true;
       try {

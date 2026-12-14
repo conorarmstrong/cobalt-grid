@@ -957,6 +957,8 @@ const MAX_HTML_COPY_CELLS = 100_000;
 const MAX_VIEWPORT_PX = 8192;
 const DEFAULT_VIEWPORT_WIDTH = 960;
 const DEFAULT_VIEWPORT_HEIGHT = 420;
+/** Pauses before each new try at loading the code that reads columns */
+const INFER_RETRY_MS = [400, 1500, 4000];
 const EMPTY_COLUMNS: CobaltGridColumn<never>[] = [];
 
 function resolveInitialViewportSize(size?: ViewportSize): { width: number; height: number } {
@@ -1144,6 +1146,14 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
   const autoColsRef = useRef<CobaltGridColumn<T>[]>(EMPTY_COLUMNS as CobaltGridColumn<T>[]);
   // The code that reads columns from rows loads when a grid has none, so the grid draws again when it has
   const coreInferStatus = useSyncExternalStore(coreInferPart.subscribe, coreInferPart.status, loadStatus);
+  // A failed load is tried again after a pause, three times, then the grid shows the error with a Retry button
+  const inferTries = useRef(0);
+  useEffect(() => {
+    if (coreInferStatus !== 'failed' || inferTries.current >= INFER_RETRY_MS.length) return;
+    const id = setTimeout(() => void coreInferPart.load().catch(() => undefined), INFER_RETRY_MS[inferTries.current++]);
+    return () => clearTimeout(id);
+  }, [coreInferStatus]);
+  const inferGaveUp = coreInferStatus === 'failed' && inferTries.current >= INFER_RETRY_MS.length;
   const hasExplicitColumns = Array.isArray(gridOptions.columns) && gridOptions.columns.length > 0;
   const externalEngineWithoutColumns = Boolean(gridOptions.engine) && gridOptions.columns === undefined;
   const rawColumns = useMemo<CobaltGridColumn<T>[]>(() => {
@@ -2323,8 +2333,10 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
       firstFilterAnnounce.current = false;
       return;
     }
+    // The count of a filter that has not been applied yet is not the answer, so it is said when the code has arrived
+    if (partsLoading) return;
     setAnnouncement(t('announceFiltered', { n: state.filteredRowCount.toLocaleString(localeRef.current) }));
-  }, [state.filters, state.quickSearch, state.filteredRowCount, t]);
+  }, [state.filters, state.quickSearch, state.filteredRowCount, t, partsLoading]);
 
   // A controlled parent may have refused or changed what was typed, which shows once the render is done
   // No dependency list on purpose: it runs after every render and only acts once after a typed change
@@ -3057,8 +3069,10 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
     ? `${colIndexToLetter(state.activeCell.colIndex)}${state.activeCell.rowIndex + 1}`
     : '';
   const filterCount = state.filters.length + (state.quickSearch ? 1 : 0) + (state.compoundFilter ? 1 : 0);
-  const showLoading = loading || (serverSide && state.serverSide.initialLoad) || partsLoading;
-  const isEmpty = !showLoading && rowCount === 0;
+  // Rows that wait for the filter and sort code show as they are, so the overlay is only for a grid with nothing to show
+  const showLoading = loading || (serverSide && state.serverSide.initialLoad) || (partsLoading && rowCount === 0);
+  const partError = engine.getPartError() ?? (inferGaveUp ? new Error(t('loadFailed')) : null);
+  const isEmpty = !showLoading && rowCount === 0 && !partError;
   const groupedColumns = state.grouping.columns
     .map((k) => state.columns.find((c) => c.key === k))
     .filter((c): c is ColumnDef<T> => Boolean(c));
@@ -3339,6 +3353,20 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
                 {t('clearFilters')}
               </button>
             )}
+          </Overlay>
+        )}
+        {partError && !state.serverSide.error && (
+          <Overlay api={api} kind="error" render={renderOverlay} className="cg-overlay cg-overlay-empty" role="alert" style={{ top: chrome.header }}>
+            <span>
+              {t('loadError')}: {partError.message}
+            </span>
+            <button type="button" className="cg-btn" onClick={() => {
+                inferTries.current = 0;
+                void coreInferPart.load().catch(() => undefined);
+                engine.retryParts();
+              }}>
+              {t('retry')}
+            </button>
           </Overlay>
         )}
         {state.serverSide.error && (

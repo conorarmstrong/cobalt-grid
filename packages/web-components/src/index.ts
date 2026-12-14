@@ -272,6 +272,7 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
   #viewportEl!: HTMLDivElement;
   #overlayEl!: HTMLDivElement;
   #retryBtn!: HTMLButtonElement;
+  #announceFiltered = false;
   #statusRows!: HTMLSpanElement;
   #statusSelection!: HTMLSpanElement;
   #zoomLevel = 1;
@@ -868,15 +869,18 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
   }
 
   /** Runs `fn` with the module of the exports and the file import, which loads the first time. Rejects if it cannot. */
-  #more<R>(fn: (m: NonNullable<ReturnType<typeof exportMorePart.get>>, host: ExportMoreHost<T>) => R | Promise<R>): Promise<R> {
-    return exportMorePart.load().then((m) => fn(m!, { el: this, shaped: (f, o) => this.#shapedExport(f, o), notify: (text) => this.#notify(text) }));
+  #more<R>(fn: (m: NonNullable<ReturnType<typeof exportMorePart.get>>, host: ExportMoreHost<T>) => R | Promise<R>, rowsFirst = true): Promise<R> {
+    const loaded = exportMorePart.load();
+    // The rows of a filter or sort that has not been applied yet are not the rows to write
+    const rows = rowsFirst && (this.engine.isLoadingParts() || this.engine.getPartError()) ? this.engine.ready() : undefined;
+    return Promise.all([loaded, rows]).then(([m]) => fn(m!, { el: this, shaped: (f, o) => this.#shapedExport(f, o), notify: (text) => this.#notify(text) }));
   }
 
   // The methods that call the module of the exports. They are made in one loop, so each costs a name and no code.
   static {
     for (const name of ['exportJSONL', 'exportArrow', 'exportParquet', 'exportXML2003', 'exportInBackground', 'exportAs', 'print', 'importFile', 'exportXLSX', 'exportPDF'] as const) {
       (this.prototype as unknown as Record<string, unknown>)[name] = function (this: CobaltGridElement, ...args: unknown[]) {
-        return this.#more((m, h) => (m.api[name] as (...a: unknown[]) => unknown)(h, ...args));
+        return this.#more((m, h) => (m.api[name] as (...a: unknown[]) => unknown)(h, ...args), name !== 'importFile');
       };
     }
   }
@@ -1306,7 +1310,7 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
     this.#headerEl = el('div', 'cg-header', { role: 'rowgroup' });
     this.#overlayEl = el('div', 'overlay', { role: 'status' });
     this.#retryBtn = el('button', 'btn', { type: 'button' });
-    this.#retryBtn.addEventListener('click', () => this.engine.refreshServerSide());
+    this.#retryBtn.addEventListener('click', () => (this.engine.getPartError() ? this.engine.retryParts() : this.engine.refreshServerSide()));
     grid.appendChild(viewport);
     // Beside the grid, because an ARIA grid may hold only rows and row groups
     const box = el('div', 'gridbox');
@@ -1913,6 +1917,10 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
   }
 
   #runExport(format: ExportFormat): void {
+    if (this.engine.isLoadingParts() || this.engine.getPartError()) {
+      this.engine.ready().then(() => this.#runExport(format), () => this.#notify(this.#tr('loadError')));
+      return;
+    }
     if (this.onBeforeExport || this.onAfterExport) void this.exportAs(format);
     else if (format === 'csv' || format === 'json') {
       const content = format === 'csv' ? this.exportCSV() : this.exportJSON();
@@ -2518,11 +2526,17 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
 
     // A row feature that has not loaded its code has no rows to show yet, which is not an empty grid
     const waiting = this.engine.isLoadingParts();
-    const empty = rowCount === 0 && !state.serverSide.enabled && !waiting;
+    if (!waiting && this.#announceFiltered) {
+      this.#announceFiltered = false;
+      this.#liveEl.textContent = this.#tr('announceFiltered', { n: state.filteredRowCount });
+    }
+    const partError = this.engine.getPartError();
+    const empty = rowCount === 0 && !state.serverSide.enabled && !waiting && !partError;
     const failed = this.#lastLoadError !== null && state.totalRowCount === 0;
     const ss = state.serverSide;
-    const blockError = ss.enabled ? ss.error : null;
-    const firstLoad = (ss.enabled && ss.initialLoad && blockError === null) || waiting;
+    const blockError = ss.enabled ? ss.error : partError ? partError.message : null;
+    // Rows that wait for the filter and sort code show as they are, so the loading overlay is only for a grid with nothing to show
+    const firstLoad = (ss.enabled && ss.initialLoad && blockError === null) || (waiting && rowCount === 0);
     this.#overlayEl.hidden = !(empty || blockError !== null || firstLoad);
     this.#overlayEl.style.top = `${this.#view?.viewport().headerHeight || (hideHeader ? 0 : FALLBACK_HEADER)}px`;
     if (this.hasAttribute('group-panel')) this.#loadChrome();
@@ -2586,7 +2600,9 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
     }
     if (prev.filters !== snap.filters || prev.compoundFilter !== snap.compoundFilter) {
       this.#emit('cobalt-filter-change', { quickSearch: state.quickSearch, filters: state.filters });
-      this.#liveEl.textContent = t('announceFiltered', { n: state.filteredRowCount });
+      // The count of a filter that has not been applied yet is not the answer, so it is said when the code has arrived
+      if (this.engine.isLoadingParts()) this.#announceFiltered = true;
+      else this.#liveEl.textContent = t('announceFiltered', { n: state.filteredRowCount });
       for (const change of columnFilterChanges(prev.filters as ColumnFilter[], state.filters)) this.#emit('cobalt-column-filter-change', { colKey: change.colKey, filter: change.filter });
     }
     for (const { groupKey, level, open } of groupToggles(prev.groups as GroupSnapshot, groupSnapshot(state))) {

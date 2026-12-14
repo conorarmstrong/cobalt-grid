@@ -147,3 +147,21 @@ describe('<cobalt-grid> asks for the filter and sort code at once', () => {
     expect(core.inferPart.preloaded()).toBe(true);
   });
 });
+
+describe('<cobalt-grid> rows that wait for the filter and sort code', () => {
+  it('show as they are with no loading overlay, and an export waits for the sorted rows', async () => {
+    const { core, mount } = await fresh();
+    const el = mount();
+    el.columns = [{ key: 'a', title: 'A', dataType: 'number' }];
+    el.rows = [{ id: 1, a: 3 }, { id: 2, a: 1 }, { id: 3, a: 2 }];
+    const engine = (el as unknown as { engine: { setSortModel(s: object[]): void; getState(): { visibleRows: Array<{ data: { a: number } }> } } }).engine;
+    engine.setSortModel([{ colKey: 'a', direction: 'asc' }]);
+    expect(engine.getState().visibleRows.map((r) => r.data.a)).toEqual([3, 1, 2]);
+    expect(el.shadowRoot!.querySelector<HTMLElement>('.overlay')!.hidden).toBe(true);
+    const written = (el as unknown as { exportAs(f: string): Promise<void> }).exportAs('csv');
+    el.addEventListener('cobalt-export', (e) => expect((e as CustomEvent).detail.content.split(/\r?\n/).slice(1, 4)).toEqual(['1', '2', '3']), { once: true });
+    await core.pipelinePart.load();
+    expect(engine.getState().visibleRows.map((r) => r.data.a)).toEqual([1, 2, 3]);
+    await written;
+  });
+});
