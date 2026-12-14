@@ -137,3 +137,9 @@ The view keeps the active row and the editing row drawn when they leave the wind
 The stylesheet source of the grid lives in `src/css`. `@cobalt-grid/react/styles.css` is built from it.
 
 You do not need to install this package yourself. It comes with `@cobalt-grid/react` and `@cobalt-grid/web-components`, and its API is internal.
+
+## Selection tools and themes
+
+`@cobalt-grid/dom/selection-tools` holds the logic of the selection tools that the React grid and the element share: `createStore` and `SelectionStore` (highlights, the copy outline and the held paste), `buildMarks` (the boxes to draw, as `Mark`), `matchRows` (the rows a `pasteMode: 'update'` paste lands on), `PasteHost`, `PendingPreview`, `RangeHighlight`, `PasteMode`, `PasteSpecial`, `PreviewChange`, `PasteOptions` and `PasteResult`. `SELECTION_MARKS_CSS` in `@cobalt-grid/dom/feature-css` holds the rules of the boxes.
+
+`@cobalt-grid/dom/theme` holds the framework-free code of themes in code: `createTheme`, `builtInThemes`, `builtInTokens`, the token file functions, `ThemeData` (what a token file keeps of a theme), `IconSets` (a function that makes the icons of a set for a framework), `BASE_THEME_NAME`, `BASE_TOKENS`, `THEME_TOKEN_OVERRIDES`, and the colour helpers `parseColour`, `toHex`, `withAlpha`, `contrastRatio`, `CONTRAST_PAIRS`, `AA_RATIO` and `Rgba`. The React and element packages re-export it.

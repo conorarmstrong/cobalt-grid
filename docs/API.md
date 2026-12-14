@@ -3889,7 +3889,7 @@ While a cell editor holds text that starts with `=`:
 
 - The result shows under the editor as you type, as `= 30`, or the reason the formula cannot be read in the error colour. It is worked out as if the cell held the formula, and nothing is stored until the edit is saved. An error such as `#DIV/0!` shows as its code, and a list shows its first value and an ellipsis. The formula bar shows the same beside its input while it has focus. Nothing shows for text that is not a formula. The text is plain: `valueFormatter` is not applied. With `formulaReferences="positional"` the formula is worked out without a cell of its own.
 
-The code loads when the first formula is typed, as part `'formulaAssist'`. The outlines and the hint line are in the grid body and a popup in the grid root, so a zoomed or right-to-left grid shows them in place. Suggestions and clicking cells are not in the formula bar. The custom element has none of this.
+The code loads when the first formula is typed, as part `'formulaAssist'`. The outlines and the hint line are in the grid body and a popup in the grid root, so a zoomed or right-to-left grid shows them in place. Suggestions and clicking cells are not in the formula bar. The custom element has this for the cell editor, with `formula-help`. See [Features that load on demand](#features-that-load-on-demand).
 
 `@cobalt-grid/core/internal` holds the text tools these use (`findEditRefs`, `pointSlot`, `callContext` and others). They are not public.
 
@@ -4011,9 +4011,7 @@ A number outside `min` and `max` gets the colour of the nearer end. The text col
 
 A cell or range is found by row id and column key, so it stays on its row when the grid sorts. A range that is partly off screen is drawn over the part that shows. An overlay is not drawn while its row is filtered out, scrolled out of the drawn rows, or its column is hidden. Overlays on cells go under the header, so a cell scrolled beneath it is covered. Overlays on headers go over it. Keys, copy, cut and paste in an overlay do not reach the grid, so an input in one works as it should. The box takes pointer events, so a `'cover'` overlay blocks clicks on its cells: set `pointerEvents: 'none'` in `style` to let them through.
 
-The position is read from the drawn cells after each draw and on scroll, so a header overlay can trail a fast scroll by a frame. Not drawn: sides other than above and below, and flipping near an edge. The overlay code loads when the list is first not empty. Not in the custom element.
-
-Not in the custom element: formula help, named ranges and overlays. The element has notes, merges, conditional formats and colour scales as properties, with no panel for rules.
+The position is read from the drawn cells after each draw and on scroll, so a header overlay can trail a fast scroll by a frame. Not drawn: sides other than above and below, and flipping near an edge. The overlay code loads when the list is first not empty. The element has `overlays` too, with node content and an object `style`: see [Features that load on demand](#features-that-load-on-demand). Its sides other than above and below, and flipping near an edge, are not drawn.
 
 ## Views, plugins and AI helpers
 
@@ -4613,7 +4611,7 @@ What it does not have is listed in [Not in the element](#not-in-the-element). Se
 | `exportParquet(options?)` | `Promise<Uint8Array>` | A Parquet file. `options` is `ParquetExportOptions` plus the shaping options. |
 | `exportXML2003(options?)` | `Promise<string>` | Excel XML, the "XML Spreadsheet 2003" format, with a sheet named `CobaltGrid`. `options` is `ExcelXmlOptions` plus the shaping options. |
 | `exportInBackground(options)` | `Promise<BackgroundExportResult>` | Writes `options.format` (`csv`, `json`, `jsonl`, `xlsx`, `pdf`, `arrow` or `parquet`) in chunks, or on a worker, so the page keeps moving. `options` is `BackgroundExportOptions` (`format`, `writer`, `worker`, `chunkSize`, `signal`, `onProgress`) plus the shaping options. Nothing is downloaded. |
-| `exportAs(format, options?)` | `Promise<void>` | Writes the file and downloads it, as the export buttons do. `format` is `csv`, `json`, `jsonl`, `xlsx`, `xml2003`, `arrow`, `parquet` or `pdf`. `options` is the shaping options plus `filename` (without the extension, default `cobalt-grid`) and the writer options of the format. Runs `onBeforeExport` and `onAfterExport` and raises `cobalt-export`. |
+| `exportAs(format, options?)` | `Promise<void>` | Writes the file and downloads it, as the export buttons do. `format` is `csv`, `json`, `jsonl`, `xlsx`, `xml2003`, `arrow`, `parquet` or `pdf`. `options` is the shaping options plus `filename` (without the extension, default `cobalt-grid`) and the writer options of the format, typed as `ElementExportOptions`. For `xlsx` these include `table`, `pageSetup`, `protect`, `detailRows`, `images`, `hyperlinks`, `groupHeaders`, `columnOutline`, `freezeColumns`, `prependRows` and `appendRows`, and `mergeCells` and `notes`, which write the element's `cellMerges` and `cellNotes`. For `pdf` the `pdf` object holds the layout options and wins over the same names beside it. On a server-side grid with `rows: 'all'`, `allFromServer: true` fetches every row for the sort, filters and search from the data source before writing, with `maxRows` to stop short (a notice says so), `signal` to stop the fetch (no file is written) and `onProgress({ loaded, total? })`. `onBeforeExport` is asked before the fetch, with the rows loaded so far. Runs `onBeforeExport` and `onAfterExport` and raises `cobalt-export`. |
 | `print(options?)` | `Promise<void>` | Opens the browser's print dialog for the rows and columns the shaping options choose, as a plain table in a hidden frame. It writes no file and does not change the page. `options.title` is the heading, default `Grid export`. Runs the export hooks with the format `print`. |
 | `importFile(file, options?)` | `Promise<GridImportResult>` | Reads a CSV, TSV, JSON, XLSX, XLS or XLSB file into the rows, in one undo step when the grid can be edited. See [Importing a file](#importing-a-file-into-the-element). |
 
@@ -4891,6 +4889,21 @@ These properties, attributes and methods of the element each belong to a part th
 | `sortTypes`, `postSort`, `sortWorker` | as the grid options | Set on the engine through `engine.setSortOptions`, which now takes `sortWorker` as well. Clearing a property takes the setting off. |
 | `naturalLanguageFilter` | `NaturalLanguageFilterHook \| true` | Adds a box to the end of the toolbar for filters written in plain words, checked by `validateFilterModel` and answered by the English parser when the model fails. An Undo button puts the grid back. `aiSampleRows` limits the sample values the model sees. |
 | `enableVoiceInput`, `enable-voice-input` | `boolean \| { lang }`, flag | Adds a microphone to the search box, the filter box and the editor of a cell, using the browser's speech recognition. The button is disabled with a reason in a browser that has none. The browser may send audio to its speech service. |
+| `rangeHandle`, `range-handle` | `boolean`, flag | A handle at the corner of the selection that grows it when dragged, in place of the fill handle. Works in a read-only grid. See [Selection tools](#selection-tools). |
+| `rangeHighlights` | `RangeHighlight[]` | Ranges drawn in a colour. See [Range highlights](#range-highlights). |
+| `addRangeHighlight(h)`, `removeRangeHighlight(id)`, `clearRangeHighlights()` | methods | Add, remove and clear highlights. Each returns a promise. |
+| `copyOutline`, `copy-outline` | `boolean`, flag | A moving outline round the cells of the last copy or cut. See [Copy outline](#copy-outline). |
+| `pasteMode`, `paste-mode` | `'overwrite' \| 'update' \| 'insert'` | How a paste places its rows. |
+| `pasteKey` | `string` | The column `pasteMode: 'update'` matches rows on. Default: the column the paste starts in. |
+| `pasteSkipBlanks`, `paste-skip-blanks` | `boolean`, flag | A blank pasted cell leaves the cell under it as it is. |
+| `bulkActions`, `bulk-actions` | `boolean \| (ElementBulkActionName \| ElementBulkAction)[]`, flag | A bar for the selected rows with `row-selection`. `true` and the flag give Export and Delete. A button of your own is `{ key, label, onSelect({ rows, rowIds, api }), danger? }`, where `api` is the element. |
+| `previewChanges`, `preview-changes` | `boolean`, flag | Holds a paste or a fill in a list of the cells it would change, until Enter or Apply. |
+| `clipboardJson`, `clipboard-json` | `boolean`, flag | Copy and cut put a JSON array of records on the clipboard, and paste reads one. See the `clipboardJson` option of the grid. |
+| `groupHeaders` | `ElementGroupHeaders` | `{ menu, onContextMenu }`. `menu` is `true` for the built-in menu of a right click on a group header (Collapse or Expand group, Autosize group columns, Hide group columns), or a function that gets `(params, defaults)` and returns the list. `onContextMenu(params, event)` runs first. The other keys of the React `groupHeaders` need React nodes and stay React only. |
+| `namedRanges` | `Record<string, string>` | Names for ranges, so a formula can say `=SUM(Sales)`. See `namedRanges` in the grid options. |
+| `validateFormula` | `(params) => string \| false \| null \| void` | Asked about each typed or pasted formula. A message, or `false`, refuses it: nothing is stored and the message shows in a notice. A check that throws refuses. `ElementValidateFormulaParams` is `{ formula, row, column }`. |
+| `formulaHelp`, `formula-help` | `boolean`, flag | Help while a formula is typed in a cell editor: function and range names to pick from (Up and Down, Enter or Tab, Escape), the arguments of the function the caret is in, the result of the formula, boxes round the cells it names, and a click or drag on a cell to put it in. It also refuses a formula that cannot be read. Not in the formula bar. |
+| `overlays` | `ElementOverlay[]` | Your own content fixed to a cell, a range or a column header, as the React `overlays`. `content` is a node, text or a function of `{ width, height }`. `style` is an object of CSS properties. |
 
 Events: `cobalt-cell-notes-change` (`{ notes, change }`, where `change.text` is `null` for a removed note) and `cobalt-merge-change` (`{ merges }`). The types are `ElementTitleBar`, `ElementPopups`, `ElementEmptyAreaMenu`, `ElementFocusOutlineParams`, `PopupContent`, `CellNotesChangeDetail`, `MergeChangeDetail`, `PartProps` (the properties above), `PartAttrs` (the flags, as the wrappers take them) and `PartMethods` (`showPopup` and `hidePopup`). The Vue, Svelte, Solid, Preact and Angular wrappers take every property and flag, re-emit both events, and pass the two methods through their handle.
 
@@ -4902,7 +4915,7 @@ New parts are added through one registry. See the [README of the element package
 
 The element does not have these React grid features:
 
-- `createTheme`, the icon sets, the design token files and `ThemeDesigner`, from `@cobalt-grid/react/theme` and `@cobalt-grid/react/designer`. A theme's `css()` text styles the element too, because the element reads the same `--cg-` variables.
+- `ThemeDesigner`, from `@cobalt-grid/react/designer`, and icon sets made of your own components. `createTheme`, the built-in icon sets by name and the design token files are in the element: see [Themes in code for the element](#themes-in-code-for-the-element).
 - The chat panel (`chat`). The core functions behind it work with the element's engine: `createGridTools`. The plain-language filter box is in the element as `naturalLanguageFilter`.
 
 - `sideBar.savedFilters`, since the element has no side bar. `rowOptions.savedFilters` draws the same list above the grid, and `rowOptions.filterPills` and `filterExpression` have the pills and the expression box.
@@ -4910,11 +4923,8 @@ The element does not have these React grid features:
 
 - Pinned areas that scroll, resize and collapse (`pinnedMaxWidth`, `resizablePinnedAreas`, `onPinnedAreaChange`, `api.setPinnedArea`). They hold the width of a pinned area in the layout, draw handles in the header and clip the cells, and the element's first load has no room for the layout change. The engine side works: `getPinnedAreas` and `setPinnedAreas` keep the widths and `serializeState` saves them.
 - The headless parts (`@cobalt-grid/react/parts`) and the developer tools panel. `linkGrids` and `engine.refreshRows` work on its engine. Its option `trackDataMutations` is not read from an attribute.
-- The XLSX options `table`, `pageSetup`, `protect` and `detailRows`, and the other writer options of the React `exportAs`, apply to the element only through the writer options passed to `exportXLSX` and `exportXML2003`.
-- The selection tools: `rangeHandle`, `rangeHighlights`, `copyOutline`, `pasteMode`, `pasteKey`, `bulkActions` and `previewChanges`, and the highlight methods of the API. See [Selection tools](#selection-tools).
-- The server-side options of an export (`allFromServer`, `maxRows`, `onProgress`, `signal`) and the `pdf` object of the React `exportAs`. The element writes the rows it holds. `exportPDF` takes every PDF option, so the layout, colour and right-to-left options work, and `rtl` is not set from the page direction. `exportAs('pdf')` sets it from the page direction.
-- `clipboardJson`.
-- The group header `menu`. The column options `sortType` and `cacheValue` work through `sortTypes` of the element and the engine.
+- Chunked and worker writing through `exportAs` (`background`, `onWriteProgress`). Use `exportInBackground`. Formula cells in `detailRows` are given as A1 text.
+- The other keys of `groupHeaders` (`render`, `icon`, `rename`, `names`, `onRename`, `onClick`), which draw React nodes or keep names in the grid. The column options `sortType` and `cacheValue` work through `sortTypes` of the element and the engine.
 - The column options `headerIcon` and `headerButtons`, which need content from the app in the header cell and the element has no slot host for it, and the grid options `features`, `rowSelectColumn`, `rowDragColumn` and `groupHeaders`. Use the column options and the attributes of the element in place of `features`.
 - From the editing tools, the audit log. Text that a number or date column cannot read is kept as text and counted in `cobalt-paste`, but the cell gets no warning mark.
 - Row selection, the context menu, the formula bar, the export menu and the Undo and Redo buttons are off until their attribute is set, so an existing page looks as it did. The editing code loads just after the grid is drawn, so an edit made in the first moments has no step to undo.
@@ -4922,10 +4932,9 @@ The element does not have these React grid features:
 - The column options `headerCheckAll`, `copyButton`, `headerIcon`, `headerButtons` and `longText`, and the grid options `highlightHoveredColumn`, `features`, `rowSelectColumn`, `rowDragColumn`, `columnResizeMode` and `groupHeaders`.
 - Row selection, the context menu, the formula bar, the export menu and the Undo and Redo buttons are off until their attribute is set, so an existing page looks as it did. The editing code loads just after the grid is drawn, so an edit made in the first moments has no step to undo and is not in the audit log.
 - Charts (`enableCharts`) and the multi views.
-- Undo and redo in a grid that shows a transposed view acting on the source's history. In the element, call `undo` and `redo` of the source engine.
+- Undo and redo in a grid that shows a transposed view acting on the source's history. The element makes its own engine and cannot show an engine that you made, so it cannot show a transposed view at all. Call `undo` and `redo` of the source engine.
 - `PivotPanel`, `PivotRecordsDialog`, `PivotTreeMap`, `enablePivotSwitch` and `onPivotDrillDown`. Pivot settings, layouts, date parts, the heat map, saved layouts (`savePivotLayout` and the rest), `onPivotChanged`, `exportPivotToXlsx`, subtotals, filters and `getPivotRecords` work, and subtotal rows open and close in the element as grouped rows do.
 - `PropertyGrid`, `pageScroll`, `cardView` and `alignedGrids`. The engine side works in the element: `alignGrids` and `createTransposedView` take its engine.
-- Formula help, formula previews and checks (`validateFormula`), `namedRanges`, `overlays`, and the `cellClassRules` and `editableWhen` column settings. Cell notes, merging by hand, conditional formats and colour scales are in the element, without the panel that adds conditional formats: see [Features that load on demand](#features-that-load-on-demand).
 - The column option `floatingFilterComponent`, for the same reason as `renderFloatingFilter`. The element has no `searchOptions`, so no fuzzy search; call `engine.setFilterOptions` on its engine.
 - `onFilterOpened` and `onFilterClosed` have no `ui: 'sideBar'` form, since the element has no side bar. Its events are `cobalt-filter-opened` and `cobalt-filter-closed`.
 - `cellRenderer` and `renderCell` as React nodes. The element takes DOM nodes, `mountCell` or the framework slots instead. Its `cellRenderer` property draws every cell, as the React grid's `renderCell` does. There is no `headerRenderer`: the header cells are patched as nodes on every update, and React draws its own into portals, which the element has no host for.
@@ -4933,9 +4942,22 @@ The element does not have these React grid features:
 - Automatic row height, for client and server-side rows alike. The element measures no rows.
 - The first load of a server-side grid and a failed block show a loading message and an error with a Retry button.
 
+### Themes in code for the element
+
+`@cobalt-grid/web-components/theme` is a subpath, so a page that does not import it does not download it. It exports `createTheme`, `builtInThemes`, `builtInTokens`, `THEME_TOKEN_NAMES`, `TOKEN_PART`, `BUILT_IN_THEME_NAMES`, `THEME_TITLES`, `ICON_SET_NAMES`, and the token file functions `themeToDtcg`, `themesToDtcg`, `builtInThemesToDtcg`, `themesToTokensStudio`, `builtInThemesToTokensStudio` and `themeFromTokens`. They are the code of the React grid, from `@cobalt-grid/dom/theme`, and behave as in [Themes in code](#themes-in-code). In the element a theme's `icons` is `undefined` and `iconSet` keeps the name of a built-in set, since icon components are code of a framework.
+
+`applyTheme(element, theme)` puts a theme on a `<cobalt-grid>`: the `theme` attribute, the tokens that differ from it as inline variables, `row-height` when the theme sets one, and the icon set. It returns a function that takes the theme off and puts back what the element had. `iconSetVars(name)` gives the variables of an icon set: the `bold` and `duotone` sets change `--cg-icon-stroke`, `--cg-icon-cap`, `--cg-icon-join`, `--cg-icon-closed-fill` and `--cg-icon-closed-opacity`, which the icons of the header read. The icons that only the React grid draws keep their own look.
+
+```ts
+import { createTheme, applyTheme } from '@cobalt-grid/web-components/theme';
+
+const theme = createTheme({ base: 'alpine', accent: '#e11d48', density: 'compact', icons: 'duotone' });
+const remove = applyTheme(document.querySelector('cobalt-grid'), theme);
+```
+
 ### Exports
 
-`CobaltGridElement` (the class), `defineCobaltGridElement(tagName = 'cobalt-grid')` (registers once, skips if the name is taken), `WebComponentTheme`, `LocaleText`, `ContextMenuParams`, `MenuEntry` and `PasteResult`; and the types of the exports and the import: `ElementExportShape` (`skipRow`, `processCell` and `ExportSelect`), `ExportSelect` (`rows` and `columns`), `ElementExportFormat` (the formats of `exportAs`), `ElementExportEvent` (what `onBeforeExport` and `onAfterExport` get), `GridImportOptions`, `GridImportResult`, `ImportFormat` and `ImportedWorkbook`. Importing the package calls `defineCobaltGridElement()`.
+`CobaltGridElement` (the class), `defineCobaltGridElement(tagName = 'cobalt-grid')` (registers once, skips if the name is taken), `WebComponentTheme`, `LocaleText`, `ContextMenuParams`, `MenuEntry` and `PasteResult`; and the types of the exports and the import: `ElementExportShape` (`skipRow`, `processCell` and `ExportSelect`), `ExportSelect` (`rows` and `columns`), `ElementExportFormat` (the formats of `exportAs`), `ElementExportEvent` (what `onBeforeExport` and `onAfterExport` get), `GridImportOptions`, `GridImportResult`, `ImportFormat` and `ImportedWorkbook`. `ElementExportOptions`, `ElementServerExport` and `ElementXlsxOptions` type what `exportAs` takes. `ElementGroupHeaderParams` is what the group header menu is given, and `ElementOverlayAnchor` is the anchor of an `ElementOverlay`. Importing the package calls `defineCobaltGridElement()`.
 
 ## Clipboard hooks
 
@@ -4968,7 +4990,7 @@ The element does not have these React grid features:
 
 ## Selection tools
 
-These are off until a prop turns them on. Their code loads the first time a grid uses one. They are React only.
+These are off until a prop turns them on. Their code loads the first time a grid uses one. They work in the custom element too, as properties and flags: see [Features that load on demand](#features-that-load-on-demand). The element holds a paste or fill with `previewChanges`, but has no Paste special menu.
 
 ### Range handle
 

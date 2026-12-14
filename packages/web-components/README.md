@@ -31,6 +31,10 @@ Fingers and pens work as well as the mouse, with the same code as the React grid
 
 See [Touch and pen in the element](../../docs/API.md#touch-and-pen-in-the-element).
 
+## Selection tools, formulas, overlays and themes
+
+These load as parts the first time one is set: `rangeHandle`, `rangeHighlights` with `addRangeHighlight`, `copyOutline`, `pasteMode` with `pasteKey` and `pasteSkipBlanks`, `bulkActions`, `previewChanges`, `clipboardJson`, `namedRanges`, `validateFormula`, `formulaHelp`, `overlays` and `groupHeaders` (the menu of a right click on a group header). The column settings `cellClassRules` and `editableWhen` are worked out by a part too. The logic of the selection tools is shared with the React grid in `@cobalt-grid/dom/selection-tools`. `exportAs` takes the XLSX writer options, the `pdf` object and the server-side options `allFromServer`, `maxRows`, `signal` and `onProgress`. `@cobalt-grid/web-components/theme` has `createTheme`, the design token files and `applyTheme(element, theme)`. See [Features that load on demand](../../docs/API.md#features-that-load-on-demand) and [Themes in code for the element](../../docs/API.md#themes-in-code-for-the-element).
+
 ## Adding a part
 
 Features that few grids use load as parts, on demand, through a small part host. The first load holds only the names that switch a part on. To add a feature:
