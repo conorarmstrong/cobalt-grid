@@ -70,7 +70,10 @@ test.describe('dragging a header to pin or hide', () => {
       const head = document.querySelector('.cg-header-cell[data-col-key="note"]')!;
       const out = document.querySelector('#outside')!;
       const fire = (t: Element, type: string, x: number, y: number) => {
-        const e = new DragEvent(type, { bubbles: true, cancelable: true, clientX: x, clientY: y, dataTransfer: new DataTransfer() });
+        // A real header drag carries its column type, which is how the page tells it from a file or text
+        const dataTransfer = new DataTransfer();
+        dataTransfer.setData('application/x-cg-column', 'note');
+        const e = new DragEvent(type, { bubbles: true, cancelable: true, clientX: x, clientY: y, dataTransfer });
         t.dispatchEvent(e);
         return e.defaultPrevented;
       };
