@@ -4,6 +4,8 @@ All notable changes to Cobalt Grid are recorded here. The format follows [Keep a
 
 ## [Unreleased]
 
+## [2.2.0] - 2026-12-14
+
 ### Added
 
 - A side bar in the element. Set `sideBar` or the `side-bar` attribute. It has the columns, filters, pivot and groups panels. `openSideBar`, `closeSideBar` and `getSideBarPanel` drive it, and `cobalt-side-bar-change` reports it. The filter events carry the ui `'sideBar'` when a filter was changed there. The code is a part that loads on first use. The logic is shared with the React grid in `core/internal/side-bar`. The wrappers expose the property, the methods and the event.

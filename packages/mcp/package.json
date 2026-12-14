@@ -1,6 +1,6 @@
 {
   "name": "@cobalt-grid/mcp",
-  "version": "2.1.0",
+  "version": "2.2.0",
   "description": "A Model Context Protocol server over stdio that serves the Cobalt Grid docs and API names to coding assistants. No dependencies.",
   "keywords": [
     "mcp",
