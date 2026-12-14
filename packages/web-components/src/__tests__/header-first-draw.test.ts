@@ -57,3 +57,21 @@ describe('the first draw of the header', () => {
     expect(el.gridEngine.getState().sortModel).toEqual([{ colKey: 'a', direction: 'desc' }]);
   });
 });
+
+describe('a double click before the header part has loaded', () => {
+  it('opens the rename box once the header part arrives', async () => {
+    vi.resetModules();
+    const { defineCobaltGridElement } = await import('../index');
+    const { headerPart } = await import('../parts');
+    defineCobaltGridElement();
+    const el = document.createElement('cobalt-grid') as CobaltGridElement<Row>;
+    document.body.appendChild(el);
+    el.columns = [{ key: 'a', title: 'Alpha', width: 100, renameable: true }];
+    el.rows = [{ id: 1, a: 'x' }];
+    expect(headerPart.get()).toBeFalsy();
+    const root = el.shadowRoot!;
+    const cell = root.querySelector<HTMLElement>(`${S.headerCell}[data-col-key="a"]`)!;
+    cell.querySelector('.cg-header-label')!.dispatchEvent(new MouseEvent('dblclick', { bubbles: true, composed: true }));
+    await vi.waitFor(() => expect(root.querySelector('.cg-header-rename')).not.toBeNull(), { timeout: 8000 });
+  }, 15000);
+});

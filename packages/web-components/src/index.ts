@@ -288,6 +288,7 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
   /** The element the header view draws into: the view's header host while the view draws the grid, else the element's own */
   #headerEl!: HTMLDivElement;
   #headerFeatureCss = false;
+  #headerLoading = false;
   #colLayout: ColumnLayout<T> | null = null;
   readonly #headerHooks: HeaderHooks<T> = {
     openMenu: (col, r) => this.#withMenu((menu) => menu.openColumnMenu(col, { x: this.#rtl ? r.right : r.left, y: r.height ? r.bottom + 2 : r.bottom })),
@@ -2093,14 +2094,34 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
     };
     const have = headerPart.get();
     if (have) return start(have);
+    // A double click on a header before its code has loaded opens the rename box once it has
+    if (this.#headerLoading) return;
+    this.#headerLoading = true;
+    let early: string | null = null;
+    // On the shadow root: the header host is replaced when the view takes over the grid
+    const host = this.shadowRoot!;
+    const remember = (e: Event): void => {
+      early = (e.target as Element).closest?.('[role="columnheader"][data-col-key]')?.getAttribute('data-col-key') ?? null;
+    };
+    host.addEventListener('dblclick', remember);
     void headerPart.load().then((m) => {
+      this.#headerLoading = false;
+      host.removeEventListener('dblclick', remember);
       if (!m) return;
       start(m);
       if (this.#shellMounted) {
         this.#paint();
         this.#syncX(this.engine.getState());
       }
-    }).catch(() => undefined);
+      // After the header has drawn, since the view may replace the header host on its first paint
+      const key = early;
+      if (key && this.engine.getState().visibleColumns.some((c) => c.key === key && c.renameable)) {
+        requestAnimationFrame(() => this.isConnected && this.#headerHooks.startRename?.(key));
+      }
+    }).catch(() => {
+      this.#headerLoading = false;
+      host.removeEventListener('dblclick', remember);
+    });
   }
 
   /** The columns as the header lays them out. Kept while the columns, their widths and pins stay the same. */

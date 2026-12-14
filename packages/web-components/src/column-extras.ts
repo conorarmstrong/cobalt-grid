@@ -261,16 +261,34 @@ export class ColumnExtras<T extends Record<string, unknown>> {
       e.stopPropagation();
       if (e.key === 'Enter') {
         e.preventDefault();
-        finish(true);
+        close(true);
       } else if (e.key === 'Escape') {
         e.preventDefault();
-        finish(false);
+        close(false);
       }
     });
     for (const type of ['click', 'dblclick', 'mousedown']) box.addEventListener(type, (e) => e.stopPropagation());
-    box.addEventListener('blur', () => finish(true));
+    box.addEventListener('blur', () => {
+      // Taken out of the page with its header, not left by the user: it goes back below
+      if (box.isConnected) close(true);
+    });
     header.appendChild(box);
-    this.#stopRename = () => finish(false);
+    // The grid may draw a new header while the box is open, the first time its view takes over for one.
+    // The box then moves into the new header and keeps its text and focus.
+    const watch = new MutationObserver(() => {
+      if (done || box.isConnected) return;
+      const now = this.#root.querySelector<HTMLElement>('.cg-header');
+      if (!now) return;
+      now.appendChild(box);
+      box.focus();
+    });
+    watch.observe(this.#root, { childList: true, subtree: true });
+    const stop = finish;
+    const close = (save: boolean) => {
+      watch.disconnect();
+      stop(save);
+    };
+    this.#stopRename = () => close(false);
     box.focus();
     box.select();
   }
