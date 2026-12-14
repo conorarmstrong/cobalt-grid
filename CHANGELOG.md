@@ -8,6 +8,7 @@ The element gets nearly every feature of the React grid, the React first load ge
 
 ### Added
 
+- Chart cards in the React grid and the element show a short notice when a chart is capped at 5,000 points (`localeText.chartTruncated`).
 Starters:
 
 - `npm run check:starters:npm` builds each starter from the packages on the public registry, at the versions in its `package.json`, as StackBlitz does. A workflow, `starters-npm.yml`, runs it after each release, on demand and every Monday. The docs say how the StackBlitz links work.
@@ -44,7 +45,7 @@ Selection tools:
 
 Speed and size:
 
-- The React first load is 146.6 kB gzip, down from 152.1 kB. The keys and the pointer of the body are handled by code that loads just after mount. A key or a press before it has loaded is queued and replayed. The floating filters of the static header are plain boxes, and the code for live ones loads later. The size budgets are lowered to match.
+- The React first load is 146.8 kB gzip, down from 152.1 kB. The keys and the pointer of the body are handled by code that loads just after mount. A key or a press before it has loaded is queued and replayed. The floating filters of the static header are plain boxes, and the code for live ones loads later. The size budgets are lowered to match.
 - The `alphanumeric` sort ranks the distinct values in a lazy part that loads on the first such sort. Until it has loaded, the old comparator sorts, and the order is the same.
 
 Element features, loaded as parts on first use. A small part host in `@cobalt-grid/web-components` loads each one when a property, attribute or method that needs it is first set, so a grid that sets none downloads none:
@@ -73,6 +74,7 @@ Element features, loaded as parts on first use. A small part host in `@cobalt-gr
 
 ### Changed
 
+- The React grid reads import files with the shared `import-file` code in core, so React and the element use one implementation.
 - The element's undo history is the engine's, so it has one history, as the React grid does.
 - A boolean cell never opens a text editor. It toggles.
 - A toggle reaches `onCellValueChanged` and `cobalt-cells-changed` with `source` set to `'toggle'`.
@@ -87,6 +89,7 @@ Element features, loaded as parts on first use. A small part host in `@cobalt-gr
 
 ### Fixed
 
+- React file import with `mode: 'replace'` and no usable record cancels with a warning instead of removing every row. It also reads UTF-16 CSV files and ignores keys only the prototype has.
 Number and calculation bugs:
 
 - One number entry parser serves the cell editor, the formula bar, the DOM editor and paste, so they read the same text the same way.
