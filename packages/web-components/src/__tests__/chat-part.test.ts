@@ -61,8 +61,8 @@ describe('chat', () => {
     q(el, '.cg-chat-btn')!.click();
     await until(() => expect(q(el, '.cg-chat-panel')).not.toBeNull());
     await ask(el, 'rename');
-    expect(el.audit).not.toBeNull();
-    expect(el.audit.getLog().filter((e: { action: string }) => e.action === 'ai-tool')).toHaveLength(1);
+    // The step waits for the editing code, which is slower to arrive on a loaded machine
+    await until(() => expect(el.audit?.getLog().filter((e: { action: string }) => e.action === 'ai-tool')).toHaveLength(1));
   });
 
   it('loads nothing and draws no button until the property is set', async () => {
