@@ -37,6 +37,7 @@ export const ELEMENT_LATE = [
   'pillBarLabel', 'pillsFilters', 'pillsGroups', 'pillsColumns', 'pillEdit', 'pillRemove', 'pillHide', 'pillMoveHint', 'pillMoved', 'pillSearch', 'pillExpression', 'groupsAddColumn', 'filtersPanelNone', 'expressionLabel', 'expressionPlaceholder', 'expressionUnsupported', 'savedFilters', 'savedFilterName', 'savedFilterSave', 'savedFilterNone', 'savedFilterApply', 'savedFilterDelete',
   'rowActionsMore', 'importDone', 'importSkipped', 'importFailed', 'importCancelled', 'swipeActionsLabel', 'pullToRefresh', 'releaseToRefresh', 'refreshing', 'cannotReadNumber', 'cannotReadDate', 'cannotReadDateTime', 'cannotReadTime', 'cannotReadBigInt', 'cannotReadObject', 'clearInput', 'checkAll', 'copyCell', 'showFullText', 'readerClose', 'readerEdit',
   'renameColumn', 'duplicateColumn', 'removeColumn', 'pasteRowsRefused', 'exportFetching', 'exportCutServer',
+  'findLabel', 'findPlaceholder', 'findNone', 'findSearching', 'findCapped', 'findCount', 'findPrev', 'findNext', 'findClose', 'findCappedNote', 'pinnedAreaSplitter',
   'sortBy', 'chatTitle', 'chatPlaceholder', 'chatSend', 'chatThinking', 'chatUndo', 'chatEmpty', 'chatError', 'chatYou', 'chatAssistant', 'propertyName', 'propertyValue'
 ];
 

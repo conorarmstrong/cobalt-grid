@@ -1,7 +1,7 @@
 import type { CellAddress, CellChangeSource, CellRange, CsvExportOptions, ExportShape, JsonExportOptions, PdfExportOptions, XlsxExportOptions, ColumnFilter, RowId, RowsChangedEvent, SortModelItem } from '@cobalt-grid/core';
-import type { CellRendererParams, CobaltGridElement, ContextMenuParams, GridImportOptions, LocaleText, MenuEntry, PasteResult, WebComponentTheme, SwipeActions, CellNotesChangeDetail, MergeChangeDetail, PropertyChangeDetail, PartAttrs, PartProps, PartMethods, RowOptions } from '@cobalt-grid/web-components';
+import type { CellRendererParams, CobaltGridElement, ContextMenuParams, GridImportOptions, LocaleText, MenuEntry, PasteResult, WebComponentTheme, SwipeActions, CellNotesChangeDetail, MergeChangeDetail, PinnedAreaChangeDetail, PropertyChangeDetail, PartAttrs, PartProps, PartMethods, RowOptions } from '@cobalt-grid/web-components';
 
-export type { CellRendererParams, CobaltGridElement, ContextMenuParams, GridImportOptions, LocaleText, MenuEntry, PasteResult, WebComponentTheme, SwipeActions, CellNotesChangeDetail, MergeChangeDetail, PropertyChangeDetail, PartAttrs, PartProps, PartMethods, RowOptions };
+export type { CellRendererParams, CobaltGridElement, ContextMenuParams, GridImportOptions, LocaleText, MenuEntry, PasteResult, WebComponentTheme, SwipeActions, CellNotesChangeDetail, MergeChangeDetail, PinnedAreaChangeDetail, PropertyChangeDetail, PartAttrs, PartProps, PartMethods, RowOptions };
 
 
 
@@ -211,6 +211,11 @@ export interface CobaltGridHandle<T extends Data = Data> {
   importFile: CobaltGridElement<T>['importFile'];
   showPopup: CobaltGridElement<T>['showPopup'];
   hidePopup: CobaltGridElement<T>['hidePopup'];
+  setPinnedArea: CobaltGridElement<T>['setPinnedArea'];
+  find: CobaltGridElement<T>['find'];
+  findNext: CobaltGridElement<T>['findNext'];
+  findPrevious: CobaltGridElement<T>['findPrevious'];
+  closeFind: CobaltGridElement<T>['closeFind'];
   addRangeHighlight: CobaltGridElement<T>['addRangeHighlight'];
   removeRangeHighlight: CobaltGridElement<T>['removeRangeHighlight'];
   clearRangeHighlights: CobaltGridElement<T>['clearRangeHighlights'];
@@ -262,6 +267,7 @@ export interface EventDetails {
   'cobalt-swipe-action': SwipeActionDetail;
   'cobalt-cell-notes-change': CellNotesChangeDetail;
   'cobalt-merge-change': MergeChangeDetail;
+  'cobalt-pinned-area-change': PinnedAreaChangeDetail;
   'cobalt-property-change': PropertyChangeDetail;
   'cobalt-row-resized': RowResizedDetail;
 }

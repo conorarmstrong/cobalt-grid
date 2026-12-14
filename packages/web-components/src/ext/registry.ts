@@ -41,6 +41,24 @@ export const PARTS: Record<string, PartDef> = {
     attrs: ['always-show-scrollbars', 'scroll-axis-lock', 'hide-focus-outline', 'state-marks', 'tab-behavior'],
     load: () => import('./display.js'),
   },
+  headerSlots: {
+    props: ['renderFloatingFilter'],
+    load: () => import('./header-slots.js'),
+  },
+  pinned: {
+    props: ['pinnedMaxWidth'],
+    attrs: ['resizable-pinned-areas'],
+    methods: ['setPinnedArea'],
+    events: ['cobalt-pinned-area-change'],
+    load: () => import('./pinned.js'),
+  },
+  find: {
+    props: ['renderFindBar'],
+    attrs: ['enable-find'],
+    methods: ['find', 'findNext', 'findPrevious', 'closeFind'],
+    load: () => import('./find.js'),
+  },
+  search: { props: ['searchOptions'], load: () => import('./search.js') },
   viewModes: {
     props: ['cardView', 'alignedGrids'],
     attrs: ['page-scroll', 'card-view'],

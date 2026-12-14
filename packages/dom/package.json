@@ -29,6 +29,14 @@
       "types": "./dist/layout.d.ts",
       "import": "./dist/layout.js"
     },
+    "./pinned-areas": {
+      "types": "./dist/pinned-areas.d.ts",
+      "import": "./dist/pinned-areas.js"
+    },
+    "./find-controller": {
+      "types": "./dist/find-controller.d.ts",
+      "import": "./dist/find-controller.js"
+    },
     "./layout-zones": {
       "types": "./dist/layout-zones.d.ts",
       "import": "./dist/layout-zones.js"
