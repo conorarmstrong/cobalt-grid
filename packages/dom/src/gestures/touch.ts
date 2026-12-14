@@ -889,8 +889,9 @@ export function attachTouchInput<T>(viewport: HTMLElement, o: () => TouchInputOp
           const pinAt = edge;
           const hideIt = away;
           finish();
-          release();
+          // Only a press that became a long press has events to swallow after it. A tap needs its click.
           if (!wasLifted) return;
+          release();
           const { engine, stateRef: sr } = o();
           if (!travelled) {
             // Held and let go: the column menu, as a right click would give
@@ -907,8 +908,9 @@ export function attachTouchInput<T>(viewport: HTMLElement, o: () => TouchInputOp
           }
         },
         cancel() {
+          const wasLifted = lifted;
           finish();
-          release();
+          if (wasLifted) release();
         },
       });
     };
