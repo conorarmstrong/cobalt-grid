@@ -1,6 +1,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any -- the element is driven through properties its type does not carry in these tests */
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { CobaltGridElement, defineCobaltGridElement } from '../index';
+import { editingPart } from '../parts';
 
 defineCobaltGridElement();
 
@@ -20,7 +21,10 @@ const COLUMNS = [
 const q = (el: Element, sel: string) => el.shadowRoot!.querySelector(sel) as HTMLElement | null;
 const all = (el: Element, sel: string) => [...el.shadowRoot!.querySelectorAll<HTMLElement>(sel)];
 const flush = (ms = 30) => new Promise<void>((r) => setTimeout(r, ms));
-afterEach(() => document.body.replaceChildren());
+afterEach(() => {
+  vi.restoreAllMocks();
+  document.body.replaceChildren();
+});
 
 async function open(onAsk: (...a: never[]) => unknown, extra: Row = {}): Promise<El> {
   const el = document.createElement('cobalt-grid') as El;
@@ -63,6 +67,65 @@ describe('chat', () => {
     await ask(el, 'rename');
     // The step waits for the editing code, which is slower to arrive on a loaded machine
     await until(() => expect(el.audit?.getLog().filter((e: { action: string }) => e.action === 'ai-tool')).toHaveLength(1));
+  });
+
+  /** Holds the audit log back, as before the editing code has loaded: `release` lets the load finish */
+  function holdEditing(): { release(): void; stop(): void } {
+    let loaded = false;
+    let release!: () => void;
+    const gate = new Promise<void>((r) => (release = () => ((loaded = true), r())));
+    const real = Object.getOwnPropertyDescriptor(CobaltGridElement.prototype, 'audit')!.get!;
+    vi.spyOn(CobaltGridElement.prototype, 'audit', 'get').mockImplementation(function (this: unknown) {
+      return loaded ? real.call(this) : null;
+    });
+    vi.spyOn(editingPart, 'load').mockImplementation(() => gate as never);
+    return { release, stop: () => vi.restoreAllMocks() };
+  }
+
+  async function plain(onAsk: (...a: never[]) => unknown): Promise<El> {
+    const el = document.createElement('cobalt-grid') as El;
+    document.body.appendChild(el);
+    el.columns = COLUMNS;
+    el.rows = ROWS;
+    el.chat = { onAsk };
+    await until(() => expect(q(el, '.cg-chat-btn')).not.toBeNull());
+    q(el, '.cg-chat-btn')!.click();
+    await until(() => expect(q(el, '.cg-chat-panel')).not.toBeNull());
+    return el;
+  }
+  const submit = (el: El, text: string) => {
+    const input = q(el, '.cg-chat-input') as HTMLInputElement;
+    input.value = text;
+    input.dispatchEvent(new Event('input'));
+    (q(el, '.cg-chat-form button[type="submit"]') as HTMLButtonElement).click();
+  };
+
+  it('starts one question when Enter comes twice before the editing code has loaded, and keeps the second text', async () => {
+    const onAsk = vi.fn().mockResolvedValue({ content: 'ok' });
+    const el = await plain(onAsk);
+    const hold = holdEditing();
+    submit(el, 'first');
+    submit(el, 'second');
+    expect((q(el, '.cg-chat-input') as HTMLInputElement).value).toBe('second');
+    hold.release();
+    await until(() => expect(onAsk).toHaveBeenCalledTimes(1));
+    await flush(60);
+    expect(onAsk).toHaveBeenCalledTimes(1);
+    hold.stop();
+  });
+
+  it('shows an error and runs no tool when the editing code cannot load', async () => {
+    const onAsk = vi.fn().mockResolvedValue({ toolCalls: [{ id: 'c1', name: 'sort', arguments: { sort: [{ colKey: 'qty', direction: 'asc' }] } }] });
+    const el = await plain(onAsk);
+    const hold = holdEditing();
+    vi.spyOn(editingPart, 'load').mockRejectedValue(new Error('offline'));
+    submit(el, 'sort it');
+    await until(() => expect(q(el, '.cg-chat-error')).not.toBeNull());
+    expect(q(el, '.cg-chat-error')!.textContent).toContain('could not answer');
+    expect(onAsk).not.toHaveBeenCalled();
+    expect(el.gridEngine.getState().sortModel).toEqual([]);
+    expect((q(el, '.cg-chat-input') as HTMLInputElement).value).toBe('sort it');
+    hold.stop();
   });
 
   it('loads nothing and draws no button until the property is set', async () => {

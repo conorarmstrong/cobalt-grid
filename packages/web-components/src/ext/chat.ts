@@ -88,23 +88,37 @@ const part: ElementPart = {
       return row;
     };
 
+    // Set before the first wait, so a second Enter while the editing code loads does not start a second question
+    let sending = false;
     const send = async (): Promise<void> => {
       const options = chat();
       const text = input!.value.trim();
-      if (!options || text === '' || store.busy) return;
-      input!.value = '';
-      if (!audit()) {
-        await editingPart.load().catch(() => null);
-        await Promise.resolve();
+      if (!options || text === '' || store.busy || sending) return;
+      sending = true;
+      try {
+        input!.value = '';
+        if (!audit()) {
+          await editingPart.load().catch(() => null);
+          await Promise.resolve();
+        }
+        // Without the log a step would run unlogged, so the question is not asked
+        if (!audit()) {
+          store.entries = [...store.entries, { id: ++store.seq, kind: 'error', text: t('chatError', { message: t('loadFailed') }) }];
+          for (const listener of store.listeners) listener();
+          if (input && input.value === '') input.value = text;
+          return;
+        }
+        const tools = createGridTools(cx.engine, {
+          actorLabel: options.actorLabel,
+          audit: audit() ?? undefined,
+          allow: options.allow,
+          maxSelect: options.maxSelect,
+          sampleRows: cx.prop<number>('aiSampleRows'),
+        });
+        await askChat(store, text, { chat: () => chat() ?? options, tools, errorText: (message) => t('chatError', { message }) });
+      } finally {
+        sending = false;
       }
-      const tools = createGridTools(cx.engine, {
-        actorLabel: options.actorLabel,
-        audit: audit() ?? undefined,
-        allow: options.allow,
-        maxSelect: options.maxSelect,
-        sampleRows: cx.prop<number>('aiSampleRows'),
-      });
-      await askChat(store, text, { chat: () => chat() ?? options, tools, errorText: (message) => t('chatError', { message }) });
     };
 
     const open = (): void => {
