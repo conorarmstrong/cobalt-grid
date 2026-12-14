@@ -926,3 +926,35 @@ describe('keys', () => {
   });
 
 });
+
+describe('the filter and sort code and the column reader', () => {
+  it('are asked for in the first render of a grid with an initial sort or no columns, not at idle', async () => {
+    const { React, core, lib, host, root } = await fresh(false);
+    expect(core.pipelinePart.status()).toBe('idle');
+    await React.act(async () =>
+      root.render(<lib.CobaltGrid rows={rows} columns={columns} getRowId={(r: { id: number }) => r.id} sortModel={[{ colKey: 'a', direction: 'desc' }]} />)
+    );
+    expect(core.pipelinePart.status()).not.toBe('idle');
+    await React.act(async () => {
+      await core.pipelinePart.load();
+    });
+    expect(host.querySelector('.cg-body [role="gridcell"]')?.textContent).toBe('3');
+    expect(core.inferPart.status()).toBe('idle');
+    await React.act(async () => root.render(<lib.CobaltGrid rows={rows} getRowId={(r: { id: number }) => r.id} />));
+    expect(core.inferPart.status()).not.toBe('idle');
+  });
+
+  it('are loaded by preload() with no names, and by their names', async () => {
+    const { core, lib } = await fresh(false);
+    await lib.preload('pipeline', 'infer');
+    expect(core.pipelinePart.preloaded()).toBe(true);
+    expect(core.inferPart.preloaded()).toBe(true);
+  });
+
+  it('are loaded by preload() with no names', async () => {
+    const { core, lib } = await fresh(false);
+    await lib.preload();
+    expect(core.pipelinePart.preloaded()).toBe(true);
+    expect(core.inferPart.preloaded()).toBe(true);
+  });
+});

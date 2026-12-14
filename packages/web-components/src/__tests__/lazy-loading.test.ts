@@ -114,3 +114,36 @@ describe('<cobalt-grid> with a row feature whose code has not loaded', () => {
     expect(engine.getState().visibleRows.some((r) => r.kind === 'group')).toBe(true);
   });
 });
+
+describe('<cobalt-grid> asks for the filter and sort code at once', () => {
+  it('when a quick search attribute is on as it connects', async () => {
+    const { core, lib } = await fresh();
+    const name = `lazy-grid-qs-${tag++}`;
+    customElements.define(name, class extends lib.CobaltGridElement {});
+    const el = document.createElement(name) as CobaltGridElement;
+    el.setAttribute('quick-search', 'a');
+    el.columns = [{ key: 'a', title: 'A' }];
+    el.rows = [{ id: 1, a: 'a' }];
+    document.body.appendChild(el);
+    expect(core.pipelinePart.status()).toBe('loading');
+    await core.pipelinePart.load();
+    expect(el.shadowRoot!.querySelector<HTMLElement>('.overlay')!.hidden).toBe(true);
+  });
+
+  it('when a sort is set on its engine, and when it has no columns', async () => {
+    const { core, mount } = await fresh();
+    const el = mount();
+    expect(core.pipelinePart.status()).toBe('idle');
+    (el as unknown as { engine: { setSortModel(s: object[]): void } }).engine.setSortModel([{ colKey: 'a', direction: 'asc' }]);
+    expect(core.pipelinePart.status()).toBe('loading');
+    el.columns = [];
+    expect(core.inferPart.status()).toBe('loading');
+  });
+
+  it('loads the filter and sort code and the column reader with preload()', async () => {
+    const { core, lib } = await fresh();
+    await lib.preload();
+    expect(core.pipelinePart.preloaded()).toBe(true);
+    expect(core.inferPart.preloaded()).toBe(true);
+  });
+});

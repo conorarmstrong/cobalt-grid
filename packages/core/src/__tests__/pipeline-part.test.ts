@@ -159,6 +159,37 @@ describe('the filter and sort part', () => {
     vi.doUnmock('../pipeline-part.js');
   });
 
+  describe('is asked for at once, not at idle, by a grid that needs it', () => {
+    const cases: Array<[string, (g: typeof import('../grid-engine.js').GridEngine<Rec>) => unknown]> = [
+      ['an initial sort', (G) => new G({ columns, rows: data, sortModel: [{ colKey: 'n', direction: 'asc' }] })],
+      ['an initial filter', (G) => new G({ columns, rows: data, filters: [{ colKey: 'name', operator: 'equals', value: 'a' }] })],
+      ['an initial compound filter', (G) => new G({ columns, rows: data, compoundFilter: { logic: 'and', conditions: [{ colKey: 'name', operator: 'equals', value: 'a' }] } } as never)],
+      ['an initial quick search', (G) => new G({ columns, rows: data, quickSearch: 'a' } as never)],
+      ['a sort set later', (G) => new G({ columns, rows: data }).setSortModel([{ colKey: 'n', direction: 'asc' }])],
+      ['a compound filter set later', (G) => new G({ columns, rows: data }).setCompoundFilter({ logic: 'and', conditions: [{ colKey: 'name', operator: 'equals', value: 'a' }] } as never)],
+      ['a restored sort', (G) => new G({ columns, rows: data }).restoreState({ sortModel: [{ colKey: 'n', direction: 'asc' }] } as never)],
+    ];
+    it.each(cases)('with %s', async (_name, make) => {
+      const { GridEngine, pipelinePart } = await fresh();
+      expect(pipelinePart.status()).toBe('idle');
+      make(GridEngine);
+      expect(pipelinePart.status()).toBe('loading');
+    });
+
+    it('asks for the column reader when there are no columns', async () => {
+      const { GridEngine } = await fresh();
+      const { inferPart } = await import('../internal/lazy-parts.js');
+      new GridEngine<Rec>({ rows: data });
+      expect(inferPart.status()).toBe('loading');
+    });
+
+    it('does not ask for the filter and sort code of a grid that needs neither', async () => {
+      const { GridEngine, pipelinePart } = await fresh();
+      new GridEngine<Rec>({ columns, rows: data });
+      expect(pipelinePart.status()).toBe('idle');
+    });
+  });
+
   it('is asked for once the page is idle, by the hook the grids register', async () => {
     const idle: Array<() => void> = [];
     vi.stubGlobal('requestIdleCallback', (fn: () => void) => idle.push(fn));
