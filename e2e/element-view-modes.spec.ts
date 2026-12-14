@@ -46,7 +46,8 @@ test.describe('element card view', () => {
     await open(page, 'cards');
     const cards = page.locator('cobalt-grid .cg-card');
     await expect(cards.first()).toBeVisible();
-    expect(await cards.count()).toBeLessThan(40);
+    // WebKit sizes the list a frame after the first cards are drawn
+    await expect.poll(() => cards.count()).toBeLessThan(40);
     await expect(page.locator('cobalt-grid .cg-card-title').first()).toHaveText('name 0');
     await page.locator('cobalt-grid .cg-cards-sort').selectOption('qty');
     await page.locator('cobalt-grid .cg-cards-dir').click();

@@ -29,14 +29,19 @@ async function drag(page: Page, from: Locator, to: Locator): Promise<void> {
 }
 
 test.describe('element pivot panel and charts', () => {
-  test('drags fields into the areas, turns the pivot on with the toolbar switch and shows the tree map', async ({ page }) => {
+  test('drags fields into the areas, turns the pivot on with the toolbar switch and shows the tree map', async ({ page, browserName }) => {
     await open(page);
     const panel = page.locator('cobalt-grid .cg-pivot-panel');
     const field = (title: string) => panel.locator('.cg-pivot-list').first().locator('.cg-pivot-field', { hasText: title });
     const area = (title: string) => panel.locator('.cg-pivot-area', { has: page.locator('.cg-pivot-title', { hasText: new RegExp(`^${title}$`) }) });
-    await drag(page, field('Region'), area('Rows'));
+    // Playwright does not drive native drag and drop in WebKit, so there the field's area box, the keyboard way, puts it in
+    const place = async (title: string, to: string): Promise<void> => {
+      if (browserName === 'webkit') await field(title).locator('select').selectOption({ label: to });
+      else await drag(page, field(title), area(to));
+    };
+    await place('Region', 'Rows');
     await expect(area('Rows').locator('.cg-pivot-name')).toHaveText('Region');
-    await drag(page, field('Amount'), area('Values'));
+    await place('Amount', 'Values');
     await expect(area('Values').locator('.cg-pivot-name')).toHaveText('Amount');
     const toggle = page.locator('cobalt-grid .toolbar button', { hasText: 'Pivot' });
     await expect(toggle).toHaveAttribute('aria-pressed', 'false');

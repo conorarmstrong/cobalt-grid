@@ -1533,7 +1533,12 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
     const view = this.#view;
     if (!view || this.#gesturesOn) return;
     this.#gesturesOn = true;
-    void gesturesPart.load().then((m) => m?.installGestures(view, this.engine, { resized: (r) => this.#emit('cobalt-row-resized', r), taken: (t) => (this.#pressTaken = t) }, this.#viewGestures));
+    // The press redraws the cell it landed on, and WebKit then sends no mousedown and takes focus off the grid, so it is given back after
+    const taken = (t: boolean): void => {
+      this.#pressTaken = t;
+      if (t) setTimeout(() => this.#focusGrid(), 0);
+    };
+    void gesturesPart.load().then((m) => m?.installGestures(view, this.engine, { resized: (r) => this.#emit('cobalt-row-resized', r), taken }, this.#viewGestures));
   }
 
   #onCopy(e: ClipboardEvent): void {

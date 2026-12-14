@@ -62,6 +62,25 @@ describe('cardView', () => {
     expect(q(el, '.cg-cards')).toBeNull();
   });
 
+  it('draws the cards again when the list is sized after the first draw, as WebKit does', async () => {
+    width(400);
+    let height = 30000;
+    Object.defineProperty(HTMLElement.prototype, 'clientHeight', { configurable: true, get: () => height });
+    const watchers: Array<() => void> = [];
+    vi.stubGlobal('ResizeObserver', class { constructor(cb: () => void) { watchers.push(cb); } observe() {} disconnect() {} });
+    try {
+      const el = mount();
+      el.cardView = true;
+      await vi.waitFor(() => expect(all(el, '.cg-card').length).toBeGreaterThan(100));
+      height = 300;
+      for (const cb of watchers) cb();
+      expect(all(el, '.cg-card').length).toBeLessThan(30);
+    } finally {
+      delete (HTMLElement.prototype as unknown as Row).clientHeight;
+      vi.unstubAllGlobals();
+    }
+  });
+
   it('sorts and searches through the grid, so the cards follow', async () => {
     width(400);
     const el = mount();

@@ -61,6 +61,7 @@ const part: ElementPart = {
     let cards: HTMLElement | null = null;
     let select: HTMLSelectElement | null = null;
     let dir: HTMLButtonElement | null = null;
+    let watch: ResizeObserver | null = null;
     let view = { top: 0, height: 0 };
     let unit = CARD_HEIGHT + CARD_GAP;
     let current = 0;
@@ -258,8 +259,19 @@ const part: ElementPart = {
       box.append(cards);
       view = { top: 0, height: list.clientHeight };
       draw();
+      // WebKit measures the list before the styles and the grid's height apply, so the window is worked out again when the list is sized
+      if (typeof ResizeObserver !== 'undefined') {
+        watch = new ResizeObserver(() => {
+          if (!list || list.clientHeight === view.height) return;
+          view = { top: list.scrollTop, height: list.clientHeight };
+          draw();
+        });
+        watch.observe(list);
+      }
     };
     const closeCards = (): void => {
+      watch?.disconnect();
+      watch = null;
       for (const key of [...made.keys()]) release(key);
       cards?.remove();
       cards = list = select = dir = null;
