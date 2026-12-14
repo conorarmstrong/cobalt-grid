@@ -142,6 +142,8 @@ describe('@cobalt-grid/solid', () => {
     e.dispatchEvent(new CustomEvent('cobalt-pivot-drill-down', { detail: { n: 2 } }));
     expect(onChart).toHaveBeenCalledWith({ n: 1 });
     expect(onDrill).toHaveBeenCalledWith({ n: 2 });
+  });
+
   it('passes the view modes, the chat and the property grid to the element', async () => {
     const cardView = { breakpoint: 500 };
     const chat = { onAsk: async () => ({}) };

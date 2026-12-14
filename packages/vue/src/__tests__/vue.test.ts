@@ -396,6 +396,9 @@ describe('@cobalt-grid/vue v-model, props and events', () => {
     expect(w.emitted('cobalt-chart-change')).toHaveLength(1);
     expect(w.emitted('cobalt-pivot-drill-down')).toHaveLength(1);
     expect(w.emitted('cobalt-pivot-tree-map-click')).toHaveLength(1);
+    w.unmount();
+  });
+
   it('passes the view modes, the chat and the property grid to the element, and re-emits the property event', async () => {
     const cardView = { breakpoint: 500 };
     const chat = { onAsk: async () => ({}) };

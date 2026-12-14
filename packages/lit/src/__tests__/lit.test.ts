@@ -101,7 +101,6 @@ describe('@cobalt-grid/lit', () => {
   });
 
   it('types the chart and pivot properties, methods and events on the element', async () => {
-  it('types the view modes, the chat, the property grid and their method and event on the element', async () => {
     await defineCobaltGrid();
     const grid = document.createElement('cobalt-grid');
     document.body.append(grid);
@@ -116,6 +115,13 @@ describe('@cobalt-grid/lit', () => {
     grid.dispatchEvent(new CustomEvent('cobalt-pivot-drill-down', { detail: { row: {}, column: {}, records: [] } }));
     grid.dispatchEvent(new CustomEvent('cobalt-pivot-tree-map-click', { detail: { path: ['a', 'b'] } }));
     expect(seen).toEqual(['restored', '0', 'a/b']);
+  });
+
+  it('types the view modes, the chat, the property grid and their method and event on the element', async () => {
+    await defineCobaltGrid();
+    const grid = document.createElement('cobalt-grid');
+    document.body.append(grid);
+    const seen: string[] = [];
     grid.addEventListener('cobalt-property-change', (e) => seen.push(`${e.detail.key}=${String(e.detail.value)}`));
     grid.cardView = { breakpoint: 500 };
     grid.alignedGrids = [];

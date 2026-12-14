@@ -399,6 +399,7 @@ export class CobaltGridComponent implements AfterViewInit, OnChanges, OnDestroy 
   }
   showPivotRecords(records: Parameters<CobaltGridElement<Data>['showPivotRecords']>[0], title?: string): Promise<void> {
     return this.need().showPivotRecords(records, title);
+  }
   /** Opens the chat panel. */
   openChat(): Promise<void> {
     return this.need().openChat();

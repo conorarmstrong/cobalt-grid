@@ -213,6 +213,8 @@ describe('@cobalt-grid/angular', () => {
     expect(host.chartChanges).toHaveLength(1);
     expect(host.drills).toHaveLength(1);
     expect(host.mapClicks).toHaveLength(1);
+  });
+
   it('passes the view modes, the chat and the property grid, and emits the property event', async () => {
     TestBed.configureTestingModule({ providers: [provideZonelessChangeDetection()] });
     const fixture = TestBed.createComponent(ModesHost);
