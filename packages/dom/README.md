@@ -98,7 +98,7 @@ The view keeps the active row and the editing row drawn when they leave the wind
 
 | Export | What it is |
 | --- | --- |
-| `attachColumnDragActions` | Listens for header drags and returns the function that stops it. It shows the picture `hooks.columnDragImage` gives, tells `hooks.onColumnDragOutside` when a header is dropped outside the root, and with `dragToPin` or `dragToHide` pins or hides the column. `listen` says where the events are heard, which is the document by default and the shadow root for a grid in one. |
+| `attachColumnDragActions` | Listens for header drags and returns the function that stops it. It shows the picture `hooks.columnDragImage` gives, tells `hooks.onColumnDragOutside` when a header is dropped outside the root, and with `dragToPin` or `dragToHide` pins or hides the column. A header held outside the root is taken by the page, so a drop hides it and Escape, which ends the drag with no drop, keeps it. `listen` says where the events are heard, which is the document by default and the shadow root for a grid in one. |
 | `DragHooks` | The two hooks: `columnDragImage` and `onColumnDragOutside`. |
 | `PIN_EDGE_ZONE` | How close to the start or end edge, in pixels, a header must be dropped to pin. |
 
