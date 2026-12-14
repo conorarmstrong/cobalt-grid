@@ -127,6 +127,25 @@ describe('find', () => {
     expect(qa(el, 'mark.cg-find-hit').length).toBe(0);
   });
 
+  it('leaves no marks when the bar is closed before the grid has drawn the search', async () => {
+    const el = mount({ 'enable-find': '' });
+    el.columns = columns as never;
+    el.rows = rows;
+    await flush();
+    const wrap = q(el, '.wrap');
+    await vi.waitFor(() => {
+      wrap.dispatchEvent(new KeyboardEvent('keydown', { key: 'f', ctrlKey: true, bubbles: true, cancelable: true }));
+      expect(q(el, '.cg-find-bar')).not.toBeNull();
+    });
+    const input = q(el, '.cg-find-input') as HTMLInputElement;
+    input.value = 'ap';
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+    input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    await new Promise((r) => setTimeout(r, 400));
+    expect(q(el, '.cg-find-bar')).toBeNull();
+    expect(qa(el, 'mark.cg-find-hit').length).toBe(0);
+  });
+
   it('does nothing without enable-find, and find() resolves with the match count', async () => {
     const off = mount();
     off.columns = columns as never;

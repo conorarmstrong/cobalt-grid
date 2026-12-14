@@ -338,7 +338,10 @@ export function createFindController<T>(live: () => FindLive<T>): FindController
     },
     versionChanged() {
       if (!open || query === '') return () => undefined;
-      const id = setTimeout(() => start(query, false), 120);
+      // Not after the bar was closed: the search would mark the cells again
+      const id = setTimeout(() => {
+        if (open) start(query, false);
+      }, 120);
       return () => clearTimeout(id);
     },
     turnedOff() {

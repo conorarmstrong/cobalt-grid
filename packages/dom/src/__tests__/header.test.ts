@@ -389,3 +389,18 @@ describe('a decorator host', () => {
     expect(release).toHaveBeenCalledWith(a);
   });
 });
+
+describe('a box the grid put in the header', () => {
+  it('stays, with its focus, when the header is drawn again', () => {
+    const m = mk();
+    const box = document.createElement('input');
+    box.className = 'cg-header-rename';
+    m.host.appendChild(box);
+    box.focus();
+    m.view.refresh();
+    m.draw({ showFloatingFilters: true });
+    expect(box.parentNode).toBe(m.host);
+    expect(m.host.lastElementChild).toBe(box);
+    expect(document.activeElement).toBe(box);
+  });
+});

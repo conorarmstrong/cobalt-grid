@@ -133,4 +133,18 @@ describe('the pointer gestures of the view in <cobalt-grid>', () => {
     expect(el.gridEngine.getRowHeightOverrides().has(2)).toBe(false);
     expect(seen.at(-1)).toEqual({ rowId: 2, height: null });
   });
+  it('gives focus back after a press on a cell, and not after a press in the header', async () => {
+    const el = mount();
+    await hover(el);
+    const vp = q(el, S.viewport);
+    const focus = vi.spyOn(vp, 'focus');
+    cell(el, 1, 0).dispatchEvent(pointer('pointerdown', at(1, 0).x, at(1, 0).y));
+    await new Promise((r) => setTimeout(r, 20));
+    expect(focus).toHaveBeenCalled();
+    focus.mockClear();
+    const head = q(el, `${S.header} .cg-header-cell[data-col-key]`);
+    head.dispatchEvent(pointer('pointerdown', 50, 10));
+    await new Promise((r) => setTimeout(r, 20));
+    expect(focus).not.toHaveBeenCalled();
+  });
 });

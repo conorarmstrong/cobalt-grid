@@ -110,7 +110,9 @@ export class HeaderPatch<T> {
       rec.el.remove();
       this.#rows.delete(key);
     }
-    syncChildren(this.#host, order);
+    // A box the grid put in the header, such as the one that renames a column, stays where it is: moving or removing it would drop its focus
+    const box = this.#host.querySelector(':scope > .cg-header-rename');
+    syncChildren(this.#host, box ? [...order, box] : order);
     env.slots?.flush();
   }
 

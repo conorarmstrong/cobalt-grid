@@ -1537,9 +1537,13 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
     // The press redraws the cell it landed on, and WebKit then sends no mousedown and takes focus off the grid, so it is given back after
     const taken = (t: boolean, e: PointerEvent): void => {
       this.#pressTaken = t;
-      if (t) {
+      // A press in the header is not on a cell: it has no focus to give back, and no click to send
+      if (t && !(e.target instanceof Element && e.target.closest('.cg-header'))) {
         this.#watchPress(e);
-        setTimeout(() => this.#focusGrid(), 0);
+        setTimeout(() => {
+          // Not when a box in the header, which renames a column, has taken focus since the press
+          if (!this.shadowRoot?.activeElement?.matches('.cg-header-rename')) this.#focusGrid();
+        }, 0);
       }
     };
     void gesturesPart.load().then((m) => m?.installGestures(view, this.engine, { resized: (r) => this.#emit('cobalt-row-resized', r), taken }, this.#viewGestures));

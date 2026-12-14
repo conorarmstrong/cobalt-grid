@@ -169,7 +169,8 @@ const part: ElementPart<Data> = {
     let seen: unknown[] = [];
     let cancel: (() => void) | undefined;
     const sync = (state: ReturnType<typeof cx.engine.getState>) => {
-      const key = [snap.open, state.processedRows, state.visibleColumns, state.dataVersion, state.pagination.pageIndex];
+      // Opening or closing the bar is not a change to the grid: it would search again 120 ms after the first keys, and lose the match they moved to
+      const key = [state.processedRows, state.visibleColumns, state.dataVersion, state.pagination.pageIndex];
       if (key.length === seen.length && key.every((v, i) => v === seen[i])) return;
       seen = key;
       cancel?.();

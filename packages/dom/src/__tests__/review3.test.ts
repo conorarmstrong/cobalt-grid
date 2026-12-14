@@ -107,4 +107,22 @@ describe('find controller', () => {
     expect(c.onKeyDown(event({ key: 'u', code: 'KeyF' }))).toBe(false);
     expect(c.onKeyDown(event({ key: 'g', code: 'KeyG' }))).toBe(false);
   });
+
+  it('does not mark the cells again when a data change was waiting as the bar closed', async () => {
+    vi.useFakeTimers();
+    try {
+      const c = make();
+      void c.find('row');
+      await vi.advanceTimersByTimeAsync(50);
+      const cancel = c.versionChanged();
+      c.snapshot().closeFind();
+      await vi.advanceTimersByTimeAsync(500);
+      expect(c.snapshot().open).toBe(false);
+      expect(c.snapshot().highlight).toBeNull();
+      cancel();
+      c.dispose();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });
