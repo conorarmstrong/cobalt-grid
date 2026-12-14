@@ -87,6 +87,19 @@ const part: ElementPart = {
 
     cx.options((o, state) => ({ sheetCells: sheetOf(state as GridState<Data>), spans: spansOf(state as GridState<Data>, o.spans) }));
 
+    // With a controlled prop a change is only proposed. Its undo step goes on the history when the app has applied it, and is dropped if the next value of the prop is not it.
+    const waiting: Array<{ name: string; applied(): boolean; label: string; action: { undo(): void; redo(): void } }> = [];
+    const undoable = (name: 'cellNotes' | 'cellMerges', controlled: string, applied: () => boolean, label: string, action: { undo(): void; redo(): void }): void => {
+      if (cx.el.hasAttribute(controlled)) waiting.push({ name, applied, label, action });
+      else cx.undoable(label, action);
+    };
+    const settle = (name: string): void => {
+      for (const w of waiting.filter((x) => x.name === name)) {
+        waiting.splice(waiting.indexOf(w), 1);
+        if (w.applied()) cx.undoable(w.label, w.action);
+      }
+    };
+
     // ---- notes
     let layer: HTMLElement | null = null;
     let editor: Pop | null = null;
@@ -104,7 +117,8 @@ const part: ElementPart = {
         cx.emit('cobalt-cell-notes-change', { notes: next, change: { rowId, colKey, text: to } });
       };
       put(now);
-      cx.undoable(was === null ? 'Add Note' : now === null ? 'Delete Note' : 'Edit Note', { undo: () => put(was), redo: () => put(now) });
+      const there = (): string | null => prop<CellNote>('cellNotes').find((n) => cellNoteKey(n.rowId, n.colKey) === cellNoteKey(rowId, colKey))?.text ?? null;
+      undoable('cellNotes', 'controlled-cell-notes', () => there() === now, was === null ? 'Add Note' : now === null ? 'Delete Note' : 'Edit Note', { undo: () => put(was), redo: () => put(now) });
     };
 
     const openNote = (rowIndex: number, colIndex: number): boolean => {
@@ -154,14 +168,20 @@ const part: ElementPart = {
       if (!r) return null;
       return { r0: Math.min(r.start.rowIndex, r.end.rowIndex), r1: Math.max(r.start.rowIndex, r.end.rowIndex), c0: Math.min(r.start.colIndex, r.end.colIndex), c1: Math.max(r.start.colIndex, r.end.colIndex) };
     };
+    const same = (a: CellMerge, b: CellMerge): boolean => a.rowId === b.rowId && a.colKey === b.colKey && a.rowSpan === b.rowSpan && a.colSpan === b.colSpan;
+    const missing = (list: readonly CellMerge[], from: readonly CellMerge[]): CellMerge[] => list.filter((m) => !from.some((o) => same(m, o)));
+    /** The merges now, less `out`, with `add` in their place: undo and redo work on what the prop holds now, not on a copy from when the change was made */
+    const swap = (out: CellMerge[], add: CellMerge[]): CellMerge[] => [...missing(prop<CellMerge>('cellMerges'), out).filter((m) => !add.some((a) => a.rowId === m.rowId && a.colKey === m.colKey)), ...add];
     const putMerges = (next: CellMerge[], label: string) => {
       const was = prop<CellMerge>('cellMerges');
+      const added = missing(next, was);
+      const dropped = missing(was, next);
       const set = (to: CellMerge[]) => {
         if (!cx.el.hasAttribute('controlled-cell-merges')) (cx.el as unknown as { cellMerges: CellMerge[] }).cellMerges = to;
         cx.emit('cobalt-merge-change', { merges: to });
       };
       set(next);
-      cx.undoable(label, { undo: () => set(was), redo: () => set(next) });
+      undoable('cellMerges', 'controlled-cell-merges', () => { const now = prop<CellMerge>('cellMerges'); return missing(added, now).length === 0 && missing(dropped, now).length === dropped.length; }, label, { undo: () => set(swap(added, dropped)), redo: () => set(swap(dropped, added)) });
     };
 
     cx.menu((p, defaults) => {
@@ -193,7 +213,8 @@ const part: ElementPart = {
     });
 
     return {
-      update() {
+      update(name) {
+        settle(name);
         // A note or a rule set from outside shows at the next draw
         cx.redraw();
       },

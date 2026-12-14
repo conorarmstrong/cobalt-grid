@@ -88,6 +88,75 @@ describe('cellNotes', () => {
   });
 });
 
+describe('undo in controlled mode', () => {
+  const typeNote = async (el: El, text: string) => {
+    el.gridEngine.setActiveCell({ rowIndex: 0, colIndex: 1 });
+    await settle();
+    el.shadowRoot!.querySelector(S.viewport)!.dispatchEvent(new KeyboardEvent('keydown', { key: 'F2', shiftKey: true, bubbles: true, cancelable: true, composed: true }));
+    const area = await until(() => {
+      const a = el.shadowRoot!.querySelector<HTMLTextAreaElement>('.cg-pop textarea');
+      expect(a).not.toBeNull();
+      return a!;
+    });
+    area.value = text;
+    area.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', ctrlKey: true, bubbles: true, cancelable: true }));
+  };
+  const mergeMenu = async (el: El) => {
+    el.setAttribute('context-menu', '');
+    await settle();
+    el.gridEngine.setSelectionRanges?.([{ start: { rowIndex: 0, colIndex: 0 }, end: { rowIndex: 1, colIndex: 0 } }]);
+    cell(el, 0, 0).dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 10, clientY: 10, composed: true }));
+    const item = await until(() => {
+      const i = Array.from(el.shadowRoot!.querySelectorAll<HTMLElement>('.mi')).find((b) => b.textContent === 'Merge cells');
+      expect(i).toBeTruthy();
+      return i!;
+    });
+    item.click();
+  };
+
+  it('adds no undo step for a note the app ignored, and one once the app applies it', async () => {
+    const el = mount({ 'enable-cell-notes': '', 'controlled-cell-notes': '', 'context-menu': '' });
+    el.cellNotes = [];
+    const seen = events(el, 'cobalt-cell-notes-change');
+    await until(() => expect(el.edit).toBeTruthy());
+    await settle();
+    await typeNote(el, 'low');
+    expect(seen).toHaveLength(1);
+    el.undo();
+    await settle();
+    expect(seen).toHaveLength(1);
+    // The app applies the next one
+    await typeNote(el, 'high');
+    expect(seen).toHaveLength(2);
+    el.cellNotes = seen[1].notes;
+    await settle();
+    el.undo();
+    expect(seen).toHaveLength(3);
+    expect(seen[2].notes).toEqual([]);
+  });
+
+  it('adds no undo step for a merge the app ignored, and undoes one the app applied without losing newer merges', async () => {
+    const el = mount({ 'enable-merge-cells': '', 'controlled-cell-merges': '', 'context-menu': '' });
+    el.cellMerges = [];
+    const seen = events(el, 'cobalt-merge-change');
+    await until(() => expect(el.edit).toBeTruthy());
+    await settle();
+    await mergeMenu(el);
+    expect(seen).toHaveLength(1);
+    el.undo();
+    await settle();
+    expect(seen).toHaveLength(1);
+    await mergeMenu(el);
+    expect(seen).toHaveLength(2);
+    const newer = { rowId: 3, colKey: 'region', rowSpan: 1, colSpan: 2 };
+    el.cellMerges = [...seen[1].merges, newer];
+    await settle();
+    el.undo();
+    expect(seen).toHaveLength(3);
+    expect(seen[2].merges).toEqual([newer]);
+  });
+});
+
 describe('cellMerges', () => {
   const merge = async (el: El) => {
     el.setAttribute('context-menu', '');
@@ -169,5 +238,20 @@ describe('chartModels', () => {
     expect(seen[1].change).toEqual({ type: 'removed', id: made.id });
     expect(el.chartModels).toHaveLength(1);
     expect(el.shadowRoot!.querySelector('.cg-chart-drawer')).not.toBeNull();
+  });
+
+  it('builds from the charts it has proposed until the app sets the property, so two in a row both stay', async () => {
+    const el = mount({ 'enable-charts': '', 'controlled-chart-models': '' });
+    el.chartModels = [];
+    const seen = events(el, 'cobalt-chart-change');
+    const a = await el.createChart(spec);
+    const b = await el.createChart({ ...spec, type: 'line' });
+    expect(seen[1].models.map((m: any) => m.id)).toEqual([a.id, b.id]);
+    expect(await el.updateChart(a.id, { title: 'Totals' })).toBe(true);
+    expect(seen[2].models.find((m: any) => m.id === a.id).title).toBe('Totals');
+    // The app has the last word: a property it sets replaces what was proposed
+    el.chartModels = [];
+    const c = await el.createChart(spec);
+    expect(seen[3].models.map((m: any) => m.id)).toEqual([c.id]);
   });
 });

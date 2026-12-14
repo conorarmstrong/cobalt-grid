@@ -81,19 +81,26 @@ const part: ElementPart = {
     stack.append(drawers, builderBox);
 
     // ---- the models
+    // Controlled, the charts proposed since the app last set `chartModels`, which later changes build on until it does (or the task ends)
+    let proposed: { list: ChartModel[]; from: ChartModel[] | undefined } | null = null;
+    const current = (): ChartModel[] => (proposed && proposed.from === cx.prop<ChartModel[]>('chartModels') ? proposed.list : models());
     const commit = (next: ChartModel[], change: ChartChangeDetail['change']): void => {
       // With `controlled-chart-models` the change is proposed and the app applies it by setting `chartModels`
       if (!cx.el.hasAttribute('controlled-chart-models')) el.chartModels = next;
+      else {
+        const mine = (proposed = { list: next, from: cx.prop<ChartModel[]>('chartModels') });
+        setTimeout(() => proposed === mine && (proposed = null));
+      }
       cx.emit('cobalt-chart-change', { models: next, change });
     };
     const create = (model: ChartModel): ChartModel => {
       const made = give(model);
-      commit([...models().filter((m) => m.id !== made.id), made], { type: 'created', id: made.id });
+      commit([...current().filter((m) => m.id !== made.id), made], { type: 'created', id: made.id });
       return made;
     };
     const edit = (id: string, type: 'updated' | 'removed', map: (m: ChartModel) => ChartModel[]): boolean => {
-      if (!models().some((m) => m.id === id)) return false;
-      commit(models().flatMap((m) => (m.id === id ? map(m) : [m])), { type, id });
+      if (!current().some((m) => m.id === id)) return false;
+      commit(current().flatMap((m) => (m.id === id ? map(m) : [m])), { type, id });
       return true;
     };
     const update = (id: string, changes: Partial<ChartModel>): boolean => edit(id, 'updated', (m) => [{ ...m, ...changes, id }]);
