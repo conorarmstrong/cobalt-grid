@@ -120,7 +120,7 @@ import { useCellEditing, type CellEditing, type CobaltGridEditingProps } from '.
 import { canSpreadGroup } from './grid/editOptions.js';
 import { createTranslator, type LocaleCode, type LocalePack, useLocaleText } from './grid/locale.js';
 import { themeClassFor, toAutoPair, useResolvedTheme, type CobaltGridThemeSetting } from './autoTheme.js';
-import { remapEditMove } from '@cobalt-grid/core/internal';
+import { remapEditMove, writeClipboardText } from '@cobalt-grid/core/internal';
 import { canGroupColumn, widestCell, ZOOM_MAX, ZOOM_MIN, clampZoom, drawnScale, wheelZoom } from '@cobalt-grid/core/internal';
 import { useRemoteCursors, type RemoteCursor } from './grid/remoteCursors.js';
 import type { GridOverlay } from './grid/overlayTypes.js';
@@ -2810,18 +2810,22 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
     clearRanges(ranges);
   };
 
+  // The range a cut chord read, which it clears. A chord read before the input part loaded must not clear what a later key selected.
+  const cutRange = useRef<CellRange | null>(null);
   const clipboardKeys = useClipboardKeys({
     onFail: () => showNotice(t('clipboardFailed')),
     read: (kind) => {
       const s = stateRef.current;
       const range = s.selectionRanges[s.selectionRanges.length - 1];
       if (!range) return null;
+      if (kind === 'x') cutRange.current = range;
       const text = clipboardText(range, kind === 'x' ? 'cut' : 'copy');
       return text === null ? null : { text, html: htmlFor(range) };
     },
     onCut: () => {
       const s = stateRef.current;
-      const range = s.selectionRanges[s.selectionRanges.length - 1];
+      const range = cutRange.current ?? s.selectionRanges[s.selectionRanges.length - 1];
+      cutRange.current = null;
       if (range) clearRanges([range], 'Cut', 'cut');
     },
     onPasteText: pasteText,
@@ -2840,7 +2844,9 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
       // The browser sends its own copy, cut or paste event for these. Queued, the key would act a second time after it.
       const chord = e.key.toLowerCase() as 'c' | 'x' | 'v';
       if ((e.metaKey || e.ctrlKey) && !e.shiftKey && !e.altKey && 'cxv'.includes(chord)) {
-        if (!inField && !(chord === 'c' && hasCellTextSelection())) clipboardKeys.arm(chord);
+        // Not when the app took the key, or a cell is open and the chord is for its editor
+        const taken = (props.onCellKeyDown && claimed) || stateRef.current.editingCell;
+        if (!inField && !taken && !(chord === 'c' && hasCellTextSelection())) clipboardKeys.arm(chord);
         return;
       }
       // The keys that move the cell would scroll the page while the part loads, and the replayed key is too late to stop that
@@ -2992,13 +2998,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
 
   /** Copies text, with a textarea fallback for pages without the async clipboard. Says so when both fail. */
   const copyText = async (text: string): Promise<boolean> => {
-    // The writer loads with the input part. With it here, the write starts in the click, as the browser asks.
-    let ok = false;
-    try {
-      ok = await (inputPart.get() ?? (await inputPart.load())).writeClipboardText(text);
-    } catch {
-      // The part could not load
-    }
+    const ok = await writeClipboardText(text);
     if (!ok) showNotice(t('clipboardFailed'));
     return ok;
   };

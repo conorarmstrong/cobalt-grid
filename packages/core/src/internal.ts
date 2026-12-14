@@ -3,6 +3,7 @@
  * in any release.
  */
 export * from './enterprise-hook.js';
+export * from './internal/clipboard-text.js';
 export * from './internal/dev.js';
 export * from './internal/paste-rows.js';
 // `./internal/column-rules` is its own entry too, since it is only for the lazy parts
