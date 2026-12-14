@@ -73,6 +73,27 @@ describe('<cobalt-grid> properties set before the tag is defined', () => {
     await vi.waitFor(() => expect(cell(el, 0, 0).textContent).toBe('x'));
   });
 
+  it('reach the accessors of the lazy parts, the touch code and the export hooks', () => {
+    const el = document.createElement('cobalt-grid-early-parts') as unknown as CobaltGridElement<Row> & Record<string, unknown>;
+    const notes = [{ rowId: 1, colKey: 'a', text: 'n' }];
+    const swipeActions = { left: [] };
+    const onRefresh = () => undefined;
+    const onBeforeExport = () => false;
+    el.cellNotes = notes;
+    el.swipeActions = swipeActions;
+    el.onRefresh = onRefresh;
+    el.onBeforeExport = onBeforeExport;
+    el.fileImport = true;
+    document.body.appendChild(el);
+    customElements.define('cobalt-grid-early-parts', class extends CobaltGridElement<Row> {});
+    for (const k of ['cellNotes', 'swipeActions', 'onRefresh', 'fileImport']) expect(Object.prototype.hasOwnProperty.call(el, k), k).toBe(false);
+    expect(el.cellNotes).toBe(notes);
+    expect(el.swipeActions).toBe(swipeActions);
+    expect(el.onRefresh).toBe(onRefresh);
+    expect(el.fileImport).toBe(true);
+    expect(el.onBeforeExport).toBe(onBeforeExport);
+  });
+
   it('win over inline JSON', async () => {
     const el = document.createElement('cobalt-grid-early-json') as unknown as CobaltGridElement<Row>;
     el.columns = [{ key: 'a', title: 'A' }];
