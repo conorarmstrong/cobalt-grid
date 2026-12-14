@@ -20,7 +20,8 @@ const AGGS: ChartAggregation[] = ['none', 'sum', 'avg', 'count', 'min', 'max'];
 const AGG_KEYS: Record<ChartAggregation, string> = { none: 'chartAggNone', sum: 'chartAggSum', avg: 'chartAggAvg', count: 'chartAggCount', min: 'chartAggMin', max: 'chartAggMax' };
 
 const CSS = `
-.cg-chart-stack{display:flex;flex-direction:column;flex:none;max-height:60%;overflow:auto;font-size:12px}
+.cg-viewport{min-height:96px}
+.cg-chart-stack{--cg-chart-1:var(--cg-accent);--cg-chart-2:#22c55e;--cg-chart-3:#38bdf8;--cg-chart-4:#f59e0b;--cg-chart-5:#ec4899;--cg-chart-6:#a855f7;--cg-chart-7:#14b8a6;--cg-chart-8:#f97316;--cg-chart-font-family:inherit;--cg-chart-text:var(--cg-text);--cg-chart-muted:var(--cg-text-muted);--cg-chart-grid:var(--cg-border);--cg-chart-axis:var(--cg-border-strong);--cg-chart-bg:var(--cg-surface);--cg-chart-positive:var(--cg-success,#16a34a);--cg-chart-negative:var(--cg-danger,#dc2626);display:flex;flex-direction:column;flex:none;max-height:40%;overflow:auto;font-size:12px}
 .cg-chart-stack[hidden]{display:none}
 .cg-chart-drawer{border-top:1px solid var(--cg-chart-axis);background:var(--cg-chart-bg);color:var(--cg-chart-text);font-family:var(--cg-chart-font-family);padding:12px 16px;flex:none}
 .cg-chart-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;flex-wrap:wrap;gap:6px}

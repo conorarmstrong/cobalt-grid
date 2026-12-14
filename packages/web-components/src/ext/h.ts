@@ -6,6 +6,10 @@ type Child = Node | string | null | undefined | false;
 export function h<K extends keyof HTMLElementTagNameMap>(tag: K, attrs: Attrs = {}, ...children: Child[]): HTMLElementTagNameMap[K] {
   const e = document.createElement(tag);
   for (const [k, v] of Object.entries(attrs)) {
+    if (k.startsWith('aria-') && v !== undefined) {
+      e.setAttribute(k, String(v));
+      continue;
+    }
     if (v === undefined || v === false) continue;
     if (k === 'value' || k === 'checked' || k === 'disabled') (e as unknown as Record<string, unknown>)[k] = v;
     else e.setAttribute(k, v === true ? '' : String(v));

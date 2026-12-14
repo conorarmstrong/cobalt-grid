@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>cobalt-grid pivot and charts</title>
+    <style>
+      body { margin: 0; padding: 16px; font-family: system-ui, sans-serif; background: #fff; }
+      cobalt-grid { display: block; }
+    </style>
+  </head>
+  <body>
+    <cobalt-grid id="grid" height="900px" theme="alpine" context-menu enable-charts enable-pivot-switch pivot-panel pivot-tree-map pivot-drill-down></cobalt-grid>
+    <script type="module">
+      import './cobalt-grid.bundle.js';
+      const grid = document.getElementById('grid');
+      grid.columns = [
+        { key: 'region', title: 'Region', width: 140 },
+        { key: 'product', title: 'Product', width: 140 },
+        { key: 'when', title: 'Date', dataType: 'date', width: 120, pivotable: false },
+        { key: 'amount', title: 'Amount', dataType: 'number', width: 120, editable: true },
+      ];
+      const regions = ['North', 'South', 'East'];
+      const products = ['Anvil', 'Bolt', 'Cog'];
+      const rows = [];
+      for (let i = 0; i < 24; i++) rows.push({ id: i + 1, region: regions[i % 3], product: products[Math.floor(i / 3) % 3], when: `2024-0${1 + (i % 6)}-10`, amount: 10 + i * 3 });
+      grid.rows = rows;
+      window.__ready = true;
+    </script>
+  </body>
+</html>

@@ -23,14 +23,17 @@ type Data = Record<string, unknown>;
 type Pos = 'off' | 'top' | 'bottom' | 'left' | 'right';
 
 const CSS = `${PIVOT_CSS}
-.cg-pivot-host{flex:none;max-height:50%;overflow:auto;border-top:1px solid var(--cg-border)}
+.cg-viewport{min-height:96px}
+.cg-pivot-host{flex:none;max-height:40%;overflow:auto;border-top:1px solid var(--cg-border)}
 .cg-pivot-host[hidden]{display:none}
 .cg-pivot-host .cg-pivot-panel{overflow:visible}
 .cg-pivot-host select,.cg-pivot-host input[type=text],.cg-pop.cg-pivot-pop input,.cg-pop.cg-pivot-pop select{font:inherit}
 .cg-pivot-drill .cg-pivot-drill-head .btn{flex:none}
 .cg-pop.cg-pivot-pop{max-width:min(900px,calc(100vw - 16px));min-width:min(420px,calc(100vw - 16px));padding:0}
 .cg-pivot-sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
-.cg-pivot-treemap-box{padding:8px 12px;overflow:auto}
+.cg-pivot-treemap-box{flex:none;max-height:30%;padding:8px 12px;overflow:auto;border-top:1px solid var(--cg-border)}
+.cg-pivot-treemap-box .cg-pivot-treemap{width:600px;max-width:100%;height:auto}
+.cg-pivot-host .cg-pivot-options .cg-pivot-select{max-inline-size:240px}
 .cg-pivot-treemap-cell{outline:none}
 .cg-pivot-heat-bar{display:block;height:10px;border-radius:2px}
 .cg-pivot-heat-nums{display:flex;justify-content:space-between;font-size:.85em;font-variant-numeric:tabular-nums}
@@ -322,7 +325,6 @@ const part: ElementPart = {
       svg.setAttribute('class', 'cg-pivot-treemap');
       svg.setAttribute('viewBox', `0 0 ${width} ${height}`);
       svg.setAttribute('width', String(width));
-      svg.setAttribute('height', String(height));
       svg.setAttribute('role', 'group');
       svg.setAttribute('aria-label', t('pivotTreeMapLabel', { value: valueName }));
       const make = <K extends keyof SVGElementTagNameMap>(name: K, attrs: Record<string, string | number | undefined>, text?: string): SVGElementTagNameMap[K] => {
