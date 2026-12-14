@@ -639,6 +639,8 @@ export function attachTouchInput<T>(viewport: HTMLElement, o: () => TouchInputOp
     // ---------- Fill handle: the grid's mouse path, driven by the finger ----------
     const startFill = (e: PointerEvent, handle: Element) => {
       e.preventDefault();
+      // What was selected before the drag stretched it, for a drag that is cancelled
+      const before = o().stateRef.current.selectionRanges.slice();
       fireMouse('mousedown', handle, e.clientX, e.clientY);
       let px = e.clientX;
       let py = e.clientY;
@@ -662,7 +664,11 @@ export function attachTouchInput<T>(viewport: HTMLElement, o: () => TouchInputOp
           over(x, y);
         },
         up: finish,
-        cancel: () => finish(px, py),
+        cancel() {
+          // The mouse path fills when the button lifts and the selection is not the source. A cancelled touch puts the source back first.
+          o().engine.setSelectionRanges(before);
+          finish(px, py);
+        },
       });
     };
 
