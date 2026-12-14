@@ -7,6 +7,7 @@ import {
   computeAutoMergeSpans,
   computeSelectionStats,
   cellCopyText,
+  coerceNumberEntry,
   coercePastedValue,
   isUnreadableEntry,
   validateCellValue,
@@ -18,7 +19,6 @@ import {
   isCellEditable,
   isColumnFormulaEnabled,
   resolveCellSpans,
-  normalizeNumberText,
   toISODate,
   validationCellKey,
   changeKey,
@@ -91,7 +91,7 @@ import { COLUMN_DRAG_MIME, type HeaderContext } from './grid/Header.js';
 import { internalFlags } from './grid/internalFlags.js';
 import type { GridView, ViewOptions, ViewportSnapshot } from '@cobalt-grid/dom/internal';
 import { useHeaderFocus } from './grid/headerFocus.js';
-import { escapeHtml, formulaBarText, formulasPart, percentToRatio, textPart } from '@cobalt-grid/core/internal';
+import { escapeHtml, formulaBarText, formulasPart, textPart } from '@cobalt-grid/core/internal';
 import { useSheetTools, type SheetToolProps } from '../hooks/useSheetTools.js';
 import { SheetDialogHost } from './grid/sheetDialogHost.js';
 import { FormulaRefsHost, LazyFormulaPreview, createFormulaDraft, type FormulaAssistContext, type FormulaPointHost } from './grid/formulaPoint.js';
@@ -1781,15 +1781,9 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
     const text = value;
     if (isColumnFormulaEnabled(col, props.enableFormulas !== false) && text.startsWith('=')) return text;
     if (isNumericColumn(col) || col.dataType === 'rating' || col.dataType === 'progress') {
-      const trimmed = text.trim();
-      if (trimmed === '') return null;
-      // Strip currency symbols, thousands separators, spaces and a trailing percent sign
-      const cleaned = normalizeNumberText(trimmed.replace(/[\s$\u20ac\u00a3\u00a5]/g, '').replace(/%$/, ''), col.locale).replace(/,/g, '');
-      const num = cleaned === '' ? NaN : Number(cleaned);
-      if (Number.isNaN(num)) return text; // not a number: keep what was typed
-      return col.dataType === 'percent' ? percentToRatio(cleaned, trimmed.endsWith('%')) : num;
+      return coerceNumberEntry(text, col);
     }
-    if (col.dataType === 'boolean') return /^(true|1|yes|y)$/i.test(text.trim());
+    if (col.dataType === 'boolean') return coercePastedValue(text, col);
     if (isRichType(col.dataType)) return coercePastedValue(text, col);
     return text;
   }, [props.enableFormulas]);

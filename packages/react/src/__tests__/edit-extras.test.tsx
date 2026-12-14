@@ -4,7 +4,7 @@ import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { GridRow } from '@cobalt-grid/core';
 import { CobaltGrid, type CobaltGridApi, type CobaltGridProps } from '../components/CobaltGrid.js';
 import type { CobaltGridColumn } from '../components/grid/GridRow.js';
-import { splitTotal } from '../components/grid/groupSpread.js';
+import { places, splitTotal } from '../components/grid/groupSpread.js';
 import { inPlaceKeyValue } from '../components/grid/inPlaceEdit.js';
 
 type Rec = Record<string, unknown>;
@@ -354,6 +354,13 @@ describe('edit a group total and spread it (7.297)', () => {
     expect(data(m, 2).qty).toBe(15.7);
     expect(splitTotal(10, [1, 1, 1], 2)).toEqual([3.33, 3.33, 3.34]);
     expect(splitTotal(10, [0, 0], 0)).toEqual([5, 5]);
+    // A tiny total prints in scientific form, but its places still count
+    expect(places(0.0000004)).toBe(7);
+    expect(places(1e-7)).toBe(7);
+    expect(places(31.5)).toBe(1);
+    expect(places(60)).toBe(0);
+    expect(places(1.5e-7)).toBe(8);
+    expect(splitTotal(0.0000004, [1e-7, 1e-7], places(0.0000004))).toEqual([2e-7, 2e-7]);
   });
 
   it('keeps rows the user cannot edit and spreads the rest', async () => {
