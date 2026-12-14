@@ -60,7 +60,7 @@ export function buildDomain(values: number[], targetTicks = 4): ChartDomain {
   }
   if (lo === 0 && hi === 0) hi = 1;
   const step = niceStep((hi - lo) / Math.max(1, targetTicks));
-  const decimals = Math.max(0, -Math.floor(Math.log10(step)) + 1);
+  const decimals = Math.min(100, Math.max(0, -Math.floor(Math.log10(step)) + 1));
   const round = (n: number) => Number(n.toFixed(decimals));
   const min = round(Math.floor(lo / step) * step);
   const max = round(Math.ceil(hi / step) * step);

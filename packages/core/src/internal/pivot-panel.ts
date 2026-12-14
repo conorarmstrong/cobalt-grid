@@ -1,3 +1,4 @@
+import { toISODate } from '../dates.js';
 import { PIVOT_DATE_PARTS, pivotDateKey, type PivotDatePart } from '../pivot-date-key.js';
 import type { GridEngine } from '../grid-engine.js';
 import type { AggregationFnName, ColumnDef, PivotConfig } from '../types.js';
@@ -87,7 +88,7 @@ export function setPivotFilterValues<T>(engine: GridEngine<T>, fieldKey: string,
 /** The text of a record's value in the drill-down table */
 export function pivotRecordText(value: unknown): string {
   if (value === null || value === undefined) return '';
-  if (value instanceof Date) return value.toISOString().slice(0, 10);
+  if (value instanceof Date) return toISODate(value) ?? String(value);
   return String(value);
 }
 
