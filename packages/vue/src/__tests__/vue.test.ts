@@ -96,7 +96,8 @@ describe('@cobalt-grid/vue', () => {
     const el = w.element as GridEl;
     const cells = el.shadowRoot!.querySelectorAll('.cg-body [role="gridcell"]');
     cells[0].dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
-    const input = el.shadowRoot!.querySelector('.cell-input') as HTMLInputElement;
+    // The editor opens once the code that loads with the selection is in
+    const input = await vi.waitFor(() => el.shadowRoot!.querySelector('.cg-cell-editor') as HTMLInputElement);
     input.value = 'Sprockets';
     input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
     await nextTick();
@@ -252,6 +253,16 @@ describe('@cobalt-grid/vue v-model, props and events', () => {
     w.unmount();
   });
 
+  it('declares readOnly and rowResize', async () => {
+    const w = mount(CobaltGrid, { props: { columns, rows, readOnly: true, rowResize: true }, attachTo: document.body });
+    await ready();
+    expect(w.element.hasAttribute('read-only')).toBe(true);
+    expect(w.element.hasAttribute('row-resize')).toBe(true);
+    await w.setProps({ readOnly: false });
+    expect(w.element.hasAttribute('read-only')).toBe(false);
+    w.unmount();
+  });
+
   it('declares hideHeader and nonce', async () => {
     const w = mount(CobaltGrid, { props: { columns, rows, hideHeader: true, nonce: 'abc' }, attachTo: document.body });
     await ready();
@@ -306,7 +317,7 @@ describe('@cobalt-grid/vue v-model, props and events', () => {
     const names = [
       'cobalt-selection-change', 'cobalt-page-change', 'cobalt-column-change', 'cobalt-column-filter-change',
       'cobalt-group-open', 'cobalt-group-close', 'cobalt-cell-click', 'cobalt-row-dblclick', 'cobalt-copy',
-      'cobalt-cut', 'cobalt-scroll', 'cobalt-load', 'cobalt-load-error', 'cobalt-menu-open', 'cobalt-menu-close',
+      'cobalt-cut', 'cobalt-scroll', 'cobalt-load', 'cobalt-load-error', 'cobalt-menu-open', 'cobalt-menu-close', 'cobalt-row-resized',
     ];
     for (const name of names) el.dispatchEvent(new CustomEvent(name, { detail: { name } }));
     for (const name of names) expect(w.emitted(name)!.at(-1), name).toEqual([{ name }]);

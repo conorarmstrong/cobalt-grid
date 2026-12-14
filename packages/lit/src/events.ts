@@ -19,6 +19,12 @@ export interface SortChangeDetail {
 export interface RowClickDetail<T = Data> {
   rowId: RowId;
   row: T;
+  rowIndex: number;
+}
+/** Detail of `cobalt-row-resized`. `height` is `null` when the row went back to its own height. */
+export interface RowResizedDetail {
+  rowId: RowId;
+  height: number | null;
 }
 /** Detail of `cobalt-filter-change`. */
 export interface FilterChangeDetail {
@@ -164,4 +170,5 @@ export interface EventDetails {
   'cobalt-load-error': LoadErrorDetail;
   'cobalt-menu-open': MenuOpenDetail;
   'cobalt-menu-close': Record<string, never>;
+  'cobalt-row-resized': RowResizedDetail;
 }

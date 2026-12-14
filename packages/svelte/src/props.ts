@@ -42,6 +42,10 @@ export interface CobaltGridProps extends Handlers {
   floatingFilters?: boolean;
   /** Hides the header row. */
   hideHeader?: boolean;
+  /** No cell can be changed. */
+  readOnly?: boolean;
+  /** Lets users drag the bottom edge of a row to set its height. */
+  rowResize?: boolean;
   /** A CSP nonce for the element's styles. */
   nonce?: string;
   rowHeight?: number;

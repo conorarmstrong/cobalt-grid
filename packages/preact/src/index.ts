@@ -6,7 +6,7 @@ import { EVENTS, FLAG_ATTRS, TAG, VALUE_ATTRS, handlerName, kebab } from './even
 import type { CellRendererParams, CobaltGridElement, CobaltGridHandle, ContextMenuParams, Data, EventDetails, LocaleText, MenuEntry, WebComponentTheme } from './events.js';
 
 export type { CellRendererParams, ContextMenuParams, LocaleText, MenuEntry, PasteResult, WebComponentTheme } from './events.js';
-export type { CellEditDetail, SortChangeDetail, RowClickDetail, FilterChangeDetail, ZoomChangeDetail, CellsChangedDetail, RowSelectionChangeDetail, ExportDetail, CellClickDetail, RowDblClickDetail, SelectionChangeDetail, PageChangeDetail, ColumnChangeDetail, ColumnFilterChangeDetail, GroupToggleDetail, ClipboardDetail, ScrollDetail, LoadDetail, LoadErrorDetail, MenuOpenDetail, CobaltGridHandle } from './events.js';
+export type { CellEditDetail, SortChangeDetail, RowClickDetail, RowResizedDetail, FilterChangeDetail, ZoomChangeDetail, CellsChangedDetail, RowSelectionChangeDetail, ExportDetail, CellClickDetail, RowDblClickDetail, SelectionChangeDetail, PageChangeDetail, ColumnChangeDetail, ColumnFilterChangeDetail, GroupToggleDetail, ClipboardDetail, ScrollDetail, LoadDetail, LoadErrorDetail, MenuOpenDetail, CobaltGridHandle } from './events.js';
 
 type Camel<S extends string> = S extends `${infer A}-${infer B}` ? `${A}${Camel<Capitalize<B>>}` : S;
 /** `cobalt-cell-edit` becomes the callback prop `onCobaltCellEdit`. */
@@ -50,6 +50,10 @@ export interface CobaltGridProps extends Handlers {
   floatingFilters?: boolean;
   /** Hides the header row. */
   hideHeader?: boolean;
+  /** No cell can be changed. */
+  readOnly?: boolean;
+  /** Lets users drag the bottom edge of a row to set its height. */
+  rowResize?: boolean;
   /** A CSP nonce for the element's styles. */
   nonce?: string;
   rowHeight?: number;

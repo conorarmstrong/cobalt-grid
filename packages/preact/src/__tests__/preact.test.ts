@@ -84,7 +84,7 @@ describe('@cobalt-grid/preact', () => {
     const names = [
       'CellEdit', 'SortChange', 'RowClick', 'FilterChange', 'RowsChanged', 'Export', 'ZoomChange', 'Paste', 'CellsChanged',
       'RowSelectionChange', 'SelectionChange', 'PageChange', 'ColumnChange', 'ColumnFilterChange', 'GroupOpen', 'GroupClose',
-      'CellClick', 'RowDblclick', 'Copy', 'Cut', 'Scroll', 'Load', 'LoadError', 'MenuOpen', 'MenuClose',
+      'CellClick', 'RowDblclick', 'Copy', 'Cut', 'Scroll', 'Load', 'LoadError', 'MenuOpen', 'MenuClose', 'RowResized',
     ];
     const spies = Object.fromEntries(names.map((n) => ['onCobalt' + n, vi.fn()]));
     const t = put({ columns, rows, ...spies });
@@ -107,7 +107,8 @@ describe('@cobalt-grid/preact', () => {
     await ready();
     const cells = el(t).shadowRoot!.querySelectorAll('.cg-body [role="gridcell"]');
     cells[0].dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
-    const input = el(t).shadowRoot!.querySelector('.cell-input') as HTMLInputElement;
+    // The editor opens once the code that loads with the selection is in
+    const input = await vi.waitFor(() => el(t).shadowRoot!.querySelector('.cg-cell-editor') as HTMLInputElement);
     input.value = 'Sprockets';
     await act(() => {
       input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
@@ -177,6 +178,13 @@ describe('@cobalt-grid/preact', () => {
     expect((el(t) as GridEl & { renderDetailRow: unknown }).renderDetailRow).not.toBeNull();
     act(() => render(h(CobaltGrid, props('B ', false)), t));
     await vi.waitFor(() => expect((el(t) as GridEl & { renderDetailRow: unknown }).renderDetailRow).toBeNull());
+  });
+
+  it('sets read-only and row-resize', async () => {
+    const t = put({ columns, rows, readOnly: true, rowResize: true });
+    await ready();
+    expect(el(t).hasAttribute('read-only')).toBe(true);
+    expect(el(t).hasAttribute('row-resize')).toBe(true);
   });
 
   it('sets hide-header and nonce', async () => {

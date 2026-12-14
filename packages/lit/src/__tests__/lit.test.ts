@@ -40,6 +40,20 @@ describe('@cobalt-grid/lit', () => {
     expect(onSort.mock.results[0].value).toHaveLength(1);
   });
 
+  it('types readOnly and the row-resized event on the element', async () => {
+    await defineCobaltGrid();
+    const target = document.createElement('div');
+    document.body.append(target);
+    const seen: Array<{ rowId: unknown; height: number | null }> = [];
+    render(html`<cobalt-grid .columns=${[{ key: 'name', title: 'Name' }]} .rows=${rows} .readOnly=${true} @cobalt-row-resized=${(e: CustomEvent<{ rowId: unknown; height: number | null }>) => seen.push(e.detail)}></cobalt-grid>`, target);
+    const grid = target.querySelector('cobalt-grid')!;
+    const ro: boolean = grid.readOnly;
+    expect(ro).toBe(true);
+    expect(grid.hasAttribute('read-only')).toBe(true);
+    grid.dispatchEvent(new CustomEvent('cobalt-row-resized', { detail: { rowId: 1, height: 50 } }));
+    expect(seen).toEqual([{ rowId: 1, height: 50 }]);
+  });
+
   it('types hideHeader and nonce on the element', async () => {
     await defineCobaltGrid();
     const target = document.createElement('div');

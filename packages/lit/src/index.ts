@@ -5,7 +5,7 @@ import type { CellRendererParams, CobaltGridElement, Data, EventDetails } from '
 
 export type { CellRendererParams, ContextMenuParams, LocaleText, MenuEntry, PasteResult, WebComponentTheme, CobaltGridElement } from './events.js';
 export type { ElementColumn } from '@cobalt-grid/web-components';
-export type { CellEditDetail, SortChangeDetail, RowClickDetail, FilterChangeDetail, ZoomChangeDetail, CellsChangedDetail, RowSelectionChangeDetail, ExportDetail, CellClickDetail, RowDblClickDetail, SelectionChangeDetail, PageChangeDetail, ColumnChangeDetail, ColumnFilterChangeDetail, GroupToggleDetail, ClipboardDetail, ScrollDetail, LoadDetail, LoadErrorDetail, MenuOpenDetail } from './events.js';
+export type { CellEditDetail, SortChangeDetail, RowClickDetail, RowResizedDetail, FilterChangeDetail, ZoomChangeDetail, CellsChangedDetail, RowSelectionChangeDetail, ExportDetail, CellClickDetail, RowDblClickDetail, SelectionChangeDetail, PageChangeDetail, ColumnChangeDetail, ColumnFilterChangeDetail, GroupToggleDetail, ClipboardDetail, ScrollDetail, LoadDetail, LoadErrorDetail, MenuOpenDetail } from './events.js';
 export type { EventDetails as CobaltGridEventDetails } from './events.js';
 
 /** What a Lit `@cobalt-*` listener gets: `@cobalt-cell-edit=${(e: CobaltGridEvent<'cobalt-cell-edit'>) => ...}`. */
@@ -41,6 +41,7 @@ declare global {
     'cobalt-load-error': CobaltGridEvent<'cobalt-load-error'>;
     'cobalt-menu-open': CobaltGridEvent<'cobalt-menu-open'>;
     'cobalt-menu-close': CobaltGridEvent<'cobalt-menu-close'>;
+    'cobalt-row-resized': CobaltGridEvent<'cobalt-row-resized'>;
   }
 }
 
