@@ -319,3 +319,73 @@ describe('column resize gesture', () => {
     document.dispatchEvent(new MouseEvent('mouseup'));
   });
 });
+
+describe('a decorator host', () => {
+  const host = (dec: NonNullable<HeaderSlotHost<Rec>['decorate']>, wants: HeaderSlotHost<Rec>['wants'] = () => true): HeaderSlotHost<Rec> => ({
+    wants,
+    attach: vi.fn(),
+    update: vi.fn(),
+    detach: vi.fn(),
+    flush: vi.fn(),
+    decorate: dec,
+  });
+
+  it('adds nodes to the cells the renderer draws, in place of taking them over, and takes no portal target', () => {
+    const icon = document.createElement('i');
+    const btn = document.createElement('button');
+    const slots = host({ name: (m) => (m.col.key === 'a' ? { icon, buttons: [btn] } : null), filter: () => null });
+    const x = mk({ slots }, [{ key: 'a', title: 'A', width: 100, headerIcon: 'x', headerButtons: [{ key: 'k', label: 'K' }] } as never, { key: 'b', title: 'B', width: 100 }]);
+    const a = cell(x.host, 'a');
+    expect(Array.from(a.children).map((c) => c.className || c.tagName)).toEqual(['I', 'cg-header-label', 'BUTTON', 'cg-header-btn cg-header-menu-btn', 'cg-resize-handle']);
+    expect(a.querySelector('i')).toBe(icon);
+    expect(cell(x.host, 'b').querySelector('i')).toBeNull();
+    expect(slots.attach).not.toHaveBeenCalled();
+    // The nodes stay put while the header draws again
+    x.engine.toggleSort('a', false);
+    expect(a.querySelector('i')).toBe(icon);
+    expect(a.querySelector('button')).toBe(btn);
+  });
+
+  it('puts the label content in the title span, and puts the text back when it goes', () => {
+    const mine = document.createElement('b');
+    mine.textContent = 'mine';
+    let on = true;
+    const x = mk({ slots: host({ name: (m) => (on && m.col.key === 'a' ? { label: mine } : null), filter: () => null }) });
+    expect(cell(x.host, 'a').querySelector('.cg-header-label b')).toBe(mine);
+    on = false;
+    x.draw();
+    x.engine.toggleSort('a', false);
+    expect(cell(x.host, 'a').querySelector('.cg-header-label')!.textContent).toBe('A');
+    expect(cell(x.host, 'a').querySelector('b')).toBeNull();
+  });
+
+  it('lets a decorator hold a floating filter cell, and reads input only from the box the renderer drew', () => {
+    const wrap = document.createElement('div');
+    const own = document.createElement('input');
+    own.className = 'own';
+    wrap.append(own);
+    const x = mk({ slots: host({ name: () => null, filter: (m, _el, drawn) => (m.col.key === 'a' ? (wrap.prepend(...drawn), [wrap]) : null) }, (kind) => kind !== 'floatingFilter') });
+    x.floating(true);
+    const filterCell = x.host.querySelector<HTMLElement>('[data-filter-col="a"]')!;
+    const box = filterCell.querySelector<HTMLInputElement>('.cg-floating-filter-input')!;
+    expect(box.parentElement!.parentElement).toBe(wrap);
+    // The box the renderer drew filters. The field that is the app's does not.
+    own.value = 'zzz';
+    own.dispatchEvent(new Event('input', { bubbles: true }));
+    expect(x.engine.getState().filters).toEqual([]);
+    box.value = 'x';
+    box.dispatchEvent(new Event('input', { bubbles: true }));
+    expect(x.engine.getState().filters).toHaveLength(1);
+    // And the box is the same node after the header draws again, so typing keeps its focus
+    x.engine.toggleSort('b', false);
+    expect(filterCell.querySelector('.cg-floating-filter-input')).toBe(box);
+  });
+
+  it('tells the decorator when a cell goes', () => {
+    const release = vi.fn();
+    const x = mk({ slots: host({ name: () => null, filter: () => null, release }) });
+    const a = cell(x.host, 'a');
+    x.view.destroy();
+    expect(release).toHaveBeenCalledWith(a);
+  });
+});

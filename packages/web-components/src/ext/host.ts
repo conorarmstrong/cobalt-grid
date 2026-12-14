@@ -273,6 +273,8 @@ export function createPartHost<T extends Record<string, unknown>>(el: HTMLElemen
     };
     live.handle = part.install(cx);
     bridge.paint();
+    // A part that draws from the grid's state is told it now, as it will be at each render
+    live.handle?.render?.(el.gridEngine.getState());
     for (const f of queued.get(id)?.splice(0) ?? []) f(true);
   }
 

@@ -107,8 +107,11 @@ describe('find', () => {
     el.rows = rows;
     await flush();
     const wrap = q(el, '.wrap');
-    wrap.dispatchEvent(new KeyboardEvent('keydown', { key: 'f', ctrlKey: true, bubbles: true, cancelable: true }));
-    await vi.waitFor(() => expect(q(el, '.cg-find-bar')).not.toBeNull());
+    // The part loads after the grid has drawn, so the key is pressed until it is there to take it
+    await vi.waitFor(() => {
+      wrap.dispatchEvent(new KeyboardEvent('keydown', { key: 'f', ctrlKey: true, bubbles: true, cancelable: true }));
+      expect(q(el, '.cg-find-bar')).not.toBeNull();
+    });
     expect(q(el, '.cg-find-bar').getAttribute('aria-label')).toBe('Find in grid');
     const input = q(el, '.cg-find-input') as HTMLInputElement;
     input.value = 'ap';
@@ -190,5 +193,32 @@ describe('searchOptions', () => {
     el.searchOptions = undefined;
     await flush();
     expect(el.gridEngine.getState().filterOptions?.search).toBeUndefined();
+  });
+});
+
+describe('the parts when the element leaves the page and comes back', () => {
+  it('put the cap, the handles, the find and the header content back', async () => {
+    const el = mount({ 'resizable-pinned-areas': '', 'enable-find': '', 'floating-filters': '' });
+    el.columns = [{ ...columns[0], headerIcon: '#' }, ...columns.slice(1)] as never;
+    el.rows = rows;
+    el.pinnedMaxWidth = { left: 120 };
+    await vi.waitFor(() => expect(qa(el, '.cg-pin-splitter').length).toBe(2));
+    await vi.waitFor(() => expect(qa(el, '.cg-header-icon').length).toBe(1));
+    el.remove();
+    document.body.append(el);
+    await vi.waitFor(() => expect(qa(el, '.cg-pin-splitter').length).toBe(2));
+    await vi.waitFor(() => expect(qa(el, '.cg-header-icon').length).toBe(1));
+    expect(cssOf(el)).toContain('--cg-pin-l');
+    expect(await el.find('ap')).toBe(2);
+    await vi.waitFor(() => expect(qa(el, 'mark.cg-find-hit').length).toBeGreaterThan(0));
+    await el.closeFind();
+  });
+
+  it('a method called before the part can install runs when it has', async () => {
+    const el = mount({ 'enable-find': '' });
+    el.columns = columns as never;
+    el.rows = rows;
+    // No time has passed: the grid has not drawn, so the part has not installed
+    expect(await el.find('an')).toBe(2);
   });
 });

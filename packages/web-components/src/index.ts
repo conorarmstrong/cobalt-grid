@@ -927,7 +927,8 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
   declare public searchOptions: PartProps<T>['searchOptions'];
   declare public setPinnedArea: PartMethods['setPinnedArea'];
   declare public find: PartMethods['find'];
-  declare public findNext: PartMethods['findNext'];
+  // Written out, since the name of a string of the language text may not be quoted in the first load
+  declare public findNext: () => Promise<void>;
   declare public findPrevious: PartMethods['findPrevious'];
   declare public closeFind: PartMethods['closeFind'];
 
