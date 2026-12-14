@@ -132,10 +132,12 @@ test.describe('mail demo', () => {
     await open(page);
     const row = page.locator('.mail-list .cg-row.mail-unread').first();
     const flag = row.locator('[data-mail-action="flag"]');
-    expect(await flag.evaluate((el) => getComputedStyle(el.parentElement!).opacity)).toBe('0');
+    // The row can be drawn again just after the page opens, so poll the style rather than read it once
+    const opacity = () => flag.evaluate((el) => (el.isConnected ? getComputedStyle(el.parentElement!).opacity : ''));
+    await expect.poll(opacity).toBe('0');
     await flag.focus();
     await expect(flag).toBeFocused();
-    expect(await flag.evaluate((el) => getComputedStyle(el.parentElement!).opacity)).toBe('1');
+    await expect.poll(opacity).toBe('1');
     await page.keyboard.press('Enter');
     await expect(row.locator('.mail-flag-on')).toHaveCount(1);
   });
