@@ -55,6 +55,8 @@ export interface FindBarState {
 
 export interface FindKeyEvent {
   key: string;
+  /** The physical key, such as `'KeyF'`. Read when `key` is not a Latin letter, as on a Cyrillic layout. */
+  code?: string;
   ctrlKey: boolean;
   metaKey: boolean;
   shiftKey: boolean;
@@ -318,7 +320,9 @@ export function createFindController<T>(live: () => FindLive<T>): FindController
         focusTick,
       },
       onKeyDown: (e) => {
-        if (!live().enabled || !(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey || e.key.toLowerCase() !== 'f') return false;
+        const letter = e.key.toLowerCase();
+        const isF = letter === 'f' || (!/^[a-z]$/.test(letter) && e.code === 'KeyF');
+        if (!live().enabled || !(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey || !isF) return false;
         e.preventDefault();
         openBar();
         return true;
@@ -340,7 +344,10 @@ export function createFindController<T>(live: () => FindLive<T>): FindController
     turnedOff() {
       if (open) close();
     },
-    dispose: stop,
+    dispose() {
+      stop();
+      settle(0);
+    },
     find: (text) => build().find(text),
     onKeyDown: (e) => build().onKeyDown(e),
   };

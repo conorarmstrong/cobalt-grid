@@ -168,6 +168,18 @@ describe('pull to refresh', () => {
     expect(onRefresh).not.toHaveBeenCalled();
   });
 
+  it('stops showing the busy mark when a refresh never settles', async () => {
+    const g = await mount({ onRefresh: () => new Promise<void>(() => undefined) });
+    vi.useFakeTimers();
+    touch(g.vp, 'touchstart', 10);
+    touch(g.vp, 'touchmove', 40);
+    touch(g.vp, 'touchmove', 200);
+    touch(g.vp, 'touchend', 200);
+    expect(g.container.querySelector('.cg-pull-refresh')!.textContent).toBe('Refreshing');
+    act(() => void vi.advanceTimersByTime(60_000));
+    expect(g.container.querySelector('.cg-pull-refresh')).toBeNull();
+  });
+
   it('survives a refresh that throws', async () => {
     const g = await mount({
       onRefresh: () => {

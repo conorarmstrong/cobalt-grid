@@ -98,6 +98,8 @@ const RESIZE_ZONE = 22;
 const PIN_EDGE = 48;
 /** How far the grid is pulled down before a release refreshes, in drawn pixels */
 const PULL_AT = 64;
+/** How long a pull to refresh waits for `onRefresh` to settle before it lets go, in milliseconds */
+const REFRESH_TIMEOUT_MS = 30_000;
 /** The widest a swipe action button is, in drawn pixels */
 const SWIPE_BTN = 84;
 /** How long the events a browser sends after a long press are held back, in milliseconds */
@@ -362,7 +364,12 @@ export function attachTouchInput<T>(viewport: HTMLElement, o: () => TouchInputOp
       bar.classList.add('cg-pull-busy');
       bar.setAttribute('aria-busy', 'true');
       placeBar(bar, 100);
+      let over = false;
+      let giveUp = 0;
       const done = () => {
+        if (over) return;
+        over = true;
+        window.clearTimeout(giveUp);
         refreshing = false;
         bar.remove();
       };
@@ -372,6 +379,8 @@ export function attachTouchInput<T>(viewport: HTMLElement, o: () => TouchInputOp
       } catch {
         return done();
       }
+      // A refresh that never settles must not leave the grid busy for good
+      giveUp = window.setTimeout(done, REFRESH_TIMEOUT_MS);
       Promise.resolve(result).then(done, done);
     };
     viewport.addEventListener('touchstart', onTouchStart, { passive: true });

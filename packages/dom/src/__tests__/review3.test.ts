@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { GridEngine } from '@cobalt-grid/core';
 import { attachColumnDragActions } from '../gestures/column-drag-actions.js';
 import { buildMarks, createStore } from '../selection-tools.js';
+import { createFindController } from '../find-controller.js';
 
 type Rec = Record<string, unknown>;
 
@@ -71,5 +72,39 @@ describe('selection tools', () => {
     expect(colourOf('url(https://example.test/x)')).toBe('');
     expect(colourOf('color-mix(in srgb, url(https://example.test/x), white)')).toBe('');
     expect(colourOf('var(--a); } body { x: y')).toBe('');
+  });
+});
+
+describe('find controller', () => {
+  const make = () => {
+    const engine = new GridEngine<Rec>({
+      columns: [{ key: 'a', title: 'A' }],
+      rows: Array.from({ length: 50 }, (_, i) => ({ id: i, a: `row ${i}` })),
+    });
+    const live = {
+      enabled: true,
+      engine,
+      stateRef: { get current() { return engine.getState(); } },
+      getValue: () => '',
+      scrollToCell: () => undefined,
+      focus: () => undefined,
+    };
+    return createFindController<Rec>(() => live);
+  };
+
+  it('settles a search that is waiting when the controller is disposed', async () => {
+    const c = make();
+    const pending = c.find('row');
+    c.dispose();
+    await expect(Promise.race([pending, new Promise((r) => setTimeout(() => r('hung'), 200))])).resolves.toBe(0);
+  });
+
+  it('opens on the key F of a layout that has no Latin f', () => {
+    const c = make();
+    const event = (init: Record<string, unknown>) => ({ key: 'f', code: 'KeyF', ctrlKey: true, metaKey: false, shiftKey: false, altKey: false, preventDefault: vi.fn(), ...init });
+    expect(c.onKeyDown(event({ key: 'а' }))).toBe(true);
+    expect(c.onKeyDown(event({}))).toBe(true);
+    expect(c.onKeyDown(event({ key: 'u', code: 'KeyF' }))).toBe(false);
+    expect(c.onKeyDown(event({ key: 'g', code: 'KeyG' }))).toBe(false);
   });
 });
