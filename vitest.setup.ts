@@ -8,7 +8,10 @@ if (/packages\/(core|sync)\//.test(file)) {
   const { preload } = await import('@cobalt-grid/core');
   await preload('enterprise', 'pipeline', 'infer');
   // Holding rows while a cell is edited loads with the first edit, and the tests edit in the turn that opens the editor
-  await (await import('@cobalt-grid/core/internal')).orderPart.load();
+  const { orderPart, pluginsPart, queuePart } = await import('@cobalt-grid/core/internal');
+  await orderPart.load();
+  await queuePart.load();
+  await pluginsPart.load();
 }
 if (/packages\/(react|web-components|vue)\//.test(file)) {
   const { preload } = await import('@cobalt-grid/core');
@@ -18,7 +21,10 @@ if (/packages\/(web-components|dom|react|vue|lit|svelte|solid|preact|angular)\//
   // The filter and sort code and the column reader are downloads too, and the tests filter, sort and read columns in the turn that sets them
   const { preload } = await import('@cobalt-grid/core');
   await preload('pipeline', 'infer');
-  await (await import('@cobalt-grid/core/internal')).orderPart.load();
+  const { orderPart, pluginsPart, queuePart } = await import('@cobalt-grid/core/internal');
+  await orderPart.load();
+  await queuePart.load();
+  await pluginsPart.load();
   // The interactive header of the element is its own download. The names draw without it, but the tests click and drag, so it is in first.
   const { cellFeaturesPart, headerPart, menuPart, pagerPart, rowFeaturesPart, selectionPart, toolsPart } = await import('./packages/web-components/src/parts');
   await headerPart.load();

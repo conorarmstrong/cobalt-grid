@@ -54,3 +54,34 @@ it('leaves out a plugin that throws on start and still draws the grid', () => {
   expect(err).toHaveBeenCalled();
   err.mockRestore();
 });
+
+// The plugin manager is code that loads when a grid has plugins, so this starts from fresh modules, as a page's first load does
+it('starts a plugin once the manager code has arrived, and never when the grid went first', async () => {
+  vi.resetModules();
+  const React2 = await import('react');
+  const { createRoot: create } = await import('react-dom/client');
+  const { pluginsPart } = await import('@cobalt-grid/core/internal');
+  const { CobaltGrid: Grid } = await import('../index.js');
+  expect(pluginsPart.get()).toBeUndefined();
+  const onInit = vi.fn();
+  const plugin: CobaltGridPlugin<Record<string, unknown>> = { name: 'late', onInit };
+  const el = document.createElement('div');
+  document.body.appendChild(el);
+  const root = create(el);
+  await React2.act(async () => root.render(<Grid rows={rows} columns={columns} plugins={[plugin]} />));
+  expect(onInit).toHaveBeenCalledTimes(1);
+  await React2.act(async () => root.unmount());
+
+  vi.resetModules();
+  const part = (await import('@cobalt-grid/core/internal')).pluginsPart;
+  const Grid2 = (await import('../index.js')).CobaltGrid;
+  const React3 = await import('react');
+  const root2 = (await import('react-dom/client')).createRoot(el);
+  const onInit2 = vi.fn();
+  // Drawn and gone in one turn, before the code can arrive
+  React3.act(() => root2.render(<Grid2 rows={rows} columns={columns} plugins={[{ name: 'gone', onInit: onInit2 }]} />));
+  React3.act(() => root2.render(<Grid2 rows={rows} columns={columns} />));
+  await part.load();
+  await Promise.resolve();
+  expect(onInit2).not.toHaveBeenCalled();
+});

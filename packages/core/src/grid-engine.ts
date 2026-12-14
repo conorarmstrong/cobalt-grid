@@ -40,14 +40,14 @@ import {
 import type { EnterpriseLabels, ServerSideRowModel } from './enterprise-engine.js';
 import type { ServerHost } from './server-engine.js';
 import { querySignature } from './server-total.js';
-import { columnEditsPart, enterprisePart, inferPart, orderPart, pipelinePart } from './internal/lazy-parts.js';
+import { columnEditsPart, enterprisePart, inferPart, orderPart, pipelinePart, queuePart } from './internal/lazy-parts.js';
 
 import type { ServerFetchOptions, ServerFetchResult } from './server-export.js';
 import { PIVOT_GROUP_PREFIX } from './pivot-prefix.js';
 import { parsePivotDateKey } from './pivot-date-key.js';
 import type { ServerEdits, ServerEditHost } from './server-edits.js';
 import { withGrandTotal } from './totals.js';
-import { TransactionQueue } from './transaction-queue.js';
+import type { TransactionQueue } from './transaction-queue.js';
 import { isDevelopment } from './internal/dev.js';
 import { trackData, untrackData } from './row-tracking.js';
 import type { DevCheckInput } from './dev-warnings.js';
@@ -564,6 +564,7 @@ export class GridEngine<T = Record<string, unknown>> {
 
   /** Release subscriptions (server-side row model). */
   public destroy(): void {
+    this.#txDestroyed = true;
     this.#txQueue?.cancel(new Error('The grid was destroyed before the queued transaction ran'));
     this.#ssrmUnsub?.();
     this.#ssrmUnsub = null;
@@ -2535,28 +2536,49 @@ export class GridEngine<T = Record<string, unknown>> {
    * rejects with its own `RowKeyError`; one bad transaction does not stop the rest.
    */
   public queueTransaction(tx: RowTransaction<T>): Promise<RowTransactionResult<T>> {
-    if (!this.#txQueue) {
-      this.#txQueue = new TransactionQueue<T>(
-        () => this.#txWait,
-        (items) => {
-          this.batch(() => {
-            for (const { tx: t, done } of items) {
-              try {
-                done(this.#applyTransactionNow(t));
-              } catch (e) {
-                done(e instanceof Error ? e : new Error(String(e)));
-              }
+    if (this.#txQueue) return this.#txQueue.add(tx);
+    const mod = queuePart.get();
+    if (mod) return this.#makeTxQueue(mod).add(tx);
+    // The queue is code that loads with the first transaction. Each one waits for the same load, so they keep their order.
+    this.#txLoading++;
+    return queuePart.load().then((loaded) => {
+      if (this.#txDestroyed) throw new Error('The grid was destroyed before the queued transaction ran');
+      const queue = this.#txQueue ?? this.#makeTxQueue(loaded);
+      const result = queue.add(tx);
+      // A flush asked for while the code loaded applies everything that was waiting for it
+      if (--this.#txLoading === 0 && this.#txFlushAsked) {
+        this.#txFlushAsked = false;
+        queue.flush();
+      }
+      return result;
+    });
+  }
+
+  #txLoading = 0;
+  #txFlushAsked = false;
+  #txDestroyed = false;
+
+  #makeTxQueue(mod: NonNullable<ReturnType<typeof queuePart.get>>): TransactionQueue<T> {
+    return (this.#txQueue = new mod.TransactionQueue<T>(
+      () => this.#txWait,
+      (items) => {
+        this.batch(() => {
+          for (const { tx: t, done } of items) {
+            try {
+              done(this.#applyTransactionNow(t));
+            } catch (e) {
+              done(e instanceof Error ? e : new Error(String(e)));
             }
-          });
-        }
-      );
-    }
-    return this.#txQueue.add(tx);
+          }
+        });
+      }
+    ));
   }
 
   /** Apply the queued transactions now instead of waiting. Does nothing when none are queued. */
   public flushTransactions(): void {
-    this.#txQueue?.flush();
+    if (this.#txQueue) this.#txQueue.flush();
+    else if (this.#txLoading > 0) this.#txFlushAsked = true;
   }
 
   /**

@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react';
-import { PluginManager, type CobaltGridPlugin, type GridEngine } from '@cobalt-grid/core';
+import type { CobaltGridPlugin, GridEngine, PluginManager } from '@cobalt-grid/core';
+import { pluginsPart } from '@cobalt-grid/core/internal';
 
 function samePlugins(a: readonly unknown[] | undefined, b: readonly unknown[] | undefined): boolean {
   if (a === b) return true;
@@ -18,17 +19,27 @@ export function usePlugins<T>(engine: GridEngine<T>, plugins: readonly CobaltGri
   const list = steady.current;
   useEffect(() => {
     if (!list || list.length === 0) return;
-    const manager = new PluginManager<T>(engine);
-    for (const plugin of list) {
-      try {
-        manager.register(plugin);
-      } catch (error) {
-        console.error(`[cobalt-grid] The plugin "${plugin.name}" failed to start and was left out.`, error);
+    // The manager is code that loads when a grid has plugins. Plugins start in an effect, so a moment later is no change.
+    let manager: PluginManager<T> | undefined;
+    let stopped = false;
+    const start = (mod: NonNullable<ReturnType<typeof pluginsPart.get>>): void => {
+      if (stopped) return;
+      manager = new mod.PluginManager<T>(engine);
+      for (const plugin of list) {
+        try {
+          manager.register(plugin);
+        } catch (error) {
+          console.error(`[cobalt-grid] The plugin "${plugin.name}" failed to start and was left out.`, error);
+        }
       }
-    }
+    };
+    const ready = pluginsPart.get();
+    if (ready) start(ready);
+    else pluginsPart.load().then(start, () => undefined);
     return () => {
+      stopped = true;
       try {
-        manager.destroyAll();
+        manager?.destroyAll();
       } catch (error) {
         console.error('[cobalt-grid] A plugin failed while stopping.', error);
       }
