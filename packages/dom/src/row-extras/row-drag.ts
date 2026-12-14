@@ -433,8 +433,16 @@ export function createRowDrag<T>(
         return true;
       }
       const ids = new Set(rows.map((r) => r.id));
-      const index = rows.map((r) => s.visibleRows.indexOf(r)).filter((i) => i >= 0);
-      let i = direction < 0 ? Math.min(...index) - 1 : Math.max(...index) + 1;
+      // One pass, since a large selection would make an indexOf per row a stall and a spread a RangeError
+      let first = -1;
+      let last = -1;
+      for (let j = 0; j < s.visibleRows.length; j++) {
+        if (!ids.has(s.visibleRows[j].id)) continue;
+        if (first < 0) first = j;
+        last = j;
+      }
+      if (first < 0) return true;
+      let i = direction < 0 ? first - 1 : last + 1;
       while (s.visibleRows[i] && (ids.has(s.visibleRows[i].id) || !plain(s.visibleRows[i]) || locked(s.visibleRows[i]))) i += direction;
       const target = s.visibleRows[i];
       if (!target) return true;
