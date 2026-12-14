@@ -91,4 +91,11 @@ export const PARTS: Record<string, PartDef> = {
   },
   overlays: { props: ['overlays'], load: () => import('./overlays.js') },
   groupMenu: { props: ['groupHeaders'], load: () => import('./group-menu.js') },
+  sidebar: {
+    props: ['sideBar'],
+    attrs: ['side-bar'],
+    methods: ['openSideBar', 'closeSideBar', 'getSideBarPanel'],
+    events: ['cobalt-side-bar-change', 'cobalt-filter-opened', 'cobalt-filter-closed'],
+    load: () => import('./sidebar.js'),
+  },
 };
