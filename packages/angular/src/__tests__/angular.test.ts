@@ -136,7 +136,6 @@ describe('@cobalt-grid/angular', () => {
     expect(el.hasAttribute('row-height')).toBe(false);
   });
 
-  it('passes the column options and the rename event', async () => {
   it('sets read-only and row-resize, and emits cobaltRowResized', async () => {
     const { fixture, el, host } = await mountHost();
     expect(el.hasAttribute('read-only')).toBe(false);
@@ -148,14 +147,17 @@ describe('@cobalt-grid/angular', () => {
     expect(host.resized).toEqual([{ rowId: 1, height: 50 }]);
   });
 
-  it('passes swipeActions, onRefresh and pullToRefresh to the element and emits their events', async () => {
+  it('passes the column options and the rename event', async () => {
     const { el, host } = await mountHost();
     for (const name of ['undo-column-changes', 'highlight-hovered-column', 'auto-height', 'user-columns', 'column-events']) expect(el.hasAttribute(name), name).toBe(true);
     expect(el.getAttribute('column-resize-mode')).toBe('onRelease');
     expect((el as GridEl & { columnDragImage: unknown }).columnDragImage).toBe(host.dragImage);
     el.dispatchEvent(new CustomEvent('cobalt-column-renamed', { detail: { colKey: 'a', title: 'B', previousTitle: 'A' } }));
     expect(host.renames).toEqual([{ colKey: 'a', title: 'B', previousTitle: 'A' }]);
+  });
+
   it('passes swipeActions, onRefresh and pullToRefresh to the element and emits their events', async () => {
+    const { el, host } = await mountHost();
     expect((el as unknown as { swipeActions: unknown }).swipeActions).toBe(host.swipe);
     expect((el as unknown as { onRefresh: unknown }).onRefresh).toBe(host.refresh);
     expect(el.hasAttribute('pull-to-refresh')).toBe(true);
