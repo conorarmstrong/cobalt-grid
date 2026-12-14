@@ -99,7 +99,8 @@ const part: ElementPart = {
       if (was === now) return;
       const put = (to: string | null) => {
         const next = withCellNote(prop<CellNote>('cellNotes'), rowId, colKey, to);
-        (cx.el as unknown as { cellNotes: CellNote[] }).cellNotes = next;
+        // With `controlled-cell-notes` the change is proposed and the app applies it by setting `cellNotes`
+        if (!cx.el.hasAttribute('controlled-cell-notes')) (cx.el as unknown as { cellNotes: CellNote[] }).cellNotes = next;
         cx.emit('cobalt-cell-notes-change', { notes: next, change: { rowId, colKey, text: to } });
       };
       put(now);
@@ -156,7 +157,7 @@ const part: ElementPart = {
     const putMerges = (next: CellMerge[], label: string) => {
       const was = prop<CellMerge>('cellMerges');
       const set = (to: CellMerge[]) => {
-        (cx.el as unknown as { cellMerges: CellMerge[] }).cellMerges = to;
+        if (!cx.el.hasAttribute('controlled-cell-merges')) (cx.el as unknown as { cellMerges: CellMerge[] }).cellMerges = to;
         cx.emit('cobalt-merge-change', { merges: to });
       };
       set(next);

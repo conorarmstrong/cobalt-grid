@@ -500,3 +500,57 @@ describe('@cobalt-grid/vue v-model, props and events', () => {
   });
 
 });
+
+describe('controlled notes, merges and chart models', () => {
+  type Chart = GridEl & { chartModels: unknown[]; createChart(m: object): Promise<{ id: string }> };
+  const spec = { type: 'bar' as const, category: 'name', series: ['qty'] };
+  const drawer = (e: HTMLElement) => e.shadowRoot!.querySelector('.cg-chart-drawer');
+  const attrs = ['controlled-cell-notes', 'controlled-cell-merges', 'controlled-chart-models'];
+
+  it('sets the controlled attributes for a value with v-model or its event listener, and not for a value alone', async () => {
+    const on = vi.fn();
+    const model = mount(CobaltGrid, { props: { columns, rows, cellNotes: [], cellMerges: [], chartModels: [], 'onUpdate:cellNotes': on, 'onUpdate:cellMerges': on, 'onUpdate:chartModels': on }, attachTo: document.body });
+    const listener = mount(CobaltGrid, { props: { columns, rows, cellNotes: [], cellMerges: [], chartModels: [], onCobaltCellNotesChange: on, onCobaltMergeChange: on, onCobaltChartChange: on }, attachTo: document.body });
+    const alone = mount(CobaltGrid, { props: { columns, rows, cellNotes: [], cellMerges: [], chartModels: [] }, attachTo: document.body });
+    const handlerOnly = mount(CobaltGrid, { props: { columns, rows, onCobaltChartChange: on }, attachTo: document.body });
+    await ready();
+    for (const a of attrs) {
+      expect((model.element as GridEl).hasAttribute(a), a).toBe(true);
+      expect((listener.element as GridEl).hasAttribute(a), a).toBe(true);
+      expect((alone.element as GridEl).hasAttribute(a), a).toBe(false);
+      expect((handlerOnly.element as GridEl).hasAttribute(a), a).toBe(false);
+    }
+    for (const w of [model, listener, alone, handlerOnly]) w.unmount();
+  });
+
+  it('applies a change itself when only the value is given', async () => {
+    const w = mount(CobaltGrid, { props: { columns, rows, enableCharts: true, chartModels: [] }, attachTo: document.body });
+    await ready();
+    const e = w.element as Chart;
+    const made = await e.createChart(spec);
+    expect(e.chartModels).toEqual([expect.objectContaining({ id: made.id })]);
+    await vi.waitFor(() => expect(drawer(e)).not.toBeNull(), { timeout: 8000 });
+    w.unmount();
+  });
+
+  it('proposes through update:chartModels when controlled, leaves the grid alone on a refusal, and applies it when passed back', async () => {
+    const before: never[] = [];
+    const update = vi.fn();
+    const w = mount(CobaltGrid, { props: { columns, rows, enableCharts: true, chartModels: before, 'onUpdate:chartModels': update }, attachTo: document.body });
+    await ready();
+    const e = w.element as Chart;
+    const made = await e.createChart(spec);
+    expect(update).toHaveBeenCalledTimes(1);
+    const proposed = update.mock.calls[0][0];
+    expect(proposed).toEqual([expect.objectContaining({ id: made.id })]);
+    // The app does not accept it
+    await new Promise((r) => setTimeout(r, 60));
+    expect(e.chartModels).toBe(before);
+    expect(drawer(e)).toBeNull();
+    // It accepts, as v-model does
+    await w.setProps({ chartModels: proposed });
+    await vi.waitFor(() => expect(e.chartModels).toEqual(proposed));
+    await vi.waitFor(() => expect(drawer(e)).not.toBeNull(), { timeout: 8000 });
+    w.unmount();
+  });
+});

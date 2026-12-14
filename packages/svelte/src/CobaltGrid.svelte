@@ -2,7 +2,7 @@
   import { mount, onMount, unmount } from 'svelte';
   import type { ColumnDef, GridRow, RowId } from '@cobalt-grid/core';
   import Slot from './Slot.svelte';
-  import { EVENTS, FLAG_ATTRS, PART_PROPS, TAG, VALUE_ATTRS, handlerName, kebab } from './events.js';
+  import { CONTROLLED, EVENTS, FLAG_ATTRS, PART_PROPS, TAG, VALUE_ATTRS, handlerName, kebab } from './events.js';
   import type { CobaltGridElement, Data } from './events.js';
   import type { CobaltGridProps } from './props.js';
 
@@ -63,6 +63,11 @@
     for (const name of FLAG_ATTRS) {
       if (rest[name]) grid.setAttribute(kebab(name), '');
       else grid.removeAttribute(kebab(name));
+    }
+    // A value with its event prop is controlled: the element proposes a change and the app applies it by passing the new value
+    for (const [name, handler, attr] of CONTROLLED) {
+      if (rest[name] !== undefined && typeof rest[handler] === 'function') grid.setAttribute(attr, '');
+      else grid.removeAttribute(attr);
     }
   });
 

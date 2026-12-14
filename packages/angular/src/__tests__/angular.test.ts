@@ -455,3 +455,88 @@ describe('@cobalt-grid/angular', () => {
   });
 
 });
+
+@Component({
+  selector: 'controlled-host',
+  standalone: true,
+  imports: [CobaltGridComponent],
+  template: `
+    <cobalt-grid-ng [columns]="columns" [rows]="data" enableCharts [chartModels]="charts()" (cobaltChartChange)="proposals.push($event)" />
+    <cobalt-grid-ng [columns]="columns" [rows]="data" enableCharts [(chartModels)]="twoWay" />
+    <cobalt-grid-ng [columns]="columns" [rows]="data" enableCharts [chartModels]="plain" />
+    <cobalt-grid-ng [columns]="columns" [rows]="data" [cellNotes]="notes" [cellMerges]="merges" (cobaltCellNotesChange)="proposals.push($event)" (cobaltMergeChange)="proposals.push($event)" />
+  `,
+})
+class ControlledHost {
+  columns = columns;
+  data = rows;
+  charts = signal<unknown[]>([]);
+  twoWay = signal<unknown[]>([]);
+  plain: unknown[] = [];
+  notes: unknown[] = [];
+  merges: unknown[] = [];
+  proposals: Array<{ models: unknown[] }> = [];
+}
+
+describe('controlled notes, merges and chart models', () => {
+  type Chart = GridEl & { chartModels: unknown[]; createChart(m: object): Promise<{ id: string }> };
+  const spec = { type: 'bar' as const, category: 'name', series: ['qty'] };
+  const drawer = (e: HTMLElement) => e.shadowRoot!.querySelector('.cg-chart-drawer');
+  const mountControlled = async () => {
+    TestBed.configureTestingModule({ providers: [provideZonelessChangeDetection()] });
+    const fixture = TestBed.createComponent(ControlledHost);
+    document.body.append(fixture.nativeElement);
+    fixture.detectChanges();
+    await customElements.whenDefined('cobalt-grid');
+    await new Promise((r) => setTimeout(r, 40));
+    fixture.detectChanges();
+    const els = [...fixture.nativeElement.querySelectorAll('cobalt-grid')] as Chart[];
+    return { fixture, host: fixture.componentInstance, els };
+  };
+
+  it('sets the controlled attributes for a value with an output listener, and not for a value alone', async () => {
+    const { els } = await mountControlled();
+    const [listener, twoWay, plain, sheet] = els;
+    expect(listener.hasAttribute('controlled-chart-models')).toBe(true);
+    expect(twoWay.hasAttribute('controlled-chart-models')).toBe(true);
+    expect(plain.hasAttribute('controlled-chart-models')).toBe(false);
+    expect(sheet.hasAttribute('controlled-cell-notes')).toBe(true);
+    expect(sheet.hasAttribute('controlled-cell-merges')).toBe(true);
+    expect(sheet.hasAttribute('controlled-chart-models')).toBe(false);
+  });
+
+  it('applies a change itself when only the value is given', async () => {
+    const { els } = await mountControlled();
+    const made = await els[2].createChart(spec);
+    expect(els[2].chartModels).toEqual([expect.objectContaining({ id: made.id })]);
+    await vi.waitFor(() => expect(drawer(els[2])).not.toBeNull(), { timeout: 8000 });
+  });
+
+  it('only proposes a change when controlled, leaves the grid alone on a refusal, and applies it when passed back', async () => {
+    const { fixture, host, els } = await mountControlled();
+    const before = host.charts();
+    const made = await els[0].createChart(spec);
+    expect(host.proposals).toHaveLength(1);
+    const proposed = host.proposals[0].models;
+    expect(proposed).toEqual([expect.objectContaining({ id: made.id })]);
+    await new Promise((r) => setTimeout(r, 60));
+    expect(els[0].chartModels).toBe(before);
+    expect(drawer(els[0])).toBeNull();
+    host.charts.set(proposed);
+    fixture.detectChanges();
+    expect(els[0].chartModels).toBe(proposed);
+    await vi.waitFor(() => expect(drawer(els[0])).not.toBeNull(), { timeout: 8000 });
+  });
+
+  it('feeds a two-way binding, which then applies the change', async () => {
+    const { fixture, host, els } = await mountControlled();
+    const before = host.twoWay();
+    const made = await els[1].createChart(spec);
+    // The two-way output assigned the proposal to the host, and the element is given it by the binding
+    expect(host.twoWay()).toEqual([expect.objectContaining({ id: made.id })]);
+    expect(host.twoWay()).not.toBe(before);
+    fixture.detectChanges();
+    await vi.waitFor(() => expect(els[1].chartModels).toBe(host.twoWay()));
+    await vi.waitFor(() => expect(drawer(els[1])).not.toBeNull(), { timeout: 8000 });
+  });
+});

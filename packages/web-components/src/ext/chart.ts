@@ -82,7 +82,8 @@ const part: ElementPart = {
 
     // ---- the models
     const commit = (next: ChartModel[], change: ChartChangeDetail['change']): void => {
-      el.chartModels = next;
+      // With `controlled-chart-models` the change is proposed and the app applies it by setting `chartModels`
+      if (!cx.el.hasAttribute('controlled-chart-models')) el.chartModels = next;
       cx.emit('cobalt-chart-change', { models: next, change });
     };
     const create = (model: ChartModel): ChartModel => {
@@ -112,7 +113,11 @@ const part: ElementPart = {
       const saved = e.getStateExtra('chartModels');
       if (saved !== synced) {
         synced = saved;
-        if (saved) el.chartModels = (JSON.parse(JSON.stringify(Array.isArray(saved) ? saved.filter((m) => typeof m?.type === 'string') : [])) as ChartModel[]).map(give);
+        if (saved) {
+          const restored = (JSON.parse(JSON.stringify(Array.isArray(saved) ? saved.filter((m) => typeof m?.type === 'string') : [])) as ChartModel[]).map(give);
+          if (cx.el.hasAttribute('controlled-chart-models')) cx.emit('cobalt-chart-change', { models: restored, change: { type: 'restored' } });
+          else el.chartModels = restored;
+        }
       } else if ((models().length > 0 ? models() : undefined) !== saved) e.setStateExtra('chartModels', (synced = models().length > 0 ? models() : undefined));
     };
 

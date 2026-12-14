@@ -363,3 +363,52 @@ describe('@cobalt-grid/preact', () => {
   });
 
 });
+
+describe('controlled notes, merges and chart models', () => {
+  type Chart = HTMLElement & { chartModels: unknown[]; createChart(m: object): Promise<{ id: string }> };
+  const spec = { type: 'bar' as const, category: 'name', series: ['qty'] };
+  const drawer = (e: HTMLElement) => e.shadowRoot!.querySelector('.cg-chart-drawer');
+
+  it('sets the controlled attributes only for a value with its event prop', async () => {
+    const on = vi.fn();
+    const t = put({ columns, rows, cellNotes: [], cellMerges: [], chartModels: [], onCobaltCellNotesChange: on, onCobaltMergeChange: on, onCobaltChartChange: on });
+    const only = put({ columns, rows, cellNotes: [], cellMerges: [], chartModels: [], onCobaltCellNotesChange: undefined });
+    const handlerOnly = put({ columns, rows, onCobaltChartChange: on });
+    await ready();
+    for (const a of ['controlled-cell-notes', 'controlled-cell-merges', 'controlled-chart-models']) {
+      expect(el(t).hasAttribute(a), a).toBe(true);
+      expect(el(only).hasAttribute(a), a).toBe(false);
+      expect(el(handlerOnly).hasAttribute(a), a).toBe(false);
+    }
+  });
+
+  it('applies a change itself when only the value is given', async () => {
+    const t = put({ columns, rows, enableCharts: true, chartModels: [] });
+    await ready();
+    const e = el(t) as Chart;
+    const made = await e.createChart(spec);
+    expect(e.chartModels).toEqual([expect.objectContaining({ id: made.id })]);
+    await vi.waitFor(() => expect(drawer(e)).not.toBeNull(), { timeout: 8000 });
+  });
+
+  it('only proposes a change when controlled, leaves the grid alone on a refusal, and applies it when passed back', async () => {
+    const before: never[] = [];
+    const onChart = vi.fn();
+    const props: CobaltGridProps = { columns, rows, enableCharts: true, chartModels: before, onCobaltChartChange: onChart };
+    const t = put(props);
+    await ready();
+    const e = el(t) as Chart;
+    const made = await e.createChart(spec);
+    expect(onChart).toHaveBeenCalledTimes(1);
+    const proposed = onChart.mock.calls[0][0];
+    expect(proposed.models).toEqual([expect.objectContaining({ id: made.id })]);
+    // The app does not accept it
+    await new Promise((r) => setTimeout(r, 60));
+    expect(e.chartModels).toBe(before);
+    expect(drawer(e)).toBeNull();
+    // It accepts: the new value is passed
+    await act(async () => render(h(CobaltGrid, { ...props, chartModels: proposed.models }), t));
+    expect(e.chartModels).toBe(proposed.models);
+    await vi.waitFor(() => expect(drawer(e)).not.toBeNull(), { timeout: 8000 });
+  });
+});

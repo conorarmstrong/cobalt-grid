@@ -91,4 +91,8 @@ The element's own attributes, properties and methods are listed under [the custo
 
 See also [Getting started](../../docs/GETTING_STARTED.md) and the [API reference](../../docs/API.md#framework-packages).
 
+## Controlled notes, merges and charts
+
+Set `cellNotes`, `cellMerges` or `chartModels` alone and the element applies a change a user makes. Add the attribute `controlled-cell-notes`, `controlled-cell-merges` or `controlled-chart-models`, and the element only raises `cobalt-cell-notes-change`, `cobalt-merge-change` or `cobalt-chart-change` with the proposed value. Set the property to that value to accept it, and leave it alone to refuse.
+
 MIT licensed.

@@ -245,4 +245,38 @@ describe('@cobalt-grid/lit', () => {
     expect(before).toHaveBeenCalledWith(expect.objectContaining({ format: 'xlsx', options: expect.objectContaining({ table: true, protect: true, allFromServer: true, maxRows: 5, pdf: { title: 'T' } }) }));
   });
 
+  it('is controlled with the controlled-chart-models attribute: the element proposes and the template applies', async () => {
+    await defineCobaltGrid();
+    const target = document.createElement('div');
+    document.body.append(target);
+    const columns = [{ key: 'name', title: 'Name' }, { key: 'qty', title: 'Qty', dataType: 'number' as const }];
+    const spec = { type: 'bar' as const, category: 'name', series: ['qty'] };
+    const before: never[] = [];
+    const proposals: Array<{ models: unknown[] }> = [];
+    const draw = (models: unknown[]) =>
+      render(html`<cobalt-grid controlled-chart-models enable-charts .columns=${columns} .rows=${rows} .chartModels=${models} @cobalt-chart-change=${(e: CobaltGridEvent<'cobalt-chart-change'>) => proposals.push(e.detail)}></cobalt-grid>`, target);
+    draw(before);
+    const grid = target.querySelector('cobalt-grid')!;
+    const drawer = () => grid.shadowRoot!.querySelector('.cg-chart-drawer');
+    const made = await grid.createChart(spec);
+    expect(proposals).toHaveLength(1);
+    expect(proposals[0].models).toEqual([expect.objectContaining({ id: made.id })]);
+    // Not applied until the template passes it back
+    await new Promise((r) => setTimeout(r, 60));
+    expect(grid.chartModels).toBe(before);
+    expect(drawer()).toBeNull();
+    draw(proposals[0].models);
+    expect(grid.chartModels).toBe(proposals[0].models);
+    await vi.waitFor(() => expect(drawer()).not.toBeNull(), { timeout: 8000 });
+  });
+
+  it('applies a change itself without the attribute', async () => {
+    await defineCobaltGrid();
+    const target = document.createElement('div');
+    document.body.append(target);
+    render(html`<cobalt-grid enable-charts .columns=${[{ key: 'name', title: 'Name' }, { key: 'qty', title: 'Qty', dataType: 'number' as const }]} .rows=${rows} .chartModels=${[]}></cobalt-grid>`, target);
+    const grid = target.querySelector('cobalt-grid')!;
+    const made = await grid.createChart({ type: 'bar', category: 'name', series: ['qty'] });
+    expect(grid.chartModels).toEqual([expect.objectContaining({ id: made.id })]);
+  });
 });
