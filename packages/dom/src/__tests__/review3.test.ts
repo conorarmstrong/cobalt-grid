@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { GridEngine } from '@cobalt-grid/core';
 import { attachColumnDragActions } from '../gestures/column-drag-actions.js';
+import { COLUMN_DRAG_MIME } from '../gestures/column-reorder.js';
 import { buildMarks, createStore } from '../selection-tools.js';
 import { createFindController } from '../find-controller.js';
 
@@ -28,7 +29,7 @@ function drag(escape: boolean, steps: Array<[string, Record<string, unknown>?]> 
   const head = root.querySelector('.cg-header-cell')!;
   const fire = (target: EventTarget, type: string, init: Record<string, unknown> = {}) => {
     const e = new Event(type, { bubbles: true, cancelable: true });
-    Object.assign(e, { dataTransfer: { dropEffect: 'none' }, clientX: 900, clientY: 900, ...init });
+    Object.assign(e, { dataTransfer: { dropEffect: 'none', types: [COLUMN_DRAG_MIME] }, clientX: 900, clientY: 900, ...init });
     target.dispatchEvent(e);
   };
   fire(head, 'dragstart');
@@ -49,7 +50,7 @@ describe('dragging a header out of the grid', () => {
 });
 
 describe('a drag that no key event reaches', () => {
-  const over: [string, Record<string, unknown>] = ['dragover', { dataTransfer: { dropEffect: 'none' } }];
+  const over: [string, Record<string, unknown>] = ['dragover', { dataTransfer: { dropEffect: 'none', types: [COLUMN_DRAG_MIME] } }];
   it('keeps the column when the page took it and no drop came', () => {
     expect(drag(false, [over])).toBe(false);
   });
@@ -75,7 +76,7 @@ describe('a drag that no key event reaches', () => {
     const head = root.querySelector('.cg-header-cell')!;
     const fire = (t: EventTarget, type: string) => {
       const e = new Event(type, { bubbles: true, cancelable: true });
-      Object.assign(e, { dataTransfer: { dropEffect: type === 'dragend' ? 'move' : 'none' }, clientX: 900, clientY: 900 });
+      Object.assign(e, { dataTransfer: { dropEffect: type === 'dragend' ? 'move' : 'none', types: [COLUMN_DRAG_MIME] }, clientX: 900, clientY: 900 });
       t.dispatchEvent(e);
     };
     fire(head, 'dragstart');
@@ -83,6 +84,53 @@ describe('a drag that no key event reaches', () => {
     fire(zone, 'drop');
     fire(head, 'dragend');
     expect(engine.getState().hiddenColumns.has('b')).toBe(false);
+  });
+});
+
+describe('a header drag without dragToHide', () => {
+  function setup(opts: { dragToHide: boolean; outside?: () => void }) {
+    const engine = new GridEngine<Rec>({ columns: [{ key: 'a', title: 'A' }, { key: 'b', title: 'B' }], rows: [{ id: 1, a: 1, b: 2 }] });
+    const root = document.createElement('div');
+    root.innerHTML = '<div class="cg-viewport"><div class="cg-header-cell" data-col-key="b"></div></div>';
+    document.body.appendChild(root);
+    root.getBoundingClientRect = () => new DOMRect(0, 0, 400, 300);
+    stops.push(attachColumnDragActions({ root, engine, dragToPin: false, dragToHide: opts.dragToHide, rtl: false, hooks: { current: { onColumnDragOutside: opts.outside } } }));
+    const head = root.querySelector('.cg-header-cell')!;
+    const fire = (t: EventTarget, type: string, types: string[] = [COLUMN_DRAG_MIME], effect = 'none') => {
+      const e = new Event(type, { bubbles: true, cancelable: true });
+      Object.assign(e, { dataTransfer: { dropEffect: effect, types }, clientX: 900, clientY: 900 });
+      t.dispatchEvent(e);
+      return e;
+    };
+    return { head, fire };
+  }
+
+  it('does not report an Escape, which gives no key event, as a drop outside', () => {
+    const outside = vi.fn();
+    const { head, fire } = setup({ dragToHide: false, outside });
+    fire(head, 'dragstart');
+    fire(document.body, 'dragover');
+    fire(head, 'dragend');
+    expect(outside).not.toHaveBeenCalled();
+  });
+
+  it('reports a real drop outside', () => {
+    const outside = vi.fn();
+    const { head, fire } = setup({ dragToHide: false, outside });
+    fire(head, 'dragstart');
+    fire(document.body, 'dragover');
+    fire(document.body, 'drop');
+    fire(head, 'dragend');
+    expect(outside).toHaveBeenCalledTimes(1);
+  });
+
+  it('leaves a drag of something else alone after a header drag whose end never came', () => {
+    const { head, fire } = setup({ dragToHide: true });
+    fire(head, 'dragstart');
+    const over = fire(document.body, 'dragover', ['Files']);
+    expect(over.defaultPrevented).toBe(false);
+    const drop = fire(document.body, 'drop', ['Files']);
+    expect(drop.defaultPrevented).toBe(false);
   });
 });
 

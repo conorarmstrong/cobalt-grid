@@ -356,7 +356,7 @@ describe('autoSizeOptions', () => {
 
 describe('dragToPin and dragToHide', () => {
   const dragEvent = (type: string, el: Element, extra: Record<string, unknown> = {}) => {
-    const transfer = { effectAllowed: '', dropEffect: 'move', setData: () => undefined, getData: () => '' };
+    const transfer = { effectAllowed: '', dropEffect: 'move', types: ['application/x-cg-column'], setData: () => undefined, getData: () => '' };
     const ev = Object.assign(new Event(type, { bubbles: true, cancelable: true }), { dataTransfer: transfer }, extra);
     act(() => {
       el.dispatchEvent(ev);

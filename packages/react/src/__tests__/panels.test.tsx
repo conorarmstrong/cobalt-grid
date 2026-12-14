@@ -289,6 +289,17 @@ describe('columns panel', () => {
     expect(api!.engine.getState().columnOrder).toEqual(['b', 'c', 'a']);
   });
 
+  it('moves a searched column one place in the whole order', () => {
+    const panel = open();
+    const input = panel.querySelector<HTMLInputElement>('input[type=search]')!;
+    act(() => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, 'Gamma');
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    click(panel.querySelector('[aria-label="Move up: Gamma"]'));
+    expect(api!.engine.getState().columnOrder).toEqual(['a', 'c', 'b']);
+  });
+
   it('reorders by drag', () => {
     const panel = open();
     const rowsEl = panel.querySelectorAll<HTMLElement>('.cg-tool-row');

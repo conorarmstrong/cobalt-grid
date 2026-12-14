@@ -323,6 +323,21 @@ describe('menus', () => {
     expect(labels()[0]).toContain('Copy with headers');
   });
 
+  it('keys the swipe entries by side when both sides share a key', () => {
+    let swipeItems: Array<{ key?: string }> = [];
+    const m = mount({
+      swipeActions: { left: [{ key: 'x', label: 'Left X' }], right: [{ key: 'x', label: 'Right X' }] },
+      contextMenuItems: (_p, defaults) => {
+        const entry = defaults.find((d) => d.key === 'swipeActions') as { items?: Array<{ key?: string }> } | undefined;
+        swipeItems = entry?.items ?? [];
+        return defaults;
+      },
+    });
+    openContext(m);
+    expect(swipeItems).toHaveLength(2);
+    expect(new Set(swipeItems.map((i) => i.key)).size).toBe(2);
+  });
+
   it('appends an entry returned after the defaults', () => {
     const m = mount({ contextMenuItems: (_p, defaults) => [...defaults, { label: 'Mine', onSelect: () => undefined }] });
     openContext(m);

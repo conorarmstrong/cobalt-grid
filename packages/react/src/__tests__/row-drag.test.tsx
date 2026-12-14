@@ -501,8 +501,30 @@ describe('dropping rows from another grid into a group or tree parent', () => {
     const params = (onRowsReceived.mock.calls[0] as unknown as [{ position: string; rows: Array<{ id: string }> }])[0];
     expect(params.position).toBe('inside');
     expect(params.rows.map((r) => r.id)).toEqual(['a2']);
-    // The handler took the rows, and the source removes them when the drag ends
+    // An empty array means the app handled the drop and moves the data itself, so the source keeps its rows
     fire(handle(src.container, 1), 'dragend', dt);
+    expect(order(src)).toBe('a1,a2,a3');
+  });
+
+  it('refuses an inside drop when onRowsReceived returns nothing, and adds and removes nothing', () => {
+    const { src, dst } = pair({ onRowsReceived: () => undefined });
+    const before = dst.api().engine.getState().rawRows.length;
+    const dt = newDt();
+    fire(handle(src.container, 1), 'dragstart', dt);
+    fire(groupRow(dst.container, 'b'), 'drop', dt, 1);
+    fire(handle(src.container, 1), 'dragend', dt);
+    expect(dst.api().engine.getState().rawRows.length).toBe(before);
+    expect(order(src)).toBe('a1,a2,a3');
+  });
+
+  it('adds the rows an inside drop returns, and the source removes its copies', () => {
+    const { src, dst } = pair({ onRowsReceived: ({ rows }) => rows.map((r) => ({ ...r, data: { ...r.data, team: 'b' } })) });
+    const before = dst.api().engine.getState().rawRows.length;
+    const dt = newDt();
+    fire(handle(src.container, 1), 'dragstart', dt);
+    fire(groupRow(dst.container, 'b'), 'drop', dt, 1);
+    fire(handle(src.container, 1), 'dragend', dt);
+    expect(dst.api().engine.getState().rawRows.length).toBe(before + 1);
     expect(order(src)).toBe('a1,a3');
   });
 

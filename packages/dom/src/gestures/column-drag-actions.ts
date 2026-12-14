@@ -1,5 +1,6 @@
 import { canHideColumn, canPinColumn } from '@cobalt-grid/core/internal';
 import type { GridEngine } from '@cobalt-grid/core';
+import { COLUMN_DRAG_MIME } from './column-reorder.js';
 
 /** How close to the start or end edge of the grid a header must be dragged to pin, in pixels */
 export const PIN_EDGE_ZONE = 40;
@@ -114,15 +115,21 @@ export function attachColumnDragActions<T>({ root, engine, dragToPin, dragToHide
   // Browsers give a drag no key event, and a drag dropped on nothing and one cancelled with Escape both end with the effect 'none'.
   // So a header held outside the grid is taken by the page: a drop then gives a drop event, and an end with none and no drop was a cancel.
   const outsideRoot = (e: Event) => !e.composedPath().includes(root);
+  // Only a header drag counts: a file or text dragged in from outside, or a stale key, must not be taken
+  const isHeaderDrag = (e: Event) => !!(e as DragEvent).dataTransfer?.types?.includes(COLUMN_DRAG_MIME);
   const onPageOver = (e: Event) => {
-    if (!key || !dragToHide || e.defaultPrevented || !outsideRoot(e)) return;
+    if (!key || !(dragToHide || hooks?.current.onColumnDragOutside) || e.defaultPrevented || !outsideRoot(e) || !isHeaderDrag(e)) return;
     e.preventDefault();
     taking = true;
     const dt = (e as DragEvent).dataTransfer;
     if (dt) dt.dropEffect = 'move';
   };
   const onPageDrop = (e: Event) => {
-    if (!key || !taking || e.defaultPrevented || !outsideRoot(e)) return;
+    if (!key || !taking || e.defaultPrevented || !outsideRoot(e) || !isHeaderDrag(e)) {
+      // A drop that is not ours ends the drag, so a key whose dragend never came cannot take the next one
+      if (key && !taking) reset();
+      return;
+    }
     e.preventDefault();
     dropped = true;
   };

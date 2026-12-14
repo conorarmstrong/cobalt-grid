@@ -27,6 +27,19 @@ describe('the side bar logic both hosts share', () => {
     expect(engine.getState().columnOrder.slice(0, 2)).toEqual(['qty', 'region']);
   });
 
+  it('does nothing for a key that is not in the list', () => {
+    const engine = make();
+    const before = engine.getState().columnOrder.slice();
+    moveColumnStep(engine, ['qty'], 'region', 1);
+    moveColumnStep(engine, ['qty'], 'region', -1);
+    expect(engine.getState().columnOrder).toEqual(before);
+  });
+
+  it('keeps a custom panel with the key chat from getting a second one', () => {
+    const custom = { key: 'chat' };
+    expect(listPanels(['columns', custom], [], () => true, { chat: true })).toEqual(['columns', custom]);
+  });
+
   it('groups, and in pivot mode adds values with a default function and labels', () => {
     const engine = make();
     columnAreas(engine, engine.getState()).addGroup('region');

@@ -81,7 +81,8 @@ export function mountColumns(cx: PartCx, body: HTMLElement): Panel {
       const titles = new Map(state.columns.map((c) => [c.key, c.title] as const));
       const titleOf = (k: string): string => titles.get(k) ?? k;
       const shown = searchColumns(orderedColumns(state.columns as ColumnDef<Data>[], state.columnOrder), search);
-      const keys = shown.map((c) => c.key);
+      // A move is one place in the whole order, so a search does not make it jump over the columns it hides
+      const keys = orderedColumns(state.columns as ColumnDef<Data>[], state.columnOrder).map((c) => c.key);
       const a = columnAreas(engine, state);
       const toggle = (on: boolean, add: (k: string) => void, remove: (k: string) => void, key: string): void => (on ? remove(key) : add(key));
       const nodes: Node[] = [];
@@ -97,7 +98,8 @@ export function mountColumns(cx: PartCx, body: HTMLElement): Panel {
       nodes.push(h('div', { class: 'cg-sb-row' }, showAll, hideAll));
 
       const list = h('ul', { class: 'cg-sb-list', 'aria-label': t('columns') });
-      shown.forEach((col, i) => {
+      shown.forEach((col) => {
+        const at = keys.indexOf(col.key);
         const pin = state.pinnedColumns[col.key] !== undefined ? state.pinnedColumns[col.key] : col.pinned ?? null;
         const isGroup = a.groupKeys.includes(col.key);
         const isValue = a.values.some((v) => v.colKey === col.key);
@@ -105,8 +107,8 @@ export function mountColumns(cx: PartCx, body: HTMLElement): Panel {
         const box = h('input', { type: 'checkbox', 'aria-label': col.title, checked: !state.hiddenColumns.has(col.key), disabled: !canHideColumn(col), 'data-k': `show:${col.key}` });
         box.addEventListener('change', () => engine.setColumnHidden(col.key, !box.checked));
         const actions = h('span', { class: 'cg-sb-actions' },
-          iconBtn(ICONS.chevronDown, `${t('panelMoveUp')}: ${col.title}`, () => moveColumnStep(engine, keys, col.key, -1), { k: `up:${col.key}`, disabled: i === 0 || !engine.canMoveColumn(col.key, keys[i - 1], 'before') }),
-          iconBtn(ICONS.chevronDown, `${t('panelMoveDown')}: ${col.title}`, () => moveColumnStep(engine, keys, col.key, 1), { k: `down:${col.key}`, disabled: i === keys.length - 1 || !engine.canMoveColumn(col.key, keys[i + 1], 'after') }),
+          iconBtn(ICONS.chevronDown, `${t('panelMoveUp')}: ${col.title}`, () => moveColumnStep(engine, keys, col.key, -1), { k: `up:${col.key}`, disabled: at === 0 || !engine.canMoveColumn(col.key, keys[at - 1], 'before') }),
+          iconBtn(ICONS.chevronDown, `${t('panelMoveDown')}: ${col.title}`, () => moveColumnStep(engine, keys, col.key, 1), { k: `down:${col.key}`, disabled: at === keys.length - 1 || !engine.canMoveColumn(col.key, keys[at + 1], 'after') }),
           iconBtn(ICONS.pin, `${pin ? t('unpin') : t('pinLeft')}: ${col.title}`, () => engine.setColumnPinned(col.key, pin ? null : 'left'), { k: `pin:${col.key}`, pressed: pin !== null, disabled: !canPinColumn(col) }),
           iconBtn(ICONS.group, `${t('groupBy')}: ${col.title}`, () => toggle(isGroup, a.addGroup, a.removeGroup, col.key), { k: `group:${col.key}`, pressed: isGroup, disabled: !isGroup && !canGroupColumn(col) })
         );

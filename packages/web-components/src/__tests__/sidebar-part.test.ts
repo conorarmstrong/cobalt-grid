@@ -208,6 +208,17 @@ describe('the columns panel', () => {
     expect(all(el, '.cg-sb-item .cg-sb-label').map((l) => l.textContent)).toEqual(['Amount']);
   });
 
+  it('moves a searched column one place in the whole order', async () => {
+    const el = await mount(true);
+    await openPanel(el, 'columns', '.cg-sb-list');
+    const input = q(el, '.cg-sb-tool input[type=search]') as HTMLInputElement;
+    input.value = 'amo';
+    input.dispatchEvent(new Event('input'));
+    expect((btn(el, 'up:amount') as HTMLButtonElement).disabled).toBe(false);
+    click(btn(el, 'up:amount'));
+    expect(keysOf(el)).toBe('region,amount,product');
+  });
+
   it('moves a column with the buttons, which keep the focus, and the first and last cannot move off the list', async () => {
     const el = await mount(true);
     await openPanel(el, 'columns', '.cg-sb-list');

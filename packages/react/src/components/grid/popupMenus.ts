@@ -156,9 +156,9 @@ export function contextItems<T>(host: PopupHost<T>, rowIndex: number, colIndex: 
   const swipe = props.swipeActions;
   if (swipe && menuRow && menuRow.kind !== 'group' && menuRow.kind !== 'detail' && !menuRow.total) {
     const sp = { row: menuRow, rowIndex };
-    const group = (list: typeof swipe.left) =>
-      (list ?? []).filter((a) => a.visible?.(sp) !== false).map((a) => ({ key: `swipe-${a.key}`, label: a.label, danger: a.tone === 'danger', onSelect: () => a.onAction?.(sp) }));
-    const acts = [...group(swipe.left), ...group(swipe.right)];
+    const group = (side: string, list: typeof swipe.left) =>
+      (list ?? []).filter((a) => a.visible?.(sp) !== false).map((a) => ({ key: `swipe-${side}-${a.key}`, label: a.label, danger: a.tone === 'danger', onSelect: () => a.onAction?.(sp) }));
+    const acts = [...group('left', swipe.left), ...group('right', swipe.right)];
     if (acts.length > 0) items.push({ kind: 'separator', key: 'separatorSwipe' }, { key: 'swipeActions', label: t('swipeActionsLabel'), items: acts });
   }
   const pivotColumn = s.visibleColumns[colIndex];

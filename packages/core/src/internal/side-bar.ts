@@ -42,9 +42,11 @@ export function searchColumns<T>(columns: ColumnDef<T>[], text: string): ColumnD
   return needle ? columns.filter((c) => c.title.toLowerCase().includes(needle)) : columns;
 }
 
-/** Moves a column one place up or down the list, if the engine allows it. */
+/** Moves a column one place up or down the list, if the engine allows it. `keys` is the whole order, not a searched part of it. */
 export function moveColumnStep<T>(engine: GridEngine<T>, keys: ColumnKey[], key: ColumnKey, step: -1 | 1): void {
-  const neighbour = keys[keys.indexOf(key) + step];
+  const at = keys.indexOf(key);
+  if (at < 0) return;
+  const neighbour = keys[at + step];
   const side = step < 0 ? 'before' : 'after';
   if (neighbour && engine.canMoveColumn(key, neighbour, side)) engine.moveColumn(key, neighbour, side);
 }
@@ -93,7 +95,7 @@ export function listPanels<P extends { key: string }>(
   o: { groupPanel?: 'always' | 'onlyWhenGrouping' | 'never'; grouped?: boolean; chat?: boolean } = {}
 ): Array<string | P> {
   let list: Array<string | P> = wanted ?? defaults;
-  if (o.chat && !list.includes('chat')) list = [...list, 'chat'];
+  if (o.chat && !list.some((p) => (typeof p === 'string' ? p : p.key) === 'chat')) list = [...list, 'chat'];
   if (!o.chat) list = list.filter((p) => p !== 'chat');
   if (o.groupPanel) {
     const show = o.groupPanel === 'always' || (o.groupPanel === 'onlyWhenGrouping' && o.grouped === true);
