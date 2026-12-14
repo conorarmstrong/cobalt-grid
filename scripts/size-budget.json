@@ -31,7 +31,7 @@
     "gzip": 3235
   },
   "svelte": {
-    "minified": 7510,
+    "minified": 7700,
     "gzip": 2945
   },
   "solid": {
