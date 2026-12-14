@@ -2,7 +2,7 @@
 // union of the same list over the parts in registry.ts, in that order, and a test fails with the text to paste when they differ.
 
 /** Properties that switch a part on. They are accessors that keep the value for the part to read. */
-export const PART_PROPS: string[] = ['fileImport', 'conditionalFormats', 'colourScales', 'cellNotes', 'cellMerges', 'titleBar', 'popups', 'emptyAreaMenu', 'sortTypes', 'postSort', 'sortWorker', 'naturalLanguageFilter', 'aiSampleRows', 'enableVoiceInput', 'renderFocusOutline', 'rangeHighlights', 'rangeHandle', 'copyOutline', 'pasteMode', 'pasteKey', 'pasteSkipBlanks', 'bulkActions', 'previewChanges', 'clipboardJson'];
+export const PART_PROPS: string[] = ['fileImport', 'conditionalFormats', 'colourScales', 'cellNotes', 'cellMerges', 'titleBar', 'popups', 'emptyAreaMenu', 'sortTypes', 'postSort', 'sortWorker', 'naturalLanguageFilter', 'aiSampleRows', 'enableVoiceInput', 'renderFocusOutline', 'rangeHighlights', 'rangeHandle', 'copyOutline', 'pasteMode', 'pasteKey', 'pasteSkipBlanks', 'bulkActions', 'previewChanges', 'clipboardJson', 'groupHeaders'];
 
 /** Attributes that switch a part on. They are observed attributes of the element. */
 export const PART_ATTRS: string[] = ['enable-cell-notes', 'enable-merge-cells', 'enable-voice-input', 'always-show-scrollbars', 'scroll-axis-lock', 'hide-focus-outline', 'state-marks', 'tab-behavior', 'range-handle', 'copy-outline', 'preview-changes', 'clipboard-json', 'paste-skip-blanks', 'bulk-actions', 'paste-mode'];

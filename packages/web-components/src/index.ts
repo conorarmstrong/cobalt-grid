@@ -112,7 +112,7 @@ export type { CellRendererParams, ElementColumn, DetailRenderer } from './render
 import type { CellRendererParams, DetailRenderer, EditingState } from './renderers.js';
 export type { CorePart };
 export type { PartAttrs, PartMethods, PartProps } from './ext/types.js';
-export type { ElementBulkAction, ElementBulkActionName } from './ext/types.js';
+export type { ElementBulkAction, ElementBulkActionName, ElementGroupHeaderParams, ElementGroupHeaders } from './ext/types.js';
 export type { PasteMode, RangeHighlight } from '@cobalt-grid/dom/selection-tools';
 export type { CellNotesChangeDetail, ElementEmptyAreaMenu, ElementFocusOutlineParams, ElementPopups, ElementTitleBar, MergeChangeDetail, PopupContent } from './ext/types.js';
 
@@ -314,6 +314,8 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
   #features: Array<RenderFeature<T>> = [];
   #featureCss = { rows: false, cells: false };
   #featuresFailed = { rows: false, cells: false };
+  /** A column has `cellClassRules` or `editableWhen`, which a lazy part works */
+  #colRules = false;
   #rowOpts: RowOptions<T> | null = null;
   #rx: RowExtras<T> | null = null;
   readonly #viewGestures: never[] = [];
@@ -931,6 +933,7 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
   declare public bulkActions: PartProps<T>['bulkActions'];
   declare public previewChanges: PartProps<T>['previewChanges'];
   declare public clipboardJson: PartProps<T>['clipboardJson'];
+  declare public groupHeaders: PartProps<T>['groupHeaders'];
   declare public addRangeHighlight: PartMethods['addRangeHighlight'];
   declare public removeRangeHighlight: PartMethods['removeRangeHighlight'];
   declare public clearRangeHighlights: PartMethods['clearRangeHighlights'];
@@ -1064,7 +1067,10 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
     if (row.kind === 'group' || row.kind === 'detail' || row.kind === 'loading') return false;
     if (this.engine.getState().readOnly) return false;
     if (isTreeAggregateCell(col, row, this.engine.getState().treeData)) return false;
-    if (this.hasAttribute('editable')) return true;
+    // `editableWhen` is worked out by a lazy part, and until it has loaded the cell is not editable
+    const when = col.editableWhen !== undefined;
+    if (when && typeof col.editable !== 'function') return false;
+    if (this.hasAttribute('editable') && !when) return true;
     return typeof col.editable === 'function' ? col.editable(row) : Boolean(col.editable);
   }
 
@@ -2192,6 +2198,7 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
    * a part is on its way: the grid is drawn when it arrives, so a grouped grid is never drawn as plain rows.
    */
   #syncFeatures(state: GridState<T>): boolean {
+    if (!this.#colRules && state.columns.some((c) => c.cellClassRules || c.editableWhen !== undefined)) (this.#colRules = true), void this.#ask('columns');
     const needRows = rowsNeeded(state) || Boolean(this.#rowOpts?.rowCaption);
     const needExtras = !this.#rx && this.#rowOpts !== null;
     const needCells = cellsNeeded(state, this.#autoMerge.length > 0 || Boolean(this.#ph?.cells));

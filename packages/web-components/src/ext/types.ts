@@ -66,6 +66,29 @@ export interface MergeChangeDetail {
   merges: CellMerge[];
 }
 
+/** What the group header options are given for one group header cell. */
+export interface ElementGroupHeaderParams {
+  /** The name of the group */
+  name: string;
+  /** Names the group and its parents */
+  key: string;
+  /** The row of group headers: 0 is the outermost */
+  level: number;
+  /** The group has more than one column, so it can close */
+  collapsible: boolean;
+  collapsed: boolean;
+  /** Closes or opens the group */
+  toggle: () => void;
+}
+
+/** The behaviour of the group headers: the menu of a right click. The other options of the React grid's `groupHeaders` are React only. */
+export interface ElementGroupHeaders {
+  /** Runs first on a right click on a group header */
+  onContextMenu?: (params: ElementGroupHeaderParams, event: MouseEvent) => void;
+  /** A menu for the right click: Collapse or Expand group, Autosize group columns and Hide group columns. `true` shows them, or a function gets them and returns the whole list. */
+  menu?: boolean | ((params: ElementGroupHeaderParams, defaults: MenuEntry[]) => MenuEntry[]);
+}
+
 /** A button of the bulk bar. */
 export interface ElementBulkAction<T extends Record<string, unknown> = Record<string, unknown>> {
   key: string;
@@ -119,6 +142,8 @@ export interface PartProps<T extends Record<string, unknown> = Record<string, un
   bulkActions: boolean | readonly (ElementBulkActionName | ElementBulkAction<T>)[] | undefined;
   /** Holds a paste or fill in a list of the cells it would change, until the user confirms. */
   previewChanges: boolean | undefined;
+  /** Group header behaviour: the menu of a right click on a group header. */
+  groupHeaders: ElementGroupHeaders | undefined;
   /** Copy and cut put a JSON array of records on the clipboard, and paste reads one. */
   clipboardJson: boolean | undefined;
 }

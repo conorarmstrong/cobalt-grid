@@ -110,6 +110,7 @@ export function createPartHost<T extends Record<string, unknown>>(el: HTMLElemen
     for (const n of def.props ?? []) byName.set(n, { id, def, attr: false, method: false });
     for (const n of def.attrs ?? []) byName.set(n, { id, def, attr: true, method: false });
     for (const n of def.methods ?? []) byName.set(n, { id, def, attr: false, method: true });
+    if (def.columns) byName.set('columns', { id, def, attr: false, method: false });
   }
   const ready = (): boolean => el.isConnected && el.shadowRoot?.querySelector('.wrap') != null;
   const wrap = (): HTMLElement => el.shadowRoot!.querySelector('.wrap') as HTMLElement;

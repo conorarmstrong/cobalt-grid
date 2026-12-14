@@ -10,6 +10,8 @@ export interface PartDef {
   attrs?: string[];
   /** Methods the element gets, which load the part and call `handle.methods[name]`. They return a promise. */
   methods?: string[];
+  /** Set the part on and call its `update('columns')` when columns with the settings it works are set. Not an attribute or property of the element. */
+  columns?: boolean;
   /** The events the part raises, with the `cobalt-` prefix. `cx.emit` refuses any other. */
   events?: string[];
   load: () => Promise<{ default: ElementPart }>;
@@ -45,4 +47,6 @@ export const PARTS: Record<string, PartDef> = {
     methods: ['addRangeHighlight', 'removeRangeHighlight', 'clearRangeHighlights'],
     load: () => import('./selection.js'),
   },
+  columnRules: { columns: true, load: () => import('./column-rules.js') },
+  groupMenu: { props: ['groupHeaders'], load: () => import('./group-menu.js') },
 };
