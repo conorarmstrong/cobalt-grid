@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/no-explicit-any -- the element is driven through properties its type does not carry in these tests */
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { CobaltGridElement, defineCobaltGridElement } from '../index';
 import { S } from '../../../../e2e/element-selectors';

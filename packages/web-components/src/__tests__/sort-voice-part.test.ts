@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/no-explicit-any -- the element is driven through properties its type does not carry in these tests */
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { CobaltGridElement, defineCobaltGridElement } from '../index';
 import { S } from '../../../../e2e/element-selectors';
@@ -174,10 +175,12 @@ describe('voice input', () => {
     el.enableVoiceInput = true;
     await flush(80);
     el.gridEngine.setActiveCell({ rowIndex: 0, colIndex: 0 });
-    q(el, `${S.body} ${S.row}[data-ri="0"] ${S.cell}[data-ci="0"]`).dispatchEvent(new MouseEvent('dblclick', { bubbles: true, composed: true }));
-    await vi.waitFor(() => expect(el.shadowRoot!.querySelector('.cell-input')).not.toBeNull());
-    const input = el.shadowRoot!.querySelector<HTMLInputElement>('.cell-input')!;
-    el.gridEngine.setEditingCell?.({ rowIndex: 0, colIndex: 0 });
+    const open = () => q(el, `${S.body} ${S.row}[data-ri="0"] ${S.cell}[data-ci="0"]`).dispatchEvent(new MouseEvent('dblclick', { bubbles: true, composed: true }));
+    await vi.waitFor(() => {
+      if (!el.shadowRoot!.querySelector('.cg-cell-editor')) open();
+      expect(el.shadowRoot!.querySelector('.cg-cell-editor')).not.toBeNull();
+    });
+    const input = el.shadowRoot!.querySelector<HTMLInputElement>('.cg-cell-editor')!;
     await vi.waitFor(() => expect(el.shadowRoot!.querySelector('.cg-editor-voice .cg-voice')).not.toBeNull());
     (el.shadowRoot!.querySelector('.cg-editor-voice .cg-voice') as HTMLButtonElement).click();
     FakeRecognition.last!.say('more');

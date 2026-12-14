@@ -195,7 +195,7 @@ const part: ElementPart = {
         searchMic.remove();
         searchMic = null;
       }
-      const field = voiceOn() ? cx.root.querySelector<HTMLInputElement>('.cg-cell-active input.cell-input') : null;
+      const field = voiceOn() ? cx.root.querySelector<HTMLInputElement>('.cg-cell-active input.cg-cell-editor, .cg-cell-active input.cell-input') : null;
       if (editMic && (!field || editMic.parentElement !== field.parentElement)) {
         editMic.remove();
         editMic = null;

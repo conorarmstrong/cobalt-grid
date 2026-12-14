@@ -4013,7 +4013,7 @@ A cell or range is found by row id and column key, so it stays on its row when t
 
 The position is read from the drawn cells after each draw and on scroll, so a header overlay can trail a fast scroll by a frame. Not drawn: sides other than above and below, and flipping near an edge. The overlay code loads when the list is first not empty. Not in the custom element.
 
-Not in the custom element: formula help, notes, merges set by hand, named ranges, conditional formatting rules, colour scales and overlays.
+Not in the custom element: formula help, named ranges and overlays. The element has notes, merges, conditional formats and colour scales as properties, with no panel for rules.
 
 ## Views, plugins and AI helpers
 
@@ -4865,12 +4865,45 @@ The grid is built from `div` elements with ARIA roles, not a `<table>`. Code tha
 | Active cell | `aria-selected="true"` and the `cg-cell-active` class |
 | Editor | `input.cell-input` |
 
+### Features that load on demand
+
+These properties, attributes and methods of the element each belong to a part that downloads the first time one is set to something. A grid that sets none of them downloads none of the code. Setting a property to `undefined`, `null` or `false` before the part has loaded loads nothing. Their text is in English by default, under the same `localeText` keys the React grid uses (`noteAdd`, `noteEdit`, `noteDelete`, `noteSave`, `noteCancel`, `noteLabel`, `mergeCells`, `unmergeCells`, `clearFilters`, `clearSort`, `autosizeAll`, `askPlaceholder` and the others), so a React language pack passed as `localeText` fills them. If a part cannot load, the grid shows its usual notice and goes on without it.
+
+| Property or attribute | Type | Description |
+| --- | --- | --- |
+| `conditionalFormats` | `ConditionalFormat[]` | Rules that style cells by their value. See [Conditional formatting](#conditional-formatting). |
+| `colourScales` | `ColourScale[]` | Shades the numbers of columns between two or three colours. A rule that matches wins over a scale. See [Colour scales](#colour-scales). |
+| `cellNotes` | `CellNote[]` | Notes on cells. A cell with a note has a coloured corner, a tooltip and an `aria-description`. A note a user makes is written back to this property and raised in `cobalt-cell-notes-change`. |
+| `enable-cell-notes` | flag | Adds Add note, Edit note and Delete note to the cell menu (with `context-menu`), and opens the note editor on Shift+F2. Ctrl or Cmd with Enter saves, and Escape closes it. A note is one undo step. |
+| `cellMerges` | `CellMerge[]` | Merged cells, drawn as spans. A merge a user makes is written back to this property and raised in `cobalt-merge-change`. Do not mix it with `colSpan`, `rowSpan` or `autoMergeColumns` on the same cells. |
+| `enable-merge-cells` | flag | Adds Merge cells and Unmerge cells to the cell menu for the selected range. One undo step each. Not for server-side rows. |
+| `titleBar` | `ElementTitleBar` | A bar above the toolbar: `{ title, subtitle, content, actions }`. `content` is text, a node or a function of the element. Each action is `{ key, label, iconOnly?, onClick(api), disabled? }`, where `api` is the element. Text is drawn as text. |
+| `popups` | `ElementPopups` | Pop-ups on body cells, rows and headers: `{ trigger: 'hover' \| 'click', delay, cell, row, header }`. Each function gets the row, column and the element and returns text, a node or nothing. A pop-up closes on Escape and a press outside it, and a hover pop-up when the pointer leaves or the grid scrolls. |
+| `showPopup(target, content, options?)` | method | Shows content in a pop-up under an element, or at `{ x, y }` in the window. `options.label` names it for screen readers. One pop-up at a time. Returns a promise. |
+| `hidePopup()` | method | Closes the pop-up. Returns a promise. |
+| `emptyAreaMenu` | `ElementEmptyAreaMenu` | A menu for a right click on the empty space of the grid. `true` shows Clear filters and Clear sort (when they apply), Autosize all columns, and the Excel and CSV exports. A function gets `{ api, x, y }` and the entries, and returns the whole list. |
+| `always-show-scrollbars` | flag | Keeps the scroll bars on screen, in the theme's colours. |
+| `scroll-axis-lock` | flag | A wheel or trackpad gesture scrolls one direction at a time. A pinch zoom is left alone. |
+| `hide-focus-outline` | flag | Hides the built-in outline of the active cell and the focused header cell. |
+| `renderFocusOutline` | `(params) => Node \| string \| null` | Draws the outline of the active cell yourself, inside the cell, in a box that ignores the pointer. `params` is `{ rowIndex, colIndex, column, row, editing }`. It also turns the built-in outline off. |
+| `state-marks` | flag | Shows selection, errors, flashes, sort and filter state with patterns and shapes as well as colour. |
+| `tab-behavior` | `'cells' \| 'leave'` | `'leave'` keeps Tab from the grid, so focus moves on to the next control and the arrow keys move between cells. Tab in an editor is not changed. |
+| `sortTypes`, `postSort`, `sortWorker` | as the grid options | Set on the engine through `engine.setSortOptions`, which now takes `sortWorker` as well. Clearing a property takes the setting off. |
+| `naturalLanguageFilter` | `NaturalLanguageFilterHook \| true` | Adds a box to the end of the toolbar for filters written in plain words, checked by `validateFilterModel` and answered by the English parser when the model fails. An Undo button puts the grid back. `aiSampleRows` limits the sample values the model sees. |
+| `enableVoiceInput`, `enable-voice-input` | `boolean \| { lang }`, flag | Adds a microphone to the search box, the filter box and the editor of a cell, using the browser's speech recognition. The button is disabled with a reason in a browser that has none. The browser may send audio to its speech service. |
+
+Events: `cobalt-cell-notes-change` (`{ notes, change }`, where `change.text` is `null` for a removed note) and `cobalt-merge-change` (`{ merges }`). The types are `ElementTitleBar`, `ElementPopups`, `ElementEmptyAreaMenu`, `ElementFocusOutlineParams`, `PopupContent`, `CellNotesChangeDetail`, `MergeChangeDetail`, `PartProps` (the properties above), `PartAttrs` (the flags, as the wrappers take them) and `PartMethods` (`showPopup` and `hidePopup`). The Vue, Svelte, Solid, Preact and Angular wrappers take every property and flag, re-emit both events, and pass the two methods through their handle.
+
+`STATE_MARKS_CSS` in `@cobalt-grid/dom/feature-css` holds the rules of `state-marks`.
+
+New parts are added through one registry. See the [README of the element package](../packages/web-components/README.md#adding-a-part).
+
 ### Not in the element
 
 The element does not have these React grid features:
 
 - `createTheme`, the icon sets, the design token files and `ThemeDesigner`, from `@cobalt-grid/react/theme` and `@cobalt-grid/react/designer`. A theme's `css()` text styles the element too, because the element reads the same `--cg-` variables.
-- `tabBehavior`, `hideFocusOutline`, `renderFocusOutline`, `stateMarks`, voice input (`enableVoiceInput`), the plain-language filter box (`naturalLanguageFilter`) and the chat panel (`chat`, `aiSampleRows`). The core functions behind the last two work with its engine: `applyNaturalLanguageFilter`, `validateFilterModel` and `createGridTools`.
+- The chat panel (`chat`). The core functions behind it work with the element's engine: `createGridTools`. The plain-language filter box is in the element as `naturalLanguageFilter`.
 
 - `sideBar.savedFilters`, since the element has no side bar. `rowOptions.savedFilters` draws the same list above the grid, and `rowOptions.filterPills` and `filterExpression` have the pills and the expression box.
 - `renderFindBar`, because the element has no find bar, and `renderFloatingFilter`, which needs the element's header to take framework content for a floating filter box. `groupPanelPosition` has no `'sideBar'` value, since the element has no side bar. The grouping, tree and `getChildren` options work in the element, since they are engine settings.
@@ -4881,7 +4914,7 @@ The element does not have these React grid features:
 - The selection tools: `rangeHandle`, `rangeHighlights`, `copyOutline`, `pasteMode`, `pasteKey`, `bulkActions` and `previewChanges`, and the highlight methods of the API. See [Selection tools](#selection-tools).
 - The server-side options of an export (`allFromServer`, `maxRows`, `onProgress`, `signal`) and the `pdf` object of the React `exportAs`. The element writes the rows it holds. `exportPDF` takes every PDF option, so the layout, colour and right-to-left options work, and `rtl` is not set from the page direction. `exportAs('pdf')` sets it from the page direction.
 - `clipboardJson`.
-- The props `titleBar`, `popups`, `emptyAreaMenu`, `scrollAxisLock` and `alwaysShowScrollbars`, the group header `menu`, and the methods `showPopup` and `hidePopup`. The grid options `sortTypes`, `postSort`, `sortWorker` and the column options `sortType` and `cacheValue` are engine options: the element reads them from its `engine` only.
+- The group header `menu`. The column options `sortType` and `cacheValue` work through `sortTypes` of the element and the engine.
 - The column options `headerIcon` and `headerButtons`, which need content from the app in the header cell and the element has no slot host for it, and the grid options `features`, `rowSelectColumn`, `rowDragColumn` and `groupHeaders`. Use the column options and the attributes of the element in place of `features`.
 - From the editing tools, the audit log. Text that a number or date column cannot read is kept as text and counted in `cobalt-paste`, but the cell gets no warning mark.
 - Row selection, the context menu, the formula bar, the export menu and the Undo and Redo buttons are off until their attribute is set, so an existing page looks as it did. The editing code loads just after the grid is drawn, so an edit made in the first moments has no step to undo.
@@ -4892,7 +4925,7 @@ The element does not have these React grid features:
 - Undo and redo in a grid that shows a transposed view acting on the source's history. In the element, call `undo` and `redo` of the source engine.
 - `PivotPanel`, `PivotRecordsDialog`, `PivotTreeMap`, `enablePivotSwitch` and `onPivotDrillDown`. Pivot settings, layouts, date parts, the heat map, saved layouts (`savePivotLayout` and the rest), `onPivotChanged`, `exportPivotToXlsx`, subtotals, filters and `getPivotRecords` work, and subtotal rows open and close in the element as grouped rows do.
 - `PropertyGrid`, `pageScroll`, `cardView` and `alignedGrids`. The engine side works in the element: `alignGrids` and `createTransposedView` take its engine.
-- Formula help, formula previews and checks (`validateFormula`), cell notes, merging cells by hand, `namedRanges`, conditional formatting rules, colour scales, `overlays`, and the `cellClassRules` and `editableWhen` column settings. See [Sheet tools](#sheet-tools).
+- Formula help, formula previews and checks (`validateFormula`), `namedRanges`, `overlays`, and the `cellClassRules` and `editableWhen` column settings. Cell notes, merging by hand, conditional formats and colour scales are in the element, without the panel that adds conditional formats: see [Features that load on demand](#features-that-load-on-demand).
 - The column option `floatingFilterComponent`, for the same reason as `renderFloatingFilter`. The element has no `searchOptions`, so no fuzzy search; call `engine.setFilterOptions` on its engine.
 - `onFilterOpened` and `onFilterClosed` have no `ui: 'sideBar'` form, since the element has no side bar. Its events are `cobalt-filter-opened` and `cobalt-filter-closed`.
 - `cellRenderer` and `renderCell` as React nodes. The element takes DOM nodes, `mountCell` or the framework slots instead. Its `cellRenderer` property draws every cell, as the React grid's `renderCell` does. There is no `headerRenderer`: the header cells are patched as nodes on every update, and React draws its own into portals, which the element has no host for.

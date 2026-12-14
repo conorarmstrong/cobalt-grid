@@ -23,32 +23,32 @@
     "gzip": 453200
   },
   "web-components": {
-    "minified": 857775,
-    "gzip": 293134
+    "minified": 906745,
+    "gzip": 309129
   },
   "vue": {
-    "minified": 6049,
-    "gzip": 2193
+    "minified": 7033,
+    "gzip": 2555
   },
   "svelte": {
-    "minified": 5470,
-    "gzip": 2194
+    "minified": 5938,
+    "gzip": 2415
   },
   "solid": {
-    "minified": 3847,
-    "gzip": 1802
+    "minified": 4280,
+    "gzip": 2020
   },
   "preact": {
-    "minified": 5028,
-    "gzip": 2104
+    "minified": 5526,
+    "gzip": 2343
   },
   "lit": {
     "minified": 400,
     "gzip": 270
   },
   "angular": {
-    "minified": 14935,
-    "gzip": 4185
+    "minified": 17216,
+    "gzip": 4763
   },
   "dom": {
     "minified": 4200,

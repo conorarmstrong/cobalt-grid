@@ -203,7 +203,10 @@ const part: ElementPart = {
       let line = false;
       for (const i of list) {
         if (i.separator) line = true;
-        else entries.push({ ...i, separator: line && entries.length > 0 }), (line = false);
+        else {
+          entries.push({ ...i, separator: line && entries.length > 0 });
+          line = false;
+        }
       }
       const done = () => menu?.close();
       menu = openPop(cx, layer, { at: { x: e.clientX, y: e.clientY }, label: t('popupLabel'), role: 'menu', content: menuList(entries, done), onClose: () => (menu = null) });

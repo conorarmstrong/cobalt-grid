@@ -210,7 +210,6 @@ function CobaltGridImpl(props: CobaltGridProps, ref: Ref<CobaltGridHandle>): VNo
   useEffect(() => {
     if (!ready || !el.current) return;
     for (const name of PART_PROPS) (el.current as unknown as Record<string, unknown>)[name] = props[name];
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ready, ...PART_PROPS.map((name) => props[name])]);
 
   useEffect(() => {

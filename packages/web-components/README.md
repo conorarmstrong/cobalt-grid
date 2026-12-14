@@ -30,3 +30,16 @@ Fingers and pens work as well as the mouse, with the same code as the React grid
 - `el.onRefresh = () => reload()` runs when the grid is pulled down at the top and released. The busy mark stays until the returned promise settles. The `pull-to-refresh` attribute turns it on with no function, and `cobalt-refresh` fires either way. Call `event.detail.waitUntil(promise)` to hold the busy mark.
 
 See [Touch and pen in the element](../../docs/API.md#touch-and-pen-in-the-element).
+
+## Adding a part
+
+Features that few grids use load as parts, on demand, through a small part host. The first load holds only the names that switch a part on. To add a feature:
+
+1. Write `src/ext/<name>.ts` that default-exports an `ElementPart`: `{ install(cx) }`. `install` gets a `PartCx` and may return `{ update(name), render(state), methods, dispose() }`.
+2. Add one line to `PARTS` in `src/ext/registry.ts`: the `props`, `attrs` and `methods` that switch it on, the `events` it raises, and `load: () => import('./<name>.js')`.
+3. Run `npx vitest run packages/web-components/src/__tests__/part-host.test.ts`. It fails with the text to paste into `src/ext/triggers.ts`, which is the only thing the first load holds per feature.
+4. Declare the types in `src/ext/types.ts` and the `declare public` lines in `src/index.ts`, document the feature in `docs/API.md`, and expose it in the wrappers (`PART_PROPS` in each wrapper's `events.ts`, and `EVENTS` and `ELEMENT_METHODS`).
+
+What `cx` gives a part, and takes back when the element leaves the page: `options(fn)` merges view options at every draw, `features(...)` adds features to the shared view, `cells()` loads the cell features, `menu(fn)` adds cell menu entries, `slot('title' | 'toolbar' | 'footer' | 'popups')` makes a box in the grid, `key(fn)` takes keys before the grid, `css(text)`, `undoable(label, { undo, redo })`, `redraw()`, `notify(text)`, `emit(name, detail)` (only for events the registry line names), `prop(name)`, `el`, `engine`, `ctx` and `root`. A property is on while it is truthy and an attribute while it is present. A part is installed again when the element is put back in the page. Keep what `options` returns steady between draws, or the view redraws every cell.
+
+The parts so far: `fileImport`, the sheet tools (`conditionalFormats`, `colourScales`, `cellNotes`, `cellMerges`), the title bar, pop-ups and the empty area menu, sort options, voice input and the plain-language filter box, and the display options. See [Features that load on demand](../../docs/API.md#features-that-load-on-demand).
