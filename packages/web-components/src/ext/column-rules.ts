@@ -1,4 +1,4 @@
-import { columnReader, withColumnRules } from '@cobalt-grid/core/internal';
+import { columnReader, withColumnRules } from '@cobalt-grid/core/internal/column-rules';
 import { compileExpression, type ColumnDef } from '@cobalt-grid/core';
 import type { ElementPart } from './host.js';
 

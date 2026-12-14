@@ -7,7 +7,7 @@ export * from './filter-match.js';
 export * from './internal/clipboard-text.js';
 export * from './internal/dev.js';
 export * from './internal/paste-rows.js';
-export * from './internal/column-rules.js';
+// `./internal/column-rules` is its own entry too, since it is only for the lazy parts
 export * from './internal/autosize.js';
 export * from './internal/clipboard-text.js';
 export * from './internal/column-locks.js';

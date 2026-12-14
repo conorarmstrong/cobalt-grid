@@ -43,7 +43,7 @@ const part: ElementPart<Data> = {
   install(cx) {
     const t = (key: Parameters<typeof tx>[1], vars?: Record<string, string | number>) => tx(cx as unknown as PartCx, key, vars);
     const prop = <V>(n: string) => cx.prop<V>(n);
-    const helpOn = () => Boolean(prop('formulaHelp')) || cx.el.hasAttribute('formula-help');
+    const helpOn = () => Boolean(prop('formulaHelp'));
     const validator = () => prop<(p: ElementValidateFormulaParams<Data>) => string | false | null | void>('validateFormula');
     const checksOn = () => helpOn() || validator() !== undefined;
     const sheet = () => cx.sheet();
@@ -57,7 +57,8 @@ const part: ElementPart<Data> = {
       if (now === namesSeen) return;
       namesSeen = now;
       sheet().setNames(now);
-      cx.refresh();
+      // The results that use a name are worked out again
+      cx.engine.invalidateCaches();
     };
     applyNames();
 

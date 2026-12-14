@@ -57,16 +57,15 @@ const part: ElementPart<Data> = {
       cx.features(selectionMarks<Data>());
     }
 
-    const flag = (prop: string, attr: string): boolean => Boolean(cx.prop(prop)) || cx.el.hasAttribute(attr);
-    const rangeHandleOn = () => flag('rangeHandle', 'range-handle');
-    const outlineOn = () => flag('copyOutline', 'copy-outline');
-    const previewOn = () => flag('previewChanges', 'preview-changes');
-    const jsonOn = () => flag('clipboardJson', 'clipboard-json');
-    const skipBlanks = () => flag('pasteSkipBlanks', 'paste-skip-blanks');
-    const pasteMode = (): PasteMode | undefined => (cx.prop<PasteMode>('pasteMode') ?? (cx.el.getAttribute('paste-mode') as PasteMode | null) ?? undefined) || undefined;
+    const rangeHandleOn = () => Boolean(cx.prop('rangeHandle'));
+    const outlineOn = () => Boolean(cx.prop('copyOutline'));
+    const previewOn = () => Boolean(cx.prop('previewChanges'));
+    const jsonOn = () => Boolean(cx.prop('clipboardJson'));
+    const skipBlanks = () => Boolean(cx.prop('pasteSkipBlanks'));
+    const pasteMode = (): PasteMode | undefined => cx.prop<PasteMode>('pasteMode') || undefined;
     const bulk = (): true | readonly (ElementBulkActionName | ElementBulkAction)[] | undefined => {
       const v = cx.prop<boolean | readonly (ElementBulkActionName | ElementBulkAction)[]>('bulkActions');
-      return Array.isArray(v) ? v : v === true || cx.el.hasAttribute('bulk-actions') ? true : undefined;
+      return Array.isArray(v) ? v : v === true ? true : undefined;
     };
 
     // A change of the store draws the view again, and the preview and the bar, which a repaint alone does not reach

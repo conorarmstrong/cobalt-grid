@@ -25,6 +25,12 @@ function mount(attrs: Record<string, string> = {}): El {
   return el;
 }
 
+function mountHelp(): El {
+  const el = mount();
+  el.formulaHelp = true;
+  return el;
+}
+
 const q = (el: Element, sel: string) => el.shadowRoot!.querySelector(sel) as HTMLElement;
 const cell = (el: Element, ri: number, ci: number) => q(el, `${S.body} ${S.row}[data-ri="${ri}"] ${S.cell}[data-ci="${ci}"]`);
 const settled = (ms = 80) => new Promise<void>((r) => setTimeout(r, ms));
@@ -101,7 +107,7 @@ describe('validateFormula', () => {
 
 describe('formula help', () => {
   it('lists function names for the letters typed, and Enter completes with a bracket', async () => {
-    const el = mount({ 'formula-help': '' });
+    const el = mountHelp();
     await ready(el);
     const input = await edit(el, 0, 2);
     type(input, '=SU');
@@ -114,7 +120,7 @@ describe('formula help', () => {
   });
 
   it('lists named ranges too', async () => {
-    const el = mount({ 'formula-help': '' });
+    const el = mountHelp();
     el.namedRanges = { Sales: 'B1:B3' };
     await ready(el);
     const input = await edit(el, 0, 2);
@@ -123,7 +129,7 @@ describe('formula help', () => {
   });
 
   it('shows the arguments of the function and the result as the formula is typed', async () => {
-    const el = mount({ 'formula-help': '' });
+    const el = mountHelp();
     await ready(el);
     const input = await edit(el, 0, 2);
     type(input, '=SUM(A1:A3,');
@@ -134,7 +140,7 @@ describe('formula help', () => {
   });
 
   it('shows why a formula cannot be read, and draws boxes round the cells it names', async () => {
-    const el = mount({ 'formula-help': '' });
+    const el = mountHelp();
     await ready(el);
     const input = await edit(el, 0, 2);
     type(input, '=(1+');
@@ -144,7 +150,7 @@ describe('formula help', () => {
   });
 
   it('refuses a formula that cannot be read', async () => {
-    const el = mount({ 'formula-help': '' });
+    const el = mountHelp();
     await ready(el);
     el.edit.commit(el.gridEngine.getRowById(1), el.gridEngine.getState().columns[2], '=(1+');
     expect(raw(el, 0, 'c')).toBe('');
@@ -152,7 +158,7 @@ describe('formula help', () => {
   });
 
   it('a click on a cell puts it in the formula', async () => {
-    const el = mount({ 'formula-help': '' });
+    const el = mountHelp();
     await ready(el);
     const input = await edit(el, 0, 2);
     type(input, '=SUM(');
@@ -163,7 +169,7 @@ describe('formula help', () => {
   });
 
   it('draws nothing for plain text, and nothing without the flag', async () => {
-    const el = mount({ 'formula-help': '' });
+    const el = mountHelp();
     await ready(el);
     const input = await edit(el, 0, 2);
     type(input, 'hello');

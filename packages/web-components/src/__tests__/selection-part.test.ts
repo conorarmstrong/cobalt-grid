@@ -25,6 +25,12 @@ function mount(attrs: Record<string, string> = {}): El {
   return el;
 }
 
+function mountWith(props: Record<string, unknown>, attrs: Record<string, string> = {}): El {
+  const el = mount({ editable: '', ...attrs });
+  Object.assign(el, props);
+  return el;
+}
+
 const q = (el: Element, sel: string) => el.shadowRoot!.querySelector(sel) as HTMLElement;
 const qa = (el: Element, sel: string) => Array.from(el.shadowRoot!.querySelectorAll<HTMLElement>(sel));
 const cell = (el: Element, ri: number, ci: number) => q(el, `${S.body} ${S.row}[data-ri="${ri}"] ${S.cell}[data-ci="${ci}"]`);
@@ -94,7 +100,7 @@ describe('range handle', () => {
   });
 
   it('works through the attribute, and in a read-only grid', async () => {
-    const el = mount({ 'range-handle': '', 'read-only': '' });
+    const el = mountWith({ rangeHandle: true }, { 'read-only': '' });
     select(el, range(0, 0));
     await vi.waitFor(() => expect(qa(el, '.cg-range-handle').length).toBe(1));
   });
@@ -102,7 +108,7 @@ describe('range handle', () => {
 
 describe('copy outline', () => {
   it('draws round the copied cells, and goes on Escape', async () => {
-    const el = mount({ editable: '', 'copy-outline': '' });
+    const el = mountWith({ copyOutline: true });
     await ready(el);
     select(el, range(0, 0, 1, 1));
     cell(el, 0, 0).focus();
@@ -117,7 +123,7 @@ describe('copy outline', () => {
   });
 
   it('goes when the rows change', async () => {
-    const el = mount({ editable: '', 'copy-outline': '' });
+    const el = mountWith({ copyOutline: true });
     await ready(el);
     select(el, range(0, 0));
     const copy = new Event('copy', { bubbles: true, cancelable: true }) as Event & { clipboardData: unknown };
@@ -131,7 +137,7 @@ describe('copy outline', () => {
 
 describe('clipboardJson', () => {
   it('copies records as JSON, and pastes records into the columns whose keys they have', async () => {
-    const el = mount({ editable: '', 'clipboard-json': '' });
+    const el = mountWith({ clipboardJson: true });
     await ready(el);
     select(el, range(0, 0, 1, 1));
     const copy = new Event('copy', { bubbles: true, cancelable: true }) as Event & { clipboardData: unknown };
@@ -146,7 +152,7 @@ describe('clipboardJson', () => {
   });
 
   it('pastes text that is not JSON as a table', async () => {
-    const el = mount({ editable: '', 'clipboard-json': '' });
+    const el = mountWith({ clipboardJson: true });
     await ready(el);
     select(el, range(0, 0));
     paste(el, 'Zed\t5');
@@ -191,7 +197,7 @@ describe('paste modes', () => {
   });
 
   it('insert adds the pasted rows as new rows', async () => {
-    const el = mount({ editable: '', 'paste-mode': 'insert' });
+    const el = mountWith({ pasteMode: 'insert' });
     await ready(el);
     select(el, range(0, 0));
     paste(el, 'Dowel\t4\t4\nEye\t5\t5');
@@ -201,7 +207,7 @@ describe('paste modes', () => {
   });
 
   it('skipBlanks leaves a cell under a blank pasted cell', async () => {
-    const el = mount({ editable: '', 'paste-skip-blanks': '' });
+    const el = mountWith({ pasteSkipBlanks: true });
     await ready(el);
     select(el, range(0, 0));
     paste(el, 'Zed\t\t7');
@@ -220,7 +226,7 @@ describe('paste modes', () => {
 
 describe('previewChanges', () => {
   it('holds a paste in a list, marks the cells and writes on Enter', async () => {
-    const el = mount({ editable: '', 'preview-changes': '' });
+    const el = mountWith({ previewChanges: true });
     await ready(el);
     select(el, range(0, 1));
     paste(el, '11\n22');
@@ -236,7 +242,7 @@ describe('previewChanges', () => {
   });
 
   it('writes nothing on Escape', async () => {
-    const el = mount({ editable: '', 'preview-changes': '' });
+    const el = mountWith({ previewChanges: true });
     await ready(el);
     select(el, range(0, 1));
     paste(el, '11');
@@ -247,7 +253,7 @@ describe('previewChanges', () => {
   });
 
   it('does not ask when the paste would change nothing', async () => {
-    const el = mount({ editable: '', 'preview-changes': '' });
+    const el = mountWith({ previewChanges: true });
     await ready(el);
     select(el, range(0, 1));
     paste(el, '10');
@@ -256,7 +262,7 @@ describe('previewChanges', () => {
   });
 
   it('holds a fill too', async () => {
-    const el = mount({ editable: '', 'preview-changes': '' });
+    const el = mountWith({ previewChanges: true });
     await ready(el);
     el.edit.smartFill(range(0, 1), range(0, 1, 2, 1));
     await vi.waitFor(() => expect(q(el, '.cg-preview')).toBeTruthy());
@@ -288,7 +294,7 @@ describe('bulk actions', () => {
   });
 
   it('true gives Export and Delete, and a read-only grid has no Delete', async () => {
-    const el = mount({ editable: '', 'row-selection': '', 'bulk-actions': '' });
+    const el = mountWith({ bulkActions: true }, { 'row-selection': '' });
     await ready(el);
     el.gridEngine.setSelectedRowIds([2]);
     await vi.waitFor(() => expect(q(el, '.cg-bulk-bar')).toBeTruthy());
@@ -300,7 +306,7 @@ describe('bulk actions', () => {
   });
 
   it('Clear selection clears the selection', async () => {
-    const el = mount({ editable: '', 'row-selection': '', 'bulk-actions': '' });
+    const el = mountWith({ bulkActions: true }, { 'row-selection': '' });
     await ready(el);
     el.gridEngine.setSelectedRowIds([2]);
     await vi.waitFor(() => expect(q(el, '.cg-bulk-bar')).toBeTruthy());

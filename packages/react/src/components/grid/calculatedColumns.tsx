@@ -7,7 +7,7 @@ import {
   type ExpressionProblem,
   type GridRow,
 } from '@cobalt-grid/core';
-import { columnResolver, withColumnRules } from '@cobalt-grid/core/internal';
+import { columnResolver, withColumnRules } from '@cobalt-grid/core/internal/column-rules';
 import type { Translate } from './locale.js';
 
 // The part of the grid that reads expressions and draws the panel for adding calculated columns.

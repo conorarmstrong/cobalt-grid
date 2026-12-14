@@ -80,15 +80,13 @@ export const PARTS: Record<string, PartDef> = {
   chat: { props: ['chat'], methods: ['openChat', 'closeChat'], load: () => import('./chat.js') },
   propertyGrid: { props: ['propertyGrid'], events: ['cobalt-property-change'], load: () => import('./property-grid.js') },
   selection: {
-    props: ['rangeHighlights', 'rangeHandle', 'copyOutline', 'pasteMode', 'pasteKey', 'pasteSkipBlanks', 'bulkActions', 'previewChanges', 'clipboardJson'],
-    attrs: ['range-handle', 'copy-outline', 'preview-changes', 'clipboard-json', 'paste-skip-blanks', 'bulk-actions', 'paste-mode'],
-    methods: ['addRangeHighlight', 'removeRangeHighlight', 'clearRangeHighlights'],
+    props: ['rangeHighlights', 'rangeHandle', 'copyOutline', 'pasteMode', 'bulkActions', 'previewChanges', 'clipboardJson'],
+        methods: ['addRangeHighlight', 'removeRangeHighlight', 'clearRangeHighlights'],
     load: () => import('./selection.js'),
   },
   columnRules: { columns: true, load: () => import('./column-rules.js') },
   formulas: {
     props: ['namedRanges', 'validateFormula', 'formulaHelp'],
-    attrs: ['formula-help'],
     load: () => import('./formulas.js'),
   },
   overlays: { props: ['overlays'], load: () => import('./overlays.js') },

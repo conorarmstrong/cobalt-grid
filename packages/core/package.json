@@ -80,6 +80,10 @@
     "./internal/formula-edit": {
       "types": "./dist/internal/formula-edit.d.ts",
       "import": "./dist/internal/formula-edit.js"
+    },
+    "./internal/column-rules": {
+      "types": "./dist/internal/column-rules.d.ts",
+      "import": "./dist/internal/column-rules.js"
     }
   },
   "files": [

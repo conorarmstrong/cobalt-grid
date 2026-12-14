@@ -17,6 +17,7 @@ export default defineConfig({
       '@cobalt-grid/core/internal/filter-compound': pkg('core/src/internal/filter-compound.ts'),
       '@cobalt-grid/core/internal/filter-expression': pkg('core/src/internal/filter-expression.ts'),
       '@cobalt-grid/core/internal/formula-edit': pkg('core/src/internal/formula-edit.ts'),
+      '@cobalt-grid/core/internal/column-rules': pkg('core/src/internal/column-rules.ts'),
       '@cobalt-grid/core/internal': pkg('core/src/internal.ts'),
       '@cobalt-grid/core/legacy-excel': pkg('core/src/legacy-excel.ts'),
       '@cobalt-grid/core/link': pkg('core/src/grid-link.ts'),

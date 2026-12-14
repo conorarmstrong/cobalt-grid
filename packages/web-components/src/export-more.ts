@@ -98,8 +98,7 @@ export interface ExportHooks<T> {
 export interface ExportMoreHost<T extends Record<string, unknown>> {
   /** The element, which holds the hooks, the engine and the options of the import */
   el: ExportHooks<T> & HTMLElement & { gridEngine: GridEngine<T>; fileImport: boolean | GridImportOptions<T>; localeText?: Partial<Record<string, string>> };
-  /** The rows and columns an export holds, shaped. `base` replaces the rows it starts from, as the rows fetched from a server do. */
-  shaped(format: ExportKind, shape: ElementExportShape<T>, base?: GridRow<T>[]): { rows: GridRow<T>[]; columns: ColumnDef<T>[] };
+  shaped(format: ExportKind, shape: ElementExportShape<T>): { rows: GridRow<T>[]; columns: ColumnDef<T>[] };
   /** Shows a short notice and announces it */
   notify(text: string): void;
 }
@@ -135,9 +134,21 @@ const TYPES: Record<ElementExportFormat, string> = {
 };
 const EXTENSION: Record<ElementExportFormat, string> = { csv: 'csv', json: 'json', jsonl: 'jsonl', xlsx: 'xlsx', xml2003: 'xml', arrow: 'arrow', parquet: 'parquet', pdf: 'pdf' };
 
+/** The rows and columns an export holds, shaped. `base` stands in for the rows of the grid, as the rows fetched from a server do. */
+function shapedFrom<T extends Record<string, unknown>>(host: ExportMoreHost<T>, format: ExportKind, options: Options<T>, base?: GridRow<T>[]) {
+  const state = host.el.gridEngine.getState();
+  const kept = state.processedRows;
+  if (base) state.processedRows = base;
+  try {
+    return host.shaped(format, options);
+  } finally {
+    state.processedRows = kept;
+  }
+}
+
 /** One format as text or bytes, for the methods of the element. */
 export async function write<T extends Record<string, unknown>>(host: ExportMoreHost<T>, format: ElementExportFormat, options: Options<T> = {}, base?: GridRow<T>[]): Promise<string | Uint8Array> {
-  const { rows, columns } = host.shaped(format, options, base);
+  const { rows, columns } = shapedFrom(host, format, options, base);
   if (format === 'jsonl') return (await textPart.load()).exportToJSONL(rows, columns);
   if (format === 'csv' || format === 'json') {
     const text = await textPart.load();
@@ -189,7 +200,7 @@ export async function exportAs<T extends Record<string, unknown>>(host: ExportMo
       if (!(err instanceof Error && err.name === 'AbortError')) host.notify(`${t('loadError')}: ${err instanceof Error ? err.message : String(err)}`);
       return;
     }
-    const all = host.shaped(format, options, fetched.rows);
+    const all = shapedFrom(host, format, options, fetched.rows);
     event = { ...event, rowCount: all.rows.length, columnCount: all.columns.length };
   } else {
     const { rows, columns } = host.shaped(format, options);

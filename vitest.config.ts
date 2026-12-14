@@ -18,6 +18,7 @@ export default defineConfig({
       '@cobalt-grid/core/internal/filter-compound': path.resolve(__dirname, 'packages/core/src/internal/filter-compound.ts'),
       '@cobalt-grid/core/internal/filter-expression': path.resolve(__dirname, 'packages/core/src/internal/filter-expression.ts'),
       '@cobalt-grid/core/internal/formula-edit': path.resolve(__dirname, 'packages/core/src/internal/formula-edit.ts'),
+      '@cobalt-grid/core/internal/column-rules': path.resolve(__dirname, 'packages/core/src/internal/column-rules.ts'),
       '@cobalt-grid/core/internal': path.resolve(__dirname, 'packages/core/src/internal.ts'),
       '@cobalt-grid/core/link': path.resolve(__dirname, 'packages/core/src/grid-link.ts'),
       '@cobalt-grid/core': path.resolve(__dirname, 'packages/core/src/index.ts'),

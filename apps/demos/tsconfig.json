@@ -14,6 +14,7 @@
       "@cobalt-grid/core/internal/filter-compound": ["../../packages/core/src/internal/filter-compound.ts"],
       "@cobalt-grid/core/internal/filter-expression": ["../../packages/core/src/internal/filter-expression.ts"],
       "@cobalt-grid/core/internal/formula-edit": ["../../packages/core/src/internal/formula-edit.ts"],
+      "@cobalt-grid/core/internal/column-rules": ["../../packages/core/src/internal/column-rules.ts"],
       "@cobalt-grid/dom/header-features": ["../../packages/dom/src/header-features.ts"],
       "@cobalt-grid/dom/header-model": ["../../packages/dom/src/model/header-model.ts"],
       "@cobalt-grid/dom/header-features-model": ["../../packages/dom/src/header-features-model.ts"],

@@ -245,7 +245,7 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
     if (this.#ph) return this.#ph.ask(name, args);
     return hostPart.load().then((m) => {
       if (!m) return void this.#notify(this.#ctx.t('loadFailed'));
-      this.#ph ??= m.createPartHost(this as never, { ctx: this.#ctx, paint: () => this.#paint(), layout: () => this.#colLayout as never, edit: () => this.edit, sheet: () => (this.#syncSheet(), this.#sheet), refresh: () => (this.#view?.invalidate(Dirty.DATA | Dirty.OPTIONS), this.#paint()), notify: (text) => this.#notify(text), css: (css) => this.#addCss(css), undo: (label, action) => !!this.edit && (this.edit.history.pushAction(label, action), this.#ui?.sync(), true), feat: (f) => { this.#features = [...this.#features, f as never]; this.#view?.update({ features: this.#features }); } });
+      this.#ph ??= m.createPartHost(this as never, { ctx: this.#ctx, paint: () => this.#paint(), layout: () => this.#colLayout as never, sheet: () => (this.#syncSheet(), this.#sheet), notify: (text) => this.#notify(text), css: (css) => this.#addCss(css), undo: (label, action) => !!this.edit && (this.edit.history.pushAction(label, action), this.#ui?.sync(), true), feat: (f) => { this.#features = [...this.#features, f as never]; this.#view?.update({ features: this.#features }); } });
       return this.#ph.ask(name, args);
     });
   }
@@ -315,8 +315,6 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
   #features: Array<RenderFeature<T>> = [];
   #featureCss = { rows: false, cells: false };
   #featuresFailed = { rows: false, cells: false };
-  /** A column has `cellClassRules` or `editableWhen`, which a lazy part works */
-  #colRules = false;
   #rowOpts: RowOptions<T> | null = null;
   #rx: RowExtras<T> | null = null;
   readonly #viewGestures: never[] = [];
@@ -860,7 +858,7 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
 
   /** Runs `fn` with the module of the exports and the file import, which loads the first time. Rejects if it cannot. */
   #more<R>(fn: (m: NonNullable<ReturnType<typeof exportMorePart.get>>, host: ExportMoreHost<T>) => R | Promise<R>): Promise<R> {
-    return exportMorePart.load().then((m) => fn(m!, { el: this, shaped: (f, o, rows) => this.#shapedExport(f, o, rows), notify: (text) => this.#notify(text) }));
+    return exportMorePart.load().then((m) => fn(m!, { el: this, shaped: (f, o) => this.#shapedExport(f, o), notify: (text) => this.#notify(text) }));
   }
 
   // The methods that call the module of the exports. They are made in one loop, so each costs a name and no code.
@@ -1096,9 +1094,8 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
     if (this.engine.getState().readOnly) return false;
     if (isTreeAggregateCell(col, row, this.engine.getState().treeData)) return false;
     // `editableWhen` is worked out by a lazy part, and until it has loaded the cell is not editable
-    const when = col.editableWhen !== undefined;
-    if (when && typeof col.editable !== 'function') return false;
-    if (this.hasAttribute('editable') && !when) return true;
+    if (col.editableWhen !== undefined) return typeof col.editable === 'function' && col.editable(row);
+    if (this.hasAttribute('editable')) return true;
     return typeof col.editable === 'function' ? col.editable(row) : Boolean(col.editable);
   }
 
@@ -1157,9 +1154,9 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
   }
 
   /** `skipRow` runs before formulas become A1 text, so the references fit the rows in the file. `processCell` runs after. */
-  #shapedExport(format: ExportKind, shape: ExportShape<T> & ExportSelect, base?: GridRow<T>[]): { rows: GridRow<T>[]; columns: ColumnDef<T>[] } {
+  #shapedExport(format: ExportKind, shape: ExportShape<T> & ExportSelect): { rows: GridRow<T>[]; columns: ColumnDef<T>[] } {
     const columns = this.#exportColumns(shape.columns);
-    let rows = base ?? this.#exportBase(shape.rows);
+    let rows = this.#exportBase(shape.rows);
     if (shape.skipRow) rows = shapeExport(rows, columns, { skipRow: shape.skipRow }, format).rows;
     rows = this.#sheet.forExport(rows, columns);
     return shape.processCell ? shapeExport(rows, columns, { processCell: shape.processCell }, format) : { rows, columns };
@@ -2232,10 +2229,7 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
    * a part is on its way: the grid is drawn when it arrives, so a grouped grid is never drawn as plain rows.
    */
   #syncFeatures(state: GridState<T>): boolean {
-    if (!this.#colRules && state.columns.some((c) => c.cellClassRules || c.editableWhen !== undefined)) {
-      this.#colRules = true;
-      void this.#ask('columns');
-    }
+    if (state.columns.some((c) => c.cellClassRules || c.editableWhen !== undefined)) void this.#ask('columns');
     const needRows = rowsNeeded(state) || Boolean(this.#rowOpts?.rowCaption);
     const needExtras = !this.#rx && this.#rowOpts !== null;
     const needCells = cellsNeeded(state, this.#autoMerge.length > 0 || Boolean(this.#ph?.cells));
