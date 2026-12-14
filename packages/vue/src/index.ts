@@ -12,9 +12,9 @@ import {
   type PropType,
 } from 'vue';
 import type { CellAddress, CellChangeSource, CellRange, ColumnDef, CsvExportOptions, ExportShape, JsonExportOptions, PdfExportOptions, XlsxExportOptions, ColumnFilter, GridRow, MasterDetailConfig, RowId, RowsChangedEvent, ServerDataSource, SortModelItem } from '@cobalt-grid/core';
-import type { CellNotesChangeDetail, CellRendererParams, ChartChangeDetail, PivotDrillDownDetail, PivotTreeMapClickDetail, CobaltGridElement, ContextMenuParams, GridImportOptions, LocaleText, MenuEntry, MergeChangeDetail, PartProps, PasteResult, WebComponentTheme, SwipeActions, RowOptions, PropertyChangeDetail, PinnedAreaChangeDetail } from '@cobalt-grid/web-components';
+import type { CellNotesChangeDetail, CellRendererParams, ChartChangeDetail, PivotDrillDownDetail, PivotTreeMapClickDetail, CobaltGridElement, ContextMenuParams, GridImportOptions, LocaleText, MenuEntry, MergeChangeDetail, PartProps, PasteResult, WebComponentTheme, SwipeActions, RowOptions, PropertyChangeDetail, SideBarChangeDetail, PinnedAreaChangeDetail } from '@cobalt-grid/web-components';
 
-export type { CellNotesChangeDetail, CellRendererParams, ChartChangeDetail, PivotDrillDownDetail, PivotTreeMapClickDetail, ContextMenuParams, GridImportOptions, LocaleText, MenuEntry, MergeChangeDetail, PasteResult, WebComponentTheme, SwipeActions, RowOptions, PropertyChangeDetail, PinnedAreaChangeDetail };
+export type { CellNotesChangeDetail, CellRendererParams, ChartChangeDetail, PivotDrillDownDetail, PivotTreeMapClickDetail, ContextMenuParams, GridImportOptions, LocaleText, MenuEntry, MergeChangeDetail, PasteResult, WebComponentTheme, SwipeActions, RowOptions, PropertyChangeDetail, SideBarChangeDetail, PinnedAreaChangeDetail };
 
 
 
@@ -164,7 +164,10 @@ export interface ColumnDragOutsideDetail {
 }
 /** Detail of `cobalt-filter-opened` and `cobalt-filter-closed`. */
 export interface FilterBoxDetail {
-  colKey: string;
+  /** The column whose filter opened or closed. Not set for the side bar's filters panel. */
+  colKey?: string;
+  /** `'sideBar'` for the filters panel of the side bar */
+  ui?: 'sideBar';
 }
 /** Detail of `cobalt-rows-moved`. */
 export interface RowsMovedDetail {
@@ -241,6 +244,9 @@ export interface CobaltGridHandle<T extends Data = Data> {
   clearRangeHighlights: CobaltGridElement<T>['clearRangeHighlights'];
   openChat: CobaltGridElement<T>['openChat'];
   closeChat: CobaltGridElement<T>['closeChat'];
+  openSideBar: CobaltGridElement<T>['openSideBar'];
+  closeSideBar: CobaltGridElement<T>['closeSideBar'];
+  getSideBarPanel: CobaltGridElement<T>['getSideBarPanel'];
   loadFromUrl(url: string): Promise<boolean>;
   hydrateFromHtmlTable(table: HTMLTableElement): void;
   undo(): void;
@@ -292,6 +298,7 @@ interface EventDetails {
   'cobalt-pivot-tree-map-click': PivotTreeMapClickDetail;
   'cobalt-pinned-area-change': PinnedAreaChangeDetail;
   'cobalt-property-change': PropertyChangeDetail;
+  'cobalt-side-bar-change': SideBarChangeDetail;
   'cobalt-row-resized': RowResizedDetail;
 }
 
@@ -339,6 +346,7 @@ const EVENTS = [
   'pivot-tree-map-click',
   'pinned-area-change',
   'property-change',
+  'side-bar-change',
   'row-resized',
 ] as const;
 
@@ -347,10 +355,10 @@ const handlerName = (name: string) => 'onCobalt' + name.replace(/(^|-)(\w)/g, (_
 const accept = () => true;
 
 /** The element methods of the extra exports and the file import, which the handle passes on. */
-const ELEMENT_METHODS = ['exportJSONL', 'exportArrow', 'exportParquet', 'exportXML2003', 'exportInBackground', 'exportAs', 'print', 'importFile', 'showPopup', 'hidePopup', 'createChart', 'updateChart', 'removeChart', 'openChartBuilder', 'showPivotRecords', 'openChat', 'closeChat', 'setPinnedArea', 'find', 'findNext', 'findPrevious', 'closeFind', 'addRangeHighlight', 'removeRangeHighlight', 'clearRangeHighlights'] as const;
+const ELEMENT_METHODS = ['exportJSONL', 'exportArrow', 'exportParquet', 'exportXML2003', 'exportInBackground', 'exportAs', 'print', 'importFile', 'showPopup', 'hidePopup', 'createChart', 'updateChart', 'removeChart', 'openChartBuilder', 'showPivotRecords', 'openChat', 'closeChat', 'openSideBar', 'closeSideBar', 'getSideBarPanel', 'setPinnedArea', 'find', 'findNext', 'findPrevious', 'closeFind', 'addRangeHighlight', 'removeRangeHighlight', 'clearRangeHighlights'] as const;
 
 /** Properties of the element's lazy parts, passed on as they are. Each loads its part when it is first given a value. */
-const PART_PROPS = ['conditionalFormats', 'colourScales', 'cellNotes', 'cellMerges', 'titleBar', 'popups', 'emptyAreaMenu', 'sortTypes', 'postSort', 'sortWorker', 'naturalLanguageFilter', 'aiSampleRows', 'enableVoiceInput', 'renderFocusOutline', 'chartModels', 'cardView', 'alignedGrids', 'chat', 'propertyGrid', 'renderFloatingFilter', 'pinnedMaxWidth', 'renderFindBar', 'searchOptions', 'rangeHighlights', 'rangeHandle', 'copyOutline', 'pasteMode', 'pasteKey', 'pasteSkipBlanks', 'bulkActions', 'previewChanges', 'clipboardJson', 'namedRanges', 'validateFormula', 'formulaHelp', 'overlays', 'groupHeaders'] as const;
+const PART_PROPS = ['conditionalFormats', 'colourScales', 'cellNotes', 'cellMerges', 'titleBar', 'popups', 'emptyAreaMenu', 'sortTypes', 'postSort', 'sortWorker', 'naturalLanguageFilter', 'aiSampleRows', 'enableVoiceInput', 'renderFocusOutline', 'chartModels', 'cardView', 'alignedGrids', 'chat', 'propertyGrid', 'renderFloatingFilter', 'pinnedMaxWidth', 'renderFindBar', 'searchOptions', 'rangeHighlights', 'rangeHandle', 'copyOutline', 'pasteMode', 'pasteKey', 'pasteSkipBlanks', 'bulkActions', 'previewChanges', 'clipboardJson', 'namedRanges', 'validateFormula', 'formulaHelp', 'overlays', 'groupHeaders', 'sideBar'] as const;
 
 /** The same props as Vue declares them: any type, no default */
 const partProp = <K extends (typeof PART_PROPS)[number]>() => ({ type: null as unknown as PropType<PartProps<Data>[K]>, default: undefined });
@@ -518,6 +526,8 @@ export const CobaltGrid = defineComponent({
     chat: partProp<'chat'>(),
     /** One object as rows of names and values, with an editor for each value by its type. The edits come through `cobalt-property-change`. */
     propertyGrid: partProp<'propertyGrid'>(),
+    /** A side bar of panels beside the rows: columns, filters, pivot and groups. `true` shows the panels the grid provides. */
+    sideBar: partProp<'sideBar'>(),
     /** The page scrolls the grid, not the grid itself. */
     pageScroll: Boolean,
     /** A write to a row's data refreshes the row. */

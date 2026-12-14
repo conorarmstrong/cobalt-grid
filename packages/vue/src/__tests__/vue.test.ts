@@ -433,6 +433,19 @@ describe('@cobalt-grid/vue v-model, props and events', () => {
     w.unmount();
   });
 
+  it('passes the side bar to the element, re-emits its event, and gives the handle its methods', async () => {
+    const sideBar = { open: 'columns', position: 'start' as const };
+    const w = mount(CobaltGrid, { props: { columns, rows, sideBar }, attachTo: document.body });
+    await ready();
+    const el = w.element as GridEl & Record<string, unknown>;
+    expect(el.sideBar).toBe(sideBar);
+    const handle = w.vm as unknown as CobaltGridHandle;
+    for (const m of ['openSideBar', 'closeSideBar', 'getSideBarPanel'] as const) expect(typeof handle[m], m).toBe('function');
+    el.dispatchEvent(new CustomEvent('cobalt-side-bar-change', { detail: { open: 'filters' } }));
+    expect(w.emitted('cobalt-side-bar-change')).toEqual([[{ open: 'filters' }]]);
+    w.unmount();
+  });
+
   it('re-emits every event the element fires', async () => {
     const w = mount(CobaltGrid, { props: { columns, rows }, attachTo: document.body });
     await ready();

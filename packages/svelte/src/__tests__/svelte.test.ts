@@ -180,6 +180,17 @@ describe('@cobalt-grid/svelte', () => {
     expect(onProp).toHaveBeenCalledWith({ key: 'a' });
   });
 
+  it('passes the side bar to the element and calls the handler of its event', async () => {
+    const sideBar = { open: 'columns', position: 'start' as const };
+    const onBar = vi.fn();
+    const { el: get } = put(CobaltGrid, { columns, rows, sideBar, onCobaltSideBarChange: onBar });
+    await ready();
+    const el = get() as unknown as HTMLElement & Record<string, unknown>;
+    expect(el.sideBar).toBe(sideBar);
+    el.dispatchEvent(new CustomEvent('cobalt-side-bar-change', { detail: { open: 'filters' } }));
+    expect(onBar).toHaveBeenCalledWith({ open: 'filters' });
+  });
+
   it('binds rows after a cell edit without resetting the grid', async () => {
     let bound: unknown[] = rows;
     const { el } = put(Harness, {

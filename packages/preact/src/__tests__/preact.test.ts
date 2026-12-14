@@ -171,6 +171,17 @@ describe('@cobalt-grid/preact', () => {
     expect(onProp).toHaveBeenCalledWith({ key: 'a' });
   });
 
+  it('passes the side bar to the element and calls the handler of its event', async () => {
+    const sideBar = { open: 'columns', position: 'start' as const };
+    const onBar = vi.fn();
+    const t = put({ columns, rows, sideBar, onCobaltSideBarChange: onBar });
+    await ready();
+    const e = el(t) as unknown as HTMLElement & Record<string, unknown>;
+    expect(e.sideBar).toBe(sideBar);
+    e.dispatchEvent(new CustomEvent('cobalt-side-bar-change', { detail: { open: 'filters' } }));
+    expect(onBar).toHaveBeenCalledWith({ open: 'filters' });
+  });
+
   it('reports rows through onRowsChange without resetting the grid', async () => {
     let publish: (rows: unknown[]) => void = () => {};
     const App = () => {
