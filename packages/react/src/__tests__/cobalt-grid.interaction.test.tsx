@@ -518,8 +518,8 @@ describe('CobaltGrid pointer selection', () => {
     const m = mount({ onRowClicked, selectRowOnClick: true });
     clickCell(m, 1, 0);
     clickCell(m, 3, 0, { shift: true });
-    clickCell(m, 5, 0, { ctrl: true });
-    expect(onRowClicked.mock.calls.map((c) => c[1])).toEqual([1, 3, 5]);
+    clickCell(m, 4, 0, { ctrl: true });
+    expect(onRowClicked.mock.calls.map((c) => c[1])).toEqual([1, 3, 4]);
   });
 
   it('onRowClicked reads the latest prop at release, and nothing fires once the grid has gone', () => {
