@@ -13,12 +13,12 @@ To propose a change to this page, open an issue. See [CONTRIBUTING.md](CONTRIBUT
 | Area | State |
 | --- | --- |
 | Release | 2.1.0, on npm. 2.0.0 was the first release on npm, on 13 December 2026. |
-| Tests | About 7,670 unit and component tests in jsdom, run in three time zones in CI, 1,014 Playwright tests across three browsers, 121 protocol conformance checks and the reference servers' own tests. |
+| Tests | About 7,830 unit and component tests in jsdom, run in three time zones in CI, 1,089 Playwright tests across three browsers, 121 protocol conformance checks and the reference servers' own tests. |
 | CI | Lint, build, size budget, typecheck, coverage, benchmarks, package checks, and consumer smoke tests for Vite and Next.js. A release workflow runs on each tag. It builds and tests, and publishes to npm with provenance. |
 | Packages | Thirteen, ESM only: core, dom, react, web-components, vue, svelte, solid, preact, lit, angular, sync, codemod and mcp. The custom element also ships as one bundled file. |
 | Renderers | One shared renderer, `@cobalt-grid/dom`, draws the body and header of the React grid, the custom element and the wrappers. The element has nearly every React feature. It still lacks a few, listed in [Not in the element](docs/API.md#not-in-the-element). |
 | Live data | Protocol version 1, the `@cobalt-grid/sync` client, and Node and PHP reference servers. New and not yet confirmed in production use. |
-| Demo site | 22 demos. Pages deploys on push to `main`. |
+| Demo site | 23 demos. Pages deploys on push to `main`. |
 
 None of the finished work has had a human review yet.
 

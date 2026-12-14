@@ -4,6 +4,42 @@ All notable changes to Cobalt Grid are recorded here. The format follows [Keep a
 
 ## [Unreleased]
 
+### Added
+
+- A side bar in the element. Set `sideBar` or the `side-bar` attribute. It has the columns, filters, pivot and groups panels. `openSideBar`, `closeSideBar` and `getSideBarPanel` drive it, and `cobalt-side-bar-change` reports it. The filter events carry the ui `'sideBar'` when a filter was changed there. The code is a part that loads on first use. The logic is shared with the React grid in `core/internal/side-bar`. The wrappers expose the property, the methods and the event.
+- `cellNotes`, `cellMerges` and `chartModels` can be controlled in the element, with the attributes `controlled-cell-notes`, `controlled-cell-merges` and `controlled-chart-models`. The wrappers opt in only when you give the value and its callback: `onCellNotesChange`, `onCellMergesChange` and `onChartModelsChange` in Preact, Solid and Svelte, `v-model:cellNotes` and the like in Vue, and `[(cellNotes)]` and the like in Angular. The `onCobalt*Change` events stay plain events.
+- Swipe actions work from the keyboard. The cell menu has a Row actions entry that lists them.
+- A cross-grid drop with `rowDragInto` on a group row or tree parent reaches `onRowsReceived` with position `'inside'`.
+- `rowDragColumn` with a width of 0 removes the handle column.
+- A mail demo: a folder tree, a grouped conversation list and a reading pane.
+
+### Changed
+
+Behaviour changes:
+
+- `onRowClicked` fires when the button is let go on the same cell. It used to fire on mouse down. It does not fire after a drag, after a range drag or after a release on another cell. It reads the latest handler, and does nothing after the grid unmounts.
+- `onRowsReceived` returning `[]` now means the app handled the drop. Nothing is added, and the source keeps its rows. Before, the source removed its rows.
+- An `'inside'` drop whose handler returns nothing is refused.
+- In the wrappers, controlled mode for notes, merges and chart models is an explicit opt-in, as described under Added.
+- `engine.moveRows` is close to linear. Moving 200,000 of 1,000,000 rows takes under a second, where it took minutes. Undo and redo of a multi-row move run in one pass and give one `onRowsChanged`.
+- Chat steps are always audited. Setting `chat` loads the editing code, and the chat waits for it.
+- Escape during a header drag out of the grid no longer hides the column. The page takes only the grid's own header drags. One limit: a drag off the browser window counts as a drop.
+
+### Fixed
+
+Fixes from a review of this work:
+
+- The property grid works with the side bar, and hides the side row in property mode.
+- Side bar: tab stops, focus and Escape, right to left layout, failing panels, reconnecting, and the filter editor and options following changes.
+- Side bar column moves while a search is active.
+- Controlled chart creates and undo in the element.
+- A chat message sent twice.
+- `onColumnDragOutside` is called on Escape without `dragToHide`.
+- Key collisions in the swipe actions menu.
+- A press in one grid no longer cancels the click of another grid.
+- `stopPropagation` on mouseup no longer loses `onRowClicked`.
+- The mail demo: keyboard use and speed.
+
 ## [2.1.0] - 2026-12-14
 
 The element gets nearly every feature of the React grid, the React first load gets smaller, and a review of the work fixed the bugs listed below. The element has about 104 of 161 React interaction tests passing, up from 72 of 158. What it still lacks is in `docs/API.md` under [Not in the element](docs/API.md#not-in-the-element).

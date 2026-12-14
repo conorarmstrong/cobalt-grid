@@ -210,11 +210,11 @@ Measured with `npm run size`. Each figure is one minified ES module.
 
 | Package | Minified | Gzipped |
 | --- | ---: | ---: |
-| `@cobalt-grid/core` | 514 kB | 178 kB |
-| `@cobalt-grid/react`, with core, React external | 1,302 kB | 448 kB |
-| `@cobalt-grid/web-components`, with core | 1,055 kB | 360 kB |
+| `@cobalt-grid/core` | 516 kB | 178 kB |
+| `@cobalt-grid/react`, with core, React external | 1,306 kB | 449 kB |
+| `@cobalt-grid/web-components`, with core | 1,086 kB | 370 kB |
 
-These are the whole packages. A page downloads less to begin with: 403 kB, or 147 kB gzipped, for an app that uses `<CobaltGrid />`, and 248 kB, or 89 kB gzipped, for `<cobalt-grid>`. Formulas, Excel and PDF export, menus and charts [load when first used](docs/GETTING_STARTED.md#loading-on-demand). The React stylesheet is 89 kB, or 15 kB gzipped.
+These are the whole packages. A page downloads less to begin with: 405 kB, or 147 kB gzipped, for an app that uses `<CobaltGrid />`, and 251 kB, or 90 kB gzipped, for `<cobalt-grid>`. Formulas, Excel and PDF export, menus and charts [load when first used](docs/GETTING_STARTED.md#loading-on-demand). The React stylesheet is 89 kB, or 15 kB gzipped.
 
 ## How it compares on licensing
 
@@ -260,6 +260,7 @@ The [live demos](https://conorarmstrong.github.io/cobalt-grid/) are also what `n
 | Excel in, Excel out | Drop an .xlsx or .csv file, edit it, export it |
 | Pivot, group and chart | Grouping presets, a pivot builder and charts |
 | Tree and master-detail | An organisation tree and nested order grids |
+| Mail client | A folder tree, a grouped conversation list and a reading pane |
 | Kanban, Gantt, calendar | Four views over one dataset |
 | Themes and Web Component | Seven themes and the custom element |
 | Theme builder | Edit theme variables, check contrast and export |
