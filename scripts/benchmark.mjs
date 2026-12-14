@@ -205,6 +205,13 @@ bench('Sort 1,000,000 rows by a number column', (e) => e.setSortModel([{ colKey:
   setup: () => newEngine(million),
 });
 
+const movingIds = Array.from({ length: 200_000 }, (_, i) => `R-${i * 2}`);
+bench(
+  'Move 200,000 of 1,000,000 rows to the end',
+  (e) => e.moveRows(movingIds, 'R-999999', 'after', 'drag'),
+  { runs: 3, setup: () => newEngine(million) }
+);
+
 if (JSON_OUT) {
   console.log(
     JSON.stringify({

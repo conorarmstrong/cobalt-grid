@@ -23,7 +23,7 @@ import { canMoveColumnTo, movedColumnOrder } from './internal/column-locks.js';
 import { isMultiSortGesture, limitSortColumns, type MultiSortKey, type SortGesture } from './internal/sort-rules.js';
 import { fitWidths } from './column-fit.js';
 import { computeFacets, type FilterFacets } from './filter-facets.js';
-import { planRowMoves } from './internal/row-order.js';
+import { planRowMoves, replayRowMoves } from './internal/row-order.js';
 import { createHold, heldRows, holdIsCurrent, type OrderHold } from './deferred-order.js';
 import {
   changeKey,
@@ -1237,6 +1237,24 @@ export class GridEngine<T = Record<string, unknown>> {
       toInsert.filter((c) => !this.getRowById(c.row.id))
     );
     if (entries.length > 0) this.insertRows(entries, source);
+    if (moves.length > 32) {
+      // Many moves, such as a big `moveRows`: replay them on the order in one pass and tell once
+      const ordered = forward ? moves : moves.slice().reverse();
+      const raw = this.#state.rawRows;
+      const plan = replayRowMoves(
+        raw.map((r) => r.id),
+        ordered.map((m) => ({ rowId: m.rowId, to: forward ? m.toIndex : m.fromIndex, hint: forward ? m.fromIndex : m.toIndex }))
+      );
+      if (plan.steps.length > 0) {
+        const byId = this.#getRowIndexMap();
+        this.#held = null;
+        this.#state.rawRows = plan.order.map((id) => raw[byId.get(id)!]);
+        this.#touchData();
+        this.recompute(true, 'rows');
+        this.#emitRowsChanged({ source, added: [], removed: [], moved: plan.steps, replaced: [] });
+      }
+      return;
+    }
     for (const m of forward ? moves : moves.slice().reverse()) {
       const raw = this.#state.rawRows;
       const at = forward ? m.toIndex : m.fromIndex;
