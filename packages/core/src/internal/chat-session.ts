@@ -114,6 +114,8 @@ export interface AskChatDeps {
 /** Sends a question: runs the model, runs the tool calls it makes through the grid's tools, and asks again, up to `maxToolRounds` times. */
 export async function askChat(store: ChatStore, text: string, deps: AskChatDeps): Promise<void> {
   const { tools } = deps;
+  // One question at a time: a second would interleave its messages with the first's
+  if (store.busy) return;
   const add = (e: Omit<ChatEntry, 'id'>) => {
     store.entries = [...store.entries, { ...e, id: ++store.seq }];
     tell(store);
@@ -122,11 +124,13 @@ export async function askChat(store: ChatStore, text: string, deps: AskChatDeps)
   store.busy = true;
   add({ kind: 'user', text });
   store.convo.push({ role: 'user', content: text });
+  // Names the calls that come without an id, and no other question's calls share it
+  const turn = store.seq;
   const rounds = Math.max(1, deps.chat().maxToolRounds ?? 4);
   try {
     for (let round = 0; round < rounds; round++) {
       const reply = await deps.chat().onAsk([system(), ...recentMessages(store.convo)], tools.definitions);
-      const calls: ChatToolCall[] = (reply.toolCalls ?? []).slice(0, MAX_CALLS).map((c, i) => ({ id: c.id ?? `call-${round}-${i}`, name: c.name, arguments: c.arguments }));
+      const calls: ChatToolCall[] = (reply.toolCalls ?? []).slice(0, MAX_CALLS).map((c, i) => ({ id: c.id ?? `call-${turn}-${round}-${i}`, name: c.name, arguments: c.arguments }));
       if (reply.content) add({ kind: 'assistant', text: reply.content });
       store.convo.push({ role: 'assistant', content: reply.content ?? '', ...(calls.length > 0 ? { toolCalls: calls } : {}) });
       if (calls.length === 0) break;
@@ -146,6 +150,9 @@ export async function askChat(store: ChatStore, text: string, deps: AskChatDeps)
 
 /** Takes back one step of the log, and records that the user did. */
 export function undoChat(store: ChatStore, entry: ChatEntry, audit: Pick<AuditGovernanceManager, 'record'> | null): void {
+  // The panel may hold the entry as it was before an undo, so the store says whether it has been done
+  const current = store.entries.find((e) => e.id === entry.id);
+  if (current?.undone) return;
   entry.undo?.();
   audit?.record({ actor: 'user', action: 'undo', summary: `Undid: ${entry.text}`, changes: [] });
   store.entries = store.entries.map((e) => (e.id === entry.id ? { ...e, undone: true } : e));
