@@ -2,7 +2,7 @@ import React, { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { CobaltGrid, type CobaltGridApi, type CobaltGridProps } from '../components/CobaltGrid.js';
-import { touchPart } from '../components/lazyParts.js';
+import { fillPart, touchPart } from '../components/lazyParts.js';
 
 type Rec = Record<string, unknown>;
 
@@ -105,5 +105,42 @@ describe('a tap on a header', () => {
     act(() => void body.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true })));
     expect(onBody).toHaveBeenCalledTimes(1);
     restore();
+  });
+});
+
+describe('a touch fill', () => {
+  async function startFill(finish: 'pointerup' | 'pointercancel') {
+    const g = await mount({ enableFillHandle: true, columns: COLUMNS.map((c) => ({ ...c, editable: true })), rows: ROWS.map((r, i) => ({ ...r, team: 'abcdef'[i] })) });
+    await act(async () => {
+      await fillPart.load();
+    });
+    act(() => g.api().engine.setSelectionRanges([{ start: { rowIndex: 1, colIndex: 2 }, end: { rowIndex: 1, colIndex: 2 } }]));
+    act(() => g.api().engine.setActiveCell({ rowIndex: 1, colIndex: 2 }));
+    const handle = g.container.querySelector<HTMLElement>('[data-fill]')!;
+    expect(handle).not.toBeNull();
+    const below = cellOf(g.container, 3, 2);
+    (document as unknown as { elementsFromPoint: () => Element[] }).elementsFromPoint = () => [below];
+    below.getBoundingClientRect = () => g.rect(220, 90, 100, 30);
+    pointer(handle, 'pointerdown', 270, 55);
+    pointer(window, 'pointermove', 270, 80);
+    pointer(window, 'pointermove', 270, 105);
+    expect(g.api().state.selectionRanges.at(-1)?.end.rowIndex).toBe(3);
+    pointer(window, finish, 270, 105);
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 20));
+    });
+    return g;
+  }
+
+  it('fills when the finger lifts', async () => {
+    const g = await startFill('pointerup');
+    expect(g.api().state.visibleRows[3]!.data.team).toBe('b');
+  });
+
+  it('does not fill when the touch is cancelled, and puts the selection back', async () => {
+    const g = await startFill('pointercancel');
+    expect(g.api().state.visibleRows[3]!.data.team).toBe('d');
+    const last = g.api().state.selectionRanges.at(-1)!;
+    expect([last.start.rowIndex, last.end.rowIndex]).toEqual([1, 1]);
   });
 });
