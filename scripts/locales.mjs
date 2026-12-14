@@ -32,7 +32,11 @@ export const ELEMENT_LATE = [
   'clearCells', 'insertRowAbove', 'insertRowBelow', 'deleteRows', 'formulaPlaceholder', 'formulaLabel',
   'clipboardFailed', 'noticeDismiss', 'pasteNotice', 'undoDropped', 'ratingLabel', 'sparklineLabel',
   'groupPanelHint', 'groupBy', 'ungroup', 'announceColumnMoved', 'announceColumnResized', 'announceGroupCollapsed',
-  'announceGroupExpanded', 'rowActionsMore', 'importDone', 'importSkipped', 'importFailed', 'importCancelled', 'swipeActionsLabel', 'pullToRefresh', 'releaseToRefresh', 'refreshing'
+  'announceGroupExpanded',
+  'cutRows', 'pasteRowsAbove', 'pasteRowsBelow', 'moveRowUp', 'moveRowDown', 'loadMore', 'loadingMore', 'draftRowAdd', 'draftRowPlaceholder', 'draftRowUnreadable', 'indexBar', 'indexBarOther', 'addColumn', 'announceRowMoved', 'announceRowsMoved', 'announceRowsNotMoved',
+  'pillBarLabel', 'pillsFilters', 'pillsGroups', 'pillsColumns', 'pillEdit', 'pillRemove', 'pillHide', 'pillMoveHint', 'pillMoved', 'pillSearch', 'pillExpression', 'groupsAddColumn', 'filtersPanelNone', 'expressionLabel', 'expressionPlaceholder', 'expressionUnsupported', 'savedFilters', 'savedFilterName', 'savedFilterSave', 'savedFilterNone', 'savedFilterApply', 'savedFilterDelete',
+  'rowActionsMore', 'importDone', 'importSkipped', 'importFailed', 'importCancelled', 'swipeActionsLabel', 'pullToRefresh', 'releaseToRefresh', 'refreshing', 'cannotReadNumber', 'cannotReadDate', 'cannotReadDateTime', 'cannotReadTime', 'cannotReadBigInt', 'cannotReadObject', 'clearInput', 'checkAll', 'copyCell', 'showFullText', 'readerClose', 'readerEdit',
+  'renameColumn', 'duplicateColumn', 'removeColumn'
 ];
 
 const q = (s) => `'${s.replace(/\\/g, '\\\\').replace(/'/g, "\\'").replace(/\n/g, '\\n')}'`;

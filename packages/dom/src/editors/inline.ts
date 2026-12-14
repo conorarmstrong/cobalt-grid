@@ -70,7 +70,8 @@ function textLike<T>(ctx: EditorContext<T>, col: ColumnDef<T>, el: HTMLInputElem
   el.value = text;
   // A control may refuse the text it was given and show nothing. That is not a change by the user.
   const opened = el.value;
-  let touched = false;
+  // A key that started the edit put its text in the box, and that text is the user's entry
+  let touched = ctx.trigger.kind === 'key' && ctx.trigger.text !== '';
   for (const name of ['input', 'change']) (el as HTMLElement).addEventListener(name, () => (touched = true));
   return wire(el, ctx, () => (touched || el.value !== opened ? coerceEditValue(col, el.value) : ctx.initial), onChange);
 }

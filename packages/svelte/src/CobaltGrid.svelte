@@ -12,7 +12,9 @@
     autoMergeColumns,
     serverSide,
     masterDetail,
+    rowOptions,
     contextMenuItems,
+    columnDragImage,
     swipeActions,
     onRefresh,
     localeText,
@@ -94,6 +96,16 @@
 
   $effect(() => {
     const grid = el;
+    if (ready && grid && (rowOptions || grid.rowOptions)) grid.rowOptions = rowOptions;
+  });
+
+  $effect(() => {
+    const grid = el;
+    if (ready && grid && (rowOptions || grid.rowOptions)) grid.rowOptions = rowOptions;
+  });
+
+  $effect(() => {
+    const grid = el;
     if (!ready || !grid) return;
     // Only what differs is set: a source set again loads again, and a prop taken away is undone
     if (autoMergeColumns !== setSources.merge) grid.autoMergeColumns = autoMergeColumns ?? [];
@@ -115,6 +127,7 @@
   $effect(() => {
     if (!ready || !el) return;
     el.contextMenuItems = contextMenuItems as never;
+    el.columnDragImage = columnDragImage as never;
     el.swipeActions = swipeActions;
     el.onRefresh = onRefresh;
     el.localeText = localeText;

@@ -12,9 +12,10 @@ import {
   type PropType,
 } from 'vue';
 import type { CellAddress, CellChangeSource, CellRange, ColumnDef, CsvExportOptions, ExportShape, JsonExportOptions, PdfExportOptions, XlsxExportOptions, ColumnFilter, GridRow, MasterDetailConfig, RowId, RowsChangedEvent, ServerDataSource, SortModelItem } from '@cobalt-grid/core';
-import type { CellNotesChangeDetail, CellRendererParams, CobaltGridElement, ContextMenuParams, GridImportOptions, LocaleText, MenuEntry, MergeChangeDetail, PartProps, PasteResult, WebComponentTheme, SwipeActions } from '@cobalt-grid/web-components';
+import type { CellNotesChangeDetail, CellRendererParams, CobaltGridElement, ContextMenuParams, GridImportOptions, LocaleText, MenuEntry, MergeChangeDetail, PartProps, PasteResult, WebComponentTheme, SwipeActions, RowOptions } from '@cobalt-grid/web-components';
 
-export type { CellNotesChangeDetail, CellRendererParams, ContextMenuParams, GridImportOptions, LocaleText, MenuEntry, MergeChangeDetail, PasteResult, WebComponentTheme, SwipeActions };
+export type { CellNotesChangeDetail, CellRendererParams, ContextMenuParams, GridImportOptions, LocaleText, MenuEntry, MergeChangeDetail, PasteResult, WebComponentTheme, SwipeActions, RowOptions };
+
 
 
 type Data = Record<string, unknown>;
@@ -33,6 +34,12 @@ export interface SortChangeDetail {
 export interface RowClickDetail<T = Data> {
   rowId: RowId;
   row: T;
+  rowIndex: number;
+}
+/** Detail of `cobalt-row-resized`. `height` is `null` when the row went back to its own height. */
+export interface RowResizedDetail {
+  rowId: RowId;
+  height: number | null;
 }
 /** Detail of `cobalt-filter-change`. */
 export interface FilterChangeDetail {
@@ -133,6 +140,45 @@ export interface LoadErrorDetail {
   error: Error;
   message: string;
 }
+/** Detail of `cobalt-column-renamed`. */
+export interface ColumnRenamedDetail {
+  colKey: string;
+  /** The new title. It is the column's own title when the name was cleared. */
+  title: string;
+  previousTitle: string;
+}
+/** Detail of `cobalt-columns-edited`: a user added, duplicated or removed a column. */
+export interface ColumnsEditedDetail {
+  kind: 'added' | 'duplicated' | 'removed';
+  colKey: string;
+  /** For `'duplicated'`, the column that was copied */
+  copyOf?: string;
+}
+/** Detail of `cobalt-column-drag-outside`: a header was dropped outside the grid. */
+export interface ColumnDragOutsideDetail {
+  colKey: string;
+  clientX: number;
+  clientY: number;
+}
+/** Detail of `cobalt-filter-opened` and `cobalt-filter-closed`. */
+export interface FilterBoxDetail {
+  colKey: string;
+}
+/** Detail of `cobalt-rows-moved`. */
+export interface RowsMovedDetail {
+  rowIds: RowId[];
+  targetRowId: RowId;
+  position: 'before' | 'after' | 'inside';
+}
+/** Detail of `cobalt-rows-drag-end`. */
+export interface RowsDragEndDetail {
+  rows: unknown[];
+  dropEffect: 'none' | 'copy' | 'move' | 'link';
+}
+/** Detail of `cobalt-saved-filters-change`. */
+export interface SavedFiltersChangeDetail {
+  list: unknown[];
+}
 /** Detail of `cobalt-menu-open`. `cobalt-menu-close` carries an empty object. */
 export interface MenuOpenDetail {
   menu: 'context' | 'export' | 'column' | 'columns';
@@ -212,10 +258,19 @@ interface EventDetails {
   'cobalt-load-error': LoadErrorDetail;
   'cobalt-menu-open': MenuOpenDetail;
   'cobalt-menu-close': Record<string, never>;
+  'cobalt-filter-opened': FilterBoxDetail;
+  'cobalt-filter-closed': FilterBoxDetail;
+  'cobalt-rows-moved': RowsMovedDetail;
+  'cobalt-rows-drag-end': RowsDragEndDetail;
+  'cobalt-saved-filters-change': SavedFiltersChangeDetail;
+  'cobalt-column-renamed': ColumnRenamedDetail;
+  'cobalt-columns-edited': ColumnsEditedDetail;
+  'cobalt-column-drag-outside': ColumnDragOutsideDetail;
   'cobalt-refresh': RefreshDetail;
   'cobalt-swipe-action': SwipeActionDetail;
   'cobalt-cell-notes-change': CellNotesChangeDetail;
   'cobalt-merge-change': MergeChangeDetail;
+  'cobalt-row-resized': RowResizedDetail;
 }
 
 const EVENTS = [
@@ -245,10 +300,19 @@ const EVENTS = [
   'load-error',
   'menu-open',
   'menu-close',
+  'filter-opened',
+  'filter-closed',
+  'rows-moved',
+  'rows-drag-end',
+  'saved-filters-change',
+  'column-renamed',
+  'columns-edited',
+  'column-drag-outside',
   'refresh',
   'swipe-action',
   'cell-notes-change',
   'merge-change',
+  'row-resized',
 ] as const;
 
 /** The event names without their `cobalt-` prefix. `cobalt-cell-edit` is listened to as `onCobaltCellEdit`. */
@@ -322,8 +386,26 @@ export const CobaltGrid = defineComponent({
     dir: { type: String as PropType<'ltr' | 'rtl' | 'auto'> },
     /** A row of filter inputs under the header. */
     floatingFilters: Boolean,
+    /** Records resizing, moving, pinning and hiding columns as undo steps. */
+    undoColumnChanges: { type: Boolean, default: false },
+    /** Tints the header and cells of the column under the pointer. */
+    highlightHoveredColumn: { type: Boolean, default: false },
+    /** Sizes rows to fit wrapped columns. */
+    autoHeight: { type: Boolean, default: false },
+    /** Adds Add, Duplicate and Remove column to the column menu. */
+    userColumns: { type: Boolean, default: false },
+    /** Sends `cobalt-column-renamed`, `cobalt-columns-edited` and `cobalt-column-drag-outside` for changes made from code too. */
+    columnEvents: { type: Boolean, default: false },
+    /** `'onRelease'` draws a guide line while a column is resized and sets the width on release. */
+    columnResizeMode: { type: String as PropType<'live' | 'onRelease'>, default: undefined },
+    /** A picture to show under the pointer while a header is dragged. Text, an element, or null for the browser's. */
+    columnDragImage: { type: Function as PropType<(params: { column: ColumnDef<Data> }) => HTMLElement | string | null | undefined>, default: undefined },
     /** Hides the header row. */
     hideHeader: Boolean,
+    /** No cell can be changed. */
+    readOnly: Boolean,
+    /** Lets users drag the bottom edge of a row to set its height. */
+    rowResize: Boolean,
     /** A CSP nonce for the element's styles. */
     nonce: { type: String },
     /** Row height in pixels. The theme's height applies when it is left out. */
@@ -376,6 +458,8 @@ export const CobaltGrid = defineComponent({
     stateMarks: Boolean,
     /** What Tab does in the body: `'cells'` (default) or `'leave'`. */
     tabBehavior: { type: String as PropType<'cells' | 'leave'>, default: undefined },
+    /** Row, group and filter options: frozen and sticky rows, captions, row drag, load more, the draft row, filter pills and more. */
+    rowOptions: { type: Object as PropType<RowOptions<Data>>, default: undefined },
   },
   emits: {
     'update:rows': (_rows: GridRow<Data>[]) => true,
@@ -442,6 +526,14 @@ export const CobaltGrid = defineComponent({
       { flush: 'post' },
     );
     watch(
+      [ready, () => props.rowOptions],
+      () => {
+        const grid = el.value;
+        if (ready.value && grid && (props.rowOptions || grid.rowOptions)) grid.rowOptions = props.rowOptions;
+      },
+      { flush: 'post' },
+    );
+    watch(
       [ready, () => props.rows],
       () => {
         if (!ready.value || !el.value || !props.rows) return;
@@ -454,10 +546,11 @@ export const CobaltGrid = defineComponent({
     );
 
     watch(
-      [ready, () => props.contextMenuItems, () => props.localeText, () => props.swipeActions, () => props.onRefresh],
+      [ready, () => props.contextMenuItems, () => props.columnDragImage, () => props.localeText, () => props.swipeActions, () => props.onRefresh],
       () => {
         if (!ready.value || !el.value) return;
         el.value.contextMenuItems = props.contextMenuItems as never;
+        el.value.columnDragImage = props.columnDragImage as never;
         el.value.swipeActions = props.swipeActions;
         el.value.onRefresh = props.onRefresh;
         el.value.localeText = props.localeText;
@@ -522,10 +615,10 @@ export const CobaltGrid = defineComponent({
       const attrs: Record<string, unknown> = { ref: el };
       // The attribute is the prop name in kebab-case. A flag is present when true. Anything else is set when given.
       const kebab = (name: string) => name.replace(/[A-Z]/g, (c) => '-' + c.toLowerCase());
-      for (const name of ['theme', 'height', 'quickSearch', 'pageSize', 'src', 'rowHeight', 'locale', 'currency', 'dir', 'nonce', 'tabBehavior'] as const) {
+      for (const name of ['theme', 'height', 'quickSearch', 'pageSize', 'src', 'rowHeight', 'locale', 'currency', 'dir', 'nonce', 'tabBehavior', 'columnResizeMode'] as const) {
         if (props[name] !== undefined) attrs[kebab(name)] = props[name];
       }
-      for (const name of ['pagination', 'editable', 'zoomControl', 'rowSelection', 'contextMenu', 'formulaBar', 'exportMenu', 'undoButtons', 'noFillHandle', 'groupPanel', 'floatingFilters', 'hideHeader', 'pullToRefresh', 'enableCellNotes', 'enableMergeCells', 'alwaysShowScrollbars', 'scrollAxisLock', 'hideFocusOutline', 'stateMarks'] as const) {
+      for (const name of ['pagination', 'editable', 'zoomControl', 'rowSelection', 'contextMenu', 'formulaBar', 'exportMenu', 'undoButtons', 'noFillHandle', 'groupPanel', 'floatingFilters', 'hideHeader', 'pullToRefresh', 'enableCellNotes', 'enableMergeCells', 'alwaysShowScrollbars', 'scrollAxisLock', 'hideFocusOutline', 'stateMarks', 'undoColumnChanges', 'highlightHoveredColumn', 'autoHeight', 'userColumns', 'columnEvents', 'readOnly', 'rowResize'] as const) {
         if (props[name]) attrs[kebab(name)] = '';
       }
       // `^` keeps it an attribute: Vue would set the property, which the element's attribute then overrules

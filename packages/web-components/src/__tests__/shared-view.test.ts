@@ -15,6 +15,7 @@ async function fresh(withParts: boolean) {
     const parts = await import('../parts');
     await parts.rowFeaturesPart.load();
     await parts.cellFeaturesPart.load();
+    await parts.selectionPart.load();
   }
   const name = `shared-view-${tag++}`;
   customElements.define(name, class extends lib.CobaltGridElement {});

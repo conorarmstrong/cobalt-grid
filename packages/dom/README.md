@@ -87,6 +87,14 @@ The view keeps the active row and the editing row drawn when they leave the wind
 | `LONG_PRESS_MS` | How long a finger rests before it is a long press, 450 milliseconds. |
 | `mountTouchHandles`, `placeTouchHandles` | The two round handles at the corners of the selection. `mountTouchHandles` draws and updates them in a body, for an adapter with no framework. `placeTouchHandles` puts them by their cells, for one that draws them itself. |
 
+`@cobalt-grid/dom/column-drag-actions` holds the header drags that go beyond moving a column. It works on the browser's own drag of a header, so it needs nothing of the header view, and both the React grid and the element use it.
+
+| Export | What it is |
+| --- | --- |
+| `attachColumnDragActions` | Listens for header drags and returns the function that stops it. It shows the picture `hooks.columnDragImage` gives, tells `hooks.onColumnDragOutside` when a header is dropped outside the root, and with `dragToPin` or `dragToHide` pins or hides the column. `listen` says where the events are heard, which is the document by default and the shadow root for a grid in one. |
+| `DragHooks` | The two hooks: `columnDragImage` and `onColumnDragOutside`. |
+| `PIN_EDGE_ZONE` | How close to the start or end edge, in pixels, a header must be dropped to pin. |
+
 `@cobalt-grid/dom/selection-marks` holds `selectionMarks`, the feature that draws the boxes of the `marks` option over cells (range highlights, the copy outline and paste previews), and `marksOfCell`, the pure part that works out the boxes of one cell. The feature loads only for a grid that has marks.
 
 `@cobalt-grid/dom/models` also exports the feature modules of the shared body. An adapter passes the ones it wants in `features`, and each installs only when a grid needs it.
@@ -111,6 +119,18 @@ The view keeps the active row and the editing row drawn when they leave the wind
 | `createEditorHost`, `EditorHost`, `EditorHostOptions`, `EditorHostSession` | The editor feature. It opens an editor in the cell the engine is editing, in the cell, in a pop-up under it or in a dialog, as the column's `editorPlacement` says. Every exit goes through `commitCellEdit`. `begin` opens an editor, and `keys` is the key handler that starts an edit on typing, F2 and Enter. |
 | `inlineEditors` | The editors in match order: select, boolean, date, number and text. A text box that was not touched gives back what the cell held. Enter and Tab commit with a move, Escape cancels, and an input method keeps its Enter. |
 | `editText`, `coerceEditValue`, `toBoolean` | What an editor opens with for a stored value, how typed text is read back for a column, and what counts as true. The element and the shared body use the same ones. |
+
+`@cobalt-grid/dom/row-extras` holds the row and filter helpers that the React grid and the element share. Each loads in a lazy part of both.
+
+| Export | What it is |
+| --- | --- |
+| `flipMoves`, `FlipOptions` | Slides the rows and columns that moved after a change of order, with the Web Animations API. |
+| `attachCellDnd`, `CellDndHost`, `ROW_DRAG_MIME`, `tsvToHtml`, `htmlToTsv`, `dropText` | The drag of a selected range out of the grid, and the drop of text, a table or a text file on a cell. |
+| `indexLetter`, `indexTarget` | The letter a value is filed under in the index bar, and the row a letter scrolls to. |
+| `stickyGroups`, `StickyEntry` | The group rows to hold under the header and the totals rows to hold above the foot. |
+| `createRowDrag`, `RowDrag`, `RowDragInput`, `RowDragOptions` | Dragging rows inside a grid and between grids, and the keyboard move. The `rowDragGesture` of `@cobalt-grid/dom/gestures` finds the row and hands the events to it. |
+| `buildValueTree`, `datePath`, `searchValueTree`, `treeCheck`, `ValueTreeNode`, `TreeCheck` | The value list of a set filter as a tree. |
+| `ROW_EXTRAS_CSS` | The rules of frozen and sticky rows, the draft row, the index bar, load more, the end panel and cell drops, in `@cobalt-grid/dom/feature-css`. The element adopts them with the row options. |
 
 `@cobalt-grid/dom/internal` holds the contracts of the shared body renderer: the view, the row and cell models, the slots, the feature, editor and gesture interfaces, and the `VNode` type. Nothing in it is public API yet.
 

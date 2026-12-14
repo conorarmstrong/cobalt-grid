@@ -1,6 +1,6 @@
 import type { Snippet } from 'svelte';
 import type { ColumnDef, GridRow, MasterDetailConfig, ServerDataSource } from '@cobalt-grid/core';
-import type { CellRendererParams, CobaltGridElement, ContextMenuParams, Data, EventDetails, GridImportOptions, LocaleText, MenuEntry, PartAttrs, PartProps, WebComponentTheme, SwipeActions } from './events.js';
+import type { CellRendererParams, CobaltGridElement, ContextMenuParams, Data, EventDetails, GridImportOptions, LocaleText, MenuEntry, PartAttrs, PartProps, WebComponentTheme, SwipeActions, RowOptions } from './events.js';
 
 type Camel<S extends string> = S extends `${infer A}-${infer B}` ? `${A}${Camel<Capitalize<B>>}` : S;
 /** `cobalt-cell-edit` becomes the callback prop `onCobaltCellEdit`. */
@@ -52,14 +52,34 @@ export interface CobaltGridProps extends Handlers, PartAttrs, Partial<Omit<PartP
   currency?: string;
   dir?: 'ltr' | 'rtl' | 'auto';
   floatingFilters?: boolean;
+  /** Records resizing, moving, pinning and hiding columns as undo steps. */
+  undoColumnChanges?: boolean;
+  /** Tints the header and cells of the column under the pointer. */
+  highlightHoveredColumn?: boolean;
+  /** Sizes rows to fit wrapped columns. */
+  autoHeight?: boolean;
+  /** Adds Add, Duplicate and Remove column to the column menu. */
+  userColumns?: boolean;
+  /** Sends `cobalt-column-renamed`, `cobalt-columns-edited` and `cobalt-column-drag-outside` for changes made from code too. */
+  columnEvents?: boolean;
+  /** `'onRelease'` draws a guide line while a column is resized and sets the width on release. */
+  columnResizeMode?: 'live' | 'onRelease';
+  /** A picture to show under the pointer while a header is dragged. Text, an element, or null for the browser's. */
+  columnDragImage?: (params: { column: ColumnDef<Data> }) => HTMLElement | string | null | undefined;
   /** Hides the header row. */
   hideHeader?: boolean;
+  /** No cell can be changed. */
+  readOnly?: boolean;
+  /** Lets users drag the bottom edge of a row to set its height. */
+  rowResize?: boolean;
   /** A CSP nonce for the element's styles. */
   nonce?: string;
   rowHeight?: number;
   localeText?: Partial<LocaleText>;
   serverSide?: ServerDataSource<Data>;
   masterDetail?: Partial<MasterDetailConfig<Data>>;
+  /** Row, group and filter options: frozen and sticky rows, captions, row drag, load more, the draft row, filter pills and more. */
+  rowOptions?: RowOptions<Data>;
   /** A snippet per column key. It draws that column's cells. */
   cells?: Record<string, CellSnippet>;
   /** Draws the panel of an expanded master-detail row. It turns master-detail on. */

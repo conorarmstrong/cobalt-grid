@@ -32,6 +32,7 @@ import type {
   LocaleText,
   MenuEntry,
   PartProps,
+  RowOptions,
   SwipeActions,
   WebComponentTheme,
 } from './events.js';
@@ -82,10 +83,19 @@ const OUTPUTS: ReadonlyArray<readonly [string, string]> = [
   ['cobalt-load-error', 'cobaltLoadError'],
   ['cobalt-menu-open', 'cobaltMenuOpen'],
   ['cobalt-menu-close', 'cobaltMenuClose'],
+  ['cobalt-filter-opened', 'cobaltFilterOpened'],
+  ['cobalt-filter-closed', 'cobaltFilterClosed'],
+  ['cobalt-rows-moved', 'cobaltRowsMoved'],
+  ['cobalt-rows-drag-end', 'cobaltRowsDragEnd'],
+  ['cobalt-saved-filters-change', 'cobaltSavedFiltersChange'],
+  ['cobalt-column-renamed', 'cobaltColumnRenamed'],
+  ['cobalt-columns-edited', 'cobaltColumnsEdited'],
+  ['cobalt-column-drag-outside', 'cobaltColumnDragOutside'],
   ['cobalt-refresh', 'cobaltRefresh'],
   ['cobalt-swipe-action', 'cobaltSwipeAction'],
   ['cobalt-cell-notes-change', 'cobaltCellNotesChange'],
   ['cobalt-merge-change', 'cobaltMergeChange'],
+  ['cobalt-row-resized', 'cobaltRowResized'],
 ];
 
 @Component({
@@ -125,9 +135,27 @@ export class CobaltGridComponent implements AfterViewInit, OnChanges, OnDestroy 
   @Input({ transform: booleanAttribute }) noFillHandle = false;
   @Input({ transform: booleanAttribute }) groupPanel = false;
   @Input({ transform: booleanAttribute }) floatingFilters = false;
+  /** Records resizing, moving, pinning and hiding columns as undo steps. */
+  @Input({ transform: booleanAttribute }) undoColumnChanges = false;
+  /** Tints the header and cells of the column under the pointer. */
+  @Input({ transform: booleanAttribute }) highlightHoveredColumn = false;
+  /** Sizes rows to fit wrapped columns. */
+  @Input({ transform: booleanAttribute }) autoHeight = false;
+  /** Adds Add, Duplicate and Remove column to the column menu. */
+  @Input({ transform: booleanAttribute }) userColumns = false;
+  /** Sends `cobalt-column-renamed`, `cobalt-columns-edited` and `cobalt-column-drag-outside` for changes made from code too. */
+  @Input({ transform: booleanAttribute }) columnEvents = false;
+  /** `'onRelease'` draws a guide line while a column is resized and sets the width on release. */
+  @Input() columnResizeMode: 'live' | 'onRelease' | undefined;
+  /** A picture to show under the pointer while a header is dragged. Text, an element, or null for the browser's. */
+  @Input() columnDragImage: ((params: { column: ColumnDef<Data> }) => HTMLElement | string | null | undefined) | undefined;
   @Input({ transform: booleanAttribute }) hideHeader = false;
   /** Turns on pull to refresh with no function: `cobaltRefresh` fires. */
   @Input({ transform: booleanAttribute }) pullToRefresh = false;
+  /** No cell can be changed. */
+  @Input({ transform: booleanAttribute }) readOnly = false;
+  /** Lets users drag the bottom edge of a row to set its height. */
+  @Input({ transform: booleanAttribute }) rowResize = false;
   /** Columns, by key, whose equal neighbouring cells are merged. */
   @Input() autoMergeColumns: string[] | undefined;
   /** Replaces the context menu. It gets the cell and the default entries, and returns the whole list. */
@@ -187,6 +215,8 @@ export class CobaltGridComponent implements AfterViewInit, OnChanges, OnDestroy 
   @Input() tabBehavior: 'cells' | 'leave' | undefined;
   @Input() serverSide: ServerDataSource<Data> | undefined;
   @Input() masterDetail: Partial<MasterDetailConfig<Data>> | undefined;
+  /** Row, group and filter options: frozen and sticky rows, captions, row drag, load more, the draft row, filter pills and more. */
+  @Input() rowOptions: RowOptions<Data> | undefined;
   /** Angular templates for cells, by column key. A column with a template draws it in every cell. */
   @Input() cellTemplates: Record<string, TemplateRef<CellContext>> = {};
   /** Template for the panel of an expanded master-detail row. It turns master-detail on. */
@@ -220,10 +250,19 @@ export class CobaltGridComponent implements AfterViewInit, OnChanges, OnDestroy 
   @Output() cobaltLoadError = new EventEmitter<EventDetails['cobalt-load-error']>();
   @Output() cobaltMenuOpen = new EventEmitter<EventDetails['cobalt-menu-open']>();
   @Output() cobaltMenuClose = new EventEmitter<EventDetails['cobalt-menu-close']>();
+  @Output() cobaltFilterOpened = new EventEmitter<EventDetails['cobalt-filter-opened']>();
+  @Output() cobaltFilterClosed = new EventEmitter<EventDetails['cobalt-filter-closed']>();
+  @Output() cobaltRowsMoved = new EventEmitter<EventDetails['cobalt-rows-moved']>();
+  @Output() cobaltRowsDragEnd = new EventEmitter<EventDetails['cobalt-rows-drag-end']>();
+  @Output() cobaltSavedFiltersChange = new EventEmitter<EventDetails['cobalt-saved-filters-change']>();
+  @Output() cobaltColumnRenamed = new EventEmitter<EventDetails['cobalt-column-renamed']>();
+  @Output() cobaltColumnsEdited = new EventEmitter<EventDetails['cobalt-columns-edited']>();
+  @Output() cobaltColumnDragOutside = new EventEmitter<EventDetails['cobalt-column-drag-outside']>();
   @Output() cobaltRefresh = new EventEmitter<EventDetails['cobalt-refresh']>();
   @Output() cobaltSwipeAction = new EventEmitter<EventDetails['cobalt-swipe-action']>();
   @Output() cobaltCellNotesChange = new EventEmitter<EventDetails['cobalt-cell-notes-change']>();
   @Output() cobaltMergeChange = new EventEmitter<EventDetails['cobalt-merge-change']>();
+  @Output() cobaltRowResized = new EventEmitter<EventDetails['cobalt-row-resized']>();
 
   @ViewChild('grid', { static: true }) private gridRef!: ElementRef<CobaltGridElement<Data>>;
 
@@ -384,7 +423,9 @@ export class CobaltGridComponent implements AfterViewInit, OnChanges, OnDestroy 
     if (this.serverSide !== was.server) el.serverSide = this.serverSide ?? null;
     if (this.masterDetail !== was.detail) el.masterDetail = this.masterDetail;
     this.setSources = { merge: this.autoMergeColumns, server: this.serverSide, detail: this.masterDetail };
+    if (changed('rowOptions') && (this.rowOptions || el.rowOptions)) el.rowOptions = this.rowOptions;
     if (changed('contextMenuItems')) el.contextMenuItems = this.contextMenuItems as never;
+    if (changed('columnDragImage')) el.columnDragImage = this.columnDragImage as never;
     if (changed('localeText')) el.localeText = this.localeText;
     if (changed('fileImport')) el.fileImport = this.fileImport;
     if (changed('onBeforeExport')) el.onBeforeExport = this.onBeforeExport;

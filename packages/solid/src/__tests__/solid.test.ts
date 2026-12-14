@@ -89,7 +89,10 @@ describe('@cobalt-grid/solid', () => {
     const names = [
       'CellEdit', 'SortChange', 'RowClick', 'FilterChange', 'RowsChanged', 'Export', 'ZoomChange', 'Paste', 'CellsChanged',
       'RowSelectionChange', 'SelectionChange', 'PageChange', 'ColumnChange', 'ColumnFilterChange', 'GroupOpen', 'GroupClose',
+      'CellClick', 'RowDblclick', 'Copy', 'Cut', 'Scroll', 'Load', 'LoadError', 'MenuOpen', 'MenuClose', 'ColumnRenamed', 'ColumnsEdited', 'ColumnDragOutside',
       'CellClick', 'RowDblclick', 'Copy', 'Cut', 'Scroll', 'Load', 'LoadError', 'MenuOpen', 'MenuClose', 'Refresh', 'SwipeAction',
+      'CellClick', 'RowDblclick', 'Copy', 'Cut', 'Scroll', 'Load', 'LoadError', 'MenuOpen', 'MenuClose', 'Refresh', 'SwipeAction', 'RowResized',
+      'FilterOpened', 'FilterClosed', 'RowsMoved', 'RowsDragEnd', 'SavedFiltersChange',
     ];
     const spies = Object.fromEntries(names.map((n) => ['onCobalt' + n, vi.fn()]));
     const { el } = put({ columns, rows, ...spies });
@@ -123,7 +126,8 @@ describe('@cobalt-grid/solid', () => {
     await ready();
     const cells = el().shadowRoot!.querySelectorAll('.cg-body [role="gridcell"]');
     cells[0].dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
-    const input = el().shadowRoot!.querySelector('.cell-input') as HTMLInputElement;
+    // The editor opens once the code that loads with the selection is in
+    const input = await vi.waitFor(() => el().shadowRoot!.querySelector('.cg-cell-editor') as HTMLInputElement);
     input.value = 'Sprockets';
     input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
     await new Promise((r) => setTimeout(r, 20));
@@ -228,6 +232,13 @@ describe('@cobalt-grid/solid', () => {
     await vi.waitFor(() => expect((el() as GridEl & { renderDetailRow: unknown }).renderDetailRow).toBeNull());
   });
 
+  it('sets read-only and row-resize', async () => {
+    const { el } = put({ columns, rows, readOnly: true, rowResize: true });
+    await ready();
+    expect(el().hasAttribute('read-only')).toBe(true);
+    expect(el().hasAttribute('row-resize')).toBe(true);
+  });
+
   it('sets hide-header and nonce', async () => {
     const { el } = put({ columns, rows, hideHeader: true, nonce: 'abc' });
     await ready();
@@ -240,6 +251,21 @@ describe('@cobalt-grid/solid', () => {
     await ready();
     expect((el() as GridEl & { autoMergeColumns: string[] }).autoMergeColumns).toEqual(['name']);
     expect(el().hasAttribute('group-panel')).toBe(true);
+  });
+
+  it('passes the column options to the element', async () => {
+    const image = () => 'moving';
+    const { el } = put({ columns, rows, undoColumnChanges: true, highlightHoveredColumn: true, autoHeight: true, userColumns: true, columnEvents: true, columnResizeMode: 'onRelease', columnDragImage: image });
+    await ready();
+    for (const name of ['undo-column-changes', 'highlight-hovered-column', 'auto-height', 'user-columns', 'column-events']) expect(el().hasAttribute(name), name).toBe(true);
+    expect(el().getAttribute('column-resize-mode')).toBe('onRelease');
+    expect((el() as GridEl & { columnDragImage: unknown }).columnDragImage).toBe(image);
+  });
+
+  it('passes rowOptions to the element', async () => {
+    const { el } = put({ columns, rows, rowOptions: { animationDuration: 100 } });
+    await ready();
+    expect((el() as GridEl & { rowOptions: unknown }).rowOptions).toEqual({ animationDuration: 100 });
   });
 
   it('does not import the element module at load', async () => {

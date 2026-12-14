@@ -1,7 +1,8 @@
 import type { CellAddress, CellChangeSource, CellRange, CsvExportOptions, ExportShape, JsonExportOptions, PdfExportOptions, XlsxExportOptions, ColumnFilter, RowId, RowsChangedEvent, SortModelItem } from '@cobalt-grid/core';
-import type { CellRendererParams, CobaltGridElement, ContextMenuParams, GridImportOptions, LocaleText, MenuEntry, PasteResult, WebComponentTheme, SwipeActions, CellNotesChangeDetail, MergeChangeDetail, PartAttrs, PartProps, PartMethods } from '@cobalt-grid/web-components';
+import type { CellRendererParams, CobaltGridElement, ContextMenuParams, GridImportOptions, LocaleText, MenuEntry, PasteResult, WebComponentTheme, SwipeActions, CellNotesChangeDetail, MergeChangeDetail, PartAttrs, PartProps, PartMethods, RowOptions } from '@cobalt-grid/web-components';
 
-export type { CellRendererParams, CobaltGridElement, ContextMenuParams, GridImportOptions, LocaleText, MenuEntry, PasteResult, WebComponentTheme, SwipeActions, CellNotesChangeDetail, MergeChangeDetail, PartAttrs, PartProps, PartMethods };
+export type { CellRendererParams, CobaltGridElement, ContextMenuParams, GridImportOptions, LocaleText, MenuEntry, PasteResult, WebComponentTheme, SwipeActions, CellNotesChangeDetail, MergeChangeDetail, PartAttrs, PartProps, PartMethods, RowOptions };
+
 
 
 export type Data = Record<string, unknown>;
@@ -20,6 +21,12 @@ export interface SortChangeDetail {
 export interface RowClickDetail<T = Data> {
   rowId: RowId;
   row: T;
+  rowIndex: number;
+}
+/** Detail of `cobalt-row-resized`. `height` is `null` when the row went back to its own height. */
+export interface RowResizedDetail {
+  rowId: RowId;
+  height: number | null;
 }
 /** Detail of `cobalt-filter-change`. */
 export interface FilterChangeDetail {
@@ -120,6 +127,25 @@ export interface LoadErrorDetail {
   error: Error;
   message: string;
 }
+/** Detail of `cobalt-filter-opened` and `cobalt-filter-closed`. */
+export interface FilterBoxDetail {
+  colKey: string;
+}
+/** Detail of `cobalt-rows-moved`. */
+export interface RowsMovedDetail {
+  rowIds: RowId[];
+  targetRowId: RowId;
+  position: 'before' | 'after' | 'inside';
+}
+/** Detail of `cobalt-rows-drag-end`. */
+export interface RowsDragEndDetail {
+  rows: unknown[];
+  dropEffect: 'none' | 'copy' | 'move' | 'link';
+}
+/** Detail of `cobalt-saved-filters-change`. */
+export interface SavedFiltersChangeDetail {
+  list: unknown[];
+}
 /** Detail of `cobalt-menu-open`. `cobalt-menu-close` carries an empty object. */
 export interface MenuOpenDetail {
   menu: 'context' | 'export' | 'column' | 'columns';
@@ -137,6 +163,27 @@ export interface SwipeActionDetail<T = Data> {
   rowId: RowId;
   row: T;
   rowIndex: number;
+}
+
+/** Detail of `cobalt-column-renamed`. */
+export interface ColumnRenamedDetail {
+  colKey: string;
+  /** The new title. It is the column's own title when the name was cleared. */
+  title: string;
+  previousTitle: string;
+}
+/** Detail of `cobalt-columns-edited`: a user added, duplicated or removed a column. */
+export interface ColumnsEditedDetail {
+  kind: 'added' | 'duplicated' | 'removed';
+  colKey: string;
+  /** For `'duplicated'`, the column that was copied */
+  copyOf?: string;
+}
+/** Detail of `cobalt-column-drag-outside`: a header was dropped outside the grid. */
+export interface ColumnDragOutsideDetail {
+  colKey: string;
+  clientX: number;
+  clientY: number;
 }
 
 /**
@@ -198,10 +245,19 @@ export interface EventDetails {
   'cobalt-load-error': LoadErrorDetail;
   'cobalt-menu-open': MenuOpenDetail;
   'cobalt-menu-close': Record<string, never>;
+  'cobalt-filter-opened': FilterBoxDetail;
+  'cobalt-filter-closed': FilterBoxDetail;
+  'cobalt-rows-moved': RowsMovedDetail;
+  'cobalt-rows-drag-end': RowsDragEndDetail;
+  'cobalt-saved-filters-change': SavedFiltersChangeDetail;
+  'cobalt-column-renamed': ColumnRenamedDetail;
+  'cobalt-columns-edited': ColumnsEditedDetail;
+  'cobalt-column-drag-outside': ColumnDragOutsideDetail;
   'cobalt-refresh': RefreshDetail;
   'cobalt-swipe-action': SwipeActionDetail;
   'cobalt-cell-notes-change': CellNotesChangeDetail;
   'cobalt-merge-change': MergeChangeDetail;
+  'cobalt-row-resized': RowResizedDetail;
 }
 
 /** The element methods of the extra exports and the file import, which the handle passes on. */
@@ -234,10 +290,19 @@ export const EVENTS = [
   'load-error',
   'menu-open',
   'menu-close',
+  'filter-opened',
+  'filter-closed',
+  'rows-moved',
+  'rows-drag-end',
+  'saved-filters-change',
+  'column-renamed',
+  'columns-edited',
+  'column-drag-outside',
   'refresh',
   'swipe-action',
   'cell-notes-change',
   'merge-change',
+  'row-resized',
 ] as const;
 
 /** The event names without their `cobalt-` prefix. `cobalt-cell-edit` is listened to as `onCobaltCellEdit`. */
@@ -245,11 +310,11 @@ export const handlerName = (name: string) => 'onCobalt' + name.replace(/(^|-)(\w
 
 
 /** Attributes the element reads as strings or numbers. Each is set when the prop is given. */
-export const VALUE_ATTRS = ['theme', 'height', 'quickSearch', 'pageSize', 'src', 'rowHeight', 'locale', 'currency', 'dir', 'zoom', 'nonce', 'tabBehavior'] as const;
+export const VALUE_ATTRS = ['theme', 'height', 'quickSearch', 'pageSize', 'src', 'rowHeight', 'locale', 'currency', 'dir', 'zoom', 'nonce', 'tabBehavior', 'columnResizeMode'] as const;
 /** Attributes the element reads as flags. Each is present when the prop is true. */
-export const FLAG_ATTRS = ['pagination', 'editable', 'zoomControl', 'rowSelection', 'contextMenu', 'formulaBar', 'exportMenu', 'undoButtons', 'noFillHandle', 'groupPanel', 'floatingFilters', 'hideHeader', 'pullToRefresh', 'enableCellNotes', 'enableMergeCells', 'alwaysShowScrollbars', 'scrollAxisLock', 'hideFocusOutline', 'stateMarks'] as const;
+export const FLAG_ATTRS = ['pagination', 'editable', 'zoomControl', 'rowSelection', 'contextMenu', 'formulaBar', 'exportMenu', 'undoButtons', 'noFillHandle', 'groupPanel', 'floatingFilters', 'hideHeader', 'pullToRefresh', 'enableCellNotes', 'enableMergeCells', 'alwaysShowScrollbars', 'scrollAxisLock', 'hideFocusOutline', 'stateMarks', 'undoColumnChanges', 'highlightHoveredColumn', 'autoHeight', 'userColumns', 'columnEvents', 'readOnly', 'rowResize'] as const;
 /** Properties the element takes as values, not attributes. */
-export const VALUE_PROPS = ['columns', 'autoMergeColumns', 'serverSide', 'masterDetail', 'contextMenuItems', 'localeText', 'fileImport', 'onBeforeExport', 'onAfterExport', 'swipeActions', 'onRefresh'] as const;
+export const VALUE_PROPS = ['columns', 'autoMergeColumns', 'serverSide', 'masterDetail', 'rowOptions', 'contextMenuItems', 'localeText', 'fileImport', 'onBeforeExport', 'onAfterExport', 'swipeActions', 'onRefresh'] as const;
 /** Properties of the element's lazy parts, passed on as they are. Each loads its part when it is first given a value. */
 export const PART_PROPS = ['conditionalFormats', 'colourScales', 'cellNotes', 'cellMerges', 'titleBar', 'popups', 'emptyAreaMenu', 'sortTypes', 'postSort', 'sortWorker', 'naturalLanguageFilter', 'aiSampleRows', 'enableVoiceInput', 'renderFocusOutline'] as const;
 /** `quickSearch` becomes `quick-search`. */

@@ -1,46 +1,13 @@
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
-import type { GridEngine, GridRow, GridState, RowDropPosition, RowId } from '@cobalt-grid/core';
+import type { GridRow, GridState, RowDropPosition, RowId } from '@cobalt-grid/core';
 import type { UseCobaltGridResult } from '../../hooks/useCobaltGrid.js';
+import type { RowDragInput as SharedRowDragInput, RowDropParams, RowsDragEndParams, RowsMovedParams, RowsReceivedParams } from '@cobalt-grid/dom/row-extras';
 import type { Translate } from './locale.js';
 import type { BeforeActionHandler } from './beforeAction.js';
 import { rowDragPart } from '../lazyParts.js';
 import type { CobaltGridRowExtrasProps } from './rowExtrasProps.js';
 
-/** What `canRowDrop` is asked about a drop. */
-export interface RowDropParams<T = Record<string, unknown>> {
-  /** The rows being dragged, in grid order */
-  rows: GridRow<T>[];
-  rowIds: RowId[];
-  targetRowId: RowId;
-  /** `'inside'` is a drop on a group row or a tree parent, with `rowDragInto` */
-  position: RowDropPosition | 'inside';
-}
-
-/** What `onRowsMoved` reports after rows are dropped in this grid. */
-export interface RowsMovedParams {
-  rowIds: RowId[];
-  targetRowId: RowId;
-  position: RowDropPosition | 'inside';
-}
-
-/** What `onRowsReceived` gets when rows are dropped from another grid. */
-export interface RowsReceivedParams<T = Record<string, unknown>> {
-  rows: GridRow<T>[];
-  sourceGridId: string;
-  mode: 'move' | 'copy';
-  /** The row they are dropped on, or null when dropped below the last row */
-  targetRowId: RowId | null;
-  position: RowDropPosition;
-}
-
-/** What `onRowsDragEnd` gets when a drag ends and no grid took the rows. */
-export interface RowsDragEndParams<T = Record<string, unknown>> {
-  rows: GridRow<T>[];
-  /** `'none'` when the drag was cancelled or dropped where nothing accepts it */
-  dropEffect: 'none' | 'copy' | 'move' | 'link';
-  /** The element under the pointer at the end, when there is one */
-  target: Element | null;
-}
+export type { RowDropParams, RowsMovedParams, RowsReceivedParams, RowsDragEndParams };
 
 export interface CobaltGridRowDragProps<T = Record<string, unknown>> {
   /** Drag a row by any part of it. Needs `enableRowDrag`. Dragging then replaces selecting cells with the mouse. */
@@ -70,23 +37,15 @@ export interface CobaltGridRowDragProps<T = Record<string, unknown>> {
   onRowsDragEnd?: (params: RowsDragEndParams<T>) => void;
 }
 
-export interface RowDragInput<T> {
-  engine: GridEngine<T>;
-  stateRef: React.MutableRefObject<GridState<T>>;
-  gridId: string;
-  props: CobaltGridRowDragProps<T> & { enableRowDrag?: boolean; enableRowActions?: boolean };
-  /** The mark of a drag begun in this grid. Touch input reads it too. */
-  dragRowId: React.MutableRefObject<RowId | null>;
-  setDragOverRowId: (id: RowId | null) => void;
-  setAnnouncement: (text: string) => void;
+/** What the row drag reads from the grid. It is the shared logic's input, with React's own types for the refs. */
+export type RowDragInput<T> = Omit<SharedRowDragInput<T>, 'props' | 'stateRef' | 'dragRowId' | 'beforeAction' | 'commitEdits' | 't'> & {
   t: Translate;
-  /** Puts the active cell on the row and scrolls to it */
-  focusRow: (rowId: RowId) => void;
-  /** Asked for each row before it moves. `false` refuses the move. */
+  stateRef: React.MutableRefObject<GridState<T>>;
+  props: CobaltGridRowDragProps<T> & { enableRowDrag?: boolean; enableRowActions?: boolean };
+  dragRowId: React.MutableRefObject<RowId | null>;
   beforeAction?: BeforeActionHandler;
-  /** Writes cells as one undo step, through the edit gate */
   commitEdits: UseCobaltGridResult<T>['commitCellEdits'];
-}
+};
 
 export interface RowDrag<T> {
   /** Where the dropped rows would land, for the row indicator */
@@ -125,7 +84,7 @@ export function useRowDrag<T>(input: RowDragInput<T>, part: ReturnType<typeof us
   const [dropMark, setDropMark] = useState<RowDrag<T>['dropMark']>(null);
   const live = useRef(input);
   live.current = input;
-  const handlers = useMemo(() => (part ? part.createRowDrag<T>(live, setDropMark) : null), [part]);
+  const handlers = useMemo(() => (part ? (part.createRowDrag<T>(live as never, setDropMark) as unknown as Omit<RowDrag<T>, 'dropMark' | 'canDrag'>) : null), [part]);
   // Rows keep the functions they were drawn with, so these read the handlers when they run
   const now = useRef(handlers);
   now.current = handlers;

@@ -3,6 +3,15 @@ import { createLazyPart } from '@cobalt-grid/core/internal';
 /** Undo, paste, fill, row selection and the other parts of editing. Loads when a grid can be edited. */
 export const editingPart = createLazyPart('editing', () => import('./editing.js'));
 
+/** The shared editors, which place an editor in the cell, in a pop-up or in a dialog. Loads at idle once the grid has its editing code. */
+export const editorHostPart = lazyPart(() => import('./editor-host.js'));
+
+/** Dragging a range, the fill handle and the edge of a row. Loads the first time a pointer is over the grid. */
+export const gesturesPart = lazyPart(() => import('./gestures.js'));
+
+/** Setting a rating or a progress bar where it is drawn. Loads when a column has `editInPlace`. */
+export const inPlacePart = lazyPart(() => import('./in-place.js'));
+
 /** The menus and the formula bar, which download the first time one is wanted. */
 export const extrasPart = createLazyPart('menus', () => import('./extras.js'));
 
@@ -15,8 +24,14 @@ export const menuPart = lazyPart(() => import('./menu-part.js'));
 /** The row features of the shared view: group, totals, tree, detail and loading rows. Loads the first time a grid has one. */
 export const rowFeaturesPart = lazyPart(() => import('./row-features.js'));
 
+/** The row options: frozen and sticky rows, captions, row and cell drag, load more, the draft row and the index bar. Loads the first time a grid sets one. */
+export const rowExtrasPart = lazyPart(() => import('./row-extras.js'));
+
 /** The cell features of the shared view: the rich cell types, cell decoration, spans, wrapped text and flash. Loads the first time a grid uses one. */
 export const cellFeaturesPart = lazyPart(() => import('./cell-features.js'));
+
+/** Renaming, check all, copy and read buttons, column undo, the resize guide, row height and the column events. Loads the first time a grid uses one. */
+export const columnExtrasPart = lazyPart(() => import('./column-extras.js'));
 
 /** The pagination bar. Loads the first time a grid turns pagination on. */
 export const pagerPart = lazyPart(() => import('./pager-part.js'));

@@ -3,4 +3,9 @@
 import './locale-late.js';
 export { createHeaderView, startColumnResize } from '@cobalt-grid/dom/header';
 export { headerFeatures, HEADER_FEATURE_CSS } from '@cobalt-grid/dom/header-features';
+import { installCompoundText } from '@cobalt-grid/core/internal/filter-compound';
 export { filterToText, parseFloatingFilter } from './filters.js';
+
+// A floating filter box takes `>10 AND <20` and `red OR blue`, and shows such a filter as the text that made it
+installCompoundText();
+export { extrasNeeded } from './extras-needs.js';

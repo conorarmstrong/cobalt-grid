@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { GridEngine, type ColumnDef } from '@cobalt-grid/core';
 import { buildHeaderModel, createHeaderView, startColumnResize, type HeaderHooks, type HeaderRowSlot, type HeaderSlotHost, type HeaderViewOptions } from '../header.js';
-import { filterToText, parseFloatingFilter } from '@cobalt-grid/core/internal/lazy';
+import { compoundText, filterToText, parseFloatingFilter } from '@cobalt-grid/core/internal/lazy';
 import { headerFeatures } from '../header-features.js';
 
 const text = { filterToText, parseFloatingFilter };
@@ -205,12 +205,20 @@ describe('drawing the header', () => {
   });
 
   it('shows a filter the box cannot edit as read-only text', () => {
-    const m = mk();
-    m.floating(true);
-    m.engine.setColumnFilter({ colKey: 'b', operator: 'gt', value: 1, extraConditions: [{ operator: 'lt', value: 9 }] } as never, 'b');
-    const box = m.host.querySelector<HTMLInputElement>('[data-filter-col="b"] input')!;
-    expect(box.readOnly).toBe(true);
-    expect(box.value).not.toBe('');
+    // The element's header part teaches the box to read AND and OR, so this is the box as the first load has it
+    const had = { parse: compoundText.parse, write: compoundText.write };
+    compoundText.parse = undefined;
+    compoundText.write = undefined;
+    try {
+      const m = mk();
+      m.floating(true);
+      m.engine.setColumnFilter({ colKey: 'b', operator: 'gt', value: 1, extraConditions: [{ operator: 'lt', value: 9 }] } as never, 'b');
+      const box = m.host.querySelector<HTMLInputElement>('[data-filter-col="b"] input')!;
+      expect(box.readOnly).toBe(true);
+      expect(box.value).not.toBe('');
+    } finally {
+      Object.assign(compoundText, had);
+    }
   });
 
   it('draws the select-all box and applies it', () => {

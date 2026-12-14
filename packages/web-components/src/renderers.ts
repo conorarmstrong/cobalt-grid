@@ -21,6 +21,16 @@ export type ElementColumn<T = Record<string, unknown>> = ColumnDef<T> & {
   renderCell?: (params: CellRendererParams<T>) => string | Node | null | undefined;
   mountCell?: (el: HTMLElement, params: CellRendererParams<T>) => void;
   unmountCell?: (el: HTMLElement) => void;
+  /** The cell keeps to one line and has a button that opens the whole text in a pop-up */
+  longText?: boolean;
+  /** Draws the tooltip of this column's header in place of its text. Return text or a node, or null for no tooltip. */
+  headerTooltipRenderer?: (params: { column: ColumnDef<T>; text: string; context?: unknown }) => string | Node | null | undefined;
+  /** For `rating` and `progress` columns: the stars or bar are set by a click, a drag or a key, with no editor */
+  editInPlace?: boolean;
+  /** The size of a `+` or `-` step in a progress cell with `editInPlace`. Default 10. */
+  step?: number;
+  /** Where the editor opens: in the cell, in a pop-up under it or in a dialog. Default `'cell'`. */
+  editorPlacement?: 'cell' | 'popup' | 'dialog';
 };
 
 /** What `renderDetailRow` may return: text or a node to place, or a function that cleans up. */

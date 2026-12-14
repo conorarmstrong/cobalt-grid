@@ -16,5 +16,17 @@ export const MENU_CSS = `
 .fp input[type=text],.fp input[type=number],.fp input[type=date],.fp input[type=search],.fp select{background:var(--cg-bg);border:1px solid var(--cg-border);border-radius:var(--cg-radius-sm);padding:4px 8px}
 .fp .list{display:flex;flex-direction:column;max-height:200px;overflow:auto}
 .fp label.ck{display:flex;gap:6px;align-items:center;padding:2px 0}
+.clr{position:relative;display:flex;min-width:0}
+.clr[hidden]{display:none}
+.clr>input{flex:1;min-width:0;padding-inline-end:22px}
+.clr>input::-webkit-search-cancel-button{display:none}
+.clr>.clr-btn{position:absolute;inset-inline-end:3px;top:50%;transform:translateY(-50%);display:inline-flex;align-items:center;justify-content:center;width:16px;height:16px;padding:0;color:var(--cg-text-muted);background:transparent;border:0;border-radius:50%;cursor:pointer;font-size:14px;line-height:1}
+.clr>.clr-btn:hover{color:var(--cg-text);background:var(--cg-row-hover)}
+.clr>input:placeholder-shown+.clr-btn{display:none}
 .fp .note{color:var(--cg-text-muted);font-size:11px}
+.fp .vtree{list-style:none;margin:0;padding:0}
+.fp .vrow{display:flex;align-items:center;gap:2px;padding-block:1px}
+.fp .vtoggle{width:16px;background:none;border:0;padding:0;color:inherit;cursor:pointer}
+.fp .vtoggle:disabled{visibility:hidden}
+.fp [role=treeitem]:focus-visible>.vrow{outline:2px solid var(--cg-accent);outline-offset:-2px}
 `;

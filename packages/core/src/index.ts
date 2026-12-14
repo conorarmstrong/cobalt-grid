@@ -56,6 +56,7 @@ export * from './infer-types.js';
 export * from './expression.js';
 export * from './workbook-provider.js';
 export * from './row-heights.js';
+export * from './row-heights-measure.js';
 export * from './find-search.js';
 export * from './find-search-run.js';
 export * from './column-defaults.js';

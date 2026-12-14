@@ -16,6 +16,10 @@ export interface EditorHostOptions<T> {
   session(): EditorHostSession<T>;
   /** Editors tried before the inline ones, earlier first. A ref loads when it first matches. */
   editors?: ReadonlyArray<EditorSpec<T> | EditorRef<T>>;
+  /** Whether a cell can be edited. Without it the column's `editable` and the read-only switch decide. */
+  canEdit?(row: GridRow<T>, col: ColumnDef<T>): boolean;
+  /** What an editor opens with, when it is not the stored value: the text of a formula as the user reads it */
+  initialOf?(row: GridRow<T>, col: ColumnDef<T>): unknown;
 }
 
 /** What the adapter drives. `begin` opens an editor, as a key or a double click does. */
@@ -101,7 +105,7 @@ export function createEditorHost<T>(opts: EditorHostOptions<T>): EditorHost<T> {
         const spec = find(row, col);
         if (!spec) return;
         const placement = (col as { editorPlacement?: EditorPlacement }).editorPlacement ?? 'cell';
-        const initial = row.formulas?.[col.key] ?? getCellValue(row, col);
+        const initial = opts.initialOf?.(row, col) ?? row.formulas?.[col.key] ?? getCellValue(row, col);
         const value = ctx.options().cellValue?.(ri, ci) ?? getCellValue(row, col);
         const target = { rowId: row.id, colKey: col.key };
         const live = () => open !== null && open.rowId === target.rowId && open.colKey === target.colKey;
@@ -202,7 +206,8 @@ export function createEditorHost<T>(opts: EditorHostOptions<T>): EditorHost<T> {
         const s = engine.getState();
         const row = s.visibleRows[ri];
         const col = s.visibleColumns[ci];
-        if (!row || !col || row.kind === 'group' || row.kind === 'detail' || row.kind === 'loading' || !isCellEditable(col, row, s.treeData, s.readOnly)) return false;
+        if (!row || !col || row.kind === 'group' || row.kind === 'detail' || row.kind === 'loading') return false;
+        if (!(opts.canEdit ? opts.canEdit(row, col) : isCellEditable(col, row, s.treeData, s.readOnly))) return false;
         trigger = t;
         engine.setEditingCell({ rowIndex: ri, colIndex: ci, rowId: row.id, colKey: col.key });
         return true;

@@ -1,12 +1,12 @@
 import { computeAutoMergeSpans, resolveCellSpans, type CellSpanInfo, type GridState } from '@cobalt-grid/core';
-import { cellDecor, cellWidgets, flash, richContent, spans, wrapText } from '@cobalt-grid/dom/models';
-import { CELL_FEATURES_CSS as DOM_CELL_CSS } from '@cobalt-grid/dom/feature-css';
 import './locale-late.js';
+import { cellButtons, cellDecor, cellWidgets, flash, richContent, spans, wrapText } from '@cobalt-grid/dom/models';
+import { CELL_FEATURES_CSS as DOM_CELL_CSS } from '@cobalt-grid/dom/feature-css';
 
 // The cell features of the shared view, for the grids that have a rich cell type, a sparkline, link, button, actions or markdown cell, cell
-// decoration, spans, wrapped text or a flash. A
-// part, so a plain grid never downloads them. The element has no find, remote cursors, row styling or copy buttons to draw.
-export const cellFeatures = [richContent, cellWidgets, spans, cellDecor, wrapText, flash];
+// decoration, spans, wrapped text or a flash. A part, so a plain grid never downloads them. The element has no find, remote cursors or
+// row styling to draw. The copy and read-more buttons draw when the grid gives the view their actions.
+export const cellFeatures = [richContent, cellWidgets, spans, cellDecor, wrapText, flash, cellButtons];
 /** The rules of the cell features, and the one that keeps a chart in a cell from shrinking */
 export const CELL_FEATURES_CSS = `${DOM_CELL_CSS}.cg-cell svg{flex:none}`;
 

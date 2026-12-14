@@ -8,6 +8,8 @@ export interface MenuActions {
   autosize(colKeys?: string[]): void;
   /** True when the grid has a group panel, so the menu offers to group by a column */
   canGroup?(): boolean;
+  /** Runs a function with the column extras, which load on first use. Renaming, and adding or removing columns, are theirs. */
+  withExtras?(fn: (x: { startRename(key: string): void; userColumn(kind: 'add' | 'duplicate' | 'remove', key: string): void }) => void): void;
 }
 
 /**
@@ -17,6 +19,8 @@ export interface MenuActions {
  */
 export class MenuController<T extends Record<string, unknown>> {
   #pop: HTMLElement | null = null;
+  /** The column whose filter box is open */
+  #filterOpen: string | null = null;
   #teardown: (() => void) | null = null;
 
   #ctx: GridContext<T>;
@@ -71,6 +75,12 @@ export class MenuController<T extends Record<string, unknown>> {
     }
     item(t('autosizeColumn'), () => this.#actions.autosize([col.key]));
     item(t('autosizeAll'), () => this.#actions.autosize());
+    const extras = this.#actions.withExtras;
+    if (col.renameable && extras) item(t('renameColumn'), () => extras((x) => x.startRename(col.key)));
+    if (extras && this.#host.hasAttribute('user-columns')) {
+      sep();
+      for (const [kind, key] of [['add', 'addColumn'], ['duplicate', 'duplicateColumn'], ['remove', 'removeColumn']] as const) item(t(key), () => extras((x) => x.userColumn(kind, col.key)));
+    }
     if (this.#actions.canGroup?.() && canGroupColumn(col)) {
       sep();
       const grouped = state.grouping.columns.includes(col.key);
@@ -92,6 +102,11 @@ export class MenuController<T extends Record<string, unknown>> {
     }
     this.show(body, `${t('columnMenu')}: ${col.title}`, anchor);
     this.#ctx.emit('cobalt-menu-open', { menu: 'column', colKey: col.key });
+    // The filter box is part of this menu, so it opens and closes with it
+    if (body.querySelector('.fp')) {
+      this.#filterOpen = col.key;
+      this.#ctx.emit('cobalt-filter-opened', { colKey: col.key });
+    }
   }
 
   /** Opens a list of actions, such as the `inMenu` actions of a row. Picking one closes the menu and runs it. */
@@ -145,6 +160,8 @@ export class MenuController<T extends Record<string, unknown>> {
     this.#pop.remove();
     this.#pop = null;
     this.#ctx.emit('cobalt-menu-close', {});
+    if (this.#filterOpen !== null) this.#ctx.emit('cobalt-filter-closed', { colKey: this.#filterOpen });
+    this.#filterOpen = null;
     if (restoreFocus) this.#ctx.focusGrid();
   }
 

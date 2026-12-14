@@ -2,9 +2,9 @@ import { createEffect, createSignal, on, onCleanup, onMount, untrack, type JSX }
 import { isServer, render } from 'solid-js/web';
 import type { ColumnDef, GridRow, MasterDetailConfig, RowId, ServerDataSource } from '@cobalt-grid/core';
 import { ELEMENT_METHODS, EVENTS, FLAG_ATTRS, PART_PROPS, TAG, VALUE_ATTRS, handlerName, kebab } from './events.js';
-import type { CellRendererParams, CobaltGridElement, CobaltGridHandle, ContextMenuParams, Data, EventDetails, GridImportOptions, LocaleText, MenuEntry, PartAttrs, PartProps, WebComponentTheme, SwipeActions } from './events.js';
+import type { CellRendererParams, CobaltGridElement, CobaltGridHandle, ContextMenuParams, Data, EventDetails, GridImportOptions, LocaleText, MenuEntry, PartAttrs, PartProps, WebComponentTheme, SwipeActions, RowOptions } from './events.js';
 
-export type { CellRendererParams, ContextMenuParams, GridImportOptions, LocaleText, MenuEntry, PasteResult, WebComponentTheme, CellEditDetail, SortChangeDetail, RowClickDetail, FilterChangeDetail, ZoomChangeDetail, CellsChangedDetail, RowSelectionChangeDetail, ExportDetail, ImportDetail, CellClickDetail, RowDblClickDetail, SelectionChangeDetail, PageChangeDetail, ColumnChangeDetail, ColumnFilterChangeDetail, GroupToggleDetail, ClipboardDetail, ScrollDetail, LoadDetail, LoadErrorDetail, MenuOpenDetail, CobaltGridHandle, SwipeActions, RefreshDetail, SwipeActionDetail, CellNotesChangeDetail, MergeChangeDetail } from './events.js';
+export type { CellRendererParams, ContextMenuParams, GridImportOptions, LocaleText, MenuEntry, PasteResult, WebComponentTheme, CellEditDetail, SortChangeDetail, RowClickDetail, FilterChangeDetail, ZoomChangeDetail, CellsChangedDetail, RowSelectionChangeDetail, ExportDetail, ImportDetail, CellClickDetail, RowDblClickDetail, SelectionChangeDetail, PageChangeDetail, ColumnChangeDetail, ColumnFilterChangeDetail, GroupToggleDetail, ClipboardDetail, ScrollDetail, LoadDetail, LoadErrorDetail, MenuOpenDetail, CobaltGridHandle, SwipeActions, RefreshDetail, SwipeActionDetail, CellNotesChangeDetail, MergeChangeDetail, RowOptions, RowResizedDetail, FilterBoxDetail, RowsMovedDetail, RowsDragEndDetail, SavedFiltersChangeDetail } from './events.js';
 
 
 type Camel<S extends string> = S extends `${infer A}-${infer B}` ? `${A}${Camel<Capitalize<B>>}` : S;
@@ -59,14 +59,34 @@ export interface CobaltGridProps extends Handlers, PartAttrs, Partial<Omit<PartP
   currency?: string;
   dir?: 'ltr' | 'rtl' | 'auto';
   floatingFilters?: boolean;
+  /** Records resizing, moving, pinning and hiding columns as undo steps. */
+  undoColumnChanges?: boolean;
+  /** Tints the header and cells of the column under the pointer. */
+  highlightHoveredColumn?: boolean;
+  /** Sizes rows to fit wrapped columns. */
+  autoHeight?: boolean;
+  /** Adds Add, Duplicate and Remove column to the column menu. */
+  userColumns?: boolean;
+  /** Sends `cobalt-column-renamed`, `cobalt-columns-edited` and `cobalt-column-drag-outside` for changes made from code too. */
+  columnEvents?: boolean;
+  /** `'onRelease'` draws a guide line while a column is resized and sets the width on release. */
+  columnResizeMode?: 'live' | 'onRelease';
+  /** A picture to show under the pointer while a header is dragged. Text, an element, or null for the browser's. */
+  columnDragImage?: (params: { column: ColumnDef<Data> }) => HTMLElement | string | null | undefined;
   /** Hides the header row. */
   hideHeader?: boolean;
+  /** No cell can be changed. */
+  readOnly?: boolean;
+  /** Lets users drag the bottom edge of a row to set its height. */
+  rowResize?: boolean;
   /** A CSP nonce for the element's styles. */
   nonce?: string;
   rowHeight?: number;
   localeText?: Partial<LocaleText>;
   serverSide?: ServerDataSource<Data>;
   masterDetail?: Partial<MasterDetailConfig<Data>>;
+  /** Row, group and filter options: frozen and sticky rows, captions, row drag, load more, the draft row, filter pills and more. */
+  rowOptions?: RowOptions<Data>;
   /** A component per column key. It draws that column's cells. */
   cells?: Record<string, CellComponent>;
   /** Draws the panel of an expanded master-detail row. It turns master-detail on. */
@@ -151,6 +171,11 @@ export function CobaltGrid(props: CobaltGridProps): JSX.Element {
   });
 
   createEffect(() => {
+    const options = props.rowOptions;
+    if (ready() && (options || grid.rowOptions)) grid.rowOptions = options;
+  });
+
+  createEffect(() => {
     if (!ready()) return;
     const merge = props.autoMergeColumns;
     const server = props.serverSide;
@@ -175,6 +200,7 @@ export function CobaltGrid(props: CobaltGridProps): JSX.Element {
   createEffect(() => {
     if (!ready()) return;
     grid.contextMenuItems = props.contextMenuItems as never;
+    grid.columnDragImage = props.columnDragImage as never;
     grid.swipeActions = props.swipeActions;
     grid.onRefresh = props.onRefresh;
     grid.localeText = props.localeText;
