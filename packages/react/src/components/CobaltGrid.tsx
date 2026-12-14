@@ -46,6 +46,7 @@ import {
   type RowsChangedEvent,
   type PivotChangedEvent,
 } from '@cobalt-grid/core';
+import { useServerParts } from '../hooks/useServerParts.js';
 import { FORMULA_LOADING, useCobaltGrid, type PasteResult, type UseCobaltGridOptions, type UseCobaltGridResult } from '../hooks/useCobaltGrid.js';
 import { useIsomorphicLayoutEffect } from '../hooks/useIsomorphicLayoutEffect.js';
 import { useControlledGridState, type CobaltGridControlledProps } from '../hooks/useControlledGridState.js';
@@ -1021,6 +1022,15 @@ const LazyExtras = lazy<React.ComponentType<ExtrasProps<unknown>>>(() =>
 );
 
 export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T>) {
+  // Server markup made with a part this page lacks stays as it is while the part loads, see `useServerParts`
+  return (
+    <Suspense fallback={null}>
+      <CobaltGridView<T> {...props} />
+    </Suspense>
+  );
+}
+
+function CobaltGridView<T = Record<string, unknown>>(props: CobaltGridProps<T>) {
   const {
     theme = 'obsidian',
     height = 540,
@@ -1154,6 +1164,9 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
     return () => clearTimeout(id);
   }, [coreInferStatus]);
   const inferGaveUp = coreInferStatus === 'failed' && inferTries.current >= INFER_RETRY_MS.length;
+  // What the server markup was laid out with
+  const gridId = useId();
+  const server = useServerParts(gridId);
   const hasExplicitColumns = Array.isArray(gridOptions.columns) && gridOptions.columns.length > 0;
   const externalEngineWithoutColumns = Boolean(gridOptions.engine) && gridOptions.columns === undefined;
   const rawColumns = useMemo<CobaltGridColumn<T>[]>(() => {
@@ -1203,6 +1216,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
 
   const announceChangesRef = useRef<((changes: CellMutation[], source: CellChangeSource) => void) | null>(null);
   const hook = useCobaltGrid<T>({
+    holdPipeline: server.held,
     ...(gridOptions as GridOptions<T>),
     // A detail grid turns master-detail on, and the app's own `masterDetail` wins
     ...(detailGrid ? { masterDetail: { enabled: true, ...gridOptions.masterDetail } } : {}),
@@ -1246,7 +1260,6 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
 
   const direction = useDirection(dirProp);
   const rtl = direction === 'rtl';
-  const gridId = useId();
   const remoteByRow = useRemoteCursors(remoteCursors);
   // The outline, labels and announcements are a part that loads when the grid is first given cursors
   const cursorsFromEmpty = useRef(!remoteCursors?.length);
@@ -3125,6 +3138,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
       style={rootStyle}
       dir={direction}
       data-theme={toAutoPair(theme) ? 'auto' : (theme as string)}
+      data-cg-parts={server.parts ?? (typeof window === 'undefined' ? `${gridId}${engine.pipelineApplied() ? ' pipeline' : ''}` : undefined)}
     >
       {(props.titleBar || props.popups || props.emptyAreaMenu || props.scrollAxisLock || props.alwaysShowScrollbars || props.onPivotChanged || popupRequest) && (
         <Suspense

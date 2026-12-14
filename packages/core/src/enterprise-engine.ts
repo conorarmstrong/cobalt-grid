@@ -1489,6 +1489,9 @@ export function createEnterprisePipelineHook<T = Record<string, unknown>>(option
     return filtered;
   };
 
+  const handlesFilterSort = (state: GridState<T>): boolean =>
+    pivotIsActive(state.pivot) || state.treeData.enabled || state.grouping.columns.length > 0 || state.masterDetail.enabled;
+
   return {
     setLabels(next) {
       labels = next;
@@ -1497,7 +1500,11 @@ export function createEnterprisePipelineHook<T = Record<string, unknown>>(option
     treeFilter: expandTreeFilterMatches,
     treeOps,
     sortRows: sortWithExtras,
-    filterRows: filterWithWorker,
+    // The worker's rows when it filters, else the filter code of this file, for a state this hook lays out. Other states are the page's.
+    filterRows: (rows, state, options, refresh, cache) =>
+      filterWithWorker(rows, state, options, refresh) ??
+      (handlesFilterSort(state) ? applyFilters(rows, state.columns, state.filters, state.compoundFilter, state.quickSearch, cache, state.filterOptions) : undefined),
+    handlesFilterSort,
     transformRows(rows, state, options, refresh) {
       if (pivotIsActive(state.pivot)) {
         const m = tableMemo;
