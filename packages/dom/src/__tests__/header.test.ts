@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { GridEngine, type ColumnDef } from '@cobalt-grid/core';
 import { buildHeaderModel, createHeaderView, startColumnResize, type HeaderHooks, type HeaderRowSlot, type HeaderSlotHost, type HeaderViewOptions } from '../header.js';
-import { filterToText, parseFloatingFilter } from '@cobalt-grid/core/internal';
+import { filterToText, parseFloatingFilter } from '@cobalt-grid/core/internal/lazy';
 import { headerFeatures } from '../header-features.js';
 
 const text = { filterToText, parseFloatingFilter };

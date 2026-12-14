@@ -1,11 +1,8 @@
 import React, { useState, useSyncExternalStore } from 'react';
 import type { ColumnDef } from '@cobalt-grid/core';
-import { headerModelFeatures } from '@cobalt-grid/dom/header-features-model';
-import { buildHeaderModel, type HeaderCell, type HeaderTranslate } from '@cobalt-grid/dom/header-model';
-import { filterToText, parseFloatingFilter } from '@cobalt-grid/core/internal';
+import { buildHeaderModel, headerCellId, utilities, zoneOf, type FilterCellModel, type HeaderCell, type HeaderColumn, type HeaderModelInput, type HeaderRowModel, type HeaderTranslate } from '@cobalt-grid/dom/header-model';
 import { Icon } from './icons.js';
 import { checkTally, type HeaderProps } from './Header.js';
-import { filterProblemText } from './filterProblem.js';
 import { HeaderSlotStore, SlottedCell, cellProps, type HeaderBridge } from './DomHeaderSlots.js';
 import { selectionSummary } from './rowSelection.js';
 import { domHeaderLivePart } from '../lazyParts.js';
@@ -68,10 +65,38 @@ export function modelInput<T>(p: HeaderProps<T>, store: HeaderSlotStore<T>) {
     select: picked ? { checked: picked.allSelected, indeterminate: picked.anySelected && !picked.allSelected, single: ctx.engine.getSelectionMode() === 'single' } : null,
     slots: store,
     drop: null,
-    features: headerModelFeatures as never,
-    text: { filterToText, parseFloatingFilter },
   };
 }
+
+/** The static header's row of floating filters: a box where each filterable column has one, and nothing in it. The values come with the live header. */
+function placeholderFilterRow<T>(input: HeaderModelInput<T>): HeaderRowModel<T> {
+  const { layout, gridId } = input;
+  const cell = (ci: number): FilterCellModel<T> => {
+    const col = layout.columns[ci] as HeaderColumn<T>;
+    const { style, cls } = zoneOf(layout, ci);
+    const filterable = col.filterable !== false && col.dataType !== 'sparkline';
+    return {
+      type: 'filter',
+      key: col.key,
+      cls: `cg-floating-filter-cell${cls}${input.focus?.level === 'filter' && input.focus.ci === ci ? ' cg-header-focused' : ''}`,
+      style,
+      attrs: { id: headerCellId(gridId, 'filter', ci), role: 'gridcell', 'aria-colindex': String(ci + 1), 'data-filter-col': col.key },
+      col,
+      ci,
+      filterable,
+      mode: filterable ? 'input' : 'none',
+      filter: undefined,
+      filters: [],
+      lockedText: null,
+      slotted: false,
+    };
+  };
+  const range = (from: number, to: number) => Array.from({ length: Math.max(0, to - from) }, (_, i) => cell(from + i));
+  const u = utilities(layout, 'filter', input);
+  return { kind: 'filter', key: 'filter', cls: 'cg-header-row cg-floating-filter-row', ariaRowIndex: 0, centerWidth: layout.centerWidth, leading: u.leading, left: range(0, layout.leftCount), center: range(input.colStart, input.colEnd), right: range(layout.centerEnd, layout.columns.length), trailing: u.trailing, ordered: false, centerOrder: 0 };
+}
+/** What a static header takes of the header features: no style an app gave a header, and boxes for the filters with nothing in them. */
+const staticFeatures = { styleOf: () => ({}), filterRow: placeholderFilterRow } as never;
 
 // ---------- static markup, for the server and the first client render ----------
 
@@ -103,51 +128,16 @@ function NativeCell<T>({ m, p }: { m: HeaderCell<T>; p: HeaderProps<T> }) {
         {m.name && m.collapsible && <Icon name={m.collapsed ? 'chevronRight' : 'chevronDown'} size={11} />}
       </div>
     );
-  if (m.type === 'filter') {
-    const col = m.col;
-    const label = `${ctx.t('filter')} ${col.title}`;
-    let body: React.ReactNode = null;
-    if (m.mode === 'locked') body = <input className="cg-floating-filter-input" readOnly value={m.lockedText ?? ''} title={ctx.t('filterEditInMenu')} aria-label={label} aria-description={ctx.t('filterEditInMenu')} />;
-    else if (m.mode === 'select') {
-      const current = m.filter?.operator === 'in' && Array.isArray(m.filter.value) && m.filter.value.length === 1 ? String(m.filter.value[0]) : '';
-      const set = m.filter?.operator === 'in' || m.filter?.operator === 'notIn';
-      body = (
-        <select className="cg-floating-filter-input" value={set && !current ? '__multi' : current} aria-label={label} onChange={() => undefined}>
-          <option value="" />
-          {set && !current && <option value="__multi">…</option>}
-          {col.options?.map((o) => (
-            <option key={String(o.value)} value={String(o.value)}>
-              {o.label}
-            </option>
-          ))}
-        </select>
-      );
-    } else if (m.mode === 'input') {
-      const text = filterToText(m.filter, col as ColumnDef<unknown>);
-      const opaque = ['in', 'notIn', 'regex', 'isEmpty', 'isNotEmpty'].includes(String(m.filter?.operator));
-      const problem = filterProblemText(m.filter, p.state.columns as ColumnDef<T>[], ctx.t);
-      body = (
-        <span className="cg-clearable">
-          <input
-            className={`cg-floating-filter-input${problem ? ' cg-invalid' : ''}`}
-            aria-invalid={problem ? true : undefined}
-            title={problem ?? undefined}
-            value={opaque ? '' : text}
-            placeholder={opaque ? '…' : undefined}
-            spellCheck={false}
-            aria-label={label}
-            onChange={() => undefined}
-          />
-          {(Boolean(m.filter) || text !== '') && (
-            <button type="button" className="cg-clear-btn" aria-label={ctx.t('clearInput')} title={ctx.t('clearInput')}>
-              <Icon name="close" size={10} />
-            </button>
-          )}
-        </span>
-      );
-    }
-    return <div {...props}>{body}</div>;
-  }
+  if (m.type === 'filter')
+    return (
+      <div {...props}>
+        {m.mode === 'input' && (
+          <span className="cg-clearable">
+            <input className="cg-floating-filter-input" readOnly tabIndex={-1} spellCheck={false} aria-label={`${ctx.t('filter')} ${m.col.title}`} />
+          </span>
+        )}
+      </div>
+    );
   const col = m.col;
   return (
     <div {...props}>
@@ -193,7 +183,7 @@ function StaticCheck<T>({ col, p }: { col: ColumnDef<T>; p: HeaderProps<T> }) {
 function StaticHeader<T>(p: HeaderProps<T>) {
   const [store] = useState(() => new HeaderSlotStore<T>());
   configure(store, p, false);
-  const model = buildHeaderModel<T>(modelInput(p, store) as never);
+  const model = buildHeaderModel<T>({ ...modelInput(p, store), features: staticFeatures } as never);
   const bridge: HeaderBridge<T> = {
     ctx: p.ctx,
     state: p.state,

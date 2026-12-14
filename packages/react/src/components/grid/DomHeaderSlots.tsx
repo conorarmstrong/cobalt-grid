@@ -4,7 +4,7 @@ import type { BandCellModel, FilterCellModel, HeaderCell, HeaderCellModel, Heade
 import { Icon } from './icons.js';
 import type { GroupHeaderOptions } from './groupHeaders.js';
 import type { CobaltGridColumn } from './GridRow.js';
-import { checkTally, FloatingFilter, type HeaderContext } from './Header.js';
+import { checkTally, type HeaderContext } from './Header.js';
 import { selectionSummary } from './rowSelection.js';
 import { columnsPart } from '../lazyParts.js';
 
@@ -20,6 +20,8 @@ export interface HeaderBridge<T> {
   setRenamingGroup: (key: string | null) => void;
   /** Counts up with each render, so cells of the portals draw again */
   rev: number;
+  /** What a floating filter cell holds. Only the live header has it, because a static header draws an empty box. */
+  FilterBody?: (p: { m: FilterCellModel<never>; b: HeaderBridge<never> }) => React.ReactNode;
 }
 
 export const BridgeContext = createContext<HeaderBridge<never> | null>(null);
@@ -46,7 +48,10 @@ const noop = () => undefined;
 function Content<T>({ m, b }: { m: HeaderCell<T>; b: HeaderBridge<T> }): React.ReactElement | null {
   if (m.type === 'header') return <HeaderBody m={m} b={b} />;
   if (m.type === 'band') return <BandBody m={m} b={b} />;
-  if (m.type === 'filter') return <FilterBody m={m} b={b} />;
+  if (m.type === 'filter') {
+    const Body = b.FilterBody;
+    return Body ? <Body m={m as never} b={b as never} /> : null;
+  }
   return <UtilBody m={m} b={b} />;
 }
 
@@ -176,23 +181,6 @@ function BandBody<T>({ m, b }: { m: BandCellModel; b: HeaderBridge<T> }) {
       {m.name && m.collapsible && <Icon name={m.collapsed ? 'chevronRight' : 'chevronDown'} size={11} />}
     </>
   );
-}
-
-function FilterBody<T>({ m, b }: { m: FilterCellModel<T>; b: HeaderBridge<T> }) {
-  const { ctx } = b;
-  if (!m.filterable) return null;
-  const col = m.col;
-  const box = <FloatingFilter col={col} filter={m.filter} filters={m.filters} ctx={ctx} />;
-  return ctx.renderFloatingFilter
-    ? (ctx.renderFloatingFilter({
-        column: col,
-        colIndex: m.ci,
-        filter: m.filters.length === 1 ? m.filters[0] : undefined,
-        filters: m.filters,
-        setFilter: (f) => ctx.engine.setColumnFilter(f, col.key),
-        defaultNode: box,
-      }) as React.ReactElement | null)
-    : box;
 }
 
 function UtilBody<T>({ m, b }: { m: UtilModel; b: HeaderBridge<T> }) {

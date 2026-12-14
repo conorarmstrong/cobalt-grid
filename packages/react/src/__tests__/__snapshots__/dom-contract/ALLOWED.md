@@ -30,7 +30,8 @@ These hosts have `display: contents`, so layout and CSS selectors that use child
 
 12. The first render of a grid, and a server render, is static markup of the header and rows. The live view takes over when its code has loaded, and replaces those nodes. `preload()` loads it ahead of time, so a client render draws the live view at once. Do not keep a reference to a node from the first render.
 13. The live view draws its first rows in the next frame, before the browser paints, in jsdom too. A test that calls `preload()` and renders waits a frame before it reads the rows. A test that does not preload reads the static rows at once.
+14. The static header, which a server render and the first client render draw, shows an empty `input.cg-floating-filter-input` in a `span.cg-clearable` for each floating filter, for every filterable column. It has no filter text, no clear button, no `select` for a column with options and no locked text. The live header draws those. The static header also leaves out the style from `headerStyle`, which the live header adds. The snapshots here are the live view.
 
 ## Removed
 
-14. The internal option `__renderer` and the environment variables `CG_RENDERER_BODY` and `CG_RENDERER_HEADER` are gone. The shared renderer is the only one.
+15. The internal option `__renderer` and the environment variables `CG_RENDERER_BODY` and `CG_RENDERER_HEADER` are gone. The shared renderer is the only one.
