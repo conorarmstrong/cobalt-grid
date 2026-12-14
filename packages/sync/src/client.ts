@@ -1675,10 +1675,11 @@ export class SyncClient<T = Record<string, unknown>> {
     const last = Math.floor((end - 1) / vp.blockSize);
     const old = vp.sent;
     vp.sent = { first, last };
-    if (!old) return;
-    // Blocks the server no longer watches get no changes, so they refetch when next in view
+    // Blocks the server no longer watches get no changes, so they refetch when next in view.
+    // Blocks fetched for the rows a too large window dropped from its start were never watched.
     const lost: number[] = [];
-    for (let b = old.first; b <= old.last; b++) if (b < first || b > last) lost.push(b);
+    for (let b = Math.floor(want.start / vp.blockSize); b < first; b++) lost.push(b);
+    if (old) for (let b = old.first; b <= old.last; b++) if ((b < first || b > last) && !lost.includes(b)) lost.push(b);
     if (lost.length > 0) this.#adapter?.markBlocksStale(lost);
   }
 

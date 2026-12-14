@@ -1,6 +1,6 @@
 import type { GridEngine } from '@cobalt-grid/core';
 import { drawnScale, toLogicalScrollLeft, toNativeScrollLeft } from '@cobalt-grid/core/internal';
-import type { CellHit, PointOptions } from '../contracts/view.js';
+import type { CellHit, PointOptions, ViewOptions } from '../contracts/view.js';
 import { late } from '../late.js';
 import type { RowRec } from '../patch/row-rec.js';
 import type { Geometry } from '../view.js';
@@ -15,6 +15,8 @@ export interface GeoCtx<T> {
   boundFrozen: ReadonlyArray<RowRec<T>>;
   frozenCount: number;
   frozenHeight: number;
+  /** The sticky group rows and totals, which are drawn over the rows and take no room of their own */
+  stickyOf?: ViewOptions<T>['stickyOf'];
   /** The body, which a hit with no row element reports */
   bodyEl: HTMLElement;
   rtl: boolean;
@@ -110,12 +112,17 @@ function scrollToCell<T>(c: GeoCtx<T>, ri: number, ci: number, align: 'nearest' 
     const offset = virt.getRowOffset(ri);
     const sz = virt.getRowHeight(ri);
     const cur = g.scale.scaled ? g.scale.virtualTop : host.scrollTop;
+    // The sticky rows cover the rows under them. With the row put first or last in view, they are the ones it sits under.
+    const stack = (top: number) => c.stickyOf?.(top, g.bodyHeight, fh);
+    const headH = stack(offset - fh)?.topHeight ?? 0;
+    const footH = stack(offset + sz - g.bodyHeight)?.bottomHeight ?? 0;
+    const here = stack(cur);
     let target: number | null = null;
-    if (align === 'start') target = offset - fh;
-    else if (align === 'end') target = offset + sz - g.bodyHeight;
-    else if (align === 'center') target = offset + sz / 2 - fh - (g.bodyHeight - fh) / 2;
-    else if (offset - fh < cur) target = offset - fh;
-    else if (offset + sz > cur + g.bodyHeight) target = offset + sz - g.bodyHeight;
+    if (align === 'start') target = offset - fh - headH;
+    else if (align === 'end') target = offset + sz - g.bodyHeight + footH;
+    else if (align === 'center') target = offset + sz / 2 - (fh + headH) - (g.bodyHeight - footH - fh - headH) / 2;
+    else if (offset - fh - (here?.topHeight ?? 0) < cur) target = offset - fh - headH;
+    else if (offset + sz > cur + g.bodyHeight - (here?.bottomHeight ?? 0)) target = offset + sz - g.bodyHeight + footH;
     if (target !== null) host.scrollTop = g.scale.scaled ? Math.max(0, target) / g.scale.ratio : Math.max(0, target);
   }
   const lay = g.layout;
