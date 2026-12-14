@@ -40,6 +40,8 @@ export default defineConfig({
       '@cobalt-grid/dom/models': pkg('dom/src/models.ts'),
       '@cobalt-grid/dom/body-models': pkg('dom/src/body-models.ts'),
       '@cobalt-grid/dom/row-features': pkg('dom/src/features/rows.ts'),
+      '@cobalt-grid/dom/touch': pkg('dom/src/gestures/touch.ts'),
+      '@cobalt-grid/dom/view-modes': pkg('dom/src/view-modes.ts'),
       '@cobalt-grid/dom/gestures': pkg('dom/src/gestures/index.ts'),
       '@cobalt-grid/dom/row-extras': pkg('dom/src/row-extras/index.ts'),
       '@cobalt-grid/dom/column-drag-actions': pkg('dom/src/gestures/column-drag-actions.ts'),

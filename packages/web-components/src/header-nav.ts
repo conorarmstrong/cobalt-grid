@@ -1,13 +1,6 @@
 import { groupBands, groupKeyAt, groupPath } from '@cobalt-grid/core';
-import {
-  bandLevelOf,
-  headerLevels,
-  HeaderNav as Nav,
-  RESIZE_STEP,
-  type HeaderFocusTarget,
-  type HeaderLevel,
-  type HeaderNavLayout,
-} from '@cobalt-grid/core/internal';
+import type { HeaderFocusTarget, HeaderLevel, HeaderNavLayout } from '@cobalt-grid/core/internal';
+import { bandLevelOf, headerLevels, HeaderNav as Nav, RESIZE_STEP } from '@cobalt-grid/core/internal/lazy';
 import type { ColumnLayout } from '@cobalt-grid/dom/layout';
 import type { GridContext } from './context.js';
 import { columnStepForKey } from './column-rules.js';
