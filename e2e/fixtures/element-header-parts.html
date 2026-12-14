@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>cobalt-grid header slots, pinned areas and find</title>
+    <style>
+      body { margin: 0; padding: 16px; font-family: system-ui, sans-serif; background: #fff; }
+      cobalt-grid { display: block; }
+      #box { width: 700px; }
+    </style>
+  </head>
+  <body>
+    <div id="box">
+      <cobalt-grid id="grid" height="360px" floating-filters resizable-pinned-areas enable-find></cobalt-grid>
+    </div>
+
+    <script type="module">
+      import './cobalt-grid.bundle.js';
+
+      const grid = document.getElementById('grid');
+      window.clicks = [];
+      window.pins = [];
+      grid.columns = [
+        { key: 'name', title: 'Name', width: 160, pinned: 'left', headerIcon: '*', headerButtons: [{ key: 'info', label: 'Info', icon: 'i', onClick: ({ column }) => window.clicks.push(column.key) }] },
+        { key: 'city', title: 'City', width: 160, pinned: 'left' },
+        { key: 'note', title: 'Note', width: 220 },
+        { key: 'qty', title: 'Qty', dataType: 'number', width: 140, floatingFilterComponent: (p, box) => { box.innerHTML = '<button class="mine">Only big</button>'; box.firstChild.onclick = () => p.setFilter({ operator: 'gt', value: 50 }); } },
+        { key: 'ref', title: 'Ref', width: 160, headerRenderer: (col, box) => { const b = document.createElement('b'); b.textContent = col.title.toUpperCase(); return b; } },
+      ];
+      const rows = [];
+      for (let i = 0; i < 80; i++) rows.push({ id: i + 1, name: `Item ${i + 1}`, city: i % 2 ? 'Dublin' : 'Cork', note: `n${i}`, qty: i, ref: `r${i}` });
+      grid.rows = rows;
+      grid.pinnedMaxWidth = { left: 200 };
+      grid.addEventListener('cobalt-pinned-area-change', (e) => window.pins.push(e.detail));
+      window.grid = grid;
+      window.__ready = true;
+    </script>
+  </body>
+</html>

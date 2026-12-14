@@ -1,5 +1,7 @@
 import type { GridEngine, GridState } from '@cobalt-grid/core';
 import type { RenderFeature, ViewOptions } from '@cobalt-grid/dom/internal';
+import type { HeaderViewOptions } from '@cobalt-grid/dom/header';
+import type { ColumnLayout } from '@cobalt-grid/dom/layout';
 import type { GridContext } from '../context.js';
 import type { ContextMenuParams, MenuEntry } from '../extras-types.js';
 import { PARTS, type PartDef } from './registry.js';
@@ -12,6 +14,8 @@ export interface PartBridge<T extends Record<string, unknown>> {
   ctx: GridContext<T>;
   /** Draws the grid again, which asks every part for its view options */
   paint(): void;
+  /** The column layout of the last draw, or null before the first */
+  layout(): ColumnLayout<T> | null;
   /** Adds a feature to the shared view, kept for as long as the element lives */
   feat(feature: RenderFeature<T>): void;
   /** Adds a style sheet to the shadow root */
@@ -48,6 +52,12 @@ export interface PartCx<T extends Record<string, unknown> = Record<string, unkno
   css(css: string): void;
   /** Makes a change of the part one step of Undo and Redo, with the functions that take it back and do it again */
   undoable(label: string, action: { undo(): void; redo(): void }): void;
+  /** Options for the header view, such as `slots` for content of your own in the cells. Keep the values steady between draws. */
+  header(options: Partial<HeaderViewOptions<T>>): void;
+  /** Holds the pinned areas to a width, in pixels, as `pinnedMaxWidth` does. A side left out is not held. Draws the grid again when it changes. */
+  caps(caps: { left?: number; right?: number } | undefined): void;
+  /** The column layout of the last draw: widths, pinned areas and the cap on them. Null before the grid has drawn. */
+  layout(): ColumnLayout<T> | null;
   redraw(): void;
   notify(text: string): void;
   /** Raises an event of the element, which must be one the registry line names */
@@ -73,6 +83,10 @@ export interface ElementPart<T extends Record<string, unknown> = Record<string, 
 export interface PartHost<T extends Record<string, unknown> = Record<string, unknown>> {
   /** Whether a part has asked for the cell features */
   cells: boolean;
+  /** The options parts give the header view */
+  readonly header: Partial<HeaderViewOptions<T>>;
+  /** The widths parts hold the pinned areas to */
+  readonly caps: { left?: number; right?: number } | undefined;
   /** A trigger was set or changed. A method returns what the part gives back. */
   ask(name: string, args?: unknown[]): Promise<unknown>;
   options(base: ViewOptions<T>, state: GridState<T>): ViewOptions<T>;
@@ -87,6 +101,8 @@ interface Live<T extends Record<string, unknown>> {
   undo: Array<() => void>;
   options: Array<(o: ViewOptions<T>, s: GridState<T>) => Partial<ViewOptions<T>>>;
   menu: Array<(p: ContextMenuParams<T>, d: MenuEntry[]) => MenuEntry[]>;
+  header?: Partial<HeaderViewOptions<T>>;
+  caps?: { left?: number; right?: number };
 }
 
 const SLOT_CLASS: Record<PartSlot, string> = { title: 'cg-title-slot', toolbar: 'cg-toolbar-slot', footer: 'cg-footer-slot', popups: 'cg-popups' };
@@ -97,8 +113,11 @@ const isOn = (el: Element, name: string, attr: boolean): boolean => (attr ? el.h
 export function createPartHost<T extends Record<string, unknown>>(el: HTMLElement & { gridEngine: GridEngine<T> }, bridge: PartBridge<T>): PartHost<T> {
   const lives = new Map<string, Live<T>>();
   const loading = new Set<string>();
+  const added = new Set<RenderFeature<T>>();
   // Parts that want to start but have no grid to start in yet, or that the element took away and may need again
   const waiting = new Set<string>();
+  // Calls of a method that came before its part could install: they run when it has, and are dropped if the element leaves first
+  const queued = new Map<string, Array<(run: boolean) => void>>();
   const byName = new Map<string, { id: string; def: PartDef; attr: boolean; method: boolean }>();
   for (const id of Object.keys(PARTS)) {
     const def = PARTS[id];
@@ -111,7 +130,18 @@ export function createPartHost<T extends Record<string, unknown>>(el: HTMLElemen
 
   const host: PartHost<T> = {
     cells: false,
+    get header() {
+      let out: Partial<HeaderViewOptions<T>> = {};
+      for (const live of lives.values()) if (live.header) out = { ...out, ...live.header };
+      return out;
+    },
+    get caps() {
+      for (const live of lives.values()) if (live.caps) return live.caps;
+      return undefined;
+    },
     ask(name, args) {
+      // `@id` starts a part for a reason other than a property: the element found a column option that the part draws
+      if (name[0] === '@') return start(name.slice(1));
       const hit = byName.get(name);
       if (!hit) return Promise.resolve(undefined);
       const run = (): unknown => {
@@ -122,7 +152,7 @@ export function createPartHost<T extends Record<string, unknown>>(el: HTMLElemen
       };
       if (lives.has(hit.id)) return Promise.resolve(run());
       if (!hit.method && !isOn(el, name, hit.attr)) return Promise.resolve(undefined);
-      return start(hit.id).then(run);
+      return start(hit.id).then(() => (lives.has(hit.id) || !hit.method ? run() : new Promise((done) => (queued.get(hit.id) ?? queued.set(hit.id, []).get(hit.id)!).push((go) => done(go ? run() : undefined)))));
     },
     options(base, state) {
       let out = base;
@@ -147,6 +177,7 @@ export function createPartHost<T extends Record<string, unknown>>(el: HTMLElemen
         waiting.add(id);
       }
       lives.clear();
+      for (const list of queued.values()) for (const f of list.splice(0)) f(false);
       host.cells = false;
     },
   };
@@ -188,7 +219,8 @@ export function createPartHost<T extends Record<string, unknown>>(el: HTMLElemen
         bridge.paint();
       },
       features(...features) {
-        for (const f of features) bridge.feat(f);
+        // A part that installs again after the element came back must not add its features twice
+        for (const f of features) if (!added.has(f)) bridge.feat(f), added.add(f);
       },
       cells() {
         host.cells = true;
@@ -221,8 +253,19 @@ export function createPartHost<T extends Record<string, unknown>>(el: HTMLElemen
         w.addEventListener('keydown', on, true);
         live.undo.push(() => w.removeEventListener('keydown', on, true));
       },
+      header(options) {
+        live.header = { ...live.header, ...options };
+        bridge.paint();
+      },
+      caps(caps) {
+        const now = live.caps;
+        if (now?.left === caps?.left && now?.right === caps?.right) return;
+        live.caps = caps;
+        bridge.paint();
+      },
       css: (css) => bridge.css(css),
       undoable: (label, action) => void (bridge.undo(label, action) || el.gridEngine.pushUndoAction(label, action)),
+      layout: () => bridge.layout(),
       redraw: () => bridge.paint(),
       notify: (text) => bridge.notify(text),
       emit(name, detail) {
@@ -232,6 +275,9 @@ export function createPartHost<T extends Record<string, unknown>>(el: HTMLElemen
     };
     live.handle = part.install(cx);
     bridge.paint();
+    // A part that draws from the grid's state is told it now, as it will be at each render
+    live.handle?.render?.(el.gridEngine.getState());
+    for (const f of queued.get(id)?.splice(0) ?? []) f(true);
   }
 
   return host;

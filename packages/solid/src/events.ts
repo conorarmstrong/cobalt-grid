@@ -1,7 +1,8 @@
 import type { CellAddress, CellChangeSource, CellRange, CsvExportOptions, ExportShape, JsonExportOptions, PdfExportOptions, XlsxExportOptions, ColumnFilter, RowId, RowsChangedEvent, SortModelItem } from '@cobalt-grid/core';
-import type { CellRendererParams, CobaltGridElement, ContextMenuParams, GridImportOptions, LocaleText, MenuEntry, PasteResult, WebComponentTheme, SwipeActions, CellNotesChangeDetail, ChartChangeDetail, MergeChangeDetail, PivotDrillDownDetail, PivotTreeMapClickDetail, PartAttrs, PartProps, PartMethods, RowOptions, PropertyChangeDetail } from '@cobalt-grid/web-components';
+import type { CellRendererParams, CobaltGridElement, ContextMenuParams, GridImportOptions, LocaleText, MenuEntry, PasteResult, WebComponentTheme, SwipeActions, CellNotesChangeDetail, ChartChangeDetail, MergeChangeDetail, PivotDrillDownDetail, PivotTreeMapClickDetail, PartAttrs, PartProps, PartMethods, RowOptions, PropertyChangeDetail, PinnedAreaChangeDetail } from '@cobalt-grid/web-components';
 
-export type { CellRendererParams, CobaltGridElement, ContextMenuParams, GridImportOptions, LocaleText, MenuEntry, PasteResult, WebComponentTheme, SwipeActions, CellNotesChangeDetail, ChartChangeDetail, MergeChangeDetail, PivotDrillDownDetail, PivotTreeMapClickDetail, PartAttrs, PartProps, PartMethods, RowOptions, PropertyChangeDetail };
+export type { CellRendererParams, CobaltGridElement, ContextMenuParams, GridImportOptions, LocaleText, MenuEntry, PasteResult, WebComponentTheme, SwipeActions, CellNotesChangeDetail, ChartChangeDetail, MergeChangeDetail, PivotDrillDownDetail, PivotTreeMapClickDetail, PartAttrs, PartProps, PartMethods, RowOptions, PropertyChangeDetail, PinnedAreaChangeDetail };
+
 
 
 
@@ -217,6 +218,11 @@ export interface CobaltGridHandle<T extends Data = Data> {
   removeChart: CobaltGridElement<T>['removeChart'];
   openChartBuilder: CobaltGridElement<T>['openChartBuilder'];
   showPivotRecords: CobaltGridElement<T>['showPivotRecords'];
+  setPinnedArea: CobaltGridElement<T>['setPinnedArea'];
+  find: CobaltGridElement<T>['find'];
+  findNext: CobaltGridElement<T>['findNext'];
+  findPrevious: CobaltGridElement<T>['findPrevious'];
+  closeFind: CobaltGridElement<T>['closeFind'];
   openChat: CobaltGridElement<T>['openChat'];
   closeChat: CobaltGridElement<T>['closeChat'];
   loadFromUrl(url: string): Promise<boolean>;
@@ -268,12 +274,13 @@ export interface EventDetails {
   'cobalt-chart-change': ChartChangeDetail;
   'cobalt-pivot-drill-down': PivotDrillDownDetail;
   'cobalt-pivot-tree-map-click': PivotTreeMapClickDetail;
+  'cobalt-pinned-area-change': PinnedAreaChangeDetail;
   'cobalt-property-change': PropertyChangeDetail;
   'cobalt-row-resized': RowResizedDetail;
 }
 
 /** The element methods of the extra exports and the file import, which the handle passes on. */
-export const ELEMENT_METHODS = ['exportJSONL', 'exportArrow', 'exportParquet', 'exportXML2003', 'exportInBackground', 'exportAs', 'print', 'importFile', 'showPopup', 'hidePopup', 'createChart', 'updateChart', 'removeChart', 'openChartBuilder', 'showPivotRecords', 'openChat', 'closeChat'] as const;
+export const ELEMENT_METHODS = ['exportJSONL', 'exportArrow', 'exportParquet', 'exportXML2003', 'exportInBackground', 'exportAs', 'print', 'importFile', 'showPopup', 'hidePopup', 'createChart', 'updateChart', 'removeChart', 'openChartBuilder', 'showPivotRecords', 'openChat', 'closeChat', 'setPinnedArea', 'find', 'findNext', 'findPrevious', 'closeFind'] as const;
 
 export const EVENTS = [
   'cell-edit',
@@ -319,6 +326,7 @@ export const EVENTS = [
   'pivot-tree-map-click',
   'property-change',
   'row-resized',
+  'pinned-area-change',
 ] as const;
 
 /** The event names without their `cobalt-` prefix. `cobalt-cell-edit` is listened to as `onCobaltCellEdit`. */
@@ -328,11 +336,11 @@ export const handlerName = (name: string) => 'onCobalt' + name.replace(/(^|-)(\w
 /** Attributes the element reads as strings or numbers. Each is set when the prop is given. */
 export const VALUE_ATTRS = ['theme', 'height', 'quickSearch', 'pageSize', 'src', 'rowHeight', 'locale', 'currency', 'dir', 'zoom', 'nonce', 'tabBehavior', 'columnResizeMode'] as const;
 /** Attributes the element reads as flags. Each is present when the prop is true. */
-export const FLAG_ATTRS = ['pagination', 'editable', 'zoomControl', 'rowSelection', 'contextMenu', 'formulaBar', 'exportMenu', 'undoButtons', 'noFillHandle', 'groupPanel', 'floatingFilters', 'hideHeader', 'pullToRefresh', 'enableCellNotes', 'enableMergeCells', 'alwaysShowScrollbars', 'scrollAxisLock', 'hideFocusOutline', 'stateMarks', 'undoColumnChanges', 'highlightHoveredColumn', 'autoHeight', 'userColumns', 'columnEvents', 'readOnly', 'rowResize', 'enableCharts', 'enablePivotSwitch', 'pivotPanel', 'pivotTreeMap', 'pivotDrillDown', 'pageScroll', 'trackDataMutations'] as const;
+export const FLAG_ATTRS = ['pagination', 'editable', 'zoomControl', 'rowSelection', 'contextMenu', 'formulaBar', 'exportMenu', 'undoButtons', 'noFillHandle', 'groupPanel', 'floatingFilters', 'hideHeader', 'pullToRefresh', 'enableCellNotes', 'enableMergeCells', 'alwaysShowScrollbars', 'scrollAxisLock', 'hideFocusOutline', 'stateMarks', 'undoColumnChanges', 'highlightHoveredColumn', 'autoHeight', 'userColumns', 'columnEvents', 'readOnly', 'rowResize', 'enableCharts', 'enablePivotSwitch', 'pivotPanel', 'pivotTreeMap', 'pivotDrillDown', 'pageScroll', 'trackDataMutations', 'resizablePinnedAreas', 'enableFind'] as const;
 /** Properties the element takes as values, not attributes. */
 export const VALUE_PROPS = ['columns', 'autoMergeColumns', 'serverSide', 'masterDetail', 'rowOptions', 'contextMenuItems', 'localeText', 'fileImport', 'onBeforeExport', 'onAfterExport', 'swipeActions', 'onRefresh'] as const;
 /** Properties of the element's lazy parts, passed on as they are. Each loads its part when it is first given a value. */
-export const PART_PROPS = ['conditionalFormats', 'colourScales', 'cellNotes', 'cellMerges', 'titleBar', 'popups', 'emptyAreaMenu', 'sortTypes', 'postSort', 'sortWorker', 'naturalLanguageFilter', 'aiSampleRows', 'enableVoiceInput', 'renderFocusOutline', 'chartModels', 'cardView', 'alignedGrids', 'chat', 'propertyGrid'] as const;
+export const PART_PROPS = ['conditionalFormats', 'colourScales', 'cellNotes', 'cellMerges', 'titleBar', 'popups', 'emptyAreaMenu', 'sortTypes', 'postSort', 'sortWorker', 'naturalLanguageFilter', 'aiSampleRows', 'enableVoiceInput', 'renderFocusOutline', 'chartModels', 'cardView', 'alignedGrids', 'chat', 'propertyGrid', 'renderFloatingFilter', 'pinnedMaxWidth', 'renderFindBar', 'searchOptions'] as const;
 /** `quickSearch` becomes `quick-search`. */
 export const kebab = (name: string) => name.replace(/[A-Z]/g, (c) => '-' + c.toLowerCase());
 /** The TAG the wrappers render. */

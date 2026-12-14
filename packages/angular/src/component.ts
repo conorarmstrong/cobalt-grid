@@ -98,6 +98,7 @@ const OUTPUTS: ReadonlyArray<readonly [string, string]> = [
   ['cobalt-chart-change', 'cobaltChartChange'],
   ['cobalt-pivot-drill-down', 'cobaltPivotDrillDown'],
   ['cobalt-pivot-tree-map-click', 'cobaltPivotTreeMapClick'],
+  ['cobalt-pinned-area-change', 'cobaltPinnedAreaChange'],
   ['cobalt-property-change', 'cobaltPropertyChange'],
   ['cobalt-row-resized', 'cobaltRowResized'],
 ];
@@ -205,6 +206,14 @@ export class CobaltGridComponent implements AfterViewInit, OnChanges, OnDestroy 
   @Input() renderFocusOutline: PartProps<Data>['renderFocusOutline'];
   /** The charts made from models. The charts users make come through `cobaltChartChange`. */
   @Input() chartModels: PartProps<Data>['chartModels'];
+  /** Replaces the filter box of every column in the floating filter row. */
+  @Input() renderFloatingFilter: PartProps<Data>['renderFloatingFilter'];
+  /** Holds each pinned area to a width, in pixels. Its columns scroll inside it. */
+  @Input() pinnedMaxWidth: PartProps<Data>['pinnedMaxWidth'];
+  /** Replaces the find bar. */
+  @Input() renderFindBar: PartProps<Data>['renderFindBar'];
+  /** How quick search reads its text. */
+  @Input() searchOptions: PartProps<Data>['searchOptions'];
   /** Shows each row as a card, in place of the table, when the grid is narrower than 600 pixels. `true` takes the defaults, or give the breakpoint, the fields and the look. */
   @Input() cardView: PartProps<Data>['cardView'];
   /** Other grids that scroll sideways and change columns with this one. Give each grid the others. */
@@ -239,6 +248,10 @@ export class CobaltGridComponent implements AfterViewInit, OnChanges, OnDestroy 
   @Input({ transform: booleanAttribute }) hideFocusOutline = false;
   /** Shows state with patterns and shapes as well as colour. */
   @Input({ transform: booleanAttribute }) stateMarks = false;
+  /** Lets the user drag the inner edge of a pinned area to set its width, and double click it to collapse it. */
+  @Input({ transform: booleanAttribute }) resizablePinnedAreas = false;
+  /** Ctrl or Cmd+F opens a find bar over the grid, and `find` works. */
+  @Input({ transform: booleanAttribute }) enableFind = false;
   /** What Tab does in the body: `'cells'` (default) or `'leave'`. */
   @Input() tabBehavior: 'cells' | 'leave' | undefined;
   @Input() serverSide: ServerDataSource<Data> | undefined;
@@ -293,6 +306,7 @@ export class CobaltGridComponent implements AfterViewInit, OnChanges, OnDestroy 
   @Output() cobaltChartChange = new EventEmitter<EventDetails['cobalt-chart-change']>();
   @Output() cobaltPivotDrillDown = new EventEmitter<EventDetails['cobalt-pivot-drill-down']>();
   @Output() cobaltPivotTreeMapClick = new EventEmitter<EventDetails['cobalt-pivot-tree-map-click']>();
+  @Output() cobaltPinnedAreaChange = new EventEmitter<EventDetails['cobalt-pinned-area-change']>();
   @Output() cobaltPropertyChange = new EventEmitter<EventDetails['cobalt-property-change']>();
   @Output() cobaltRowResized = new EventEmitter<EventDetails['cobalt-row-resized']>();
 

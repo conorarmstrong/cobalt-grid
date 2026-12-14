@@ -4712,6 +4712,7 @@ All events bubble and are composed, so they cross the shadow boundary. Events th
 | `cobalt-column-renamed` | `{ colKey, title, previousTitle }` | A column's title changed through the header, the menu or `setColumnTitle`. `title` is the column's own title when a name was cleared. A new title in `columns` is not reported. |
 | `cobalt-columns-edited` | `{ kind, colKey, copyOf? }` | A column was added, duplicated or removed. `kind` is `'added'`, `'duplicated'` or `'removed'`, and `copyOf` is the source of a duplicate. It follows the menu and `addColumn`, `duplicateColumn` and `removeColumn`. |
 | `cobalt-column-drag-outside` | `{ colKey, clientX, clientY }` | A header is dropped outside the grid. Mouse and pen only. |
+| `cobalt-pinned-area-change` | `{ side, width, collapsed }` | The user, `setPinnedArea` or a handle changes the width of a pinned area or collapses it. `width` is `null` while it is left to `pinnedMaxWidth`. It needs `pinnedMaxWidth`, `resizable-pinned-areas` or a call to `setPinnedArea`. |
 | `cobalt-row-resized` | `{ rowId, height }` | The user sets the height of a row with `row-resize`, or sets it back with two clicks on its edge. `height` is `null` when it is set back. |
 | `cobalt-refresh` | `{ waitUntil(promise) }` | A pull to refresh is released. See [Touch and pen in the element](#touch-and-pen-in-the-element). |
 | `cobalt-swipe-action` | `{ key, rowId, row, rowIndex }` | A swipe action button is pressed. |
@@ -4911,6 +4912,17 @@ These properties, attributes and methods of the element each belong to a part th
 | `tab-behavior` | `'cells' \| 'leave'` | `'leave'` keeps Tab from the grid, so focus moves on to the next control and the arrow keys move between cells. Tab in an editor is not changed. |
 | `sortTypes`, `postSort`, `sortWorker` | as the grid options | Set on the engine through `engine.setSortOptions`, which now takes `sortWorker` as well. Clearing a property takes the setting off. |
 | `naturalLanguageFilter` | `NaturalLanguageFilterHook \| true` | Adds a box to the end of the toolbar for filters written in plain words, checked by `validateFilterModel` and answered by the English parser when the model fails. An Undo button puts the grid back. `aiSampleRows` limits the sample values the model sees. |
+| `renderFloatingFilter` | `SlotFn<ElementFloatingFilterRenderParams>` | Replaces the filter box of every column in the floating filter row. See [Your own content in the header](#your-own-content-in-the-header). |
+| `pinnedMaxWidth` | `number \| { left?, right? }` | Holds each pinned area to this width in pixels. A pinned area with more columns than fit scrolls inside it. See [Pinned areas](#pinned-areas-that-scroll-resize-and-collapse). |
+| `resizable-pinned-areas` | flag | Draws a handle on the inner edge of each pinned area. A drag sets the width, a double click collapses the area or opens it again, and Arrow Left and Arrow Right on the handle change the width by 16 pixels. Enter collapses or opens it. |
+| `setPinnedArea(side, change)` | method | Sets the width of the `'left'` or `'right'` pinned area, or collapses it: `change` is `{ width?, collapsed? }`. It does what the handle does and raises `cobalt-pinned-area-change`. Returns a promise. |
+| `enable-find` | flag | Ctrl or Cmd+F, with the focus in the grid, opens a find bar over the grid. It marks the matches in the cells and hides no rows. The search covers every filtered row on every page and every visible column. See [Find](#find-in-the-element). |
+| `renderFindBar` | `SlotFn<ElementFindBarParams>` | Replaces the find bar. |
+| `find(text)` | method | Opens the find bar, searches, makes the first match the active cell and resolves with the number of matching cells. It resolves with 0 without `enable-find`. |
+| `findNext()` | method | Moves to the next match, wrapping round. Returns a promise. |
+| `findPrevious()` | method | Moves to the previous match, wrapping round. Returns a promise. |
+| `closeFind()` | method | Closes the find bar and clears the marks. Returns a promise. |
+| `searchOptions` | `QuickSearchOptions` | How quick search reads its text: `match`, `phrases`, `exclude`, `columns`, `rank` and `mode: 'fuzzy'` with `typos`, as the grid option of the same name. The element's other filter settings are kept. Clearing the property goes back to the defaults. |
 | `enableVoiceInput`, `enable-voice-input` | `boolean \| { lang }`, flag | Adds a microphone to the search box, the filter box and the editor of a cell, using the browser's speech recognition. The button is disabled with a reason in a browser that has none. The browser may send audio to its speech service. |
 | `enable-charts` | flag | Adds a Chart button to the toolbar and Chart selection to the cell menu (with `context-menu`). The chart is of the selected range, or of the first rows. The React grid has this on by default. The element has it off, so its first load stays small. |
 | `chartModels` | `ChartModel[]` | Charts made from a model, drawn under the grid with a heading, buttons for the 12 types (`bar`, `line`, `area`, `pie`, `scatter`, `stacked`, `donut`, `histogram`, `bubble`, `radar`, `waterfall`, `treemap`), a settings button that opens the chart builder, a download button for a PNG, and a close button. Set it, and it follows the charts the methods and the builder make. The models are kept in the engine's saved state, so `serializeState` and `persistState` have them and `restoreState` sets them. A model with `crossFilter: true` filters the grid when a point is clicked, and clears it on a second click. See [Charts from code](#charts-from-code) for the model. |
@@ -4930,6 +4942,32 @@ Events: `cobalt-cell-notes-change` (`{ notes, change }`, where `change.text` is 
 | `closeChat()` | method | Closes the chat panel. Returns a promise. |
 | `propertyGrid` | `ElementPropertyGrid` | Shows one object as rows of names and values, with an editor for each value. See [Property grid in the element](#property-grid-in-the-element). |
 
+Events: `cobalt-cell-notes-change` (`{ notes, change }`, where `change.text` is `null` for a removed note), `cobalt-merge-change` (`{ merges }`) and `cobalt-pinned-area-change` (`{ side, width, collapsed }`, where `width` is `null` while the width is left to `pinnedMaxWidth`). The types are `ElementTitleBar`, `ElementPopups`, `ElementEmptyAreaMenu`, `ElementFocusOutlineParams`, `PopupContent`, `CellNotesChangeDetail`, `MergeChangeDetail`, `PartProps` (the properties above), `PartAttrs` (the flags, as the wrappers take them), `PartMethods` (`showPopup`, `hidePopup`, `setPinnedArea`, `find`, `findNext`, `findPrevious` and `closeFind`), `SlotFn`, `ElementFloatingFilterRenderParams`, `ElementFindBarParams`, `ElementFloatingFilterParams`, `ElementHeaderButton` and `PinnedAreaChangeDetail`. The Vue, Svelte, Solid, Preact, Lit and Angular wrappers take every property and flag, re-emit the events, and pass the methods through their handle.
+
+#### Your own content in the header
+
+The shared header draws every cell, and these options add DOM from your code to it. The React grid draws the same content with React nodes through portals. The element has a host for it that is loaded as a part, the first time a column sets one of the options or `renderFloatingFilter` is set. A grid that sets none does not load it.
+
+A function that draws content is a `SlotFn`: `(params, el) => string | Node | null | void | (() => void)`. `el` is the same element on every call and keeps its content, so a call may update it in place. Return text or a node to place in `el`, and a node you returned before stays where it is while you return the same one. Return nothing when you filled `el` yourself. A function you return cleans up. It runs before the next call and when the content is let go. A function that throws is not caught.
+
+| Column option | Type | Description |
+| --- | --- | --- |
+| `headerIcon` | `string \| Node \| (column) => string \| Node \| null` | An icon before the title. It is hidden from screen readers. |
+| `headerButtons` | `ElementHeaderButton[]` | Tool buttons after the title: `{ key, label, icon?, onClick({ column, event }), hidden?(column) }`. `label` is the tooltip and, with the column title, the accessible name. A click on a button does not sort the column and does not start a drag. |
+| `headerRenderer` | `SlotFn<ColumnDef>` | Draws the title in place of the column's text. It runs again when the column or its sort or filter mark changes, and not when the header only scrolls. |
+| `floatingFilterComponent` | `SlotFn<ElementFloatingFilterParams>` | Draws the whole filter box of the column in the floating filter row. `params` is `{ column, filter, filters, setFilter(filter \| null) }`. It runs again when the filters of the column change. Keys you type in it are yours, so the grid does not read its fields as a filter. |
+
+`renderFloatingFilter` is a grid property that draws the box of every column. `params` is `{ column, colIndex, filter, filters, setFilter, api, defaultNode }`, where `api` is the element and `defaultNode` is the box the grid draws, or `null` when the column cannot be filtered. Return `defaultNode`, or put it in your own content, to keep the grid's box working: only input in that node is read as the filter. A column's own `floatingFilterComponent` wins over it.
+
+#### Pinned areas that scroll, resize and collapse
+
+With `pinnedMaxWidth` a pinned area takes at most that width. Columns of the area that do not fit scroll inside it: by a sideways wheel or a wheel with Shift over the area, and when the active cell moves to one of them. The area's header cells and group headers move and are cut with their cells. `resizable-pinned-areas` lets the user set the width, and the width or the collapse is kept by `engine.getPinnedAreas`, saved by `serializeState` as `pinnedAreas`, and raised in `cobalt-pinned-area-change`. A width the user set wins over `pinnedMaxWidth`. The cap is applied once the part has loaded, so a grid that sets none of these draws as before.
+
+#### Find in the element
+
+`enable-find` turns on the find bar. It has a box, a count such as `2 of 14`, Previous, Next and Close. Enter goes to the next match and Shift+Enter to the previous one. Escape closes the bar and clears the marks. A search that matches more than 10,000 cells stops there, and the count says so. A change to the rows, the columns or the page runs the search again and keeps the current match. The search is the React grid's own and runs in slices, so a large grid is not held up.
+
+`renderFindBar(params, el)` replaces the bar. `params` is `{ query, onQuery, count, index, done, capped, cap, onNext, onPrev, onClose, focusTick, api, defaultNode }`. It runs each time the find changes while the bar is open, so update the nodes you have in place, or the box loses focus while the user types. `focusTick` goes up each time Ctrl+F is pressed, so you can put the cursor back in your box.
 Events: `cobalt-cell-notes-change` (`{ notes, change }`, where `change.text` is `null` for a removed note), `cobalt-merge-change` (`{ merges }`) and `cobalt-property-change` (`{ object, key, value, previous }`). The types are `ElementTitleBar`, `ElementPopups`, `ElementEmptyAreaMenu`, `ElementFocusOutlineParams`, `ElementCardView`, `ElementCardParams`, `ElementAlignedGrid`, `ElementPropertyGrid`, `PopupContent`, `CellNotesChangeDetail`, `MergeChangeDetail`, `PropertyChangeDetail`, `PartProps` (the properties above), `PartAttrs` (the flags, as the wrappers take them) and `PartMethods` (`showPopup`, `hidePopup`, `openChat` and `closeChat`). The Vue, Svelte, Solid, Preact and Angular wrappers take every property and flag, re-emit the events, and pass the methods through their handle. The Lit types cover the same names.
 
 `STATE_MARKS_CSS` in `@cobalt-grid/dom/feature-css` holds the rules of `state-marks`, and `PIVOT_CSS` the rules of the pivot panel, the records table and the tree map.
@@ -5008,9 +5046,8 @@ The element does not have these React grid features:
 - `createTheme`, the icon sets, the design token files and `ThemeDesigner`, from `@cobalt-grid/react/theme` and `@cobalt-grid/react/designer`. A theme's `css()` text styles the element too, because the element reads the same `--cg-` variables.
 
 - `sideBar.savedFilters`, since the element has no side bar. `rowOptions.savedFilters` draws the same list above the grid, and `rowOptions.filterPills` and `filterExpression` have the pills and the expression box.
-- `renderFindBar`, because the element has no find bar, and `renderFloatingFilter`, which needs the element's header to take framework content for a floating filter box. `groupPanelPosition` has no `'sideBar'` value, since the element has no side bar. The grouping, tree and `getChildren` options work in the element, since they are engine settings.
 
-- Pinned areas that scroll, resize and collapse (`pinnedMaxWidth`, `resizablePinnedAreas`, `onPinnedAreaChange`, `api.setPinnedArea`). They hold the width of a pinned area in the layout, draw handles in the header and clip the cells, and the element's first load has no room for the layout change. The engine side works: `getPinnedAreas` and `setPinnedAreas` keep the widths and `serializeState` saves them.
+- `groupPanelPosition` has no `'sideBar'` value, since the element has no side bar. The grouping, tree and `getChildren` options work in the element, since they are engine settings.
 - The headless parts (`@cobalt-grid/react/parts`). They are React hooks and components that hold the state of a grid you draw yourself, and the element is the grid, so there is nothing for it to draw. Use `gridEngine` for your own layout.
 - The developer tools panel (`CobaltGridDevtools`). It is a React component that reads the grid through React hooks. `engine.getState()` and `engine.subscribe` give the same data from the element's `gridEngine`.
 - The XLSX options `table`, `pageSetup`, `protect` and `detailRows`, and the other writer options of the React `exportAs`, apply to the element only through the writer options passed to `exportXLSX` and `exportXML2003`.
@@ -5018,11 +5055,8 @@ The element does not have these React grid features:
 - The server-side options of an export (`allFromServer`, `maxRows`, `onProgress`, `signal`) and the `pdf` object of the React `exportAs`. The element writes the rows it holds. `exportPDF` takes every PDF option, so the layout, colour and right-to-left options work, and `rtl` is not set from the page direction. `exportAs('pdf')` sets it from the page direction.
 - `clipboardJson`.
 - The group header `menu`. The column options `sortType` and `cacheValue` work through `sortTypes` of the element and the engine.
-- The column options `headerIcon` and `headerButtons`, which need content from the app in the header cell and the element has no slot host for it, and the grid options `features`, `rowSelectColumn`, `rowDragColumn` and `groupHeaders`. Use the column options and the attributes of the element in place of `features`.
-- From the editing tools, the audit log. Text that a number or date column cannot read is kept as text and counted in `cobalt-paste`, but the cell gets no warning mark.
-- Row selection, the context menu, the formula bar, the export menu and the Undo and Redo buttons are off until their attribute is set, so an existing page looks as it did. The editing code loads just after the grid is drawn, so an edit made in the first moments has no step to undo.
-- Clear buttons in the search and filter boxes. The browser may show its own on a search box.
-- The column options `headerCheckAll`, `copyButton`, `headerIcon`, `headerButtons` and `longText`, and the grid options `highlightHoveredColumn`, `features`, `rowSelectColumn`, `rowDragColumn`, `columnResizeMode` and `groupHeaders`.
+- The grid options `features`, `rowSelectColumn`, `rowDragColumn` and `groupHeaders`. Use the column options and the attributes of the element in place of `features`.
+- Text that a number or date column cannot read is kept as text and counted in `cobalt-paste`, but the cell gets no warning mark.
 - Row selection, the context menu, the formula bar, the export menu and the Undo and Redo buttons are off until their attribute is set, so an existing page looks as it did. The editing code loads just after the grid is drawn, so an edit made in the first moments has no step to undo and is not in the audit log.
 - The multi views (`KanbanView`, `GanttView` and `CalendarView`). They are React components that take `rows` as a prop, keep their own edit dialogs and drag state, and are not bound to a grid engine, so they are not parts of the element.
 - Undo and redo in a grid that shows a transposed view acting on the source's history. In the element, call `undo` and `redo` of the source engine.
@@ -5030,12 +5064,8 @@ The element does not have these React grid features:
 - `PropertyGrid`, `pageScroll`, `cardView` and `alignedGrids`. The engine side works in the element: `alignGrids` and `createTransposedView` take its engine.
 - `PivotPanel`, `PivotRecordsDialog`, `PivotTreeMap`, `enablePivotSwitch` and `onPivotDrillDown`. Pivot settings, layouts, date parts, the heat map, saved layouts (`savePivotLayout` and the rest), `onPivotChanged`, `exportPivotToXlsx`, subtotals, filters and `getPivotRecords` work, and subtotal rows open and close in the element as grouped rows do.
 - Formula help, formula previews and checks (`validateFormula`), `namedRanges`, `overlays`, and the `cellClassRules` and `editableWhen` column settings. Cell notes, merging by hand, conditional formats and colour scales are in the element, without the panel that adds conditional formats: see [Features that load on demand](#features-that-load-on-demand).
-- The column option `floatingFilterComponent`, for the same reason as `renderFloatingFilter`. The element has no `searchOptions`, so no fuzzy search; call `engine.setFilterOptions` on its engine.
 - `onFilterOpened` and `onFilterClosed` have no `ui: 'sideBar'` form, since the element has no side bar. Its events are `cobalt-filter-opened` and `cobalt-filter-closed`.
-- `cellRenderer` and `renderCell` as React nodes. The element takes DOM nodes, `mountCell` or the framework slots instead. Its `cellRenderer` property draws every cell, as the React grid's `renderCell` does. There is no `headerRenderer`: the header cells are patched as nodes on every update, and React draws its own into portals, which the element has no host for.
-- Pinned rows and detail rows cannot be selected or edited, and detail rows cannot be reached with the keyboard.
-- Automatic row height, for client and server-side rows alike. The element measures no rows.
-- The first load of a server-side grid and a failed block show a loading message and an error with a Retry button.
+- `cellRenderer` and `renderCell` as React nodes. The element takes DOM nodes, `mountCell` or the framework slots instead. Its `cellRenderer` property draws every cell, as the React grid's `renderCell` does. Its `headerRenderer` takes a DOM function, as `floatingFilterComponent` does: see [Your own content in the header](#your-own-content-in-the-header).
 
 ### Exports
 

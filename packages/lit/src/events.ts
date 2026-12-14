@@ -1,7 +1,8 @@
 import type { CellAddress, CellChangeSource, CellRange, CsvExportOptions, ExportShape, JsonExportOptions, PdfExportOptions, XlsxExportOptions, ColumnFilter, RowId, RowsChangedEvent, SortModelItem } from '@cobalt-grid/core';
-import type { CellRendererParams, CobaltGridElement, ContextMenuParams, GridImportOptions, LocaleText, MenuEntry, PasteResult, WebComponentTheme, SwipeActions, CellNotesChangeDetail, ChartChangeDetail, MergeChangeDetail, PivotDrillDownDetail, PivotTreeMapClickDetail, PartAttrs, PartProps, PartMethods, RowOptions, PropertyChangeDetail } from '@cobalt-grid/web-components';
+import type { CellRendererParams, CobaltGridElement, ContextMenuParams, GridImportOptions, LocaleText, MenuEntry, PasteResult, WebComponentTheme, SwipeActions, CellNotesChangeDetail, ChartChangeDetail, MergeChangeDetail, PivotDrillDownDetail, PivotTreeMapClickDetail, PartAttrs, PartProps, PartMethods, RowOptions, PropertyChangeDetail, PinnedAreaChangeDetail } from '@cobalt-grid/web-components';
 
-export type { CellRendererParams, CobaltGridElement, ContextMenuParams, GridImportOptions, LocaleText, MenuEntry, PasteResult, WebComponentTheme, SwipeActions, CellNotesChangeDetail, ChartChangeDetail, MergeChangeDetail, PivotDrillDownDetail, PivotTreeMapClickDetail, PartAttrs, PartProps, PartMethods, RowOptions, PropertyChangeDetail };
+export type { CellRendererParams, CobaltGridElement, ContextMenuParams, GridImportOptions, LocaleText, MenuEntry, PasteResult, WebComponentTheme, SwipeActions, CellNotesChangeDetail, ChartChangeDetail, MergeChangeDetail, PivotDrillDownDetail, PivotTreeMapClickDetail, PartAttrs, PartProps, PartMethods, RowOptions, PropertyChangeDetail, PinnedAreaChangeDetail };
+
 
 
 
@@ -217,6 +218,11 @@ export interface CobaltGridHandle<T extends Data = Data> {
   removeChart: CobaltGridElement<T>['removeChart'];
   openChartBuilder: CobaltGridElement<T>['openChartBuilder'];
   showPivotRecords: CobaltGridElement<T>['showPivotRecords'];
+  setPinnedArea: CobaltGridElement<T>['setPinnedArea'];
+  find: CobaltGridElement<T>['find'];
+  findNext: CobaltGridElement<T>['findNext'];
+  findPrevious: CobaltGridElement<T>['findPrevious'];
+  closeFind: CobaltGridElement<T>['closeFind'];
   openChat: CobaltGridElement<T>['openChat'];
   closeChat: CobaltGridElement<T>['closeChat'];
   loadFromUrl(url: string): Promise<boolean>;
@@ -268,6 +274,7 @@ export interface EventDetails {
   'cobalt-chart-change': ChartChangeDetail;
   'cobalt-pivot-drill-down': PivotDrillDownDetail;
   'cobalt-pivot-tree-map-click': PivotTreeMapClickDetail;
+  'cobalt-pinned-area-change': PinnedAreaChangeDetail;
   'cobalt-property-change': PropertyChangeDetail;
   'cobalt-row-resized': RowResizedDetail;
 }

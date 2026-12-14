@@ -17,7 +17,8 @@ export { HeaderPatch } from './patch/header-patch.js';
 export type { CellRec, PatchEnv } from './patch/header-patch.js';
 export type { FilterText, HeaderFeatures } from './features.js';
 export { startColumnResize, type ResizeOptions } from './gestures/column-resize.js';
-export type { HeaderRowSlot, HeaderSlotHost, HeaderSlotKind } from './slots.js';
+export { createIcon, type HeaderIconName } from './icons.js';
+export type { HeaderDecorator, HeaderRowSlot, HeaderSlotHost, HeaderSlotKind } from './slots.js';
 
 /** The events a view reads. Adapters that listen themselves pass them to `dispatch`. */
 export type HeaderEventType = 'click' | 'dblclick' | 'mousedown' | 'contextmenu' | 'dragstart' | 'dragend' | 'dragover' | 'dragleave' | 'drop' | 'input' | 'change';
@@ -254,7 +255,9 @@ export function createHeaderView<T>(host: HTMLElement, listen = true): HeaderVie
 
     if (m.type === 'filter') {
       // A box the framework draws handles its own input
-      if (!m.slotted) (opts.features ?? loaded)?.filterEvent(type, e, target, hit.el, m, patch.recOf(m), engine, opts.text!);
+      // With a decorator, only the box the renderer drew is ours: the app's own fields in the cell are theirs
+      const rec = patch.recOf(m);
+      if (!m.slotted && (!opts.slots?.decorate || rec?.held?.some((n) => n.contains(target)))) (opts.features ?? loaded)?.filterEvent(type, e, target, hit.el, m, rec, engine, opts.text!);
       return;
     }
 

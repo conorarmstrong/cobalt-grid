@@ -47,13 +47,19 @@ function summaryTexts<T>(columns: ColumnDef<T>[], state: GridState<T>): Map<stri
   return lastSummary.texts;
 }
 
+/** Puts the box into the cell, or hands it to a decorator that is holding the cell's children */
+function put<T>(rec: CellRec<T>, nodes: Node[]): void {
+  if (rec.held) rec.held = nodes;
+  else syncChildren(rec.el, nodes);
+}
+
 function patchFilter<T>(env: PatchEnv<T>, rec: CellRec<T>, m: FilterCellModel<T>): void {
   const { filterToText, parseFloatingFilter } = env.text!;
   const { doc, t, state } = env;
   const col = m.col;
   if (m.mode === 'none') {
     rec.mode = 'none';
-    syncChildren(rec.el, []);
+    put(rec, []);
     return;
   }
   const label = `${t('filter')} ${col.title}`;
@@ -69,7 +75,7 @@ function patchFilter<T>(env: PatchEnv<T>, rec: CellRec<T>, m: FilterCellModel<T>
     for (const [k, v] of [['title', title], ['aria-label', label], ['aria-description', title]] as const) if (input.getAttribute(k) !== v) input.setAttribute(k, v);
     if (input.value !== (m.lockedText ?? '')) input.value = m.lockedText ?? '';
     rec.mode = 'locked';
-    syncChildren(rec.el, [input]);
+    put(rec, [input]);
     return;
   }
 
@@ -107,7 +113,7 @@ function patchFilter<T>(env: PatchEnv<T>, rec: CellRec<T>, m: FilterCellModel<T>
     const want = multi ? '__multi' : current;
     if (select.value !== want) select.value = want;
     rec.mode = 'select';
-    syncChildren(rec.el, [select]);
+    put(rec, [select]);
     return;
   }
 
@@ -166,7 +172,7 @@ function patchFilter<T>(env: PatchEnv<T>, rec: CellRec<T>, m: FilterCellModel<T>
     kids.push(clear);
   }
   syncChildren(wrap, kids);
-  syncChildren(rec.el, [wrap]);
+  put(rec, [wrap]);
 }
 
 /** The text last written to the engine from a floating filter box */

@@ -1,5 +1,5 @@
 import type { ChartModel } from '@cobalt-grid/core/internal/charts';
-import type { CellMerge, CellNote, ColourScale, ColumnDef, ConditionalFormat, GridEngine, GridOptions, GridRow, NaturalLanguageFilterHook } from '@cobalt-grid/core';
+import type { CellMerge, CellNote, ColourScale, ColumnDef, ConditionalFormat, GridEngine, GridOptions, GridRow, NaturalLanguageFilterHook, ColumnFilter, QuickSearchOptions } from '@cobalt-grid/core';
 import type { ChatOptions } from '@cobalt-grid/core/internal/lazy';
 import type { AlignedGridLike } from '@cobalt-grid/dom/view-modes';
 import type { MenuEntry } from '../extras-types.js';
@@ -15,6 +15,61 @@ export interface PartApi<T extends Record<string, unknown> = Record<string, unkn
 
 /** Text, a node, or nothing */
 export type PopupContent = string | Node | null | undefined;
+
+/**
+ * A function that draws content of your own into the grid. `el` is the same element each call and keeps what is in it, so a call may
+ * update it in place. Return text or a node to place in `el` (a node placed before is replaced only by a different one), or nothing
+ * when you filled `el` yourself. A function you return runs before the next call and when the content is let go.
+ */
+export type SlotFn<P> = (params: P, el: HTMLElement) => string | Node | null | void | (() => void);
+
+/** What `renderFloatingFilter` is given for the filter box of one column. */
+export interface ElementFloatingFilterRenderParams<T extends Record<string, unknown> = Record<string, unknown>> {
+  column: ColumnDef<T>;
+  colIndex: number;
+  /** The filter on this column when it is one condition, else `undefined` */
+  filter: ColumnFilter | undefined;
+  /** Every filter on this column */
+  filters: ColumnFilter[];
+  /** Sets the filter of this column. `null` clears it. */
+  setFilter: (filter: ColumnFilter | null) => void;
+  api: PartApi<T>;
+  /** The box the grid draws, or null when the column has no filter. Return it, or put it in your own content, to keep it. */
+  defaultNode: Node | null;
+}
+
+/** What `renderFindBar` is given. The find stays the grid's: this is how to drive it from your own bar. */
+export interface ElementFindBarParams<T extends Record<string, unknown> = Record<string, unknown>> {
+  query: string;
+  /** Sets the text to find. The search runs as it changes. */
+  onQuery: (text: string) => void;
+  /** Matches found so far */
+  count: number;
+  /** The current match, from 0, or -1 */
+  index: number;
+  /** False while the search is still running */
+  done: boolean;
+  /** True when more matches were found than `cap` */
+  capped: boolean;
+  cap: number;
+  onNext: () => void;
+  onPrev: () => void;
+  /** Closes the find and clears its marks */
+  onClose: () => void;
+  /** Goes up each time Ctrl+F is pressed, to put the cursor back in your box */
+  focusTick: number;
+  api: PartApi<T>;
+  /** The bar the grid draws. Return it, or put it in your own content, to keep it. */
+  defaultNode: Node;
+}
+
+/** Detail of `cobalt-pinned-area-change`. */
+export interface PinnedAreaChangeDetail {
+  side: 'left' | 'right';
+  /** Pixels, or null while the width is left to `pinnedMaxWidth` */
+  width: number | null;
+  collapsed: boolean;
+}
 
 /** The buttons, text and content of the bar above the toolbar. */
 export interface ElementTitleBar<T extends Record<string, unknown> = Record<string, unknown>> {
@@ -117,6 +172,14 @@ export interface PartProps<T extends Record<string, unknown> = Record<string, un
   renderFocusOutline: ((params: ElementFocusOutlineParams<T>) => Node | string | null | undefined) | undefined;
   /** The charts made from models. Set it, and it follows the charts users and the methods make. */
   chartModels: ChartModel[] | undefined;
+  /** Replaces the filter box of every column in the floating filter row. */
+  renderFloatingFilter: SlotFn<ElementFloatingFilterRenderParams<T>> | undefined;
+  /** Holds each pinned area to a width, in pixels: one number for both, or one for each. Its columns scroll inside the area. */
+  pinnedMaxWidth: number | { left?: number; right?: number } | undefined;
+  /** Replaces the find bar. Runs each time the find changes while the bar is open. */
+  renderFindBar: SlotFn<ElementFindBarParams<T>> | undefined;
+  /** How quick search reads its text: any word, phrases, exclusions, chosen columns, ranking and fuzzy matching. */
+  searchOptions: QuickSearchOptions | undefined;
   /** Shows each row as a card, in place of the table, when the grid is narrower than 600 pixels. `true` takes the defaults, or give the breakpoint, the fields and the look. */
   cardView: boolean | ElementCardView<T> | undefined;
   /** Other grids that scroll sideways and change columns with this one. Give each grid the others. */
@@ -143,6 +206,16 @@ export interface PartMethods {
   openChartBuilder(id?: string): Promise<void>;
   /** Shows the records behind a pivot cell in a table where editable cells can be changed. */
   showPivotRecords(records: GridRow[], title?: string): Promise<void>;
+  /** Sets the width of a pinned area, or collapses it, as its handle does. Raises `cobalt-pinned-area-change`. */
+  setPinnedArea(side: 'left' | 'right', change: { width?: number | null; collapsed?: boolean }): Promise<void>;
+  /** Opens the find bar and searches the text cells show. Needs `enable-find`. Resolves with the number of matching cells. */
+  find(text: string): Promise<number>;
+  /** Moves to the next match, wrapping round. */
+  findNext(): Promise<void>;
+  /** Moves to the previous match, wrapping round. */
+  findPrevious(): Promise<void>;
+  /** Closes the find bar and clears the marks. */
+  closeFind(): Promise<void>;
   /** Opens the chat panel. Its conversation is kept while it is closed. */
   openChat(): Promise<void>;
   /** Closes the chat panel. */
@@ -175,6 +248,10 @@ export interface PartAttrs {
   pivotTreeMap?: boolean;
   /** Adds Show records to the cell menu while the pivot is on. It raises `cobalt-pivot-drill-down` and opens the records. */
   pivotDrillDown?: boolean;
+  /** Lets the user drag the inner edge of a pinned area to set its width, double click it to collapse it, and use the arrow keys on it. */
+  resizablePinnedAreas?: boolean;
+  /** Ctrl or Cmd+F opens a find bar over the grid, and `find` works. It marks matches and hides no rows. */
+  enableFind?: boolean;
   /** The page scrolls the grid, not the grid itself. The grid is as tall as its rows, the header stays under the top of the window, and only the rows in the window are drawn. `height` is ignored. */
   pageScroll?: boolean;
   /** A write to a row's data refreshes the row. See the grid option `trackDataMutations`. */

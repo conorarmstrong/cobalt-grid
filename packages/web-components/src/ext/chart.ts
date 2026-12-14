@@ -156,7 +156,10 @@ const part: ElementPart = {
       const id = model.id as string;
       let sel = selections.get(id);
       const active = sel !== undefined && s.filters.some((f) => f.colKey === sel!.colKey && f.operator === 'equals' && f.value === sel!.value);
-      if (sel && !active) selections.delete(id), (sel = undefined);
+      if (sel && !active) {
+        selections.delete(id);
+        sel = undefined;
+      }
       const own = sel !== undefined;
       const rows: GridRow<Data>[] = sel
         ? applyFilters(s.hiddenRowIds.size > 0 ? s.rawRows.filter((r) => !s.hiddenRowIds.has(r.id)) : s.rawRows, s.columns, s.filters.filter((f) => !(f.colKey === sel!.colKey && f.operator === 'equals' && f.value === sel!.value)), s.compoundFilter, s.quickSearch)

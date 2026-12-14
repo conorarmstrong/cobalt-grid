@@ -17,3 +17,11 @@ export function extrasNeeded<T>(s: GridState<T>, host: Element): boolean {
     return c.copyButton || c.longText || c.renameable || c.headerCheckAll || c.headerTooltipRenderer || c.autoHeight || c.responsive;
   });
 }
+
+/** A column has content from the app for its header cell or its floating filter, which a part draws. See `ext/header-slots.ts`. */
+export function slotsNeeded<T>(s: GridState<T>): boolean {
+  return s.visibleColumns.some((col) => {
+    const c = col as ElementColumn<T>;
+    return c.headerIcon || c.headerButtons?.length || c.headerRenderer || c.floatingFilterComponent;
+  });
+}

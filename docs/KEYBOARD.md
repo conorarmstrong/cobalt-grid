@@ -1,6 +1,6 @@
 # Keyboard and mouse
 
-This page lists every key and pointer action in the React grid, taken from the key handler and the pointer handlers in the source, and then the accessibility attributes it sets. The custom element has the cell navigation and the header navigation, the resize and move keys, and header-click sorting and double-click editing. It also has copy, cut, paste, Delete, undo and redo, Ctrl+D, Space on a row, the Menu key and Shift+F10. See [Not in the element](API.md#not-in-the-element).
+This page lists every key and pointer action in the React grid, taken from the key handler and the pointer handlers in the source, and then the accessibility attributes it sets. The custom element has the cell navigation and the header navigation, the resize and move keys, and header-click sorting and double-click editing. It also has copy, cut, paste, Delete, undo and redo, Ctrl+D, Space on a row, the Menu key, Shift+F10 and, with `enable-find`, Ctrl+F. See [Not in the element](API.md#not-in-the-element).
 
 On macOS, Cmd works wherever Ctrl is listed. The grid treats the two the same.
 
@@ -316,7 +316,7 @@ The subtotal rows of a pivot (`rowSubtotals`) are group rows, so Enter and Space
 
 ## Find
 
-With `enableFind`. See [Find](API.md#find).
+With `enableFind`. See [Find](API.md#find). The custom element has it with `enable-find`: see [Find in the element](API.md#find-in-the-element).
 
 | Key | Where | Action |
 | --- | --- | --- |

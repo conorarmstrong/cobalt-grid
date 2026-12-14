@@ -117,6 +117,22 @@ describe('@cobalt-grid/lit', () => {
     expect(seen).toEqual(['restored', '0', 'a/b']);
   });
 
+  it('types the header, find, search and pinned area options, methods and event on the element', async () => {
+    await defineCobaltGrid();
+    const grid = document.createElement('cobalt-grid');
+    document.body.append(grid);
+    const seen: string[] = [];
+    grid.addEventListener('cobalt-pinned-area-change', (e) => seen.push(`${e.detail.side}:${e.detail.width}`));
+    grid.pinnedMaxWidth = { left: 200 };
+    grid.searchOptions = { match: 'any' };
+    grid.renderFindBar = () => null;
+    grid.renderFloatingFilter = () => null;
+    expect(grid.pinnedMaxWidth).toEqual({ left: 200 });
+    for (const m of ['setPinnedArea', 'find', 'findNext', 'findPrevious', 'closeFind'] as const) expect(typeof grid[m], m).toBe('function');
+    grid.dispatchEvent(new CustomEvent('cobalt-pinned-area-change', { detail: { side: 'left', width: 100, collapsed: false } }));
+    expect(seen).toEqual(['left:100']);
+  });
+
   it('types the view modes, the chat, the property grid and their method and event on the element', async () => {
     await defineCobaltGrid();
     const grid = document.createElement('cobalt-grid');

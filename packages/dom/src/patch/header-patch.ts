@@ -2,6 +2,7 @@ import type { GridEngine, GridState } from '@cobalt-grid/core';
 import { createIcon, type HeaderIconName } from '../icons.js';
 import type {
   BandCellModel,
+  FilterCellModel,
   HeaderCell,
   HeaderCellModel,
   HeaderModel,
@@ -38,6 +39,8 @@ export interface CellRec<T> {
   text?: string;
   applied?: string;
   optionsOf?: unknown;
+  /** A decorator holds the cell's children, so the filter box writes what it drew here and not into the element */
+  held?: Node[];
 }
 
 interface RowRec<T> {
@@ -137,7 +140,7 @@ export class HeaderPatch<T> {
     const pinnedCells: Array<HeaderCell<T>> = [];
     const centerCells: Array<HeaderCell<T>> = [];
     const cellEl = (into: Array<HeaderCell<T>>) => (m: HeaderCell<T>): HTMLElement | null => {
-      if (m.slotted) {
+      if (m.slotted && !this.#env.slots?.decorate) {
         into.push(m);
         this.#slotted.set(m.attrs['data-cg-cell'] as string, m);
         return null;
@@ -213,6 +216,7 @@ export class HeaderPatch<T> {
   }
 
   #release(rec: CellRec<T>): void {
+    this.#env.slots?.decorate?.release?.(rec.el);
     this.#byEl.delete(rec.el);
   }
 
@@ -225,8 +229,17 @@ export class HeaderPatch<T> {
     syncStyle(rec.el, m.style, rec.style);
     if (m.type === 'header') this.#patchHeader(rec, m);
     else if (m.type === 'band') this.#patchBand(rec, m);
-    else if (m.type === 'filter') this.#env.features?.patchFilter(this.#env, rec, m);
+    else if (m.type === 'filter') this.#patchFilterCell(rec, m);
     else this.#patchUtil(rec, m);
+  }
+
+  /** A floating filter cell. A decorator may put its own content around the box the renderer draws, or in its place. */
+  #patchFilterCell(rec: CellRec<T>, m: FilterCellModel<T>): void {
+    const dec = this.#env.slots?.decorate;
+    if (!dec || !this.#env.features) return this.#env.features?.patchFilter(this.#env, rec, m);
+    rec.held = [];
+    this.#env.features.patchFilter(this.#env, rec, m);
+    syncChildren(rec.el, dec.filter(m, rec.el, rec.held) ?? rec.held);
   }
 
   // ---------- icons ----------
@@ -260,13 +273,18 @@ export class HeaderPatch<T> {
     // The check-all box of a boolean column
     const features = this.#env.features;
     if (m.checkAll && features) want.push(features.checkBox(this.#env, rec, m));
-
+    const dec = this.#env.slots?.decorate?.name(m, rec.el);
+    if (dec?.icon) want.push(dec.icon);
 
     const label = part('label', 'span', 'cg-header-label');
     const labelCls = `cg-header-label${col.wrapHeader ? ' cg-header-wrap' : ''}`;
     if (label.className !== labelCls) label.className = labelCls;
-    setText(label, m.text);
+    if (dec?.label) {
+      if (label.firstChild !== dec.label || label.childNodes.length !== 1) label.replaceChildren(dec.label);
+    } else if (label.firstElementChild) label.textContent = m.text;
+    else setText(label, m.text);
     want.push(label);
+    if (dec?.buttons) want.push(...dec.buttons);
 
     if (m.summary && features) {
       const s = features.summary(this.#env, rec, m);

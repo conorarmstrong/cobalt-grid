@@ -27,6 +27,8 @@ export default defineConfig({
       '@cobalt-grid/dom/header-static': pkg('dom/src/header-static.ts'),
       '@cobalt-grid/dom/late-all': pkg('dom/src/late-all.ts'),
       '@cobalt-grid/dom/late': pkg('dom/src/late.ts'),
+      '@cobalt-grid/dom/pinned-areas': pkg('dom/src/pinned-areas.ts'),
+      '@cobalt-grid/dom/find-controller': pkg('dom/src/find-controller.ts'),
       '@cobalt-grid/dom/layout-zones': pkg('dom/src/layout-zones.ts'),
       '@cobalt-grid/dom/body-css': pkg('dom/src/body-css.ts'),
       '@cobalt-grid/dom/feature-css': pkg('dom/src/feature-css.ts'),
