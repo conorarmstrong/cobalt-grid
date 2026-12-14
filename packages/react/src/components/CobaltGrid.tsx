@@ -2196,6 +2196,8 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
           scrollToCell(index, -1);
           return;
         }
+        // The shared body knows the sticky group rows that cover the rows under them
+        if (domViewRef.current) return domViewRef.current.scrollToCell(index, -1, 'start');
         const s = scaleRef.current;
         const offset = Math.max(0, engine.getVirtualizer().getRowOffset(index) - (index >= s.frozenCount ? s.frozenHeight : 0));
         el.scrollTop = s.scaled ? offset / s.scaleRatio : offset;

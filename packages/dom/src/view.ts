@@ -886,7 +886,7 @@ export function createGridView<T>(host: HTMLElement, input: GridViewInput<T>): G
   );
 
   // ---------- geometry for hit testing ----------
-  const geoCtx = (): GeoCtx<T> => ({ host, engine, geo, bound, boundFrozen, frozenCount, frozenHeight, bodyEl, rtl: rtl(), cellElOf });
+  const geoCtx = (): GeoCtx<T> => ({ host, engine, geo, bound, boundFrozen, frozenCount, frozenHeight, stickyOf: opts.stickyOf, bodyEl, rtl: rtl(), cellElOf });
 
   function cellElOf(rec: RowRec<T>, ci: number): HTMLElement | null {
     const own = rec.fast.get(ci) ?? rec.cells.get(`c${ci}`);
