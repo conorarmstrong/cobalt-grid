@@ -131,4 +131,6 @@ export const LATE_LOCALE = {
   cannotReadBigInt: 'Could not read this as a whole number. The text was kept.',
   cannotReadObject: 'Could not read this as JSON. The text was kept.',
   pasteRowsRefused: 'Nothing was pasted. The new rows could not be made: {reason}',
+  exportFetching: 'Fetching all rows from the server',
+  exportCutServer: 'The export stopped at {n} rows.',
 } as const;

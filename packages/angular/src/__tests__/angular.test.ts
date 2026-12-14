@@ -202,6 +202,12 @@ describe('@cobalt-grid/angular', () => {
     expect(host.mergeChanges).toHaveLength(1);
   });
 
+  it('passes the XLSX, server and pdf options of exportAs to the element', async () => {
+    const { host } = await mountHost();
+    await host.grid.exportAs('xlsx', { table: true, pageSetup: { orientation: 'landscape' as const }, protect: true, detailRows: () => [['x']], allFromServer: true, maxRows: 5, pdf: { title: 'T' } });
+    expect(host.beforeExport).toHaveBeenCalledWith(expect.objectContaining({ format: 'xlsx', options: expect.objectContaining({ table: true, protect: true, allFromServer: true, maxRows: 5, pdf: { title: 'T' } }) }));
+  });
+
   it('passes the selection tools to the element and reaches the highlight methods', async () => {
     TestBed.configureTestingModule({ providers: [provideZonelessChangeDetection()] });
     const fixture = TestBed.createComponent(ToolsHost);

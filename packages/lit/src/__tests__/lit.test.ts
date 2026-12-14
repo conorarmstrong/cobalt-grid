@@ -118,6 +118,17 @@ describe('@cobalt-grid/lit', () => {
     await vi.waitFor(() => expect(grid.shadowRoot!.querySelectorAll('.cg-mark-h').length).toBe(1));
   });
 
+  it('types the XLSX, server and pdf options of exportAs', async () => {
+    await defineCobaltGrid();
+    const target = document.createElement('div');
+    document.body.append(target);
+    const before = vi.fn(() => false);
+    render(html`<cobalt-grid .columns=${[{ key: 'name', title: 'Name' }]} .rows=${rows} .onBeforeExport=${before}></cobalt-grid>`, target);
+    const grid = target.querySelector('cobalt-grid')!;
+    await grid.exportAs('xlsx', { table: true, pageSetup: { orientation: 'landscape' as const }, protect: true, detailRows: () => [['x']], allFromServer: true, maxRows: 5, pdf: { title: 'T' } });
+    expect(before).toHaveBeenCalledWith(expect.objectContaining({ format: 'xlsx', options: expect.objectContaining({ table: true, protect: true, allFromServer: true, maxRows: 5, pdf: { title: 'T' } }) }));
+  });
+
   it('types hideHeader and nonce on the element', async () => {
     await defineCobaltGrid();
     const target = document.createElement('div');

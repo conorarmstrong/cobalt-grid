@@ -123,6 +123,15 @@ describe('@cobalt-grid/preact', () => {
     expect(onNotes).toHaveBeenCalledWith({ n: 1 });
   });
 
+  it('passes the XLSX, server and pdf options of exportAs to the element', async () => {
+    const gridRef = createRef<CobaltGridHandle>();
+    const before = vi.fn(() => false);
+    put({ columns, rows, gridRef, onBeforeExport: before });
+    await ready();
+    await gridRef.current!.exportAs('xlsx', { table: true, pageSetup: { orientation: 'landscape' as const }, protect: true, detailRows: () => [['x']], allFromServer: true, maxRows: 5, pdf: { title: 'T' } });
+    expect(before).toHaveBeenCalledWith(expect.objectContaining({ format: 'xlsx', options: expect.objectContaining({ table: true, protect: true, allFromServer: true, maxRows: 5, pdf: { title: 'T' } }) }));
+  });
+
   it('passes the selection tools to the element and reaches the highlight methods', async () => {
     const rangeHighlights = [{ id: 'a', range: { start: { rowIndex: 0, colIndex: 0 }, end: { rowIndex: 1, colIndex: 0 } }, color: 'red' }];
     const gridRef = createRef<CobaltGridHandle>();

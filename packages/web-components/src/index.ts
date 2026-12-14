@@ -47,7 +47,7 @@ import type { ContextMenuParams, ExportFormat, ExtrasHost, MenuEntry } from './e
 import type { Extras } from './extras.js';
 import type { RowExtras } from './row-extras.js';
 import type { RowExtrasHost, RowOptions } from './row-options.js';
-import type { ElementExportEvent, ElementExportFormat, ElementExportShape, ExportMoreHost, ExportSelect } from './export-more.js';
+import type { ElementExportEvent, ElementExportFormat, ElementExportOptions, ElementExportShape, ExportMoreHost, ExportSelect } from './export-more.js';
 import { cellFeaturesPart, columnExtrasPart, editingPart, exportMorePart, extrasPart, gesturesPart, headerPart, menuPart, pagerPart, rowExtrasPart, rowFeaturesPart, selectionPart, themesPart, toolsPart, lazyPart } from './parts.js';
 import { cellsNeeded, rowsNeeded } from './feature-needs.js';
 import { PART_ATTRS, PART_METHODS, PART_PROPS } from './ext/triggers.js';
@@ -105,7 +105,7 @@ export interface CellLocation {
   rowIndex: number;
   colIndex: number;
 }
-export type { ElementExportEvent, ElementExportFormat, ElementExportShape, ExportSelect } from './export-more.js';
+export type { ElementExportEvent, ElementExportFormat, ElementExportOptions, ElementExportShape, ElementServerExport, ElementXlsxOptions, ExportSelect } from './export-more.js';
 export type { GridImportOptions, GridImportResult, ImportFormat, ImportedWorkbook } from '@cobalt-grid/core/internal/import-file';
 export type { SwipeAction, SwipeActions, SwipeActionParams } from '@cobalt-grid/dom/touch';
 export type { CellRendererParams, ElementColumn, DetailRenderer } from './renderers.js';
@@ -858,7 +858,7 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
 
   /** Runs `fn` with the module of the exports and the file import, which loads the first time. Rejects if it cannot. */
   #more<R>(fn: (m: NonNullable<ReturnType<typeof exportMorePart.get>>, host: ExportMoreHost<T>) => R | Promise<R>): Promise<R> {
-    return exportMorePart.load().then((m) => fn(m!, { el: this, shaped: (f, o) => this.#shapedExport(f, o), notify: (text) => this.#notify(text) }));
+    return exportMorePart.load().then((m) => fn(m!, { el: this, shaped: (f, o, rows) => this.#shapedExport(f, o, rows), notify: (text) => this.#notify(text) }));
   }
 
   // The methods that call the module of the exports. They are made in one loop, so each costs a name and no code.
@@ -898,7 +898,7 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
   declare public exportInBackground: (options: Partial<BackgroundExportOptions> & { format: BackgroundExportOptions['format'] } & ElementExportShape<T>) => Promise<BackgroundExportResult>;
 
   /** Writes a file and downloads it, as an export button does, with `onBeforeExport` and `onAfterExport`. */
-  declare public exportAs: (format: ElementExportFormat, options?: ElementExportShape<T> & { filename?: string } & Record<string, unknown>) => Promise<void>;
+  declare public exportAs: (format: ElementExportFormat, options?: ElementExportOptions<T> & Record<string, unknown>) => Promise<void>;
 
   /** Opens the browser's print dialog for the rows and columns on show, as a plain table. */
   declare public print: (options?: ElementExportShape<T> & { title?: string }) => Promise<void>;
@@ -1129,9 +1129,9 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
   }
 
   /** `skipRow` runs before formulas become A1 text, so the references fit the rows in the file. `processCell` runs after. */
-  #shapedExport(format: ExportKind, shape: ExportShape<T> & ExportSelect): { rows: GridRow<T>[]; columns: ColumnDef<T>[] } {
+  #shapedExport(format: ExportKind, shape: ExportShape<T> & ExportSelect, base?: GridRow<T>[]): { rows: GridRow<T>[]; columns: ColumnDef<T>[] } {
     const columns = this.#exportColumns(shape.columns);
-    let rows = this.#exportBase(shape.rows);
+    let rows = base ?? this.#exportBase(shape.rows);
     if (shape.skipRow) rows = shapeExport(rows, columns, { skipRow: shape.skipRow }, format).rows;
     rows = this.#sheet.forExport(rows, columns);
     return shape.processCell ? shapeExport(rows, columns, { processCell: shape.processCell }, format) : { rows, columns };

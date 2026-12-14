@@ -382,6 +382,17 @@ describe('@cobalt-grid/vue v-model, props and events', () => {
     w.unmount();
   });
 
+  it('passes the XLSX, server and pdf options of exportAs to the element', async () => {
+    const handle = ref<CobaltGridHandle | null>(null);
+    const before = vi.fn(() => false);
+    const App = defineComponent({ setup: () => () => h(CobaltGrid, { ref: handle, columns, rows, onBeforeExport: before }) });
+    const w = mount(App, { attachTo: document.body });
+    await ready();
+    await handle.value!.exportAs('xlsx', { table: true, pageSetup: { orientation: 'landscape' as const }, protect: true, detailRows: () => [['x']], allFromServer: true, maxRows: 5, pdf: { title: 'T' } });
+    expect(before).toHaveBeenCalledWith(expect.objectContaining({ format: 'xlsx', options: expect.objectContaining({ table: true, protect: true, allFromServer: true, maxRows: 5, pdf: { title: 'T' } }) }));
+    w.unmount();
+  });
+
   it('passes the selection tools to the element and reaches the highlight methods', async () => {
     const rangeHighlights = [{ id: 'a', range: { start: { rowIndex: 0, colIndex: 0 }, end: { rowIndex: 1, colIndex: 0 } }, color: 'red' }];
     const w = mount(CobaltGrid, { props: { columns, rows, ...{ rangeHandle: true, copyOutline: true, pasteMode: 'insert' as const, pasteKey: 'name', pasteSkipBlanks: true, previewChanges: true, clipboardJson: true, bulkActions: true, rangeHighlights } }, attachTo: document.body });

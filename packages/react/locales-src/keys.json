@@ -774,7 +774,9 @@
       "cannotReadTime",
       "cannotReadBigInt",
       "cannotReadObject",
-      "pasteRowsRefused"
+      "pasteRowsRefused",
+      "exportFetching",
+      "exportCutServer"
     ],
     "overrides": {
       "exportCsv": "CSV",
