@@ -60,7 +60,9 @@ export function createLazyEnterpriseHook<T = Record<string, unknown>>(options: {
       return undefined;
     },
     // Rows filter the plain way until the part arrives, which `sortRows` has asked for
-    filterRows: (rows, state, options, refresh) => enterprisePart.get()?.filterWithWorker(rows, state, options, refresh),
+    filterRows: (...args) => (enterprisePart.get() ? take()?.filterRows?.(...args) : undefined),
+    // With the part loaded, the hook filters and sorts the rows it lays out, so they do not wait for the filter and sort part
+    handlesFilterSort: (state) => needed(state) && !!enterprisePart.get(),
     pending: (state) => needed(state) && !enterprisePart.get(),
     transformRows(rows, state, options, refresh) {
       if (!needed(state)) return rows;

@@ -270,6 +270,8 @@ export interface UseCobaltGridResult<T = Record<string, unknown>> {
 export interface UseCobaltGridOptions<T = Record<string, unknown>> extends GridOptions<T>, EditFlowOptions<T> {
   /** Use an engine you own, such as a workbook sheet's. The hook then leaves its lifetime to you. */
   engine?: GridEngine<T>;
+  /** For `CobaltGrid` hydrating server markup that was written without the part `'pipeline'`, which this page has. See `useServerParts`. */
+  holdPipeline?: boolean;
   /**
    * A formula sheet you own, such as a workbook sheet's. The hook then uses it and its
    * `FormulaEngine` instead of making its own, so other code reads the same bound formulas.
@@ -396,7 +398,7 @@ export function useCobaltGrid<T = Record<string, unknown>>(
         treeData: liveFunctions(options.treeData, () => latestOptions.current.treeData),
         masterDetail: liveFunctions(options.masterDetail, () => latestOptions.current.masterDetail),
       };
-      const eng = new GridEngine<T>(made);
+      const eng = new GridEngine<T>(made, options.holdPipeline);
       const enterprise = createLazyEnterpriseHook<T>({ labels: options.labels });
       enterpriseRef.current = enterprise;
       eng.registerPipelineHook(enterprise);
@@ -460,6 +462,7 @@ export function useCobaltGrid<T = Record<string, unknown>>(
   // Release the engine's subscriptions on unmount. `attach` undoes `destroy`, so the
   // setup, cleanup, setup sequence React StrictMode runs in development is safe.
   useEffect(() => {
+    engine.releasePipeline();
     engine.attach();
     return () => {
       if (ownsEngine) engine.destroy();

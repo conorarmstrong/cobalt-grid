@@ -140,7 +140,7 @@ type SortOptions<T> = Pick<GridOptions<T>, 'sortTypes' | 'postSort' | 'sortWorke
 export interface RowPipelineHook<T = Record<string, unknown>> {
   transformRows?: (rows: GridRow<T>[], state: GridState<T>, options?: SortOptions<T>, refresh?: () => void) => GridRow<T>[];
   /** Filters in a worker when `sortWorker.filter` is on. Gives nothing when the page should filter. */
-  filterRows?: (rows: GridRow<T>[], state: GridState<T>, options: SortOptions<T>, refresh: () => void) => GridRow<T>[] | undefined;
+  filterRows?: (rows: GridRow<T>[], state: GridState<T>, options: SortOptions<T>, refresh: () => void, searchCache?: QuickSearchCache) => GridRow<T>[] | undefined;
   /** Widens the rows a filter matched, as `treeData.filterMode` asks. Without a hook that has it, matches stay as they are. */
   treeFilter?: (all: GridRow<T>[], matched: GridRow<T>[], tree: TreeDataConfig<T>) => GridRow<T>[];
   transformColumns?: (columns: ColumnDef<T>[], state: GridState<T>) => ColumnDef<T>[];
@@ -152,6 +152,11 @@ export interface RowPipelineHook<T = Record<string, unknown>> {
   serverGrandTotal?: (values: Record<ColumnKey, unknown>, state: GridState<T>) => GridRow<T> | null;
   /** Sorts with named sort types, orders by search match and runs `postSort`. Gives nothing while its code loads. */
   sortRows?: (rows: GridRow<T>[], state: GridState<T>, options: SortOptions<T>, refresh: () => void) => GridRow<T>[] | undefined;
+  /**
+   * True when `filterRows` and `sortRows` of the hook do all the filtering and sorting for this state, with the hook's own code. The grid then
+   * does not wait for the filter and sort part. Such a hook gives rows from both, never nothing, whenever this is true.
+   */
+  handlesFilterSort?: (state: GridState<T>) => boolean;
   /** For a hook that loads its code later: calls `notify` when it has, and returns a way to stop. */
   onReady?: (notify: () => void) => () => void;
   /** True while the hook is waiting for its code, so the rows are not yet the ones to show */
@@ -386,7 +391,12 @@ export class GridEngine<T = Record<string, unknown>> {
   #undoListeners = new ListenerSet<HistoryEvent>();
   #redoListeners = new ListenerSet<HistoryEvent>();
 
-  constructor(options: GridOptions<T>) {
+  /**
+   * `holdPipeline` is for a page that hydrates server markup the server wrote without the filter and sort part, though it has loaded
+   * here. The first rows are then the pending ones, until `releasePipeline()` lays them out as they are.
+   */
+  constructor(options: GridOptions<T>, holdPipeline?: boolean) {
+    this.#holdPipeline = holdPipeline === true;
     this.#history = new HistoryManager(options.maxUndoHistory ?? 100, () => this.#emit());
     this.#txWait = options.asyncTransactionWaitMillis ?? 50;
     this.#defaultRowHeight = options.defaultRowHeight ?? 36;
@@ -1090,14 +1100,32 @@ export class GridEngine<T = Record<string, unknown>> {
 
   /** True while rows need the filter and sort code and it has not arrived. Such rows are pending: neither filtered nor sorted yet. */
   #pipelineWaiting(): boolean {
-    return !pipelinePart.get() && this.#needsPipeline();
+    return (!pipelinePart.get() || this.#holdPipeline) && this.#needsPipeline() && !this.#ownHook();
   }
 
+  /** The hook that filters and sorts this state with its own code, so the filter and sort part is not needed */
+  #ownHook(): RowPipelineHook<T> | undefined {
+    return this.#pipelineHooks.find((h) => h.handlesFilterSort?.(this.#state));
+  }
+
+  /** True when the filter and sort part laid out the rows now, which a page that hydrates their markup needs loaded too. */
+  public pipelineApplied(): boolean {
+    return this.#needsPipeline() && !this.#pipelineWaiting() && !this.#ownHook();
+  }
+
+  /** Lays the rows out as they are, when the constructor held the filter and sort part back. */
+  public releasePipeline(): void {
+    if (!this.#holdPipeline) return;
+    this.#holdPipeline = false;
+    this.recompute(true);
+  }
+
+  #holdPipeline: boolean;
   #pipelineAsked = false;
 
   /** Loads the filter and sort code once, and lays the rows out again when it has arrived. A failed load is tried again at the next change. */
   #askPipeline(): void {
-    if (this.#pipelineAsked) return;
+    if (this.#pipelineAsked || this.#holdPipeline) return;
     this.#pipelineAsked = true;
     this.#loadPart(
       () => pipelinePart.load(),
@@ -1111,13 +1139,15 @@ export class GridEngine<T = Record<string, unknown>> {
   /** The rows that pass the filters. They are all of them when no filter code has loaded, which is only so when none is asked for. */
   #applyFilters(rows: GridRow<T>[]): GridRow<T>[] {
     const s = this.#state;
-    return pipelinePart.get()?.applyFilters(rows, s.columns, s.filters, s.compoundFilter, s.quickSearch, this.#searchCache, s.filterOptions) ?? rows;
+    const part = pipelinePart.get();
+    return (part ? part.applyFilters(rows, s.columns, s.filters, s.compoundFilter, s.quickSearch, this.#searchCache, s.filterOptions) : this.#ownHook()?.filterRows?.(rows, s, this.#sortOptions, this.#refreshSort, this.#searchCache)) ?? rows;
   }
 
   /** The rows in the order of the sort model. Unsorted when no sort code has loaded, which is only so when there is no sort. */
   #sortPlain(rows: GridRow<T>[]): GridRow<T>[] {
     const s = this.#state;
-    return pipelinePart.get()?.sortRows(rows, s.columns, s.sortModel) ?? rows;
+    const part = pipelinePart.get();
+    return (part ? part.sortRows(rows, s.columns, s.sortModel) : this.#ownHook()?.sortRows?.(rows, s, this.#sortOptions, this.#refreshSort)) ?? rows;
   }
 
   public registerPipelineHook(hook: RowPipelineHook<T>): () => void {
@@ -1699,7 +1729,7 @@ export class GridEngine<T = Record<string, unknown>> {
       this.#syncSearchCache();
       const sourceRows = s.hiddenRowIds.size > 0 ? s.rawRows.filter((r) => !s.hiddenRowIds.has(r.id)) : s.rawRows;
       filtered =
-        this.#pipelineHooks.find((h) => h.filterRows)?.filterRows?.(sourceRows, s, this.#sortOptions, this.#refreshSort) ??
+        this.#pipelineHooks.find((h) => h.filterRows)?.filterRows?.(sourceRows, s, this.#sortOptions, this.#refreshSort, this.#searchCache) ??
         this.#applyFilters(sourceRows);
       if (treeFilter) filtered = treeFilter(sourceRows, filtered, t);
       c.fRaw = s.rawRows;
