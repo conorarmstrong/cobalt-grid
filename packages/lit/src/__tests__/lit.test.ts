@@ -100,49 +100,21 @@ describe('@cobalt-grid/lit', () => {
     expect(seen).toEqual(['null', '0']);
   });
 
-  it('takes the selection tools as properties and has the highlight methods', async () => {
+  it('types the view modes, the chat, the property grid and their method and event on the element', async () => {
     await defineCobaltGrid();
-    const target = document.createElement('div');
-    document.body.append(target);
-    const rangeHighlights = [{ id: 'a', range: { start: { rowIndex: 0, colIndex: 0 }, end: { rowIndex: 0, colIndex: 0 } }, color: 'red' }];
-    render(html`<cobalt-grid .columns=${[{ key: 'name', title: 'Name' }]} .rows=${rows} .rangeHighlights=${rangeHighlights} .rangeHandle=${true} .copyOutline=${true} .pasteMode=${'update' as const} .pasteKey=${'name'} .pasteSkipBlanks=${true} .previewChanges=${true} .clipboardJson=${true} .bulkActions=${true}></cobalt-grid>`, target);
-    const grid = target.querySelector('cobalt-grid')!;
-    expect(grid.rangeHighlights).toBe(rangeHighlights);
-    expect(grid.pasteMode).toBe('update');
-    expect(grid.bulkActions).toBe(true);
-    await vi.waitFor(() => expect(grid.shadowRoot!.querySelectorAll('.cg-mark-h').length).toBe(1));
-    await grid.addRangeHighlight({ id: 'b', range: { start: { rowIndex: 0, colIndex: 0 }, end: { rowIndex: 0, colIndex: 0 } }, color: 'blue' });
-    await vi.waitFor(() => expect(grid.shadowRoot!.querySelectorAll('.cg-mark-h').length).toBe(2));
-    await grid.removeRangeHighlight('b');
-    await grid.clearRangeHighlights();
-    await vi.waitFor(() => expect(grid.shadowRoot!.querySelectorAll('.cg-mark-h').length).toBe(1));
-  });
-
-  it('takes the formula, overlay and group header options as properties', async () => {
-    await defineCobaltGrid();
-    const target = document.createElement('div');
-    document.body.append(target);
-    const overlays: never[] = [];
-    const groupHeaders = { menu: true };
-    const validateFormula = () => undefined;
-    render(html`<cobalt-grid .columns=${[{ key: 'name', title: 'Name' }]} .rows=${rows} .namedRanges=${{ S: 'A1:A2' }} .validateFormula=${validateFormula} .formulaHelp=${true} .overlays=${overlays} .groupHeaders=${groupHeaders}></cobalt-grid>`, target);
-    const grid = target.querySelector('cobalt-grid')!;
-    expect(grid.namedRanges).toEqual({ S: 'A1:A2' });
-    expect(grid.validateFormula).toBe(validateFormula);
-    expect(grid.formulaHelp).toBe(true);
-    expect(grid.overlays).toBe(overlays);
-    expect(grid.groupHeaders).toBe(groupHeaders);
-  });
-
-  it('types the XLSX, server and pdf options of exportAs', async () => {
-    await defineCobaltGrid();
-    const target = document.createElement('div');
-    document.body.append(target);
-    const before = vi.fn(() => false);
-    render(html`<cobalt-grid .columns=${[{ key: 'name', title: 'Name' }]} .rows=${rows} .onBeforeExport=${before}></cobalt-grid>`, target);
-    const grid = target.querySelector('cobalt-grid')!;
-    await grid.exportAs('xlsx', { table: true, pageSetup: { orientation: 'landscape' as const }, protect: true, detailRows: () => [['x']], allFromServer: true, maxRows: 5, pdf: { title: 'T' } });
-    expect(before).toHaveBeenCalledWith(expect.objectContaining({ format: 'xlsx', options: expect.objectContaining({ table: true, protect: true, allFromServer: true, maxRows: 5, pdf: { title: 'T' } }) }));
+    const grid = document.createElement('cobalt-grid');
+    document.body.append(grid);
+    const seen: string[] = [];
+    grid.addEventListener('cobalt-property-change', (e) => seen.push(`${e.detail.key}=${String(e.detail.value)}`));
+    grid.cardView = { breakpoint: 500 };
+    grid.alignedGrids = [];
+    grid.chat = { onAsk: async () => ({}) };
+    grid.propertyGrid = { object: { a: 1 } };
+    expect(grid.cardView).toEqual({ breakpoint: 500 });
+    expect(typeof grid.openChat).toBe('function');
+    expect(typeof grid.closeChat).toBe('function');
+    grid.dispatchEvent(new CustomEvent('cobalt-property-change', { detail: { object: { a: 2 }, key: 'a', value: 2, previous: 1 } }));
+    expect(seen).toEqual(['a=2']);
   });
 
   it('types hideHeader and nonce on the element', async () => {
@@ -195,4 +167,49 @@ describe('@cobalt-grid/lit', () => {
     const src = readFileSync(path.resolve(__dirname, '../index.ts'), 'utf8');
     expect(src).not.toMatch(/^import\s+(\{[^}]*\}\s+from\s+)?['"]@cobalt-grid\/web-components['"]/m);
   });
+  it('takes the selection tools as properties and has the highlight methods', async () => {
+    await defineCobaltGrid();
+    const target = document.createElement('div');
+    document.body.append(target);
+    const rangeHighlights = [{ id: 'a', range: { start: { rowIndex: 0, colIndex: 0 }, end: { rowIndex: 0, colIndex: 0 } }, color: 'red' }];
+    render(html`<cobalt-grid .columns=${[{ key: 'name', title: 'Name' }]} .rows=${rows} .rangeHighlights=${rangeHighlights} .rangeHandle=${true} .copyOutline=${true} .pasteMode=${'update' as const} .pasteKey=${'name'} .pasteSkipBlanks=${true} .previewChanges=${true} .clipboardJson=${true} .bulkActions=${true}></cobalt-grid>`, target);
+    const grid = target.querySelector('cobalt-grid')!;
+    expect(grid.rangeHighlights).toBe(rangeHighlights);
+    expect(grid.pasteMode).toBe('update');
+    expect(grid.bulkActions).toBe(true);
+    await vi.waitFor(() => expect(grid.shadowRoot!.querySelectorAll('.cg-mark-h').length).toBe(1));
+    await grid.addRangeHighlight({ id: 'b', range: { start: { rowIndex: 0, colIndex: 0 }, end: { rowIndex: 0, colIndex: 0 } }, color: 'blue' });
+    await vi.waitFor(() => expect(grid.shadowRoot!.querySelectorAll('.cg-mark-h').length).toBe(2));
+    await grid.removeRangeHighlight('b');
+    await grid.clearRangeHighlights();
+    await vi.waitFor(() => expect(grid.shadowRoot!.querySelectorAll('.cg-mark-h').length).toBe(1));
+  });
+
+  it('takes the formula, overlay and group header options as properties', async () => {
+    await defineCobaltGrid();
+    const target = document.createElement('div');
+    document.body.append(target);
+    const overlays: never[] = [];
+    const groupHeaders = { menu: true };
+    const validateFormula = () => undefined;
+    render(html`<cobalt-grid .columns=${[{ key: 'name', title: 'Name' }]} .rows=${rows} .namedRanges=${{ S: 'A1:A2' }} .validateFormula=${validateFormula} .formulaHelp=${true} .overlays=${overlays} .groupHeaders=${groupHeaders}></cobalt-grid>`, target);
+    const grid = target.querySelector('cobalt-grid')!;
+    expect(grid.namedRanges).toEqual({ S: 'A1:A2' });
+    expect(grid.validateFormula).toBe(validateFormula);
+    expect(grid.formulaHelp).toBe(true);
+    expect(grid.overlays).toBe(overlays);
+    expect(grid.groupHeaders).toBe(groupHeaders);
+  });
+
+  it('types the XLSX, server and pdf options of exportAs', async () => {
+    await defineCobaltGrid();
+    const target = document.createElement('div');
+    document.body.append(target);
+    const before = vi.fn(() => false);
+    render(html`<cobalt-grid .columns=${[{ key: 'name', title: 'Name' }]} .rows=${rows} .onBeforeExport=${before}></cobalt-grid>`, target);
+    const grid = target.querySelector('cobalt-grid')!;
+    await grid.exportAs('xlsx', { table: true, pageSetup: { orientation: 'landscape' as const }, protect: true, detailRows: () => [['x']], allFromServer: true, maxRows: 5, pdf: { title: 'T' } });
+    expect(before).toHaveBeenCalledWith(expect.objectContaining({ format: 'xlsx', options: expect.objectContaining({ table: true, protect: true, allFromServer: true, maxRows: 5, pdf: { title: 'T' } }) }));
+  });
+
 });

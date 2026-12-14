@@ -41,6 +41,13 @@ export const PARTS: Record<string, PartDef> = {
     attrs: ['always-show-scrollbars', 'scroll-axis-lock', 'hide-focus-outline', 'state-marks', 'tab-behavior'],
     load: () => import('./display.js'),
   },
+  viewModes: {
+    props: ['cardView', 'alignedGrids'],
+    attrs: ['page-scroll', 'card-view'],
+    load: () => import('./view-modes.js'),
+  },
+  chat: { props: ['chat'], methods: ['openChat', 'closeChat'], load: () => import('./chat.js') },
+  propertyGrid: { props: ['propertyGrid'], events: ['cobalt-property-change'], load: () => import('./property-grid.js') },
   selection: {
     props: ['rangeHighlights', 'rangeHandle', 'copyOutline', 'pasteMode', 'pasteKey', 'pasteSkipBlanks', 'bulkActions', 'previewChanges', 'clipboardJson'],
     attrs: ['range-handle', 'copy-outline', 'preview-changes', 'clipboard-json', 'paste-skip-blanks', 'bulk-actions', 'paste-mode'],

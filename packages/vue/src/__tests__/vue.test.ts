@@ -382,6 +382,39 @@ describe('@cobalt-grid/vue v-model, props and events', () => {
     w.unmount();
   });
 
+  it('passes the view modes, the chat and the property grid to the element, and re-emits the property event', async () => {
+    const cardView = { breakpoint: 500 };
+    const chat = { onAsk: async () => ({}) };
+    const propertyGrid = { object: { a: 1 } };
+    const w = mount(CobaltGrid, { props: { columns, rows, cardView, chat, propertyGrid, pageScroll: true, trackDataMutations: true }, attachTo: document.body });
+    await ready();
+    const el = w.element as GridEl & Record<string, unknown>;
+    expect(el.cardView).toBe(cardView);
+    expect(el.chat).toBe(chat);
+    expect(el.propertyGrid).toBe(propertyGrid);
+    for (const a of ['page-scroll', 'track-data-mutations']) expect(el.hasAttribute(a), a).toBe(true);
+    expect(typeof (w.vm as unknown as CobaltGridHandle).openChat).toBe('function');
+    el.dispatchEvent(new CustomEvent('cobalt-property-change', { detail: { key: 'a' } }));
+    expect(w.emitted('cobalt-property-change')).toHaveLength(1);
+    w.unmount();
+  });
+
+  it('re-emits every event the element fires', async () => {
+    const w = mount(CobaltGrid, { props: { columns, rows }, attachTo: document.body });
+    await ready();
+    const el = w.element as GridEl;
+    const names = [
+      'cobalt-selection-change', 'cobalt-page-change', 'cobalt-column-change', 'cobalt-column-filter-change',
+      'cobalt-group-open', 'cobalt-group-close', 'cobalt-cell-click', 'cobalt-row-dblclick', 'cobalt-copy',
+      'cobalt-cut', 'cobalt-scroll', 'cobalt-load', 'cobalt-load-error', 'cobalt-menu-open', 'cobalt-menu-close', 'cobalt-column-renamed', 'cobalt-columns-edited', 'cobalt-column-drag-outside',
+      'cobalt-cut', 'cobalt-scroll', 'cobalt-load', 'cobalt-load-error', 'cobalt-menu-open', 'cobalt-menu-close', 'cobalt-refresh', 'cobalt-swipe-action',
+      'cobalt-cut', 'cobalt-scroll', 'cobalt-load', 'cobalt-load-error', 'cobalt-menu-open', 'cobalt-menu-close', 'cobalt-refresh', 'cobalt-swipe-action', 'cobalt-row-resized',
+      'cobalt-filter-opened', 'cobalt-filter-closed', 'cobalt-rows-moved', 'cobalt-rows-drag-end', 'cobalt-saved-filters-change',
+    ];
+    for (const name of names) el.dispatchEvent(new CustomEvent(name, { detail: { name } }));
+    for (const name of names) expect(w.emitted(name)!.at(-1), name).toEqual([{ name }]);
+    w.unmount();
+  });
   it('passes the formula, overlay and group header options to the element', async () => {
     const vals = { namedRanges: { S: 'A1:A2' }, validateFormula: () => undefined, overlays: [], groupHeaders: { menu: true } } as Record<string, unknown>;
     const w = mount(CobaltGrid, { props: { columns, rows, ...vals, formulaHelp: true }, attachTo: document.body });
@@ -419,20 +452,4 @@ describe('@cobalt-grid/vue v-model, props and events', () => {
     w.unmount();
   });
 
-  it('re-emits every event the element fires', async () => {
-    const w = mount(CobaltGrid, { props: { columns, rows }, attachTo: document.body });
-    await ready();
-    const el = w.element as GridEl;
-    const names = [
-      'cobalt-selection-change', 'cobalt-page-change', 'cobalt-column-change', 'cobalt-column-filter-change',
-      'cobalt-group-open', 'cobalt-group-close', 'cobalt-cell-click', 'cobalt-row-dblclick', 'cobalt-copy',
-      'cobalt-cut', 'cobalt-scroll', 'cobalt-load', 'cobalt-load-error', 'cobalt-menu-open', 'cobalt-menu-close', 'cobalt-column-renamed', 'cobalt-columns-edited', 'cobalt-column-drag-outside',
-      'cobalt-cut', 'cobalt-scroll', 'cobalt-load', 'cobalt-load-error', 'cobalt-menu-open', 'cobalt-menu-close', 'cobalt-refresh', 'cobalt-swipe-action',
-      'cobalt-cut', 'cobalt-scroll', 'cobalt-load', 'cobalt-load-error', 'cobalt-menu-open', 'cobalt-menu-close', 'cobalt-refresh', 'cobalt-swipe-action', 'cobalt-row-resized',
-      'cobalt-filter-opened', 'cobalt-filter-closed', 'cobalt-rows-moved', 'cobalt-rows-drag-end', 'cobalt-saved-filters-change',
-    ];
-    for (const name of names) el.dispatchEvent(new CustomEvent(name, { detail: { name } }));
-    for (const name of names) expect(w.emitted(name)!.at(-1), name).toEqual([{ name }]);
-    w.unmount();
-  });
 });

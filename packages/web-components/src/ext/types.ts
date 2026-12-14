@@ -1,5 +1,7 @@
 import type { CellMerge, CellNote, ColourScale, ColumnDef, ConditionalFormat, GridEngine, GridOptions, GridRow, NaturalLanguageFilterHook } from '@cobalt-grid/core';
 import type { PasteMode, RangeHighlight } from '@cobalt-grid/dom/selection-tools';
+import type { ChatOptions } from '@cobalt-grid/core/internal/lazy';
+import type { AlignedGridLike } from '@cobalt-grid/dom/view-modes';
 import type { MenuEntry } from '../extras-types.js';
 
 // The types of the properties the lazy parts add to the element. Types only, so none of this is in any bundle.
@@ -182,6 +184,14 @@ export interface PartProps<T extends Record<string, unknown> = Record<string, un
   groupHeaders: ElementGroupHeaders | undefined;
   /** Copy and cut put a JSON array of records on the clipboard, and paste reads one. */
   clipboardJson: boolean | undefined;
+  /** Shows each row as a card, in place of the table, when the grid is narrower than 600 pixels. `true` takes the defaults, or give the breakpoint, the fields and the look. */
+  cardView: boolean | ElementCardView<T> | undefined;
+  /** Other grids that scroll sideways and change columns with this one. Give each grid the others. */
+  alignedGrids: ReadonlyArray<ElementAlignedGrid | null | undefined> | undefined;
+  /** A chat that drives the grid through your own model, in a panel the toolbar opens. */
+  chat: ChatOptions | undefined;
+  /** Shows one object as rows of names and values, with an editor for each value by its type. Replaces the rows and columns. */
+  propertyGrid: ElementPropertyGrid | undefined;
 }
 
 /** The methods the lazy parts of the element add. Each loads its part first, so each returns a promise. */
@@ -196,6 +206,10 @@ export interface PartMethods {
   removeRangeHighlight(id: string): Promise<void>;
   /** Removes every highlight made with `addRangeHighlight`. */
   clearRangeHighlights(): Promise<void>;
+  /** Opens the chat panel. Its conversation is kept while it is closed. */
+  openChat(): Promise<void>;
+  /** Closes the chat panel. */
+  closeChat(): Promise<void>;
 }
 
 /** The properties of the lazy parts that are attributes of the element, as the wrappers take them: a flag is on when true. */
@@ -214,4 +228,95 @@ export interface PartAttrs {
   stateMarks?: boolean;
   /** What Tab does in the body: `'cells'` (default) moves to the next cell, `'leave'` moves focus on to the next control on the page. */
   tabBehavior?: 'cells' | 'leave';
+  /** The page scrolls the grid, not the grid itself. The grid is as tall as its rows, the header stays under the top of the window, and only the rows in the window are drawn. `height` is ignored. */
+  pageScroll?: boolean;
+  /** A write to a row's data refreshes the row. See the grid option `trackDataMutations`. */
+  trackDataMutations?: boolean;
+}
+
+// ==================== VIEW MODES, CHAT AND THE PROPERTY GRID ====================
+
+/** What `renderCard` is given for one row. */
+export interface ElementCardParams<T extends Record<string, unknown> = Record<string, unknown>> {
+  row: GridRow<T>;
+  rowIndex: number;
+  /** The text of the card's title cell, as the grid shows it */
+  title: string;
+  /** The other fields, as column and the text of its cell */
+  fields: Array<{ column: ColumnDef<T>; text: string }>;
+  selected: boolean;
+}
+
+/** Options of the card view, which shows each row as a card when the grid is narrow. */
+export interface ElementCardView<T extends Record<string, unknown> = Record<string, unknown>> {
+  /** The grid shows cards when it is narrower than this, in pixels. Default 600. */
+  breakpoint?: number;
+  /** The column whose text is the card's title. Default: the first shown column. */
+  titleColumn?: string;
+  /** The columns shown on a card, in order. Default: every shown column except the title. */
+  fields?: string[];
+  /** Draws the inside of a card in place of the title and fields. Fill `host`, or return text or a node. Return a function to clean up. The card keeps its own box, keys and selection. */
+  renderCard?: (params: ElementCardParams<T>, host: HTMLElement) => string | Node | null | void | (() => void);
+}
+
+/** A grid to keep in step with: another `<cobalt-grid>`, or anything with an engine and a horizontal scroll. */
+export type ElementAlignedGrid = (HTMLElement & { gridEngine: GridEngine<never> }) | AlignedGridLike;
+
+/** What kind of value a property holds, which picks its editor. */
+export type PropertyType = 'text' | 'number' | 'boolean' | 'select' | 'date' | 'color' | 'longText';
+
+/** One option of a `select` property. A plain value is its own label. */
+export type PropertyOption = string | number | { value: unknown; label: string };
+
+/** How one property shows and edits. */
+export interface PropertySpec {
+  /** The name shown. Default: the key, as `Max rows` for `maxRows`. */
+  label?: string;
+  /** Default: read from the value, so a number is `number` and a `true` is `boolean`. */
+  type?: PropertyType;
+  /** The group it sits in. Properties with none come first, under no heading. */
+  category?: string;
+  /** Shown as the hint of the name */
+  description?: string;
+  /** The choices of a `select` */
+  options?: PropertyOption[];
+  /** Limits and step of a `number` */
+  min?: number;
+  max?: number;
+  step?: number;
+  /** This property cannot be edited */
+  readOnly?: boolean;
+  /** The text shown for the value, in place of the built-in text */
+  format?: (value: unknown) => string;
+  /** Called with a value before it is saved. Return a message to refuse it, or nothing to accept it. */
+  validate?: (value: unknown) => string | null | undefined | void;
+}
+
+/** The properties to show, by key. A key with dots, as `size.width`, reaches into a nested object. The order is the order of the rows. */
+export type PropertySchema = Record<string, PropertySpec>;
+
+/** What the `propertyGrid` property holds. */
+export interface ElementPropertyGrid {
+  /** The object shown. It is not changed: an edit makes a copy, which `cobalt-property-change` carries. */
+  object: Record<string, unknown>;
+  /** The properties to show. Without it every key of `object` is shown, typed by its value. */
+  schema?: PropertySchema;
+  /** Nothing can be edited. The `read-only` attribute does the same. */
+  readOnly?: boolean;
+  /** The heads of the two columns. Default `Property` and `Value`, in the language of `localeText`. */
+  nameTitle?: string;
+  valueTitle?: string;
+  /** Categories that are closed. Set on first show and again when the list changes. The user can open and close them between. */
+  collapsedCategories?: string[];
+  /** The width of the name column. Default 220. */
+  nameWidth?: number;
+}
+
+/** Detail of `cobalt-property-change`. */
+export interface PropertyChangeDetail {
+  /** A copy of the object with the change made */
+  object: Record<string, unknown>;
+  key: string;
+  value: unknown;
+  previous: unknown;
 }

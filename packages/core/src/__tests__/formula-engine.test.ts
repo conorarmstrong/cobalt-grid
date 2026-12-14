@@ -76,6 +76,9 @@ describe('parser and operators', () => {
     expect(ev('=--3')).toBe(3);
     expect(ev('=-(2+3)')).toBe(-5);
     expect(ev('=+5')).toBe(5);
+    // Unary plus converts nothing, as in Excel (checked by hand): both of these are FALSE there too
+    expect(ev('=+"5"=5')).toBe(false);
+    expect(ev('=+TRUE=1')).toBe(false);
   });
   it('supports the percent postfix operator', () => {
     expect(ev('=50%')).toBe(0.5);

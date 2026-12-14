@@ -114,7 +114,8 @@ export type { CorePart };
 export type { PartAttrs, PartMethods, PartProps } from './ext/types.js';
 export type { ElementBulkAction, ElementBulkActionName, ElementGroupHeaderParams, ElementGroupHeaders, ElementOverlay, ElementOverlayAnchor, ElementValidateFormulaParams } from './ext/types.js';
 export type { PasteMode, RangeHighlight } from '@cobalt-grid/dom/selection-tools';
-export type { CellNotesChangeDetail, ElementEmptyAreaMenu, ElementFocusOutlineParams, ElementPopups, ElementTitleBar, MergeChangeDetail, PopupContent } from './ext/types.js';
+export type { CellNotesChangeDetail, ElementAlignedGrid, ElementCardParams, ElementCardView, ElementEmptyAreaMenu, ElementFocusOutlineParams, ElementPopups, ElementPropertyGrid, ElementTitleBar, MergeChangeDetail, PopupContent, PropertyChangeDetail, PropertyOption, PropertySchema, PropertySpec, PropertyType } from './ext/types.js';
+export type { ChatMessage, ChatOptions, ChatReply, ChatToolCall } from '@cobalt-grid/core/internal/lazy';
 
 /** A part of the element: those of core, and the themes other than obsidian, alpine and auto. */
 export type ElementPart = CorePart | 'themes';
@@ -171,7 +172,7 @@ const ElementBase = (typeof HTMLElement === 'undefined' ? class {} : HTMLElement
  */
 export class CobaltGridElement<T extends Record<string, unknown> = Record<string, unknown>> extends ElementBase {
   public static get observedAttributes(): string[] {
-    return ['theme', 'height', 'quick-search', 'pagination', 'page-size', 'editable', 'src', 'floating-filters', 'hide-header', 'row-height', 'locale', 'currency', 'dir', 'zoom', 'zoom-control', 'row-selection', 'formula-bar', 'export-menu', 'undo-buttons', 'context-menu', 'no-fill-handle', 'group-panel', 'pull-to-refresh', 'read-only', 'row-resize', 'undo-column-changes', 'highlight-hovered-column', 'auto-height', ...PART_ATTRS];
+    return ['theme', 'height', 'quick-search', 'pagination', 'page-size', 'editable', 'src', 'floating-filters', 'hide-header', 'row-height', 'locale', 'currency', 'dir', 'zoom', 'zoom-control', 'row-selection', 'formula-bar', 'export-menu', 'undo-buttons', 'context-menu', 'no-fill-handle', 'group-panel', 'pull-to-refresh', 'read-only', 'row-resize', 'undo-column-changes', 'highlight-hovered-column', 'auto-height', 'track-data-mutations', ...PART_ATTRS];
   }
 
   public get hideHeader(): boolean {
@@ -531,6 +532,7 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
     // Apply an attribute only when it changed, so runtime state is not reverted
     const readOnly = this.hasAttribute('read-only');
     if (readOnly !== this.#appliedReadOnly) this.engine.setReadOnly((this.#appliedReadOnly = readOnly));
+    this.engine.setTrackDataMutations(this.hasAttribute('track-data-mutations'));
     const qs = this.getAttribute('quick-search');
     if (qs !== this.#appliedQs) {
       this.#appliedQs = qs;
@@ -941,6 +943,12 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
   declare public addRangeHighlight: PartMethods['addRangeHighlight'];
   declare public removeRangeHighlight: PartMethods['removeRangeHighlight'];
   declare public clearRangeHighlights: PartMethods['clearRangeHighlights'];
+  declare public cardView: PartProps<T>['cardView'];
+  declare public alignedGrids: PartProps<T>['alignedGrids'];
+  declare public chat: PartProps<T>['chat'];
+  declare public propertyGrid: PartProps<T>['propertyGrid'];
+  declare public openChat: PartMethods['openChat'];
+  declare public closeChat: PartMethods['closeChat'];
 
   /** The selected range as tab-separated text, as Copy puts it on the clipboard. Empty when nothing is selected. */
   public copySelection(includeHeaders = false): string {

@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>cobalt-grid view modes, chat and property grid</title>
+    <style>
+      body { margin: 0; padding: 16px; font-family: system-ui, sans-serif; background: #fff; }
+      cobalt-grid { display: block; }
+      #narrow { width: 360px; }
+      #a, #b { width: 600px; }
+      .above { height: 120px; }
+    </style>
+  </head>
+  <body>
+    <div id="spot"></div>
+
+    <script type="module">
+      import './cobalt-grid.bundle.js';
+
+      const params = new URLSearchParams(location.search);
+      const mode = params.get('mode');
+      const rows = Array.from({ length: 300 }, (_, i) => ({ id: i + 1, name: `name ${i}`, team: i % 2 ? 'North' : 'South', qty: i }));
+      const columns = [
+        { key: 'name', title: 'Name', width: 400 },
+        { key: 'team', title: 'Team', width: 400 },
+        { key: 'qty', title: 'Qty', dataType: 'number', width: 400 },
+      ];
+      const make = (id, attrs = {}) => {
+        const grid = document.createElement('cobalt-grid');
+        grid.id = id;
+        for (const [k, v] of Object.entries(attrs)) grid.setAttribute(k, v);
+        document.getElementById('spot').append(grid);
+        grid.columns = columns;
+        grid.rows = rows;
+        return grid;
+      };
+
+      if (mode === 'page') {
+        const above = document.createElement('div');
+        above.className = 'above';
+        above.textContent = 'Above the grid';
+        document.getElementById('spot').append(above);
+        window.grid = make('grid', { 'page-scroll': '', 'row-height': '30' });
+        const below = document.createElement('div');
+        below.style.height = '300px';
+        document.getElementById('spot').append(below);
+      } else if (mode === 'cards') {
+        const grid = make('narrow', { height: '420px', 'row-selection': '' });
+        grid.cardView = true;
+        window.grid = grid;
+      } else if (mode === 'aligned') {
+        const a = make('a', { height: '200px' });
+        const b = make('b', { height: '200px' });
+        a.alignedGrids = [b];
+        b.alignedGrids = [a];
+        window.grid = a;
+        window.other = b;
+      } else if (mode === 'chat') {
+        window.asked = [];
+        const grid = make('grid', { height: '420px', editable: '' });
+        let round = 0;
+        grid.chat = {
+          onAsk: async (messages) => {
+            window.asked.push(messages.map((m) => m.role));
+            round++;
+            if (round % 2 === 1) return { toolCalls: [{ name: 'filter', arguments: { filters: [{ colKey: 'team', operator: 'equals', value: 'North' }] } }] };
+            return { content: 'Showing the North team.' };
+          },
+        };
+        window.grid = grid;
+      } else if (mode === 'props') {
+        const grid = document.createElement('cobalt-grid');
+        grid.id = 'grid';
+        grid.setAttribute('height', '360px');
+        document.getElementById('spot').append(grid);
+        window.changes = [];
+        grid.addEventListener('cobalt-property-change', (e) => window.changes.push(e.detail));
+        grid.propertyGrid = {
+          object: { title: 'Report', pages: 12, public: false, kind: 'draft', size: { width: 4 } },
+          schema: {
+            title: { category: 'General' },
+            pages: { category: 'General', min: 1, max: 99 },
+            public: { category: 'Access' },
+            kind: { category: 'Access', options: ['draft', { value: 'final', label: 'Final copy' }] },
+            'size.width': { label: 'Width', category: 'Look' },
+          },
+        };
+        window.grid = grid;
+      }
+      window.__ready = true;
+    </script>
+  </body>
+</html>

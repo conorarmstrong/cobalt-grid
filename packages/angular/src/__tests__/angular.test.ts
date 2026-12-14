@@ -109,6 +109,21 @@ class HostComponent {
 }
 
 @Component({
+  standalone: true,
+  imports: [CobaltGridComponent],
+  template: `<cobalt-grid-ng [columns]="columns" [rows]="rows" [cardView]="cards" [chat]="chatOptions" [propertyGrid]="props" pageScroll trackDataMutations (cobaltPropertyChange)="propChanges.push($event)" />`,
+})
+class ModesHost {
+  columns = [{ key: 'name', title: 'Name', width: 120 }];
+  rows = [{ id: 1, name: 'Widgets' }];
+  cards = { breakpoint: 500 };
+  chatOptions = { onAsk: async () => ({}) };
+  props = { object: { a: 1 } };
+  propChanges: unknown[] = [];
+  @ViewChild(CobaltGridComponent) grid!: CobaltGridComponent;
+}
+
+@Component({
   selector: 'tools-host',
   standalone: true,
   imports: [CobaltGridComponent],
@@ -211,35 +226,24 @@ describe('@cobalt-grid/angular', () => {
     expect(host.mergeChanges).toHaveLength(1);
   });
 
-  it('passes the XLSX, server and pdf options of exportAs to the element', async () => {
-    const { host } = await mountHost();
-    await host.grid.exportAs('xlsx', { table: true, pageSetup: { orientation: 'landscape' as const }, protect: true, detailRows: () => [['x']], allFromServer: true, maxRows: 5, pdf: { title: 'T' } });
-    expect(host.beforeExport).toHaveBeenCalledWith(expect.objectContaining({ format: 'xlsx', options: expect.objectContaining({ table: true, protect: true, allFromServer: true, maxRows: 5, pdf: { title: 'T' } }) }));
-  });
-
-  it('passes the selection tools to the element and reaches the highlight methods', async () => {
+  it('passes the view modes, the chat and the property grid, and emits the property event', async () => {
     TestBed.configureTestingModule({ providers: [provideZonelessChangeDetection()] });
-    const fixture = TestBed.createComponent(ToolsHost);
+    const fixture = TestBed.createComponent(ModesHost);
     document.body.append(fixture.nativeElement);
     fixture.detectChanges();
     await customElements.whenDefined('cobalt-grid');
     await new Promise((r) => setTimeout(r, 40));
     fixture.detectChanges();
-    const el = fixture.nativeElement.querySelector('cobalt-grid') as GridEl & Record<string, unknown>;
     const host = fixture.componentInstance;
-    for (const [k, v] of Object.entries({ rangeHandle: true, copyOutline: true, pasteMode: 'insert', pasteKey: 'name', pasteSkipBlanks: true, previewChanges: true, clipboardJson: true, bulkActions: true })) expect(el[k], k).toBe(v);
-    expect(el.rangeHighlights).toBe(host.highlights);
-    expect(el.namedRanges).toBe(host.names);
-    expect(el.validateFormula).toBe(host.check);
-    expect(el.formulaHelp).toBe(true);
-    expect(el.overlays).toBe(host.overlays);
-    expect(el.groupHeaders).toBe(host.groupHeaders);
-    await vi.waitFor(() => expect(el.shadowRoot!.querySelectorAll('.cg-mark-h').length).toBe(2));
-    await host.grid.addRangeHighlight({ id: 'b', range: { start: { rowIndex: 0, colIndex: 1 }, end: { rowIndex: 0, colIndex: 1 } }, color: 'blue' });
-    await vi.waitFor(() => expect(el.shadowRoot!.querySelectorAll('.cg-mark-h').length).toBe(3));
-    await host.grid.removeRangeHighlight('b');
-    await vi.waitFor(() => expect(el.shadowRoot!.querySelectorAll('.cg-mark-h').length).toBe(2));
-    await host.grid.clearRangeHighlights();
+    const el = fixture.nativeElement.querySelector('cobalt-grid') as GridEl;
+    const e = el as unknown as Record<string, unknown>;
+    expect(e.cardView).toBe(host.cards);
+    expect(e.chat).toBe(host.chatOptions);
+    expect(e.propertyGrid).toBe(host.props);
+    for (const a of ['page-scroll', 'track-data-mutations']) expect(el.hasAttribute(a), a).toBe(true);
+    expect(typeof host.grid.openChat).toBe('function');
+    el.dispatchEvent(new CustomEvent('cobalt-property-change', { detail: { key: 'a' } }));
+    expect(host.propChanges).toHaveLength(1);
   });
 
   it('passes the column options and the rename event', async () => {
@@ -367,4 +371,35 @@ describe('@cobalt-grid/angular', () => {
     const src = readFileSync(path.resolve(__dirname, '../component.ts'), 'utf8');
     expect(src).not.toMatch(/^import\s+(\{[^}]*\}\s+from\s+)?['"]@cobalt-grid\/web-components['"]/m);
   });
+  it('passes the XLSX, server and pdf options of exportAs to the element', async () => {
+    const { host } = await mountHost();
+    await host.grid.exportAs('xlsx', { table: true, pageSetup: { orientation: 'landscape' as const }, protect: true, detailRows: () => [['x']], allFromServer: true, maxRows: 5, pdf: { title: 'T' } });
+    expect(host.beforeExport).toHaveBeenCalledWith(expect.objectContaining({ format: 'xlsx', options: expect.objectContaining({ table: true, protect: true, allFromServer: true, maxRows: 5, pdf: { title: 'T' } }) }));
+  });
+
+  it('passes the selection tools to the element and reaches the highlight methods', async () => {
+    TestBed.configureTestingModule({ providers: [provideZonelessChangeDetection()] });
+    const fixture = TestBed.createComponent(ToolsHost);
+    document.body.append(fixture.nativeElement);
+    fixture.detectChanges();
+    await customElements.whenDefined('cobalt-grid');
+    await new Promise((r) => setTimeout(r, 40));
+    fixture.detectChanges();
+    const el = fixture.nativeElement.querySelector('cobalt-grid') as GridEl & Record<string, unknown>;
+    const host = fixture.componentInstance;
+    for (const [k, v] of Object.entries({ rangeHandle: true, copyOutline: true, pasteMode: 'insert', pasteKey: 'name', pasteSkipBlanks: true, previewChanges: true, clipboardJson: true, bulkActions: true })) expect(el[k], k).toBe(v);
+    expect(el.rangeHighlights).toBe(host.highlights);
+    expect(el.namedRanges).toBe(host.names);
+    expect(el.validateFormula).toBe(host.check);
+    expect(el.formulaHelp).toBe(true);
+    expect(el.overlays).toBe(host.overlays);
+    expect(el.groupHeaders).toBe(host.groupHeaders);
+    await vi.waitFor(() => expect(el.shadowRoot!.querySelectorAll('.cg-mark-h').length).toBe(2));
+    await host.grid.addRangeHighlight({ id: 'b', range: { start: { rowIndex: 0, colIndex: 1 }, end: { rowIndex: 0, colIndex: 1 } }, color: 'blue' });
+    await vi.waitFor(() => expect(el.shadowRoot!.querySelectorAll('.cg-mark-h').length).toBe(3));
+    await host.grid.removeRangeHighlight('b');
+    await vi.waitFor(() => expect(el.shadowRoot!.querySelectorAll('.cg-mark-h').length).toBe(2));
+    await host.grid.clearRangeHighlights();
+  });
+
 });

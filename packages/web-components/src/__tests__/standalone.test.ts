@@ -21,6 +21,7 @@ describe('standalone build', () => {
         '@cobalt-grid/core/internal/lazy': path.resolve(path.dirname(core), 'internal/lazy.ts'),
         '@cobalt-grid/core/internal/filter-compound': path.resolve(path.dirname(core), 'internal/filter-compound.ts'),
         '@cobalt-grid/core/internal/filter-expression': path.resolve(path.dirname(core), 'internal/filter-expression.ts'),
+        '@cobalt-grid/core/internal/formula-edit': path.resolve(path.dirname(core), 'internal/formula-edit.ts'),
         '@cobalt-grid/core/internal': path.resolve(path.dirname(core), 'internal.ts'),
         '@cobalt-grid/core': core,
       },
