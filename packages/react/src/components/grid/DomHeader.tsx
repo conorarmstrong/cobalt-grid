@@ -68,9 +68,10 @@ export function modelInput<T>(p: HeaderProps<T>, store: HeaderSlotStore<T>) {
   };
 }
 
-const BOX_PREFIX: Record<string, string> = { contains: '', equals: '=', notEquals: '!=', gt: '>', gte: '>=', lt: '<', lte: '<=' };
-/** The filter as the floating box writes it, for the plain operators. The live header writes the rest, and the text of a percent column. */
-const boxText = (f: ColumnFilter | undefined): string => (f && f.operator in BOX_PREFIX ? BOX_PREFIX[f.operator] + (f.value ?? '') : '');
+const BOX_PREFIX: Record<string, string> = { contains: '', equals: '=', notEquals: '!=', notContains: '!', startsWith: '^', gt: '>', gte: '>=', lt: '<', lte: '<=', endsWith: '', between: '' };
+/** The filter as the floating box writes it. Only the text of a percent column and of a column's own operators waits for the live header. */
+const boxText = (f: ColumnFilter | undefined): string =>
+  f && f.operator in BOX_PREFIX ? BOX_PREFIX[f.operator] + (f.value ?? '') + (f.operator === 'endsWith' ? '$' : f.operator === 'between' ? `..${f.valueTo ?? ''}` : '') : '';
 
 /** The static header's row of floating filters: the box each filterable column has, with the filter it holds. The slots and the box's own editing come with the live header. */
 function placeholderFilterRow<T>(input: HeaderModelInput<T>): HeaderRowModel<T> {
@@ -79,9 +80,11 @@ function placeholderFilterRow<T>(input: HeaderModelInput<T>): HeaderRowModel<T> 
     const col = layout.columns[ci] as HeaderColumn<T>;
     const { style, cls } = zoneOf(layout, ci);
     const filterable = col.filterable !== false && col.dataType !== 'sparkline';
-    const filter = input.state.filters.find((f) => f.colKey === col.key);
-    // The box the live header picks, but for a column with several filters. That one is a read-only box there.
-    const mode = !filterable ? 'none' : col.options && (col.dataType === 'badge' || col.dataType === 'select') ? 'select' : 'input';
+    const filters = input.state.filters.filter((f) => f.colKey === col.key);
+    const filter = filters[0];
+    // The box the live header picks. Several filters or conditions are a read-only box there.
+    const locked = filters.length > 1 || filter?.extraConditions?.length;
+    const mode = !filterable ? 'none' : locked ? 'locked' : col.options && (col.dataType === 'badge' || col.dataType === 'select') ? 'select' : 'input';
     return {
       type: 'filter',
       key: col.key,
@@ -93,8 +96,8 @@ function placeholderFilterRow<T>(input: HeaderModelInput<T>): HeaderRowModel<T> 
       filterable,
       mode,
       filter,
-      filters: [],
-      lockedText: null,
+      filters,
+      lockedText: locked ? filters.map((f) => boxText(f) || f.operator).join(` ${input.t('and')} `) : null,
       slotted: false,
     };
   };
@@ -147,8 +150,8 @@ function NativeCell<T>({ m, p }: { m: HeaderCell<T>; p: HeaderProps<T> }) {
         </div>
       );
     }
-    const box = <input className="cg-floating-filter-input" readOnly tabIndex={-1} aria-label={label} value={boxText(m.filter)} />;
-    return <div {...props}>{m.mode === 'input' && <span className="cg-clearable">{box}</span>}</div>;
+    const box = <input className="cg-floating-filter-input" readOnly tabIndex={-1} aria-label={label} title={m.lockedText ? ctx.t('filterEditInMenu') : undefined} value={m.lockedText ?? boxText(m.filter)} />;
+    return <div {...props}>{m.mode === 'locked' ? box : m.mode === 'input' && <span className="cg-clearable">{box}</span>}</div>;
   }
   const col = m.col;
   return (

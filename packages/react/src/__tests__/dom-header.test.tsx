@@ -186,13 +186,22 @@ describe('server render and hydration of the header', () => {
     expect(select.textContent).toBe('Beta');
   });
 
+  it('writes the text of between, startsWith and endsWith filters', () => {
+    const html = renderToString(<CobaltGrid<Rec> {...props} filters={[{ colKey: 'qty', operator: 'between', value: 5, valueTo: 9 }, { colKey: 'name', operator: 'startsWith', value: 'al' }]} />);
+    const box = document.createElement('div');
+    box.innerHTML = headerOf(html);
+    expect(box.querySelector('[data-filter-col="qty"] input')!.getAttribute('value')).toBe('5..9');
+    expect(box.querySelector('[data-filter-col="name"] input')!.getAttribute('value')).toBe('^al');
+  });
+
   it('writes a read-only box for a column with several filters', () => {
     const html = renderToString(<CobaltGrid<Rec> {...props} filters={[{ colKey: 'qty', operator: 'gt', value: 5 }, { colKey: 'qty', operator: 'lt', value: 50 }]} />);
     const box = document.createElement('div');
     box.innerHTML = headerOf(html);
     const input = box.querySelector('[data-filter-col="qty"] input')!;
     expect(input.hasAttribute('readonly')).toBe(true);
-    expect(input.getAttribute('value')).toBe('>5');
+    expect(input.getAttribute('value')).toBe('>5 and <50');
+    expect(input.getAttribute('title')).toBeTruthy();
   });
 
   it('writes the header as static markup, and the live view draws the same markup after hydration', async () => {
