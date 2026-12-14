@@ -95,6 +95,8 @@ describe('the filter and sort part', () => {
   it('holds rows in order while editing, once the part has loaded', async () => {
     const { GridEngine, names, preload } = await fresh();
     await preload('pipeline');
+    const { orderPart } = await import('../internal/lazy-parts.js');
+    await orderPart.load();
     const e = new GridEngine<Rec>({ columns, rows: data, sortModel: [{ colKey: 'n', direction: 'asc' }], deferReordering: true });
     expect(names(e)).toEqual(['a', 'b', 'c']);
     e.updateCell(e.getState().rawRows.find((r) => (r.data as Rec).name === 'a')!.id, 'n', 9);
