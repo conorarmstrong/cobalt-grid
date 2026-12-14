@@ -216,7 +216,7 @@ describe('stacked and donut charts', () => {
   ];
 
   it('piles positive values up and negative values down', async () => {
-    const { stackExtent, stackedRects } = await import('../components/chartMath');
+    const { stackExtent, stackedRects } = await import('@cobalt-grid/core/internal');
     expect(stackExtent([[3, -1], [2, -2]], 2)).toEqual([5, 0, 0, -3]);
     const domain = buildDomain(stackExtent([[3, -1], [2, -2]], 2));
     const rects = stackedRects([[3, -1], [2, -2]], 2, domain, box);
