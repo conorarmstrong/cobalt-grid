@@ -1,4 +1,4 @@
-import type { ColumnDef, GridEngine, GridRow } from '@cobalt-grid/core';
+import type { CellRange, ColumnDef, GridEngine, GridRow, RowId } from '@cobalt-grid/core';
 import { late } from '@cobalt-grid/dom/late';
 import type { BodySlotHost, CellParams, CellSlot, FeatureRef, GridView, RenderFeature, SlotRow, ViewOptions } from '@cobalt-grid/dom/internal';
 import { createGridView } from '@cobalt-grid/dom/view';
@@ -263,9 +263,15 @@ export interface SharedInit<T> {
   options: ViewOptions<T>;
   slots: ElementSlots<T>;
   features: ReadonlyArray<RenderFeature<T> | FeatureRef<T>>;
+  /** Where the pop-ups and dialogs of editors go, inside the element's own markup so they take its theme */
+  overlayRoot?: Node;
   /** The app's renderer for every cell that has none of its own */
   renderCell?: (p: CellParams<T>) => string | Node | null;
   onFirstData?: () => void;
+  /** The fill handle was dragged: fill `target` from `source` */
+  onFill?: (source: CellRange, target: CellRange) => void;
+  /** The user set or cleared the height of a row */
+  onRowResized?: (resized: { rowId: RowId; height: number | null }) => void;
 }
 
 /** Makes the view in the viewport. The element listens to the events itself, and tells the view of the scroll. */
@@ -274,6 +280,7 @@ export function createSharedView<T>(init: SharedInit<T>): GridView<T> {
     engine: init.engine,
     options: init.options,
     slots: init.slots,
+    overlayRoot: init.overlayRoot,
     renderCell: init.renderCell,
     listen: false,
     features: init.features,
@@ -283,6 +290,8 @@ export function createSharedView<T>(init: SharedInit<T>): GridView<T> {
     adoptCss: () => undefined,
     callbacks: {
       onFirstDataRendered: init.onFirstData,
+      onFill: init.onFill,
+      onRowResized: init.onRowResized,
       // The element reads its own events, so the view's dispatcher is never asked for these
       editDeps: () => ({}) as never,
       clipboard: () => ({}) as never,

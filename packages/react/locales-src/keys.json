@@ -730,7 +730,13 @@
       "renameColumn",
       "addColumn",
       "duplicateColumn",
-      "removeColumn"
+      "removeColumn",
+      "cannotReadNumber",
+      "cannotReadDate",
+      "cannotReadDateTime",
+      "cannotReadTime",
+      "cannotReadBigInt",
+      "cannotReadObject"
     ],
     "overrides": {
       "exportCsv": "CSV",

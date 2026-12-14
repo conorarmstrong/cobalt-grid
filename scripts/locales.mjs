@@ -32,7 +32,7 @@ export const ELEMENT_LATE = [
   'clearCells', 'insertRowAbove', 'insertRowBelow', 'deleteRows', 'formulaPlaceholder', 'formulaLabel',
   'clipboardFailed', 'noticeDismiss', 'pasteNotice', 'undoDropped', 'ratingLabel', 'sparklineLabel',
   'groupPanelHint', 'groupBy', 'ungroup', 'announceColumnMoved', 'announceColumnResized', 'announceGroupCollapsed',
-  'announceGroupExpanded', 'rowActionsMore', 'importDone', 'importSkipped', 'importFailed', 'importCancelled', 'swipeActionsLabel', 'pullToRefresh', 'releaseToRefresh', 'refreshing', 'clearInput', 'checkAll', 'copyCell', 'showFullText', 'readerClose', 'readerEdit',
+  'announceGroupExpanded', 'rowActionsMore', 'importDone', 'importSkipped', 'importFailed', 'importCancelled', 'swipeActionsLabel', 'pullToRefresh', 'releaseToRefresh', 'refreshing', 'cannotReadNumber', 'cannotReadDate', 'cannotReadDateTime', 'cannotReadTime', 'cannotReadBigInt', 'cannotReadObject', 'clearInput', 'checkAll', 'copyCell', 'showFullText', 'readerClose', 'readerEdit',
   'renameColumn', 'addColumn', 'duplicateColumn', 'removeColumn'
 ];
 

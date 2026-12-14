@@ -20,6 +20,12 @@ export interface SortChangeDetail {
 export interface RowClickDetail<T = Data> {
   rowId: RowId;
   row: T;
+  rowIndex: number;
+}
+/** Detail of `cobalt-row-resized`. `height` is `null` when the row went back to its own height. */
+export interface RowResizedDetail {
+  rowId: RowId;
+  height: number | null;
 }
 /** Detail of `cobalt-filter-change`. */
 export interface FilterChangeDetail {
@@ -222,6 +228,7 @@ export interface EventDetails {
   'cobalt-column-drag-outside': ColumnDragOutsideDetail;
   'cobalt-refresh': RefreshDetail;
   'cobalt-swipe-action': SwipeActionDetail;
+  'cobalt-row-resized': RowResizedDetail;
 }
 
 /** The element methods of the extra exports and the file import, which the handle passes on. */
@@ -259,6 +266,7 @@ export const EVENTS = [
   'column-drag-outside',
   'refresh',
   'swipe-action',
+  'row-resized',
 ] as const;
 
 /** The event names without their `cobalt-` prefix. `cobalt-cell-edit` is listened to as `onCobaltCellEdit`. */
@@ -268,7 +276,7 @@ export const handlerName = (name: string) => 'onCobalt' + name.replace(/(^|-)(\w
 /** Attributes the element reads as strings or numbers. Each is set when the prop is given. */
 export const VALUE_ATTRS = ['theme', 'height', 'quickSearch', 'pageSize', 'src', 'rowHeight', 'locale', 'currency', 'dir', 'zoom', 'nonce', 'columnResizeMode'] as const;
 /** Attributes the element reads as flags. Each is present when the prop is true. */
-export const FLAG_ATTRS = ['pagination', 'editable', 'zoomControl', 'rowSelection', 'contextMenu', 'formulaBar', 'exportMenu', 'undoButtons', 'noFillHandle', 'groupPanel', 'floatingFilters', 'hideHeader', 'undoColumnChanges', 'highlightHoveredColumn', 'autoHeight', 'userColumns', 'columnEvents', 'pullToRefresh'] as const;
+export const FLAG_ATTRS = ['pagination', 'editable', 'zoomControl', 'rowSelection', 'contextMenu', 'formulaBar', 'exportMenu', 'undoButtons', 'noFillHandle', 'groupPanel', 'floatingFilters', 'hideHeader', 'undoColumnChanges', 'highlightHoveredColumn', 'autoHeight', 'userColumns', 'columnEvents', 'pullToRefresh', 'readOnly', 'rowResize'] as const;
 /** Properties the element takes as values, not attributes. */
 export const VALUE_PROPS = ['columns', 'autoMergeColumns', 'serverSide', 'masterDetail', 'contextMenuItems', 'localeText', 'fileImport', 'onBeforeExport', 'onAfterExport', 'swipeActions', 'onRefresh'] as const;
 /** `quickSearch` becomes `quick-search`. */

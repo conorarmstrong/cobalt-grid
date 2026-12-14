@@ -87,4 +87,10 @@ export const LATE_LOCALE = {
   addColumn: 'Add column',
   duplicateColumn: 'Duplicate column',
   removeColumn: 'Remove column',
+  cannotReadNumber: 'Could not read this as a number. The text was kept.',
+  cannotReadDate: 'Could not read this as a date. The text was kept.',
+  cannotReadDateTime: 'Could not read this as a date and time. The text was kept.',
+  cannotReadTime: 'Could not read this as a time. The text was kept.',
+  cannotReadBigInt: 'Could not read this as a whole number. The text was kept.',
+  cannotReadObject: 'Could not read this as JSON. The text was kept.',
 } as const;

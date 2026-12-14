@@ -86,6 +86,7 @@ const OUTPUTS: ReadonlyArray<readonly [string, string]> = [
   ['cobalt-column-drag-outside', 'cobaltColumnDragOutside'],
   ['cobalt-refresh', 'cobaltRefresh'],
   ['cobalt-swipe-action', 'cobaltSwipeAction'],
+  ['cobalt-row-resized', 'cobaltRowResized'],
 ];
 
 @Component({
@@ -142,6 +143,10 @@ export class CobaltGridComponent implements AfterViewInit, OnChanges, OnDestroy 
   @Input({ transform: booleanAttribute }) hideHeader = false;
   /** Turns on pull to refresh with no function: `cobaltRefresh` fires. */
   @Input({ transform: booleanAttribute }) pullToRefresh = false;
+  /** No cell can be changed. */
+  @Input({ transform: booleanAttribute }) readOnly = false;
+  /** Lets users drag the bottom edge of a row to set its height. */
+  @Input({ transform: booleanAttribute }) rowResize = false;
   /** Columns, by key, whose equal neighbouring cells are merged. */
   @Input() autoMergeColumns: string[] | undefined;
   /** Replaces the context menu. It gets the cell and the default entries, and returns the whole list. */
@@ -197,6 +202,7 @@ export class CobaltGridComponent implements AfterViewInit, OnChanges, OnDestroy 
   @Output() cobaltColumnDragOutside = new EventEmitter<EventDetails['cobalt-column-drag-outside']>();
   @Output() cobaltRefresh = new EventEmitter<EventDetails['cobalt-refresh']>();
   @Output() cobaltSwipeAction = new EventEmitter<EventDetails['cobalt-swipe-action']>();
+  @Output() cobaltRowResized = new EventEmitter<EventDetails['cobalt-row-resized']>();
 
   @ViewChild('grid', { static: true }) private gridRef!: ElementRef<CobaltGridElement<Data>>;
 

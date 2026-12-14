@@ -68,6 +68,10 @@ export interface CobaltGridProps extends Handlers {
   columnDragImage?: (params: { column: ColumnDef<Data> }) => HTMLElement | string | null | undefined;
   /** Hides the header row. */
   hideHeader?: boolean;
+  /** No cell can be changed. */
+  readOnly?: boolean;
+  /** Lets users drag the bottom edge of a row to set its height. */
+  rowResize?: boolean;
   /** A CSP nonce for the element's styles. */
   nonce?: string;
   rowHeight?: number;

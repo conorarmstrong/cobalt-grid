@@ -33,6 +33,12 @@ export interface SortChangeDetail {
 export interface RowClickDetail<T = Data> {
   rowId: RowId;
   row: T;
+  rowIndex: number;
+}
+/** Detail of `cobalt-row-resized`. `height` is `null` when the row went back to its own height. */
+export interface RowResizedDetail {
+  rowId: RowId;
+  height: number | null;
 }
 /** Detail of `cobalt-filter-change`. */
 export interface FilterChangeDetail {
@@ -235,6 +241,7 @@ interface EventDetails {
   'cobalt-column-drag-outside': ColumnDragOutsideDetail;
   'cobalt-refresh': RefreshDetail;
   'cobalt-swipe-action': SwipeActionDetail;
+  'cobalt-row-resized': RowResizedDetail;
 }
 
 const EVENTS = [
@@ -269,6 +276,7 @@ const EVENTS = [
   'column-drag-outside',
   'refresh',
   'swipe-action',
+  'row-resized',
 ] as const;
 
 /** The event names without their `cobalt-` prefix. `cobalt-cell-edit` is listened to as `onCobaltCellEdit`. */
@@ -353,6 +361,10 @@ export const CobaltGrid = defineComponent({
     columnDragImage: { type: Function as PropType<(params: { column: ColumnDef<Data> }) => HTMLElement | string | null | undefined>, default: undefined },
     /** Hides the header row. */
     hideHeader: Boolean,
+    /** No cell can be changed. */
+    readOnly: Boolean,
+    /** Lets users drag the bottom edge of a row to set its height. */
+    rowResize: Boolean,
     /** A CSP nonce for the element's styles. */
     nonce: { type: String },
     /** Row height in pixels. The theme's height applies when it is left out. */
@@ -441,12 +453,11 @@ export const CobaltGrid = defineComponent({
     );
 
     watch(
-      [ready, () => props.contextMenuItems, () => props.columnDragImage, () => props.localeText],
+      [ready, () => props.contextMenuItems, () => props.columnDragImage, () => props.localeText, () => props.swipeActions, () => props.onRefresh],
       () => {
         if (!ready.value || !el.value) return;
         el.value.contextMenuItems = props.contextMenuItems as never;
         el.value.columnDragImage = props.columnDragImage as never;
-      [ready, () => props.contextMenuItems, () => props.localeText, () => props.swipeActions, () => props.onRefresh],
         el.value.swipeActions = props.swipeActions;
         el.value.onRefresh = props.onRefresh;
         el.value.localeText = props.localeText;
@@ -505,7 +516,7 @@ export const CobaltGrid = defineComponent({
       for (const name of ['theme', 'height', 'quickSearch', 'pageSize', 'src', 'rowHeight', 'locale', 'currency', 'dir', 'nonce', 'columnResizeMode'] as const) {
         if (props[name] !== undefined) attrs[kebab(name)] = props[name];
       }
-      for (const name of ['pagination', 'editable', 'zoomControl', 'rowSelection', 'contextMenu', 'formulaBar', 'exportMenu', 'undoButtons', 'noFillHandle', 'groupPanel', 'floatingFilters', 'hideHeader', 'undoColumnChanges', 'highlightHoveredColumn', 'autoHeight', 'userColumns', 'columnEvents', 'pullToRefresh'] as const) {
+      for (const name of ['pagination', 'editable', 'zoomControl', 'rowSelection', 'contextMenu', 'formulaBar', 'exportMenu', 'undoButtons', 'noFillHandle', 'groupPanel', 'floatingFilters', 'hideHeader', 'undoColumnChanges', 'highlightHoveredColumn', 'autoHeight', 'userColumns', 'columnEvents', 'pullToRefresh', 'readOnly', 'rowResize'] as const) {
         if (props[name]) attrs[kebab(name)] = '';
       }
       // `^` keeps it an attribute: Vue would set the property, which the element's attribute then overrules

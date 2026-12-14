@@ -3,6 +3,15 @@ import { createLazyPart } from '@cobalt-grid/core/internal';
 /** Undo, paste, fill, row selection and the other parts of editing. Loads when a grid can be edited. */
 export const editingPart = createLazyPart('editing', () => import('./editing.js'));
 
+/** The shared editors, which place an editor in the cell, in a pop-up or in a dialog. Loads at idle once the grid has its editing code. */
+export const editorHostPart = lazyPart(() => import('./editor-host.js'));
+
+/** Dragging a range, the fill handle and the edge of a row. Loads the first time a pointer is over the grid. */
+export const gesturesPart = lazyPart(() => import('./gestures.js'));
+
+/** Setting a rating or a progress bar where it is drawn. Loads when a column has `editInPlace`. */
+export const inPlacePart = lazyPart(() => import('./in-place.js'));
+
 /** The menus and the formula bar, which download the first time one is wanted. */
 export const extrasPart = createLazyPart('menus', () => import('./extras.js'));
 

@@ -527,14 +527,11 @@ describe('range selection, keyboard and copy', () => {
     expect(q(el, '.status').textContent).toContain('Selected: 6');
     expect(events).toHaveBeenCalled();
 
-    // Drag
+    // Hovering does not extend a range. Dragging is a gesture of the view, in element-gestures.test.ts.
     mouseDown(cell(el, 5, 0));
     cell(el, 7, 1).dispatchEvent(new MouseEvent('mouseover', { bubbles: true }));
     document.dispatchEvent(new MouseEvent('mouseup', { bubbles: true }));
-    expect(qa(el, `${S.cell}${S.selected}`).length).toBe(6);
-    // After the drag ends, hovering does not extend
-    cell(el, 9, 3).dispatchEvent(new MouseEvent('mouseover', { bubbles: true }));
-    expect(qa(el, `${S.cell}${S.selected}`).length).toBe(6);
+    expect(qa(el, `${S.cell}${S.selected}`).length).toBe(1);
   });
 
   it('moves with the arrow keys, extends with shift and jumps with ctrl', () => {
@@ -908,7 +905,8 @@ describe('audit fixes', () => {
     it('editing a boolean column stores a boolean', () => {
       const el = one('boolean', 'x');
       el.rows = [{ id: 'r', data: { v: true } } as never];
-      editCell(el, 'false');
+      // A boolean cell is a box that toggles, and never opens a text editor
+      el.shadowRoot!.querySelector<HTMLInputElement>('[role="gridcell"] input.cg-checkbox')!.click();
       expect((el.rows[0].data as Record<string, unknown>).v).toBe(false);
     });
 

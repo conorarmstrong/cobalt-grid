@@ -39,6 +39,8 @@ afterEach(() => TestBed.resetTestingModule());
       [zoom]="1.5"
       [rowHeight]="rowHeight()"
       [hideHeader]="hideHeader()"
+      [readOnly]="readOnly()"
+      rowResize
       nonce="abc"
       undoColumnChanges
       highlightHoveredColumn
@@ -54,6 +56,7 @@ afterEach(() => TestBed.resetTestingModule());
       (cobaltRowClick)="clicks.push($event)"
       (cobaltMenuClose)="menuCloses.push($event)"
       (cobaltColumnRenamed)="renames.push($event)"
+      (cobaltRowResized)="resized.push($event)"
       (cobaltImport)="imports.push($event)"
       [fileImport]="{ mode: 'replace' }"
       [onBeforeExport]="beforeExport"
@@ -74,9 +77,11 @@ class HostComponent {
   editable = signal(true);
   rowHeight = signal<number | undefined>(undefined);
   hideHeader = signal(false);
+  readOnly = signal(false);
   menuCloses: unknown[] = [];
   renames: unknown[] = [];
   dragImage = () => 'moving';
+  resized: unknown[] = [];
   imports: Array<{ imported: number }> = [];
   beforeExport = vi.fn(() => false);
   swipe = { left: [{ key: 'del', label: 'Delete', onAction: () => undefined }] };
@@ -132,6 +137,18 @@ describe('@cobalt-grid/angular', () => {
   });
 
   it('passes the column options and the rename event', async () => {
+  it('sets read-only and row-resize, and emits cobaltRowResized', async () => {
+    const { fixture, el, host } = await mountHost();
+    expect(el.hasAttribute('read-only')).toBe(false);
+    host.readOnly.set(true);
+    fixture.detectChanges();
+    expect(el.hasAttribute('read-only')).toBe(true);
+    expect(el.hasAttribute('row-resize')).toBe(true);
+    el.dispatchEvent(new CustomEvent('cobalt-row-resized', { detail: { rowId: 1, height: 50 } }));
+    expect(host.resized).toEqual([{ rowId: 1, height: 50 }]);
+  });
+
+  it('passes swipeActions, onRefresh and pullToRefresh to the element and emits their events', async () => {
     const { el, host } = await mountHost();
     for (const name of ['undo-column-changes', 'highlight-hovered-column', 'auto-height', 'user-columns', 'column-events']) expect(el.hasAttribute(name), name).toBe(true);
     expect(el.getAttribute('column-resize-mode')).toBe('onRelease');
@@ -179,7 +196,8 @@ describe('@cobalt-grid/angular', () => {
     // The cells a template draws come after the plain ones in the row, so the first column is asked for by its index
     const first = await vi.waitFor(() => el.shadowRoot!.querySelector('.cg-body [data-ri="0"] [data-ci="0"]')!);
     first.dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
-    const input = el.shadowRoot!.querySelector('.cell-input') as HTMLInputElement;
+    // The editor opens once the code that loads with the selection is in
+    const input = await vi.waitFor(() => el.shadowRoot!.querySelector('.cg-cell-editor') as HTMLInputElement);
     input.value = 'Sprockets';
     input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
     fixture.detectChanges();

@@ -5,7 +5,7 @@ import type { ColumnDef, GridRow, MasterDetailConfig, ServerDataSource } from '@
 import { ELEMENT_METHODS, EVENTS, FLAG_ATTRS, TAG, VALUE_ATTRS, handlerName, kebab } from './events.js';
 import type { CellRendererParams, CobaltGridElement, CobaltGridHandle, ContextMenuParams, Data, EventDetails, GridImportOptions, LocaleText, MenuEntry, WebComponentTheme, SwipeActions } from './events.js';
 
-export type { CellRendererParams, ContextMenuParams, GridImportOptions, LocaleText, MenuEntry, PasteResult, WebComponentTheme, CellEditDetail, SortChangeDetail, RowClickDetail, FilterChangeDetail, ZoomChangeDetail, CellsChangedDetail, RowSelectionChangeDetail, ExportDetail, ImportDetail, CellClickDetail, RowDblClickDetail, SelectionChangeDetail, PageChangeDetail, ColumnChangeDetail, ColumnFilterChangeDetail, GroupToggleDetail, ClipboardDetail, ScrollDetail, LoadDetail, LoadErrorDetail, MenuOpenDetail, CobaltGridHandle, SwipeActions, RefreshDetail, SwipeActionDetail } from './events.js';
+export type { CellRendererParams, ContextMenuParams, GridImportOptions, LocaleText, MenuEntry, PasteResult, WebComponentTheme, CellEditDetail, SortChangeDetail, RowClickDetail, RowResizedDetail, FilterChangeDetail, ZoomChangeDetail, CellsChangedDetail, RowSelectionChangeDetail, ExportDetail, ImportDetail, CellClickDetail, RowDblClickDetail, SelectionChangeDetail, PageChangeDetail, ColumnChangeDetail, ColumnFilterChangeDetail, GroupToggleDetail, ClipboardDetail, ScrollDetail, LoadDetail, LoadErrorDetail, MenuOpenDetail, CobaltGridHandle, SwipeActions, RefreshDetail, SwipeActionDetail } from './events.js';
 
 
 type Camel<S extends string> = S extends `${infer A}-${infer B}` ? `${A}${Camel<Capitalize<B>>}` : S;
@@ -76,6 +76,10 @@ export interface CobaltGridProps extends Handlers {
   columnDragImage?: (params: { column: ColumnDef<Data> }) => HTMLElement | string | null | undefined;
   /** Hides the header row. */
   hideHeader?: boolean;
+  /** No cell can be changed. */
+  readOnly?: boolean;
+  /** Lets users drag the bottom edge of a row to set its height. */
+  rowResize?: boolean;
   /** A CSP nonce for the element's styles. */
   nonce?: string;
   rowHeight?: number;
@@ -184,11 +188,10 @@ function CobaltGridImpl(props: CobaltGridProps, ref: Ref<CobaltGridHandle>): VNo
     if (!ready || !el.current) return;
     el.current.contextMenuItems = props.contextMenuItems as never;
     el.current.columnDragImage = props.columnDragImage as never;
-    el.current.localeText = props.localeText;
-  }, [ready, props.contextMenuItems, props.columnDragImage, props.localeText]);
     el.current.swipeActions = props.swipeActions;
     el.current.onRefresh = props.onRefresh;
-  }, [ready, props.contextMenuItems, props.localeText, props.swipeActions, props.onRefresh]);
+    el.current.localeText = props.localeText;
+  }, [ready, props.contextMenuItems, props.columnDragImage, props.localeText, props.swipeActions, props.onRefresh]);
 
   useEffect(() => {
     if (!ready || !el.current) return;

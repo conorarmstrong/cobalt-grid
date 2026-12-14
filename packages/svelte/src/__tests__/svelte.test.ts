@@ -94,6 +94,7 @@ describe('@cobalt-grid/svelte', () => {
       'RowSelectionChange', 'SelectionChange', 'PageChange', 'ColumnChange', 'ColumnFilterChange', 'GroupOpen', 'GroupClose',
       'CellClick', 'RowDblclick', 'Copy', 'Cut', 'Scroll', 'Load', 'LoadError', 'MenuOpen', 'MenuClose', 'ColumnRenamed', 'ColumnsEdited', 'ColumnDragOutside',
       'CellClick', 'RowDblclick', 'Copy', 'Cut', 'Scroll', 'Load', 'LoadError', 'MenuOpen', 'MenuClose', 'Refresh', 'SwipeAction',
+      'CellClick', 'RowDblclick', 'Copy', 'Cut', 'Scroll', 'Load', 'LoadError', 'MenuOpen', 'MenuClose', 'Refresh', 'SwipeAction', 'RowResized',
     ];
     const spies = Object.fromEntries(names.map((n) => ['onCobalt' + n, vi.fn()]));
     const { el } = put(CobaltGrid, { columns, rows, ...spies });
@@ -130,7 +131,8 @@ describe('@cobalt-grid/svelte', () => {
     await ready();
     const cells = el().shadowRoot!.querySelectorAll('.cg-body [role="gridcell"]');
     cells[0].dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
-    const input = el().shadowRoot!.querySelector('.cell-input') as HTMLInputElement;
+    // The editor opens once the code that loads with the selection is in
+    const input = await vi.waitFor(() => el().shadowRoot!.querySelector('.cg-cell-editor') as HTMLInputElement);
     input.value = 'Sprockets';
     input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
     flushSync();
@@ -199,6 +201,13 @@ describe('@cobalt-grid/svelte', () => {
     swap.detail = false;
     flushSync();
     await vi.waitFor(() => expect((el() as GridEl & { renderDetailRow: unknown }).renderDetailRow).toBeNull());
+  });
+
+  it('sets read-only and row-resize', async () => {
+    const { el } = put(CobaltGrid, { columns, rows, readOnly: true, rowResize: true });
+    await ready();
+    expect(el().hasAttribute('read-only')).toBe(true);
+    expect(el().hasAttribute('row-resize')).toBe(true);
   });
 
   it('sets hide-header and nonce', async () => {
