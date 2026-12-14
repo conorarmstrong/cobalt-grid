@@ -2,7 +2,7 @@
   import { mount, onMount, unmount } from 'svelte';
   import type { ColumnDef, GridRow, RowId } from '@cobalt-grid/core';
   import Slot from './Slot.svelte';
-  import { EVENTS, FLAG_ATTRS, TAG, VALUE_ATTRS, handlerName, kebab } from './events.js';
+  import { EVENTS, FLAG_ATTRS, PART_PROPS, TAG, VALUE_ATTRS, handlerName, kebab } from './events.js';
   import type { CobaltGridElement, Data } from './events.js';
   import type { CobaltGridProps } from './props.js';
 
@@ -46,7 +46,7 @@
   });
 
   const isHandler = (key: string) => key.startsWith('onCobalt');
-  const attrNames = new Set<string>([...VALUE_ATTRS, ...FLAG_ATTRS]);
+  const attrNames = new Set<string>([...VALUE_ATTRS, ...FLAG_ATTRS, ...PART_PROPS]);
   const passthrough = $derived(Object.fromEntries(Object.entries(rest).filter(([k]) => !attrNames.has(k) && !isHandler(k))));
 
   // Attributes
@@ -125,6 +125,11 @@
     el.fileImport = fileImport ?? false;
     el.onBeforeExport = onBeforeExport;
     el.onAfterExport = onAfterExport;
+  });
+
+  $effect(() => {
+    if (!ready || !el) return;
+    for (const name of PART_PROPS) (el as unknown as Record<string, unknown>)[name] = (rest as Record<string, unknown>)[name];
   });
 
   $effect(() => {

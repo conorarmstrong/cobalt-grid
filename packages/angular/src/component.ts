@@ -21,7 +21,7 @@ import {
 import { isPlatformBrowser } from '@angular/common';
 import type { ElementColumn } from '@cobalt-grid/web-components';
 import type { ColumnDef, GridRow, MasterDetailConfig, RowId, ServerDataSource } from '@cobalt-grid/core';
-import { FLAG_ATTRS, TAG, VALUE_ATTRS, kebab } from './events.js';
+import { FLAG_ATTRS, PART_PROPS, TAG, VALUE_ATTRS, kebab } from './events.js';
 import type {
   CellRendererParams,
   CobaltGridElement,
@@ -31,6 +31,7 @@ import type {
   GridImportOptions,
   LocaleText,
   MenuEntry,
+  PartProps,
   SwipeActions,
   WebComponentTheme,
 } from './events.js';
@@ -83,6 +84,8 @@ const OUTPUTS: ReadonlyArray<readonly [string, string]> = [
   ['cobalt-menu-close', 'cobaltMenuClose'],
   ['cobalt-refresh', 'cobaltRefresh'],
   ['cobalt-swipe-action', 'cobaltSwipeAction'],
+  ['cobalt-cell-notes-change', 'cobaltCellNotesChange'],
+  ['cobalt-merge-change', 'cobaltMergeChange'],
 ];
 
 @Component({
@@ -140,6 +143,48 @@ export class CobaltGridComponent implements AfterViewInit, OnChanges, OnDestroy 
   @Input() swipeActions: SwipeActions<Data> | undefined;
   /** Called when a finger pulls the grid down at the top and lets go. The busy mark stays until the returned promise settles. */
   @Input() onRefresh: (() => void | Promise<unknown>) | undefined;
+  /** Rules that style cells by their value. */
+  @Input() conditionalFormats: PartProps<Data>['conditionalFormats'];
+  /** Cells shaded between two or three colours by where their number falls in the column. */
+  @Input() colourScales: PartProps<Data>['colourScales'];
+  /** Notes on cells. The notes users make come through `cobaltCellNotesChange`. */
+  @Input() cellNotes: PartProps<Data>['cellNotes'];
+  /** Merged cells. The merges users make come through `cobaltMergeChange`. */
+  @Input() cellMerges: PartProps<Data>['cellMerges'];
+  /** A bar above the toolbar with a title, your own content and buttons. */
+  @Input() titleBar: PartProps<Data>['titleBar'];
+  /** Pop-ups on cells, rows and headers, on hover or click. */
+  @Input() popups: PartProps<Data>['popups'];
+  /** A menu for a right click on the empty space of the grid. */
+  @Input() emptyAreaMenu: PartProps<Data>['emptyAreaMenu'];
+  /** Your own named sort types. A column picks one with `sortType`. */
+  @Input() sortTypes: PartProps<Data>['sortTypes'];
+  /** Runs after sorting and gives back the rows in the order to show. */
+  @Input() postSort: PartProps<Data>['postSort'];
+  /** Sorts large row sets in a Web Worker. */
+  @Input() sortWorker: PartProps<Data>['sortWorker'];
+  /** Your model for the plain-language filter box, or `true` for the built-in parser alone. */
+  @Input() naturalLanguageFilter: PartProps<Data>['naturalLanguageFilter'];
+  /** Sample values in the schema the model is given, 0 to 5. */
+  @Input() aiSampleRows: PartProps<Data>['aiSampleRows'];
+  /** Adds a microphone to the search box and to the editor of a cell. */
+  @Input() enableVoiceInput: PartProps<Data>['enableVoiceInput'];
+  /** Draws the outline of the active cell yourself. */
+  @Input() renderFocusOutline: PartProps<Data>['renderFocusOutline'];
+  /** Offers Add note, Edit note and Delete note in the cell menu, and Shift+F2 on the active cell. */
+  @Input({ transform: booleanAttribute }) enableCellNotes = false;
+  /** Offers Merge cells and Unmerge cells in the cell menu. */
+  @Input({ transform: booleanAttribute }) enableMergeCells = false;
+  /** Keeps the scroll bars on screen. */
+  @Input({ transform: booleanAttribute }) alwaysShowScrollbars = false;
+  /** A wheel or trackpad gesture scrolls one direction at a time. */
+  @Input({ transform: booleanAttribute }) scrollAxisLock = false;
+  /** Hides the built-in outline of the active cell. */
+  @Input({ transform: booleanAttribute }) hideFocusOutline = false;
+  /** Shows state with patterns and shapes as well as colour. */
+  @Input({ transform: booleanAttribute }) stateMarks = false;
+  /** What Tab does in the body: `'cells'` (default) or `'leave'`. */
+  @Input() tabBehavior: 'cells' | 'leave' | undefined;
   @Input() serverSide: ServerDataSource<Data> | undefined;
   @Input() masterDetail: Partial<MasterDetailConfig<Data>> | undefined;
   /** Angular templates for cells, by column key. A column with a template draws it in every cell. */
@@ -177,6 +222,8 @@ export class CobaltGridComponent implements AfterViewInit, OnChanges, OnDestroy 
   @Output() cobaltMenuClose = new EventEmitter<EventDetails['cobalt-menu-close']>();
   @Output() cobaltRefresh = new EventEmitter<EventDetails['cobalt-refresh']>();
   @Output() cobaltSwipeAction = new EventEmitter<EventDetails['cobalt-swipe-action']>();
+  @Output() cobaltCellNotesChange = new EventEmitter<EventDetails['cobalt-cell-notes-change']>();
+  @Output() cobaltMergeChange = new EventEmitter<EventDetails['cobalt-merge-change']>();
 
   @ViewChild('grid', { static: true }) private gridRef!: ElementRef<CobaltGridElement<Data>>;
 
@@ -344,6 +391,7 @@ export class CobaltGridComponent implements AfterViewInit, OnChanges, OnDestroy 
     if (changed('onAfterExport')) el.onAfterExport = this.onAfterExport;
     if (changed('swipeActions')) el.swipeActions = this.swipeActions;
     if (changed('onRefresh')) el.onRefresh = this.onRefresh;
+    for (const name of PART_PROPS) if (changed(name)) (el as unknown as Record<string, unknown>)[name] = (this as unknown as Record<string, unknown>)[name];
     if (changed('detailTemplate')) this.applyDetail(el);
   }
 

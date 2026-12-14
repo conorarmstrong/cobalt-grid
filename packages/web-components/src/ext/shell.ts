@@ -1,6 +1,6 @@
-import type { ColumnDef, GridRow } from '@cobalt-grid/core';
 import type { MenuEntry } from '../extras-types.js';
 import type { ElementPart } from './host.js';
+import type { ElementEmptyAreaMenu, ElementPopups, ElementTitleBar, PartApi, PopupContent } from './types.js';
 import { tx } from './strings.js';
 import { menuList, openPop, type Pop } from './ui.js';
 
@@ -8,27 +8,11 @@ import { menuList, openPop, type Pop } from './ui.js';
 // the grid. All of it is DOM that this part makes, so the grid itself has none of it until an app asks.
 
 type Data = Record<string, unknown>;
-type Api = HTMLElement & { gridEngine: import('@cobalt-grid/core').GridEngine<Data>; autosizeColumns(): void; exportAs(f: string): Promise<void> };
-type Content = string | Node | null | undefined;
-
-/** What `titleBar` is given. */
-interface TitleBar {
-  title?: string;
-  subtitle?: string;
-  /** Your own content between the title and the buttons: a node, text, or a function of the element */
-  content?: Content | ((api: Api) => Content);
-  actions?: Array<{ key: string; label: string; iconOnly?: boolean; onClick(api: Api): void; disabled?: boolean | ((api: Api) => boolean) }>;
-}
-
-interface Popups {
-  trigger?: 'hover' | 'click';
-  delay?: number;
-  cell?(p: { row: GridRow<Data>; column: ColumnDef<Data>; rowIndex: number; colIndex: number; value: unknown; api: Api }): Content;
-  row?(p: { row: GridRow<Data>; rowIndex: number; api: Api }): Content;
-  header?(p: { column: ColumnDef<Data>; colIndex: number; api: Api }): Content;
-}
-
-type EmptyMenu = boolean | ((p: { api: Api; x: number; y: number }, defaults: MenuEntry[]) => MenuEntry[]);
+type Api = PartApi<Data>;
+type Content = PopupContent;
+type TitleBar = ElementTitleBar<Data>;
+type Popups = ElementPopups<Data>;
+type EmptyMenu = ElementEmptyAreaMenu<Data>;
 
 const SHELL_CSS = `
 .cg-titlebar{display:flex;align-items:center;gap:12px;min-height:40px;padding:6px 12px;background:var(--cg-surface);border-bottom:1px solid var(--cg-border);flex:none}

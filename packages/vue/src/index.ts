@@ -12,9 +12,9 @@ import {
   type PropType,
 } from 'vue';
 import type { CellAddress, CellChangeSource, CellRange, ColumnDef, CsvExportOptions, ExportShape, JsonExportOptions, PdfExportOptions, XlsxExportOptions, ColumnFilter, GridRow, MasterDetailConfig, RowId, RowsChangedEvent, ServerDataSource, SortModelItem } from '@cobalt-grid/core';
-import type { CellRendererParams, CobaltGridElement, ContextMenuParams, GridImportOptions, LocaleText, MenuEntry, PasteResult, WebComponentTheme, SwipeActions } from '@cobalt-grid/web-components';
+import type { CellNotesChangeDetail, CellRendererParams, CobaltGridElement, ContextMenuParams, GridImportOptions, LocaleText, MenuEntry, MergeChangeDetail, PartProps, PasteResult, WebComponentTheme, SwipeActions } from '@cobalt-grid/web-components';
 
-export type { CellRendererParams, ContextMenuParams, GridImportOptions, LocaleText, MenuEntry, PasteResult, WebComponentTheme, SwipeActions };
+export type { CellNotesChangeDetail, CellRendererParams, ContextMenuParams, GridImportOptions, LocaleText, MenuEntry, MergeChangeDetail, PasteResult, WebComponentTheme, SwipeActions };
 
 
 type Data = Record<string, unknown>;
@@ -176,6 +176,8 @@ export interface CobaltGridHandle<T extends Data = Data> {
   exportAs: CobaltGridElement<T>['exportAs'];
   print: CobaltGridElement<T>['print'];
   importFile: CobaltGridElement<T>['importFile'];
+  showPopup: CobaltGridElement<T>['showPopup'];
+  hidePopup: CobaltGridElement<T>['hidePopup'];
   loadFromUrl(url: string): Promise<boolean>;
   hydrateFromHtmlTable(table: HTMLTableElement): void;
   undo(): void;
@@ -212,6 +214,8 @@ interface EventDetails {
   'cobalt-menu-close': Record<string, never>;
   'cobalt-refresh': RefreshDetail;
   'cobalt-swipe-action': SwipeActionDetail;
+  'cobalt-cell-notes-change': CellNotesChangeDetail;
+  'cobalt-merge-change': MergeChangeDetail;
 }
 
 const EVENTS = [
@@ -243,6 +247,8 @@ const EVENTS = [
   'menu-close',
   'refresh',
   'swipe-action',
+  'cell-notes-change',
+  'merge-change',
 ] as const;
 
 /** The event names without their `cobalt-` prefix. `cobalt-cell-edit` is listened to as `onCobaltCellEdit`. */
@@ -250,7 +256,12 @@ const handlerName = (name: string) => 'onCobalt' + name.replace(/(^|-)(\w)/g, (_
 const accept = () => true;
 
 /** The element methods of the extra exports and the file import, which the handle passes on. */
-const ELEMENT_METHODS = ['exportJSONL', 'exportArrow', 'exportParquet', 'exportXML2003', 'exportInBackground', 'exportAs', 'print', 'importFile'] as const;
+const ELEMENT_METHODS = ['exportJSONL', 'exportArrow', 'exportParquet', 'exportXML2003', 'exportInBackground', 'exportAs', 'print', 'importFile', 'showPopup', 'hidePopup'] as const;
+
+/** Properties of the element's lazy parts, passed on as they are. Each loads its part when it is first given a value. */
+const PART_PROPS = ['conditionalFormats', 'colourScales', 'cellNotes', 'cellMerges', 'titleBar', 'popups', 'emptyAreaMenu', 'sortTypes', 'postSort', 'sortWorker', 'naturalLanguageFilter', 'aiSampleRows', 'enableVoiceInput', 'renderFocusOutline'] as const;
+/** The same props as Vue declares them: any type, no default */
+const partProp = <K extends (typeof PART_PROPS)[number]>() => ({ type: null as unknown as PropType<PartProps<Data>[K]>, default: undefined });
 
 const TAG = 'cobalt-grid';
 
@@ -323,6 +334,48 @@ export const CobaltGrid = defineComponent({
     serverSide: { type: Object as PropType<ServerDataSource<Data>>, default: undefined },
     /** Master-detail settings. The `detail` slot turns it on. */
     masterDetail: { type: Object as PropType<Partial<MasterDetailConfig<Data>>>, default: undefined },
+    /** Rules that style cells by their value. */
+    conditionalFormats: partProp<'conditionalFormats'>(),
+    /** Cells shaded between two or three colours by where their number falls in the column. */
+    colourScales: partProp<'colourScales'>(),
+    /** Notes on cells. The notes users make come through `cobalt-cell-notes-change`. */
+    cellNotes: partProp<'cellNotes'>(),
+    /** Merged cells. The merges users make come through `cobalt-merge-change`. */
+    cellMerges: partProp<'cellMerges'>(),
+    /** A bar above the toolbar with a title, your own content and buttons. */
+    titleBar: partProp<'titleBar'>(),
+    /** Pop-ups on cells, rows and headers, on hover or click. */
+    popups: partProp<'popups'>(),
+    /** A menu for a right click on the empty space of the grid. */
+    emptyAreaMenu: partProp<'emptyAreaMenu'>(),
+    /** Your own named sort types. A column picks one with `sortType`. */
+    sortTypes: partProp<'sortTypes'>(),
+    /** Runs after sorting and gives back the rows in the order to show. */
+    postSort: partProp<'postSort'>(),
+    /** Sorts large row sets in a Web Worker. */
+    sortWorker: partProp<'sortWorker'>(),
+    /** Your model for the plain-language filter box, or `true` for the built-in parser alone. */
+    naturalLanguageFilter: partProp<'naturalLanguageFilter'>(),
+    /** Sample values in the schema the model is given, 0 to 5. */
+    aiSampleRows: partProp<'aiSampleRows'>(),
+    /** Adds a microphone to the search box and to the editor of a cell. */
+    enableVoiceInput: partProp<'enableVoiceInput'>(),
+    /** Draws the outline of the active cell yourself. */
+    renderFocusOutline: partProp<'renderFocusOutline'>(),
+    /** Offers Add note, Edit note and Delete note in the cell menu, and Shift+F2 on the active cell. */
+    enableCellNotes: Boolean,
+    /** Offers Merge cells and Unmerge cells in the cell menu. */
+    enableMergeCells: Boolean,
+    /** Keeps the scroll bars on screen. */
+    alwaysShowScrollbars: Boolean,
+    /** A wheel or trackpad gesture scrolls one direction at a time. */
+    scrollAxisLock: Boolean,
+    /** Hides the built-in outline of the active cell. */
+    hideFocusOutline: Boolean,
+    /** Shows state with patterns and shapes as well as colour. */
+    stateMarks: Boolean,
+    /** What Tab does in the body: `'cells'` (default) or `'leave'`. */
+    tabBehavior: { type: String as PropType<'cells' | 'leave'>, default: undefined },
   },
   emits: {
     'update:rows': (_rows: GridRow<Data>[]) => true,
@@ -413,6 +466,15 @@ export const CobaltGrid = defineComponent({
     );
 
     watch(
+      [ready, ...PART_PROPS.map((name) => () => props[name])],
+      () => {
+        if (!ready.value || !el.value) return;
+        for (const name of PART_PROPS) (el.value as unknown as Record<string, unknown>)[name] = props[name];
+      },
+      { flush: 'post' },
+    );
+
+    watch(
       [ready, () => props.fileImport, () => props.onBeforeExport, () => props.onAfterExport],
       () => {
         if (!ready.value || !el.value) return;
@@ -460,10 +522,10 @@ export const CobaltGrid = defineComponent({
       const attrs: Record<string, unknown> = { ref: el };
       // The attribute is the prop name in kebab-case. A flag is present when true. Anything else is set when given.
       const kebab = (name: string) => name.replace(/[A-Z]/g, (c) => '-' + c.toLowerCase());
-      for (const name of ['theme', 'height', 'quickSearch', 'pageSize', 'src', 'rowHeight', 'locale', 'currency', 'dir', 'nonce'] as const) {
+      for (const name of ['theme', 'height', 'quickSearch', 'pageSize', 'src', 'rowHeight', 'locale', 'currency', 'dir', 'nonce', 'tabBehavior'] as const) {
         if (props[name] !== undefined) attrs[kebab(name)] = props[name];
       }
-      for (const name of ['pagination', 'editable', 'zoomControl', 'rowSelection', 'contextMenu', 'formulaBar', 'exportMenu', 'undoButtons', 'noFillHandle', 'groupPanel', 'floatingFilters', 'hideHeader', 'pullToRefresh'] as const) {
+      for (const name of ['pagination', 'editable', 'zoomControl', 'rowSelection', 'contextMenu', 'formulaBar', 'exportMenu', 'undoButtons', 'noFillHandle', 'groupPanel', 'floatingFilters', 'hideHeader', 'pullToRefresh', 'enableCellNotes', 'enableMergeCells', 'alwaysShowScrollbars', 'scrollAxisLock', 'hideFocusOutline', 'stateMarks'] as const) {
         if (props[name]) attrs[kebab(name)] = '';
       }
       // `^` keeps it an attribute: Vue would set the property, which the element's attribute then overrules

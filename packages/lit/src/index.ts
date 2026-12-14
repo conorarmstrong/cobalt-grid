@@ -3,7 +3,7 @@ import type { GridRow } from '@cobalt-grid/core';
 import type { ElementColumn } from '@cobalt-grid/web-components';
 import type { CellRendererParams, CobaltGridElement, Data, EventDetails } from './events.js';
 
-export type { CellRendererParams, ContextMenuParams, GridImportOptions, LocaleText, MenuEntry, PasteResult, WebComponentTheme, CobaltGridElement, CellEditDetail, SortChangeDetail, RowClickDetail, FilterChangeDetail, ZoomChangeDetail, CellsChangedDetail, RowSelectionChangeDetail, ExportDetail, ImportDetail, CellClickDetail, RowDblClickDetail, SelectionChangeDetail, PageChangeDetail, ColumnChangeDetail, ColumnFilterChangeDetail, GroupToggleDetail, ClipboardDetail, ScrollDetail, LoadDetail, LoadErrorDetail, MenuOpenDetail, SwipeActions, RefreshDetail, SwipeActionDetail, EventDetails as CobaltGridEventDetails } from './events.js';
+export type { CellRendererParams, ContextMenuParams, GridImportOptions, LocaleText, MenuEntry, PasteResult, WebComponentTheme, CobaltGridElement, CellEditDetail, SortChangeDetail, RowClickDetail, FilterChangeDetail, ZoomChangeDetail, CellsChangedDetail, RowSelectionChangeDetail, ExportDetail, ImportDetail, CellClickDetail, RowDblClickDetail, SelectionChangeDetail, PageChangeDetail, ColumnChangeDetail, ColumnFilterChangeDetail, GroupToggleDetail, ClipboardDetail, ScrollDetail, LoadDetail, LoadErrorDetail, MenuOpenDetail, SwipeActions, RefreshDetail, SwipeActionDetail, CellNotesChangeDetail, MergeChangeDetail, EventDetails as CobaltGridEventDetails } from './events.js';
 export type { ElementColumn } from '@cobalt-grid/web-components';
 
 /** What a Lit `@cobalt-*` listener gets: `@cobalt-cell-edit=${(e: CobaltGridEvent<'cobalt-cell-edit'>) => ...}`. */
@@ -42,6 +42,8 @@ declare global {
     'cobalt-menu-close': CobaltGridEvent<'cobalt-menu-close'>;
     'cobalt-refresh': CobaltGridEvent<'cobalt-refresh'>;
     'cobalt-swipe-action': CobaltGridEvent<'cobalt-swipe-action'>;
+    'cobalt-cell-notes-change': CobaltGridEvent<'cobalt-cell-notes-change'>;
+    'cobalt-merge-change': CobaltGridEvent<'cobalt-merge-change'>;
   }
 }
 

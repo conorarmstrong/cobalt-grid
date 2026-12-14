@@ -1,10 +1,10 @@
 import { createEffect, createSignal, on, onCleanup, onMount, untrack, type JSX } from 'solid-js';
 import { isServer, render } from 'solid-js/web';
 import type { ColumnDef, GridRow, MasterDetailConfig, RowId, ServerDataSource } from '@cobalt-grid/core';
-import { ELEMENT_METHODS, EVENTS, FLAG_ATTRS, TAG, VALUE_ATTRS, handlerName, kebab } from './events.js';
-import type { CellRendererParams, CobaltGridElement, CobaltGridHandle, ContextMenuParams, Data, EventDetails, GridImportOptions, LocaleText, MenuEntry, WebComponentTheme, SwipeActions } from './events.js';
+import { ELEMENT_METHODS, EVENTS, FLAG_ATTRS, PART_PROPS, TAG, VALUE_ATTRS, handlerName, kebab } from './events.js';
+import type { CellRendererParams, CobaltGridElement, CobaltGridHandle, ContextMenuParams, Data, EventDetails, GridImportOptions, LocaleText, MenuEntry, PartAttrs, PartProps, WebComponentTheme, SwipeActions } from './events.js';
 
-export type { CellRendererParams, ContextMenuParams, GridImportOptions, LocaleText, MenuEntry, PasteResult, WebComponentTheme, CellEditDetail, SortChangeDetail, RowClickDetail, FilterChangeDetail, ZoomChangeDetail, CellsChangedDetail, RowSelectionChangeDetail, ExportDetail, ImportDetail, CellClickDetail, RowDblClickDetail, SelectionChangeDetail, PageChangeDetail, ColumnChangeDetail, ColumnFilterChangeDetail, GroupToggleDetail, ClipboardDetail, ScrollDetail, LoadDetail, LoadErrorDetail, MenuOpenDetail, CobaltGridHandle, SwipeActions, RefreshDetail, SwipeActionDetail } from './events.js';
+export type { CellRendererParams, ContextMenuParams, GridImportOptions, LocaleText, MenuEntry, PasteResult, WebComponentTheme, CellEditDetail, SortChangeDetail, RowClickDetail, FilterChangeDetail, ZoomChangeDetail, CellsChangedDetail, RowSelectionChangeDetail, ExportDetail, ImportDetail, CellClickDetail, RowDblClickDetail, SelectionChangeDetail, PageChangeDetail, ColumnChangeDetail, ColumnFilterChangeDetail, GroupToggleDetail, ClipboardDetail, ScrollDetail, LoadDetail, LoadErrorDetail, MenuOpenDetail, CobaltGridHandle, SwipeActions, RefreshDetail, SwipeActionDetail, CellNotesChangeDetail, MergeChangeDetail } from './events.js';
 
 
 type Camel<S extends string> = S extends `${infer A}-${infer B}` ? `${A}${Camel<Capitalize<B>>}` : S;
@@ -16,7 +16,7 @@ export type CellComponent = (params: () => CellRendererParams) => JSX.Element;
 /** Draws the panel of an expanded master-detail row. */
 export type DetailComponent = (row: () => GridRow<Data>) => JSX.Element;
 
-export interface CobaltGridProps extends Handlers {
+export interface CobaltGridProps extends Handlers, PartAttrs, Partial<Omit<PartProps<Data>, 'fileImport'>> {
   /** Rows. Keep them in a signal and set it from `onRowsChange` to receive edits and row changes. */
   rows?: Array<Data | GridRow<Data>>;
   /** Called with the grid's rows after a cell edit, a paste, a clear, a fill, an undo or a row change. */
@@ -183,6 +183,7 @@ export function CobaltGrid(props: CobaltGridProps): JSX.Element {
   createEffect(() => {
     if (!ready()) return;
     grid.fileImport = props.fileImport ?? false;
+    for (const name of PART_PROPS) (grid as unknown as Record<string, unknown>)[name] = props[name];
     grid.onBeforeExport = props.onBeforeExport;
     grid.onAfterExport = props.onAfterExport;
   });

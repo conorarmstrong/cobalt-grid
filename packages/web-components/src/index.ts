@@ -48,6 +48,7 @@ import { cellFeaturesPart, editingPart, exportMorePart, extrasPart, headerPart, 
 import { cellsNeeded, rowsNeeded } from './feature-needs.js';
 import { PART_ATTRS, PART_METHODS, PART_PROPS } from './ext/triggers.js';
 import type { PartHost } from './ext/host.js';
+import type { PartMethods, PartProps } from './ext/types.js';
 import { buildEditor, coerceEditValue, editText, toBoolean, type EditExit } from './editor.js';
 import { columnsInGroup } from '@cobalt-grid/core';
 import type { HeaderHooks, HeaderTranslate, HeaderView } from '@cobalt-grid/dom/header';
@@ -96,6 +97,8 @@ export type { SwipeAction, SwipeActions, SwipeActionParams } from '@cobalt-grid/
 export type { CellRendererParams, ElementColumn, DetailRenderer } from './renderers.js';
 import type { CellRendererParams, DetailRenderer, EditingState } from './renderers.js';
 export type { CorePart };
+export type { PartAttrs, PartMethods, PartProps } from './ext/types.js';
+export type { CellNotesChangeDetail, ElementEmptyAreaMenu, ElementFocusOutlineParams, ElementPopups, ElementTitleBar, MergeChangeDetail, PopupContent } from './ext/types.js';
 
 /** A part of the element: those of core, and the themes other than obsidian, alpine and auto. */
 export type ElementPart = CorePart | 'themes';
@@ -840,8 +843,24 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
   /** Reads a CSV, TSV, JSON, XLSX or other file into the rows, in one undo step. Raises `cobalt-import`. */
   declare public importFile: (file: Blob, options?: GridImportOptions<T>) => Promise<GridImportResult<T>>;
 
-  /** Imports a file dropped on the element. `true`, or the options of `importFile`. A lazy part. */
-  declare public fileImport: boolean | GridImportOptions<T>;
+  // The properties and methods of the lazy parts, which ext/triggers.ts names. Their types are in ext/types.ts.
+  declare public fileImport: PartProps<T>['fileImport'];
+  declare public conditionalFormats: PartProps<T>['conditionalFormats'];
+  declare public colourScales: PartProps<T>['colourScales'];
+  declare public cellNotes: PartProps<T>['cellNotes'];
+  declare public cellMerges: PartProps<T>['cellMerges'];
+  declare public titleBar: PartProps<T>['titleBar'];
+  declare public popups: PartProps<T>['popups'];
+  declare public emptyAreaMenu: PartProps<T>['emptyAreaMenu'];
+  declare public sortTypes: PartProps<T>['sortTypes'];
+  declare public postSort: PartProps<T>['postSort'];
+  declare public sortWorker: PartProps<T>['sortWorker'];
+  declare public naturalLanguageFilter: PartProps<T>['naturalLanguageFilter'];
+  declare public aiSampleRows: PartProps<T>['aiSampleRows'];
+  declare public enableVoiceInput: PartProps<T>['enableVoiceInput'];
+  declare public renderFocusOutline: PartProps<T>['renderFocusOutline'];
+  declare public showPopup: PartMethods['showPopup'];
+  declare public hidePopup: PartMethods['hidePopup'];
 
   /** The selected range as tab-separated text, as Copy puts it on the clipboard. Empty when nothing is selected. */
   public copySelection(includeHeaders = false): string {

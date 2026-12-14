@@ -1,7 +1,7 @@
 import type { CellAddress, CellChangeSource, CellRange, CsvExportOptions, ExportShape, JsonExportOptions, PdfExportOptions, XlsxExportOptions, ColumnFilter, RowId, RowsChangedEvent, SortModelItem } from '@cobalt-grid/core';
-import type { CellRendererParams, CobaltGridElement, ContextMenuParams, GridImportOptions, LocaleText, MenuEntry, PasteResult, WebComponentTheme, SwipeActions } from '@cobalt-grid/web-components';
+import type { CellRendererParams, CobaltGridElement, ContextMenuParams, GridImportOptions, LocaleText, MenuEntry, PasteResult, WebComponentTheme, SwipeActions, CellNotesChangeDetail, MergeChangeDetail, PartAttrs, PartProps, PartMethods } from '@cobalt-grid/web-components';
 
-export type { CellRendererParams, CobaltGridElement, ContextMenuParams, GridImportOptions, LocaleText, MenuEntry, PasteResult, WebComponentTheme, SwipeActions };
+export type { CellRendererParams, CobaltGridElement, ContextMenuParams, GridImportOptions, LocaleText, MenuEntry, PasteResult, WebComponentTheme, SwipeActions, CellNotesChangeDetail, MergeChangeDetail, PartAttrs, PartProps, PartMethods };
 
 
 export type Data = Record<string, unknown>;
@@ -162,6 +162,8 @@ export interface CobaltGridHandle<T extends Data = Data> {
   exportAs: CobaltGridElement<T>['exportAs'];
   print: CobaltGridElement<T>['print'];
   importFile: CobaltGridElement<T>['importFile'];
+  showPopup: CobaltGridElement<T>['showPopup'];
+  hidePopup: CobaltGridElement<T>['hidePopup'];
   loadFromUrl(url: string): Promise<boolean>;
   hydrateFromHtmlTable(table: HTMLTableElement): void;
   undo(): void;
@@ -198,4 +200,6 @@ export interface EventDetails {
   'cobalt-menu-close': Record<string, never>;
   'cobalt-refresh': RefreshDetail;
   'cobalt-swipe-action': SwipeActionDetail;
+  'cobalt-cell-notes-change': CellNotesChangeDetail;
+  'cobalt-merge-change': MergeChangeDetail;
 }
