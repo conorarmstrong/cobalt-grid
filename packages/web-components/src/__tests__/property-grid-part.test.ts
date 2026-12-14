@@ -208,4 +208,32 @@ describe('propertyGrid', () => {
     await new Promise((r) => setTimeout(r, 10));
     expect(names(el)).toEqual(['A']);
   });
+
+  it('leaves focus where the user sent it when the editor saves on blur', async () => {
+    const { el, changes } = await mount();
+    const outside = document.createElement('button');
+    document.body.append(outside);
+    cell(el, 'Title').click();
+    type(edit(el), 'Moved on');
+    edit(el).focus();
+    const focused: HTMLElement[] = [];
+    const real = HTMLElement.prototype.focus;
+    vi.spyOn(HTMLElement.prototype, 'focus').mockImplementation(function (this: HTMLElement, ...a) {
+      focused.push(this);
+      return real.apply(this, a);
+    });
+    outside.focus();
+    expect(changes[0]).toMatchObject({ key: 'title', value: 'Moved on' });
+    expect(focused.filter((n) => n.classList.contains('cg-props-value'))).toEqual([]);
+    expect(document.activeElement).toBe(outside);
+  });
+
+  it('marks a checkbox read only only when it cannot be toggled', async () => {
+    const { el } = await mount();
+    const box = (row: string) => cell(el, row).querySelector('[role=checkbox]') as HTMLElement;
+    expect(box('Public').hasAttribute('aria-readonly')).toBe(false);
+    el.setAttribute('read-only', '');
+    await vi.waitFor(() => expect(box('Public').getAttribute('aria-readonly')).toBe('true'));
+  });
+
 });
