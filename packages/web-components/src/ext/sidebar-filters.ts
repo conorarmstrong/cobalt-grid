@@ -24,8 +24,8 @@ export function mountFilters(cx: PartCx, body: HTMLElement, getOptions: () => Fi
   const uid = `cg-sbf${nextId++}`;
   let search = '';
   let open: string | null = null;
-  // `mine` is set while the editor's own event runs, so a change it makes to the filters is not taken for one from outside. `stale` is set when one from outside came while the user was in it.
-  let editor: { key: string; node: HTMLElement; sig: string; mine: boolean; stale: boolean } | null = null;
+  // `sig` is the filters of the column as the editor knows them, which a change of its own moves on. `stale` is set when one from outside came while the user was in it.
+  let editor: { key: string; node: HTMLElement; sig: string; stale: boolean } | null = null;
   let listKey = '';
   let bar: { el: HTMLElement; update(state: GridState<Data>): void; destroy(): void } | null = null;
   let barLoading = false;
@@ -78,12 +78,13 @@ export function mountFilters(cx: PartCx, body: HTMLElement, getOptions: () => Fi
   };
 
   const newEditor = (col: ColumnDef<Data>): NonNullable<typeof editor> => {
-    const made = { key: col.key, node: buildFilterPanel(cx.ctx, col), sig: JSON.stringify(cx.engine.getState().filters.filter((f) => f.colKey === col.key)), mine: false, stale: false };
-    // The editor writes to the filters inside its own event, so what is drawn before the end of the task is its own doing
-    const own = (): void => {
-      made.mine = true;
-      queueMicrotask(() => (made.mine = false));
-    };
+    const made = { key: col.key, node: buildFilterPanel(cx.ctx, col), sig: JSON.stringify(cx.engine.getState().filters.filter((f) => f.colKey === col.key)), stale: false };
+    // The editor writes to the filters inside its own event, so what the filters hold at the end of that task is its own doing, however soon the grid draws
+    const own = (): void =>
+      queueMicrotask(() => {
+        made.sig = JSON.stringify(cx.engine.getState().filters.filter((f) => f.colKey === col.key));
+        made.stale = false;
+      });
     for (const type of ['input', 'change', 'click']) made.node.addEventListener(type, own, true);
     made.node.addEventListener('focusout', (e) => {
       if (!made.stale || made.node.contains(e.relatedTarget as Node | null)) return;
@@ -115,8 +116,7 @@ export function mountFilters(cx: PartCx, body: HTMLElement, getOptions: () => Fi
     if (editor) {
       const sig = JSON.stringify(byCol(editor.key));
       if (editor.sig !== sig) {
-        if (editor.mine) editor.sig = sig;
-        else if (editor.node.contains(cx.root.activeElement)) editor.stale = true;
+        if (editor.node.contains(cx.root.activeElement)) editor.stale = true;
         else reset();
       }
     }
