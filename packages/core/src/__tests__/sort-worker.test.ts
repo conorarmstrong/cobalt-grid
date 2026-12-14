@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { GridEngine } from '../grid-engine.js';
 import { createEnterprisePipelineHook } from '../enterprise-engine.js';
 import { createSortWorkerHandler, type SortWorkerReply, type SortWorkerRequest } from '../internal/worker-sort-job.js';
@@ -7,18 +7,29 @@ import type { ColumnDef } from '../types.js';
 type Rec = { id: number; n: number; name: string };
 
 /** A worker that runs the real handler in this thread, after a tick, with messages copied as a worker would. */
+/** Messages sent to the worker and replies not yet delivered, so a test can wait for the worker to be idle */
+let pending = 0;
+
 function fakeWorker() {
   const listeners: Array<(e: { data: SortWorkerReply }) => void> = [];
   const log: SortWorkerRequest[] = [];
   const handle = createSortWorkerHandler((reply, transfer) => {
     void transfer;
-    setTimeout(() => listeners.forEach((l) => l({ data: reply })), 0);
+    pending++;
+    setTimeout(() => {
+      listeners.forEach((l) => l({ data: reply }));
+      pending--;
+    }, 0);
   });
   const worker = {
     postMessage(message: SortWorkerRequest) {
       const copy = structuredClone(message);
       log.push(copy);
-      setTimeout(() => handle(copy), 0);
+      pending++;
+      setTimeout(() => {
+        handle(copy);
+        pending--;
+      }, 0);
     },
     addEventListener(type: string, fn: (e: { data: SortWorkerReply }) => void) {
       if (type === 'message') listeners.push(fn);
@@ -33,7 +44,11 @@ const columns: ColumnDef<Rec>[] = [
   { key: 'n', title: 'N', dataType: 'number' },
   { key: 'name', title: 'Name' },
 ];
-const settle = () => new Promise<void>((r) => setTimeout(r, 30));
+// Waits until every message and reply has been delivered, not for a fixed time, so a loaded machine cannot fail it
+const settle = async () => {
+  await new Promise<void>((r) => setTimeout(r, 0));
+  await vi.waitFor(() => expect(pending).toBe(0), { timeout: 8000 });
+};
 const ids = (e: GridEngine<Rec>) => e.getState().visibleRows.map((r) => r.id);
 const make = (extra: Record<string, unknown> = {}) => {
   const w = fakeWorker();
