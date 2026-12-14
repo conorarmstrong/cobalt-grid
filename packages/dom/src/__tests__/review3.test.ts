@@ -1,6 +1,7 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { GridEngine } from '@cobalt-grid/core';
 import { attachColumnDragActions } from '../gestures/column-drag-actions.js';
+import { buildMarks, createStore } from '../selection-tools.js';
 
 type Rec = Record<string, unknown>;
 
@@ -42,5 +43,33 @@ describe('dragging a header out of the grid', () => {
 
   it('keeps the column when the drag was cancelled with Escape', () => {
     expect(drag(true)).toBe(false);
+  });
+});
+
+describe('selection tools', () => {
+  it('cancels a preview that a new one replaces', () => {
+    const store = createStore(
+      () => undefined,
+      () => undefined,
+      () => () => 'cancelled'
+    );
+    const cancelFirst = vi.fn();
+    store.ask([], () => undefined, cancelFirst);
+    const cancelSecond = vi.fn();
+    store.ask([], () => undefined, cancelSecond);
+    expect(cancelFirst).toHaveBeenCalledTimes(1);
+    expect(cancelSecond).not.toHaveBeenCalled();
+  });
+
+  it('keeps a highlight colour that is a variable or a mix, and drops one that loads a file', () => {
+    const state = { visibleRows: [{ id: 1 }], visibleColumns: [{ key: 'a' }] } as never;
+    const colourOf = (color: string) =>
+      buildMarks(state, [{ id: 'h', range: { start: { rowIndex: 0, colIndex: 0 }, end: { rowIndex: 0, colIndex: 0 } }, color }], null, undefined)[0].color;
+    expect(colourOf('var(--brand)')).toBe('var(--brand)');
+    expect(colourOf('color-mix(in srgb, red 40%, white)')).toBe('color-mix(in srgb, red 40%, white)');
+    expect(colourOf('#3366ff')).toBe('#3366ff');
+    expect(colourOf('url(https://example.test/x)')).toBe('');
+    expect(colourOf('color-mix(in srgb, url(https://example.test/x), white)')).toBe('');
+    expect(colourOf('var(--a); } body { x: y')).toBe('');
   });
 });

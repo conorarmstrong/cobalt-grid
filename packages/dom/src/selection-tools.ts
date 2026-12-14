@@ -75,7 +75,11 @@ export type Mark = SelectionMark;
 
 /** Colours come from the app, but a value that could load a file, such as url(), is dropped. */
 function safeColor(color: string): string {
-  return /^(?:#[\da-f]{3,8}|[a-z]+|(?:rgb|hsl|oklch|oklab|lab|lch)a?\([\d\s.,%/a-z-]+\))$/i.test(color.trim()) ? color.trim() : '';
+  const c = color.trim();
+  if (/^(?:#[\da-f]{3,8}|[a-z]+|(?:rgb|hsl|oklch|oklab|lab|lch)a?\([\d\s.,%/a-z-]+\))$/i.test(c)) return c;
+  // A variable or a mix of colours, as long as nothing in it fetches
+  if (/^(?:var\(\s*--[\w-]+\s*\)|color-mix\(\s*in\s[\w\s.,%#()/-]+\))$/i.test(c) && !/\b(?:url|image|image-set|src|element|expression)\s*\(/i.test(c)) return c;
+  return '';
 }
 
 const MAX_PREVIEW_MARKS = 2000;
@@ -189,6 +193,8 @@ export function createStore<T>(tick: () => void, say: (text: string) => void, t:
     /** Holds a paste or fill for the user to confirm */
     ask(changes: PreviewChange[], apply: () => void, cancel?: () => void) {
       copied = null;
+      // A preview this one replaces is cancelled, so what it held is let go
+      preview?.cancel?.();
       preview = { changes, apply, cancel };
       tick();
     },
