@@ -1163,6 +1163,8 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
       autoColsRef.current = next;
     }
     return autoColsRef.current;
+    // The status is what draws again when the code that reads columns has arrived
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [hasExplicitColumns, externalEngineWithoutColumns, gridOptions.columns, gridOptions.rows, inferColumnTypes, coreInferStatus]);
   const inferredColumns = useInferredColumns(
     useFeatureColumns(useResolvedColumns(rawColumns, defaultColumn, columnTypes), features),
