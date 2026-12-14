@@ -112,7 +112,8 @@ export type { CellRendererParams, ElementColumn, DetailRenderer } from './render
 import type { CellRendererParams, DetailRenderer, EditingState } from './renderers.js';
 export type { CorePart };
 export type { PartAttrs, PartMethods, PartProps } from './ext/types.js';
-export type { CellNotesChangeDetail, ElementEmptyAreaMenu, ElementFocusOutlineParams, ElementPopups, ElementTitleBar, MergeChangeDetail, PopupContent } from './ext/types.js';
+export type { CellNotesChangeDetail, ElementEmptyAreaMenu, ElementFindBarParams, ElementFloatingFilterRenderParams, ElementFocusOutlineParams, ElementPopups, ElementTitleBar, MergeChangeDetail, PinnedAreaChangeDetail, PopupContent, SlotFn } from './ext/types.js';
+export type { ElementFloatingFilterParams, ElementHeaderButton } from './renderers.js';
 
 /** A part of the element: those of core, and the themes other than obsidian, alpine and auto. */
 export type ElementPart = CorePart | 'themes';

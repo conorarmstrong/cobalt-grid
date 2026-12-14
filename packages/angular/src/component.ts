@@ -95,6 +95,7 @@ const OUTPUTS: ReadonlyArray<readonly [string, string]> = [
   ['cobalt-swipe-action', 'cobaltSwipeAction'],
   ['cobalt-cell-notes-change', 'cobaltCellNotesChange'],
   ['cobalt-merge-change', 'cobaltMergeChange'],
+  ['cobalt-pinned-area-change', 'cobaltPinnedAreaChange'],
   ['cobalt-row-resized', 'cobaltRowResized'],
 ];
 
@@ -199,6 +200,14 @@ export class CobaltGridComponent implements AfterViewInit, OnChanges, OnDestroy 
   @Input() enableVoiceInput: PartProps<Data>['enableVoiceInput'];
   /** Draws the outline of the active cell yourself. */
   @Input() renderFocusOutline: PartProps<Data>['renderFocusOutline'];
+  /** Replaces the filter box of every column in the floating filter row. */
+  @Input() renderFloatingFilter: PartProps<Data>['renderFloatingFilter'];
+  /** Holds each pinned area to a width, in pixels. Its columns scroll inside it. */
+  @Input() pinnedMaxWidth: PartProps<Data>['pinnedMaxWidth'];
+  /** Replaces the find bar. */
+  @Input() renderFindBar: PartProps<Data>['renderFindBar'];
+  /** How quick search reads its text. */
+  @Input() searchOptions: PartProps<Data>['searchOptions'];
   /** Offers Add note, Edit note and Delete note in the cell menu, and Shift+F2 on the active cell. */
   @Input({ transform: booleanAttribute }) enableCellNotes = false;
   /** Offers Merge cells and Unmerge cells in the cell menu. */
@@ -211,6 +220,10 @@ export class CobaltGridComponent implements AfterViewInit, OnChanges, OnDestroy 
   @Input({ transform: booleanAttribute }) hideFocusOutline = false;
   /** Shows state with patterns and shapes as well as colour. */
   @Input({ transform: booleanAttribute }) stateMarks = false;
+  /** Lets the user drag the inner edge of a pinned area to set its width, and double click it to collapse it. */
+  @Input({ transform: booleanAttribute }) resizablePinnedAreas = false;
+  /** Ctrl or Cmd+F opens a find bar over the grid, and `find` works. */
+  @Input({ transform: booleanAttribute }) enableFind = false;
   /** What Tab does in the body: `'cells'` (default) or `'leave'`. */
   @Input() tabBehavior: 'cells' | 'leave' | undefined;
   @Input() serverSide: ServerDataSource<Data> | undefined;
@@ -262,6 +275,7 @@ export class CobaltGridComponent implements AfterViewInit, OnChanges, OnDestroy 
   @Output() cobaltSwipeAction = new EventEmitter<EventDetails['cobalt-swipe-action']>();
   @Output() cobaltCellNotesChange = new EventEmitter<EventDetails['cobalt-cell-notes-change']>();
   @Output() cobaltMergeChange = new EventEmitter<EventDetails['cobalt-merge-change']>();
+  @Output() cobaltPinnedAreaChange = new EventEmitter<EventDetails['cobalt-pinned-area-change']>();
   @Output() cobaltRowResized = new EventEmitter<EventDetails['cobalt-row-resized']>();
 
   @ViewChild('grid', { static: true }) private gridRef!: ElementRef<CobaltGridElement<Data>>;

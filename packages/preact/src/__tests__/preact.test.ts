@@ -108,6 +108,22 @@ describe('@cobalt-grid/preact', () => {
     expect(el(t).hasAttribute('pull-to-refresh')).toBe(true);
   });
 
+  it('passes the header, find, search and pinned area options to the element, and calls the pinned area event prop', async () => {
+    const pinnedMaxWidth = { left: 200 };
+    const searchOptions = { match: 'any' as const };
+    const renderFindBar = () => null;
+    const onPin = vi.fn();
+    const t = put({ columns, rows, pinnedMaxWidth, searchOptions, renderFindBar, resizablePinnedAreas: true, enableFind: true, onCobaltPinnedAreaChange: onPin });
+    await ready();
+    const e = el(t) as unknown as HTMLElement & Record<string, unknown>;
+    expect(e.pinnedMaxWidth).toBe(pinnedMaxWidth);
+    expect(e.searchOptions).toBe(searchOptions);
+    expect(e.renderFindBar).toBe(renderFindBar);
+    for (const a of ['resizable-pinned-areas', 'enable-find']) expect(e.hasAttribute(a), a).toBe(true);
+    e.dispatchEvent(new CustomEvent('cobalt-pinned-area-change', { detail: { side: 'left', width: 100, collapsed: false } }));
+    expect(onPin).toHaveBeenCalledWith({ side: 'left', width: 100, collapsed: false });
+  });
+
   it('passes the properties and flags of the lazy parts to the element, and calls their event props', async () => {
     const cellNotes = [{ rowId: 1, colKey: 'name', text: 'check' }];
     const titleBar = { title: 'Orders' };

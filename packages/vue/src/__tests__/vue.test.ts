@@ -364,6 +364,23 @@ describe('@cobalt-grid/vue v-model, props and events', () => {
     w.unmount();
   });
 
+  it('passes the header, find, search and pinned area options to the element, and re-emits the pinned area event', async () => {
+    const pinnedMaxWidth = { left: 200 };
+    const searchOptions = { match: 'any' as const };
+    const renderFindBar = () => null;
+    const w = mount(CobaltGrid, { props: { columns, rows, pinnedMaxWidth, searchOptions, renderFindBar, resizablePinnedAreas: true, enableFind: true }, attachTo: document.body });
+    await ready();
+    const el = w.element as GridEl & Record<string, unknown>;
+    expect(el.pinnedMaxWidth).toBe(pinnedMaxWidth);
+    expect(el.searchOptions).toBe(searchOptions);
+    expect(el.renderFindBar).toBe(renderFindBar);
+    for (const a of ['resizable-pinned-areas', 'enable-find']) expect(el.hasAttribute(a), a).toBe(true);
+    for (const m of ['setPinnedArea', 'find', 'findNext', 'findPrevious', 'closeFind']) expect(typeof (w.vm as unknown as Record<string, unknown>)[m], m).toBe('function');
+    el.dispatchEvent(new CustomEvent('cobalt-pinned-area-change', { detail: { side: 'left', width: 100, collapsed: false } }));
+    expect(w.emitted('cobalt-pinned-area-change')).toHaveLength(1);
+    w.unmount();
+  });
+
   it('passes the properties and flags of the lazy parts to the element, and re-emits their events', async () => {
     const cellNotes = [{ rowId: 1, colKey: 'name', text: 'check' }];
     const titleBar = { title: 'Orders' };
