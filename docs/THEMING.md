@@ -791,7 +791,7 @@ Number columns keep `direction: ltr`. Your own number renderers should do the sa
 
 The variables in [CSS variables](#css-variables) all apply, with these differences:
 
-- The element has no formula bar, group panel, chart drawer or detail rows, so the variables for those do nothing. `--cg-success`, `--cg-warning`, `--cg-accent-contrast`, `--cg-row-selected`, `--cg-flash-up`, `--cg-flash-down` and `--cg-font-mono` are defined and not used.
+- The element has no side bar, so the variables only the side bar uses do nothing. `--cg-success`, `--cg-warning`, `--cg-accent-contrast`, `--cg-row-selected`, `--cg-flash-up`, `--cg-flash-down` and `--cg-font-mono` are defined and not used.
 - Menus and popovers are drawn inside the shadow root, next to the grid. Variables set on the element reach them with no extra work.
 - Styles from the page win over the element's own `:host` rules, so set variables on the element or on a rule that matches it. A variable set on an ancestor is replaced by the element's own `:host` block, as in the React grid.
 

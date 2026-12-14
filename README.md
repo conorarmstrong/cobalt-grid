@@ -29,9 +29,9 @@ Cobalt Grid is one headless core with packages built on it:
 | Package | What it gives you |
 | --- | --- |
 | [`@cobalt-grid/core`](packages/core) | The engine: sorting, filtering, grouping, pivoting, tree data, formulas, virtualisation, undo history, server-side row model, and CSV, XLSX and PDF input and output. Plain TypeScript with no runtime dependencies. |
-| [`@cobalt-grid/dom`](packages/dom) | The DOM layer that React and the custom element share: column layout, row scale maths, class names and the base stylesheet. It has no framework. |
+| [`@cobalt-grid/dom`](packages/dom) | The DOM layer that React and the custom element share: the view that draws the header and rows, gestures, editors, selection tools, view modes, column layout, class names and the base stylesheet. It has no framework. |
 | [`@cobalt-grid/react`](packages/react) | `<CobaltGrid />` for React 18 and 19, the `useCobaltGrid` hook, seven themes, charts, sparklines, and Kanban, Gantt and calendar views. |
-| [`@cobalt-grid/web-components`](packages/web-components) | A `<cobalt-grid>` custom element for Vue, Angular, Svelte, Solid, Preact, Lit, HTMX, Dash and plain HTML, with or without a bundler. It draws with the same renderer as the React grid, and has fewer features than it. See [known limits](#known-limits). |
+| [`@cobalt-grid/web-components`](packages/web-components) | A `<cobalt-grid>` custom element for Vue, Angular, Svelte, Solid, Preact, Lit, HTMX, Dash and plain HTML, with or without a bundler. It draws with the same renderer as the React grid and has nearly all of its features. See [Not in the element](docs/API.md#not-in-the-element). |
 | [`@cobalt-grid/sync`](packages/sync) | Keeps a grid in step with a server and with other browsers over HTTP polling, SSE or WebSocket. Implements the [live data protocol](docs/PROTOCOL.md). |
 | [`@cobalt-grid/vue`](packages/vue) | A typed Vue 3 component over the custom element. |
 | [`@cobalt-grid/svelte`](packages/svelte) | A typed Svelte 5 component over the custom element, with `bind:rows` and snippets for cells. |
@@ -210,11 +210,11 @@ Measured with `npm run size`. Each figure is one minified ES module.
 
 | Package | Minified | Gzipped |
 | --- | ---: | ---: |
-| `@cobalt-grid/core` | 512 kB | 177 kB |
-| `@cobalt-grid/react`, with core, React external | 1,287 kB | 442 kB |
-| `@cobalt-grid/web-components`, with core | 663 kB | 226 kB |
+| `@cobalt-grid/core` | 514 kB | 178 kB |
+| `@cobalt-grid/react`, with core, React external | 1,302 kB | 448 kB |
+| `@cobalt-grid/web-components`, with core | 1,055 kB | 360 kB |
 
-These are the whole packages. A page downloads less to begin with: 419 kB, or 152 kB gzipped, for an app that uses `<CobaltGrid />`, and 244 kB, or 88 kB gzipped, for `<cobalt-grid>`. Formulas, Excel and PDF export, menus and charts [load when first used](docs/GETTING_STARTED.md#loading-on-demand). The React stylesheet is 89 kB, or 15 kB gzipped.
+These are the whole packages. A page downloads less to begin with: 403 kB, or 147 kB gzipped, for an app that uses `<CobaltGrid />`, and 248 kB, or 89 kB gzipped, for `<cobalt-grid>`. Formulas, Excel and PDF export, menus and charts [load when first used](docs/GETTING_STARTED.md#loading-on-demand). The React stylesheet is 89 kB, or 15 kB gzipped.
 
 ## How it compares on licensing
 
@@ -299,7 +299,7 @@ The packages run on Node 22 or later. The [support policy](docs/SUPPORT.md) list
 
 ## Known limits
 
-- The `<cobalt-grid>` custom element draws with the same renderer as the React grid, but it has fewer features. It has virtualisation, menus, filters, paging, range selection and every theme, but it lacks charts, row drag and some newer React options.
+- The `<cobalt-grid>` custom element draws with the same renderer as the React grid, and has nearly every React feature, including charts, the pivot panel, row drag, touch gestures and the selection tools. It lacks the side bar, the theme designer, the headless parts and the Kanban, Gantt and calendar views. See [Not in the element](docs/API.md#not-in-the-element).
 - `INDIRECT` reads `A1` text only, not named ranges.
 - PDF export needs a TrueType font from you for text beyond Western European. With one, Hebrew and Arabic are reordered and Arabic is joined, and a right-to-left grid is laid out from the right. Other complex scripts, such as Devanagari and Thai, are not shaped.
 - PDF pictures are PNG without an alpha channel, and JPEG. Parquet files are uncompressed.

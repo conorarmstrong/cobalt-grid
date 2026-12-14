@@ -13,10 +13,10 @@ To propose a change to this page, open an issue. See [CONTRIBUTING.md](CONTRIBUT
 | Area | State |
 | --- | --- |
 | Release | 2.0.0, on npm since 13 December 2026. |
-| Tests | About 7,000 unit and component tests in jsdom, run in three time zones in CI, 876 Playwright tests across three browsers (843 passed and 33 skipped in the last run), 119 protocol conformance checks and the reference servers' own tests. |
+| Tests | About 7,670 unit and component tests in jsdom, run in three time zones in CI, 1,014 Playwright tests across three browsers, 121 protocol conformance checks and the reference servers' own tests. |
 | CI | Lint, build, size budget, typecheck, coverage, benchmarks, package checks, and consumer smoke tests for Vite and Next.js. A release workflow runs on each tag. It builds and tests, and publishes to npm with provenance. |
 | Packages | Thirteen, ESM only: core, dom, react, web-components, vue, svelte, solid, preact, lit, angular, sync, codemod and mcp. The custom element also ships as one bundled file. |
-| Renderers | One shared renderer, `@cobalt-grid/dom`, draws the body and header of the React grid, the custom element and the wrappers. The element lacks some React features, listed in [Not in the element](docs/API.md#not-in-the-element). |
+| Renderers | One shared renderer, `@cobalt-grid/dom`, draws the body and header of the React grid, the custom element and the wrappers. The element has nearly every React feature. It still lacks a few, listed in [Not in the element](docs/API.md#not-in-the-element). |
 | Live data | Protocol version 1, the `@cobalt-grid/sync` client, and Node and PHP reference servers. New and not yet confirmed in production use. |
 | Demo site | 22 demos. Pages deploys on push to `main`. |
 
@@ -36,7 +36,6 @@ Goal: make the grid easy to find, evaluate and switch to.
 
 | # | Item | Why | Done when |
 | --- | --- | --- | --- |
-| 5.2 | Editable examples | Each demo has a StackBlitz link, and the packages are on npm, so the links can open working examples. Nobody has opened them in StackBlitz yet. | The links open working examples. |
 | 5.7 | Check the locale packs | Fifteen language packs ship. None has been checked by a native speaker. 1.7.0 added machine translations for every string that was still English, so more text is unchecked. | Each pack is reviewed by a native speaker, or marked as unchecked in its file. |
 
 ## Phase 6: Decisions to make
@@ -53,17 +52,17 @@ These are open design questions. Each needs a short written decision before work
 
 ## Phase 8: Follow-ups from 2.0.0
 
-Goal: finish what the shared renderer made possible, and win back the size it cost.
+Goal: tidy what the shared renderer and the element work left open.
 
 | # | Item | Why | Done when |
 | --- | --- | --- | --- |
-| 8.1 | Touch input on the shared gestures | Touch handles are written for React only. The element has none. | The shared gestures take touch input, and the element gets touch handles. |
-| 8.2 | Element editing and gestures on the shared code | The element still has its own editing and gesture glue. Element interaction parity is 72 of 158 React tests. | The element edits through the shared editor host and runs gestures through the dispatcher. The parity count rises toward 158. |
-| 8.3 | Shared cells without React | The shared renderer draws sparkline, link, button, actions and markdown cells through framework slots, so the element and the wrappers have no built-in version of them. | The shared renderer draws all five itself, and the element shows them. |
-| 8.4 | Trim the React first load | The React first load is 152 kB gzip, against 139 kB in 1.7.0. Moving the keyboard, mouse and clipboard handlers out of `CobaltGrid.tsx` saves about 2 to 3 kB. Making floating filters live-only saves about 1.4 kB. | The React first load is smaller, and the budget in `scripts/size-budget.json` is lowered to match. |
-| 8.5 | Faster alphanumeric sort as an on-demand part | In a test, sorting 1M rows took 11.5 s and a faster sort took 2.5 s. | The faster sort loads on demand, stays out of the first load, and matches the current order on the sort tests. |
-| 8.6 | Finish the selection tools | The range handle, highlights, copy outline, paste modes, preview and bulk bar were built in 1.7.0 as a first version. | Each tool has the options and keyboard support of the rest of the grid, and is documented in `docs/API.md`. |
-| 8.7 | Close the element gaps | The element lacks most of the features 1.7.0 added to React, listed in [Not in the element](docs/API.md#not-in-the-element). The Svelte, Solid, Preact, Lit and Angular packages wrap the element, so they share the gaps. | The list in `docs/API.md` is empty, or each item left on it says why it stays React only. |
+| 8.8 | Undo of a transposed view in the element | The element makes its own engine, so it cannot show a transposed view built on an engine you made. Undo and redo there act on the source engine. | The element accepts an engine you made, and undo of a transposed view acts on the source's history. |
+| 8.9 | Kanban, Gantt and calendar views in the element | They are React components that take `rows` and keep their own dialogs and drag state. They stay React only unless someone asks. | Someone asks, and the three views are parts of the element, or the decision to keep them React only is written in [docs/DECISIONS.md](docs/DECISIONS.md). |
+| 8.10 | Controlled `cellNotes`, `cellMerges` and `chartModels` in the element | A value with its callback should be fully controlled, as in React. The element writes a change back to the property and does not refuse one you did not make. | The element refuses a change when the callback does not accept it, and tests cover the three. |
+| 8.11 | A keyboard route to swipe actions | Swipe actions open by touch only, so a keyboard user has no route to the buttons. | The buttons of a row open from the keyboard, and the route is in `docs/KEYBOARD.md`. |
+| 8.12 | Faster `engine.moveRows` for very large moves | The cost is O(n·m). A move of 200,000 rows takes about 15 seconds. | A move of 200,000 rows is much faster in the benchmark, and the order matches the current one. |
+| 8.13 | Audit the chat steps made before the editing part loads | The chat tool steps taken before the editing code has loaded are not in the audit log. | Each chat step is in the log, whenever it is made. |
+| 8.14 | Check a column drag cancelled with Escape | A browser may not report the key during a native drag, so a cancel may not be seen. | A test in each of the three browsers shows the drag cancelled, or the limit is written in `docs/KEYBOARD.md`. |
 
 ## Not planned
 

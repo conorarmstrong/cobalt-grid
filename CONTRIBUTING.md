@@ -18,7 +18,7 @@ You need Node 20.19, 22.13, or 24 and later. The browser tests need 22.13 or lat
 | Path | Contents |
 | --- | --- |
 | `packages/core` | The engine. No dependencies, no DOM. |
-| `packages/dom` | The layout maths, class names and base stylesheet that React and the element share. |
+| `packages/dom` | The renderer, gestures, editors, selection tools, view modes and base stylesheet that React and the element share. |
 | `packages/react` | The React component, hook, themes and charts. |
 | `packages/web-components` | The `<cobalt-grid>` custom element. |
 | `packages/vue`, `svelte`, `solid`, `preact`, `lit`, `angular` | Typed wrappers over the custom element. |
@@ -37,6 +37,10 @@ You need Node 20.19, 22.13, or 24 and later. The browser tests need 22.13 or lat
 5. **Keep the grid accessible.** New interactive UI needs keyboard support and ARIA roles. Do not remove focus styles.
 6. **Every string through `localeText`.** User-visible text goes in the locale catalogue in `packages/react/locales-src`. See [Locale catalogue](#locale-catalogue).
 7. **Small pull requests.** One change per pull request. Do not reformat code you are not changing.
+
+## Adding an element part
+
+A feature that few grids use goes in the custom element as a part, loaded on demand. Write `packages/web-components/src/ext/<name>.ts` that default-exports `{ install(cx) }`, and add one line to `PARTS` in `src/ext/registry.ts` with the properties, attributes, methods and events that switch it on. Run `npx vitest run packages/web-components/src/__tests__/part-host.test.ts`. It fails with the text to paste into `src/ext/triggers.ts`. Then declare the types, document the feature in `docs/API.md`, and add the names to each wrapper's `events.ts`. Put logic that React could use in `packages/dom` or `packages/core` and keep the part thin. The [web-components README](packages/web-components/README.md#adding-a-part) has the details.
 
 ## Sending a change
 

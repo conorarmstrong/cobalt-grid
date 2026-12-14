@@ -51,13 +51,13 @@ Importing the package also types `document.createElement('cobalt-grid')`, `query
 
 ## Events
 
-Every `cobalt-*` event the element fires is typed. The detail types are exported:
+Every `cobalt-*` event the element fires is typed, including `cobalt-import`, `cobalt-refresh`, `cobalt-swipe-action`, `cobalt-cell-notes-change`, `cobalt-merge-change`, `cobalt-chart-change`, `cobalt-pivot-drill-down`, `cobalt-pivot-tree-map-click`, `cobalt-property-change`, `cobalt-row-resized` and `cobalt-pinned-area-change`. The detail types are exported:
 
 | Event | Detail type | Fields |
 | --- | --- | --- |
 | `cobalt-cell-edit` | `CellEditDetail` | `rowId`, `colKey`, `value` |
 | `cobalt-sort-change` | `SortChangeDetail` | `sortModel` |
-| `cobalt-row-click` | `RowClickDetail<T>` | `rowId`, `row` |
+| `cobalt-row-click` | `RowClickDetail<T>` | `rowId`, `row`, `rowIndex` |
 | `cobalt-filter-change` | `FilterChangeDetail` | `quickSearch`, `filters` |
 | `cobalt-zoom-change` | `ZoomChangeDetail` | `zoom` |
 | `cobalt-export` | `ExportDetail` | `format` (`'csv'`, `'json'`, `'xlsx'` or `'pdf'`), then `content` for CSV and JSON or `byteLength` for the binary formats |

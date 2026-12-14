@@ -4,10 +4,123 @@ All notable changes to Cobalt Grid are recorded here. The format follows [Keep a
 
 ## [Unreleased]
 
+The element gets nearly every feature of the React grid, the React first load gets smaller, and a review of the work fixed the bugs listed below. The element has about 104 of 161 React interaction tests passing, up from 72 of 158. What it still lacks is in `docs/API.md` under [Not in the element](docs/API.md#not-in-the-element).
+
+### Added
+
+Starters:
+
+- `npm run check:starters:npm` builds each starter from the packages on the public registry, at the versions in its `package.json`, as StackBlitz does. A workflow, `starters-npm.yml`, runs it after each release, on demand and every Monday. The docs say how the StackBlitz links work.
+
+Touch and gestures:
+
+- The touch gestures and the edge scroller moved to `@cobalt-grid/dom`, so React and the element run the same code. The element gets touch handles, a press and hold that opens the cell menu, and touch resize and move for headers.
+- Swipe actions: `swipeActions` shows buttons when a row is swiped, and the element raises `cobalt-swipe-action`.
+- Pull to refresh: `onRefresh` or the `pull-to-refresh` attribute, with `cobalt-refresh` and `waitUntil` to hold the busy mark.
+- The touch code loads only on a touch device, on the first finger or pen, or when one of these is set. Row drag, cell drag and drop, row moves and sticky group logic are shared in the same way.
+
+Editing in the element, on the shared editor host and gestures:
+
+- The `read-only` attribute and `readOnly` property, which set the engine's read-only switch.
+- `row-resize` and the `cobalt-row-resized` event.
+- `editInPlace` for rating and progress columns.
+- `editorPlacement` for the cell, pop-up and dialog editors.
+- `audit`, the log of what the user did, as `api.audit` in React.
+- A warning mark on a cell that holds text a number or date column cannot read.
+- The range drag, fill handle and row resize of the element run through the shared dispatcher.
+
+Cells:
+
+- `@cobalt-grid/dom` draws `sparkline`, `link`, `button`, `actions` and `markdown` cells as nodes, so the element and the wrappers show them with no code from you. They load with the cell features.
+- The element takes a grid-wide `cellRenderer` property, which draws every cell that has no renderer of its own, as `renderCell` does in React. Group rows are skipped, and action keys are kept as they are.
+
+Selection tools:
+
+- Paste special: transpose and skip blanks.
+- Ctrl copy fill.
+- F6 moves to the bulk bar, then the arrow keys move between its buttons and Escape gives focus back to the grid. Tab is held inside the preview.
+- Pastes and fills are announced to screen readers, in all 15 languages.
+- The selection tools have a shared home in `@cobalt-grid/dom/selection-tools`, and the element has them: `rangeHandle`, `rangeHighlights`, `copyOutline`, `pasteMode`, `pasteKey`, `pasteSkipBlanks`, `bulkActions`, `previewChanges` and `clipboardJson`.
+
+Speed and size:
+
+- The React first load is 146.6 kB gzip, down from 152.1 kB. The keys and the pointer of the body are handled by code that loads just after mount. A key or a press before it has loaded is queued and replayed. The floating filters of the static header are plain boxes, and the code for live ones loads later. The size budgets are lowered to match.
+- The `alphanumeric` sort ranks the distinct values in a lazy part that loads on the first such sort. Until it has loaded, the old comparator sorts, and the order is the same.
+
+Element features, loaded as parts on first use. A small part host in `@cobalt-grid/web-components` loads each one when a property, attribute or method that needs it is first set, so a grid that sets none downloads none:
+
+- Export and import: `exportAs` with the XLSX writer options, the `pdf` object and the server-side options `allFromServer`, `maxRows`, `signal` and `onProgress`, more formats, background export, `print`, and `fileImport` with `importFile`.
+- Header and column features: renaming, check all, copy and read buttons, column undo, hover highlight, a resize guide, a drag picture and drop outside the grid, a header tooltip renderer, user columns, row height, clear buttons, `getCellAtPoint` and `getCellRect`. The header drag actions are shared with React, and responsive columns work.
+- `rowOptions`, one object with the row, group and filter features: frozen and sticky rows, row captions, animated moves, row and cell drag, load more, the draft row, the index bar, the ends of the grid, group row, expand mark and loading cell renderers, detail grids, filter pills, the expression box, saved filters, group panel options, value lists that follow filters and as a tree, AND and OR in a floating filter box, and the `cobalt-filter-opened` and `cobalt-filter-closed` events.
+- Sheet tools: `conditionalFormats`, `colourScales`, `cellNotes` and `cellMerges`, with `enable-cell-notes` and `enable-merge-cells`.
+- A title bar, pop-ups with `showPopup` and `hidePopup`, and an empty area menu.
+- Display options: `always-show-scrollbars`, `scroll-axis-lock`, `hide-focus-outline`, `renderFocusOutline`, `state-marks` and `tab-behavior`.
+- Sort options: `sortTypes`, `postSort` and `sortWorker`. `engine.setSortOptions` takes `sortWorker`.
+- The plain-language filter box `naturalLanguageFilter`, and voice input with `enableVoiceInput`.
+- View modes: `page-scroll`, `cardView` and `alignedGrids`. The logic is shared with React in `@cobalt-grid/dom/view-modes`.
+- `chat`, with `openChat` and `closeChat`, and `propertyGrid`, with `cobalt-property-change`. The chat conversation is shared with React.
+- `track-data-mutations`, which refreshes a row when its data is written to in place.
+- Header slots: `headerIcon`, `headerButtons`, `headerRenderer`, `floatingFilterComponent` and `renderFloatingFilter`. The header has a decorator hook in `@cobalt-grid/dom`.
+- Pinned areas that scroll, resize and collapse: `pinnedMaxWidth`, `resizable-pinned-areas`, `setPinnedArea` and `cobalt-pinned-area-change`. The rules are shared in `@cobalt-grid/dom`.
+- A find bar: `enable-find`, `renderFindBar`, `find`, `findNext`, `findPrevious` and `closeFind`, from the shared find controller. `searchOptions` sets how quick search reads its text.
+- The pivot panel, `enable-pivot-switch`, `pivot-tree-map`, `pivot-drill-down` and `showPivotRecords`, and charts: `enable-charts`, `chartModels`, `createChart`, `updateChart`, `removeChart` and `openChartBuilder`. The chart maths, chart data, tree map layout and pivot panel logic moved to `@cobalt-grid/core/internal/charts` and `@cobalt-grid/core/internal/pivot-panel`, so both hosts share them.
+- Formulas: `namedRanges`, `validateFormula` and `formulaHelp`, and `overlays`.
+- The column settings `cellClassRules` and `editableWhen`, which have their own entry, `@cobalt-grid/core/internal/column-rules`.
+- The group header menu, `groupHeaders.menu`.
+- Themes in code: `@cobalt-grid/web-components/theme` has `createTheme`, the design token files and `applyTheme(element, theme)`. The framework-free theme code moved to `@cobalt-grid/dom/theme`.
+- All of these properties, flags, events and methods are taken by the Vue, Svelte, Solid, Preact, Lit and Angular wrappers, which set a part property only when it has changed. The Svelte and Angular wrappers get the part methods they lacked, and a parity test keeps the six wrappers alike. Each wrapper README lists them.
+- `docs/FEATURE_MATRIX.md` compares Cobalt Grid 2.0.0 with eight mainstream grids, with licences, sources and known limits.
+
 ### Changed
 
+- The element's undo history is the engine's, so it has one history, as the React grid does.
+- A boolean cell never opens a text editor. It toggles.
+- A toggle reaches `onCellValueChanged` and `cobalt-cells-changed` with `source` set to `'toggle'`.
+- `cobalt-row-click` carries `rowIndex`, as the React `onRowClick` does.
+- Pop-ups use the `dialog` role and open from the keyboard. The keyboard routes are in `docs/KEYBOARD.md`.
+- `createTheme` throws on a value that would escape its declaration. A token reference that is not bounded is refused, and token files have limits.
+- Import with the replace option cancels, and changes no rows, when no record in the file is valid.
+- The static header draws read-only floating filter boxes from the filter state, with no clear button and no `headerStyle`. The live header adds both. See `docs/MIGRATING-2.md`.
 - `@cobalt-grid/core` no longer ships its test helpers in the npm tarball: 12 fewer files, about 15 kB smaller.
 - The docs and starter READMEs give `npm install` steps in place of clone-only instructions, now that the packages are on npm.
+- `docs/API.md` lists what the element still lacks in one place, and the README, the feature matrix and the guides no longer say the element has no charts, notes or formula help.
+
+### Fixed
+
+Number and calculation bugs:
+
+- One number entry parser serves the cell editor, the formula bar, the DOM editor and paste, so they read the same text the same way.
+- `editDecimals` rounds by shifting the decimal point, and spread places come from fixed-point numbers.
+- Aggregates read finite numbers only.
+- Rounding goes through one shared helper.
+- Percent comparison is exact.
+- Calculated columns compare dates and bigints exactly, an error on either side of a comparison gives an error, and `IF` gives its error text.
+- The date filters read the local day of a date, not the UTC day, in every time zone.
+
+Scrolling, live data and servers:
+
+- Scrolling to a cell or row clears the sticky group rows and sticky totals.
+- An empty SQL pivot returns no row when nothing passes.
+- The sync client marks blocks stale that a trimmed first viewport window leaves out.
+- The reference servers order text by code point. Conformance tests 120 and 121 cover both fixes.
+- The row drag of a large selection no longer stalls, and the keyboard move no longer overflows.
+
+Fixes from the review rounds:
+
+- React: a key or press made before the input code has loaded is replayed once, not lost or doubled.
+- The wrappers no longer write a part property over a value the user changed in the grid. They set one only when it changed.
+- A part that fails to load settles the calls waiting for it. Each part style sheet is added once, and the parts are kept when the element is moved. Properties of the parts set before the tag was defined reach their accessors. Keys, clicks and menus used before the input part loads are replayed. The bulk bar gives focus back to the grid when it goes.
+- A tap on a header no longer swallows its click on touch. A cancelled touch fill drag does not fill, and pull to refresh gives up when it cannot finish. A touch resize sends its mouse events to the document.
+- Find reads and activates the right rows when pinned rows are set, and its waiters settle on dispose. The `F` key is read by key code.
+- Import with replace reads UTF-16 CSV, and takes own keys only.
+- Charts: blank values are missing and not zero, aggregates read every row, dates keep their day and tiny domains do not throw. Models set without an id get a stable one, the element's models win on reinstall, ids are safe in focus restore, there is one toolbar box, and truncated data is handled.
+- The property grid does not take focus back after a save on blur, and sets `aria-readonly` only on read-only checkboxes.
+- A column drag cancelled with Escape no longer hides the column.
+- Selection tools: a replaced preview is cancelled, and `var()` and `color-mix()` colours are kept.
+- The chat asks one question at a time, gives each call a unique id and makes one undo step.
+- Static header floating filters write the locked box and the text of every operator. The static header follows the filter state.
+- The Angular wrapper sends `fileImport` as `false` when it is unset.
+- The tests wait on the lazy parts they need, not on fixed sleeps.
 
 ## [2.0.0] - 2026-12-13
 
