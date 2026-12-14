@@ -52,7 +52,7 @@ import { cellFeaturesPart, columnExtrasPart, editingPart, exportMorePart, extras
 import { cellsNeeded, rowsNeeded } from './feature-needs.js';
 import { PART_ATTRS, PART_METHODS, PART_PROPS } from './ext/triggers.js';
 import type { PartHost } from './ext/host.js';
-import type { PartMethods, PartProps } from './ext/types.js';
+import type { ElementSideBar, PartMethods, PartProps } from './ext/types.js';
 import { toBoolean } from '@cobalt-grid/dom/editors/boolean';
 import { columnsInGroup } from '@cobalt-grid/core';
 import type { HeaderHooks, HeaderTranslate, HeaderView } from '@cobalt-grid/dom/header';
@@ -969,7 +969,7 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
   declare public propertyGrid: PartProps<T>['propertyGrid'];
   declare public openChat: PartMethods['openChat'];
   declare public closeChat: PartMethods['closeChat'];
-  declare public sideBar: PartProps<T>['sideBar'];
+  declare public sideBar: boolean | ElementSideBar<T> | undefined;
   declare public openSideBar: PartMethods['openSideBar'];
   declare public closeSideBar: PartMethods['closeSideBar'];
   declare public getSideBarPanel: PartMethods['getSideBarPanel'];
