@@ -1,58 +1,12 @@
 import React, { useEffect, useMemo, useReducer, useRef, useState } from 'react';
 import { createGridTools, type GridEngine } from '@cobalt-grid/core';
+import { askChat, chatStoreOf, recentMessages, undoChat, type ChatEntry } from '@cobalt-grid/core/internal/lazy';
 import type { CobaltGridApi } from '../CobaltGrid.js';
 import type { Translate } from './locale.js';
 import { VoiceButton } from './aiPart.js';
-import type { ChatMessage, ChatOptions, ChatToolCall } from './chatTypes.js';
+import type { ChatOptions } from './chatTypes.js';
 
-const DEFAULT_PROMPT =
-  'You help a person work with a data grid. Use the tools to filter, sort, group, select, summarise or chart the rows. ' +
-  'Use only the column keys in the schema. Say briefly what you did. If a tool refuses, say why and try something else. ' +
-  'Never ask for anything outside the grid.';
-
-/** The most messages kept in the conversation sent to the model, not counting the system message */
-const KEEP = 40;
-/** The most tool calls honoured from one reply */
-const MAX_CALLS = 8;
-
-interface Entry {
-  id: number;
-  kind: 'user' | 'assistant' | 'tool' | 'error';
-  text: string;
-  ok?: boolean;
-  undo?: () => void;
-  undone?: boolean;
-}
-
-/**
- * The conversation of a grid, kept outside the panel so it outlives a switch to another side-bar tab. It goes with the
- * engine.
- */
-interface ChatStore {
-  entries: Entry[];
-  convo: ChatMessage[];
-  seq: number;
-  busy: boolean;
-  listeners: Set<() => void>;
-}
-const stores = new WeakMap<object, ChatStore>();
-function storeOf(engine: object): ChatStore {
-  let store = stores.get(engine);
-  if (!store) stores.set(engine, (store = { entries: [], convo: [], seq: 0, busy: false, listeners: new Set() }));
-  return store;
-}
-
-/**
- * The last messages to send. The window starts at a user message, so it never opens on a tool result whose call was
- * cut off. With no user message in the last `KEEP`, it starts at the latest one.
- */
-export function recentMessages(convo: ChatMessage[], keep = KEEP): ChatMessage[] {
-  const tail = convo.slice(-keep);
-  const first = tail.findIndex((m) => m.role === 'user');
-  if (first >= 0) return tail.slice(first);
-  for (let i = convo.length - 1; i >= 0; i--) if (convo[i].role === 'user') return convo.slice(i);
-  return tail;
-}
+export { recentMessages };
 
 export interface ChatPanelProps<T> {
   api: CobaltGridApi<T>;
@@ -65,13 +19,12 @@ export interface ChatPanelProps<T> {
 
 /** The chat: your model asks, the grid's tools answer, and every step can be undone and is logged. */
 export default function ChatPanel<T>({ api, engine, t, chat, voice, sampleRows }: ChatPanelProps<T>) {
-  const store = storeOf(engine);
+  const store = chatStoreOf(engine);
   const [, redraw] = useReducer((n: number) => n + 1, 0);
   useEffect(() => {
     store.listeners.add(redraw);
     return () => void store.listeners.delete(redraw);
   }, [store]);
-  const notify = () => store.listeners.forEach((l) => l());
   const { entries, busy } = store;
   const [input, setInput] = useState('');
   const live = useRef({ api, chat });
@@ -93,51 +46,14 @@ export default function ChatPanel<T>({ api, engine, t, chat, voice, sampleRows }
     [engine, api.audit, chat.actorLabel, chat.allow, chat.maxSelect, sampleRows]
   );
 
-  const add = (e: Omit<Entry, 'id'>) => {
-    store.entries = [...store.entries, { ...e, id: ++store.seq }];
-    notify();
-  };
-
-  const system = (): ChatMessage => {
-    const schema = tools.schema();
-    return { role: 'system', content: `${chat.systemPrompt ?? DEFAULT_PROMPT}\n\nGrid schema:\n${JSON.stringify(schema)}` };
-  };
-
   const send = async () => {
     const text = input.trim();
     if (text === '' || busy) return;
     setInput('');
-    store.busy = true;
-    add({ kind: 'user', text });
-    store.convo.push({ role: 'user', content: text });
-    const rounds = Math.max(1, chat.maxToolRounds ?? 4);
-    try {
-      for (let round = 0; round < rounds; round++) {
-        const reply = await live.current.chat.onAsk([system(), ...recentMessages(store.convo)], tools.definitions);
-        const calls: ChatToolCall[] = (reply.toolCalls ?? []).slice(0, MAX_CALLS).map((c, i) => ({ id: c.id ?? `call-${round}-${i}`, name: c.name, arguments: c.arguments }));
-        if (reply.content) add({ kind: 'assistant', text: reply.content });
-        store.convo.push({ role: 'assistant', content: reply.content ?? '', ...(calls.length > 0 ? { toolCalls: calls } : {}) });
-        if (calls.length === 0) break;
-        for (const call of calls) {
-          const result = tools.run(call);
-          add({ kind: 'tool', text: result.message, ok: result.ok, undo: result.undo });
-          store.convo.push({ role: 'tool', toolCallId: call.id, name: call.name, content: JSON.stringify({ ok: result.ok, message: result.message, data: result.data }) });
-        }
-      }
-    } catch (e) {
-      add({ kind: 'error', text: t('chatError', { message: e instanceof Error ? e.message : String(e) }) });
-    } finally {
-      store.busy = false;
-      notify();
-    }
+    await askChat(store, text, { chat: () => live.current.chat, tools, errorText: (message) => t('chatError', { message }) });
   };
 
-  const undo = (entry: Entry) => {
-    entry.undo?.();
-    api.audit.record({ actor: 'user', action: 'undo', summary: `Undid: ${entry.text}`, changes: [] });
-    store.entries = store.entries.map((e) => (e.id === entry.id ? { ...e, undone: true } : e));
-    notify();
-  };
+  const undo = (entry: ChatEntry) => undoChat(store, entry, api.audit);
 
   return (
     <div className="cg-chat">

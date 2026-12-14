@@ -773,7 +773,19 @@
       "cannotReadDateTime",
       "cannotReadTime",
       "cannotReadBigInt",
-      "cannotReadObject"
+      "cannotReadObject",
+      "sortBy",
+      "chatTitle",
+      "chatPlaceholder",
+      "chatSend",
+      "chatThinking",
+      "chatUndo",
+      "chatEmpty",
+      "chatError",
+      "chatYou",
+      "chatAssistant",
+      "propertyName",
+      "propertyValue"
     ],
     "overrides": {
       "exportCsv": "CSV",

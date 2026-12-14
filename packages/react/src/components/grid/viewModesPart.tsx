@@ -1,5 +1,5 @@
 import React from 'react';
-import { alignGrids } from '@cobalt-grid/core/internal/lazy';
+import { attachViewModes as attachShared, cardModel, cardRange, cardScrollTop, CARD_BREAKPOINT, CARD_GAP, CARD_HEIGHT, type ViewModesHandle, type ViewModesInput } from '@cobalt-grid/dom/view-modes';
 import type { ColumnDef, GridEngine, GridRow, GridState, RowId } from '@cobalt-grid/core';
 import type { CobaltGridApi } from '../CobaltGrid.js';
 import type { Translate } from './locale.js';
@@ -44,144 +44,14 @@ export interface ViewModesOptions {
   alignedGrids?: ReadonlyArray<AlignedGrid | null | undefined>;
 }
 
-export interface ViewModesInput {
-  root: HTMLElement | null;
-  viewport: HTMLElement | null;
-  header: () => HTMLElement | null;
-  bottom: () => HTMLElement | null;
-  // The engine's rows are not read here, so any row type will do
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  engine: GridEngine<any>;
-  setCards: (cards: boolean) => void;
-}
+export type { ViewModesHandle, ViewModesInput };
 
-export interface ViewModesHandle {
-  update: (options: ViewModesOptions) => void;
-  dispose: () => void;
-}
-
-/**
- * The window scrolls the grid, not the grid itself. The viewport reports the window as its height and
- * its scroll position, so every row calculation of the grid, its keyboard moves and its scroll API work
- * on the part of the sheet that is in the window. The header is moved down to stay under the window top.
- */
-function attachPageScroll({ viewport: el, header, bottom }: ViewModesInput): () => void {
-  if (!el || typeof window === 'undefined') return () => undefined;
-  // These classes are never set by React, so they stay. The style sheet makes the grid as tall as its rows.
-  el.classList.add('cg-paged');
-  const top = () => Math.max(0, -Math.round(el.getBoundingClientRect().top));
-  Object.defineProperty(el, 'scrollTop', {
-    configurable: true,
-    get: top,
-    set: (value: number) => window.scrollBy(0, value - top()),
-  });
-  Object.defineProperty(el, 'clientHeight', {
-    configurable: true,
-    get: () => Math.round(window.innerHeight) + (header()?.offsetHeight ?? 0) + (bottom()?.offsetHeight ?? 0),
-  });
-  const update = () => {
-    const h = header();
-    if (h) {
-      const room = Math.max(0, el.offsetHeight - h.offsetHeight - (bottom()?.offsetHeight ?? 0));
-      const shift = Math.min(top(), room);
-      h.style.transform = shift > 0 ? `translateY(${shift}px)` : '';
-    }
-    el.dispatchEvent(new Event('scroll'));
-  };
-  window.addEventListener('scroll', update, { passive: true });
-  window.addEventListener('resize', update);
-  // Tells the grid to measure again, now that the viewport reports the window
-  window.dispatchEvent(new Event('resize'));
-  return () => {
-    window.removeEventListener('scroll', update);
-    window.removeEventListener('resize', update);
-    el.classList.remove('cg-paged');
-    delete (el as unknown as Record<string, unknown>).scrollTop;
-    delete (el as unknown as Record<string, unknown>).clientHeight;
-    const h = header();
-    if (h) h.style.transform = '';
-    if (el.isConnected) window.dispatchEvent(new Event('resize'));
-  };
-}
-
-/** Tells the grid when it is narrower than the breakpoint. Returns a function that checks again, and one that stops. */
-function watchWidth({ root, setCards }: ViewModesInput, breakpoint: () => number): { check: () => void; stop: () => void } {
-  if (!root) return { check: () => undefined, stop: () => undefined };
-  const check = () => setCards(root.clientWidth > 0 && root.clientWidth < breakpoint());
-  check();
-  if (typeof ResizeObserver === 'undefined') {
-    window.addEventListener('resize', check);
-    return { check, stop: () => window.removeEventListener('resize', check) };
-  }
-  const ro = new ResizeObserver(check);
-  ro.observe(root);
-  return { check, stop: () => ro.disconnect() };
-}
-
-/** Shares the horizontal scroll of this grid with `others`, and the column layout of the engines. */
-function attachAligned({ viewport, engine }: ViewModesInput, others: AlignedGrid[]): () => void {
-  const stopColumns = alignGrids([engine, ...others.map((o) => o.engine)]);
-  let stopScroll = () => undefined as void;
-  if (viewport) {
-    const onScroll = () => {
-      const left = viewport.scrollLeft;
-      for (const o of others) {
-        // The write is skipped when the other grid is already there, which ends the echo
-        if (Math.abs(o.getScrollPosition().left - left) >= 1) o.scrollTo({ left });
-      }
-    };
-    viewport.addEventListener('scroll', onScroll, { passive: true });
-    stopScroll = () => viewport.removeEventListener('scroll', onScroll);
-  }
-  return () => {
-    stopColumns();
-    stopScroll();
-  };
-}
-
+/** Runs the page scroll, the card breakpoint and the aligned grids, which the dom package holds. */
 export function attachViewModes(input: ViewModesInput, first: ViewModesOptions): ViewModesHandle {
-  let options = first;
-  let stopPage: (() => void) | null = null;
-  let width: ReturnType<typeof watchWidth> | null = null;
-  let stopAligned: (() => void) | null = null;
-  let aligned: AlignedGrid[] = [];
-  const breakpoint = () => (typeof options.cardView === 'object' ? options.cardView.breakpoint ?? CARD_BREAKPOINT : CARD_BREAKPOINT);
-  const update = (next: ViewModesOptions) => {
-    options = next;
-    if (next.pageScroll && !stopPage) stopPage = attachPageScroll(input);
-    if (!next.pageScroll && stopPage) {
-      stopPage();
-      stopPage = null;
-    }
-    if (next.cardView && !width) width = watchWidth(input, breakpoint);
-    else if (next.cardView) width?.check();
-    if (!next.cardView && width) {
-      width.stop();
-      width = null;
-      input.setCards(false);
-    }
-    const others = (next.alignedGrids ?? []).filter((g): g is AlignedGrid => Boolean(g) && g!.engine !== (input.engine as unknown));
-    if (others.length !== aligned.length || others.some((g, i) => g !== aligned[i])) {
-      stopAligned?.();
-      stopAligned = others.length > 0 ? attachAligned(input, others) : null;
-      aligned = others;
-    }
-  };
-  update(first);
-  return {
-    update,
-    dispose() {
-      stopPage?.();
-      width?.stop();
-      stopAligned?.();
-    },
-  };
+  const shared = (o: ViewModesOptions) => ({ pageScroll: o.pageScroll, cardBreakpoint: o.cardView ? (typeof o.cardView === 'object' ? o.cardView.breakpoint ?? CARD_BREAKPOINT : CARD_BREAKPOINT) : undefined, alignedGrids: o.alignedGrids });
+  const handle = attachShared(input, shared(first));
+  return { update: (next) => handle.update(shared(next)), dispose: handle.dispose };
 }
-
-const CARD_BREAKPOINT = 600;
-/** The space between cards, and how many cards are drawn beyond the ones in view on each side */
-const CARD_GAP = 8;
-const CARD_OVERSCAN = 4;
 
 export interface CardListProps<T> {
   engine: GridEngine<T>;
@@ -201,16 +71,11 @@ export function CardList<T>({ engine, state, options, selectable, t }: CardListP
   const [current, setCurrent] = React.useState(0);
   // Only the cards in view are drawn. The list is as tall as all of them, from the height of the ones drawn.
   const [view, setView] = React.useState({ top: 0, height: 0 });
-  const [unit, setUnit] = React.useState(96 + CARD_GAP);
+  const [unit, setUnit] = React.useState(CARD_HEIGHT + CARD_GAP);
   const list = React.useRef<HTMLDivElement>(null);
-  const rows = state.visibleRows.filter((r) => !r.kind || r.kind === 'data');
-  const columns = state.visibleColumns.filter((c) => c.dataType !== 'actions' && c.dataType !== 'button');
-  const titleCol = (o.titleColumn ? columns.find((c) => c.key === o.titleColumn) : undefined) ?? columns[0];
-  const fieldCols = (o.fields ? o.fields.map((k) => columns.find((c) => c.key === k)).filter((c): c is ColumnDef<T> => Boolean(c)) : columns.filter((c) => c !== titleCol));
-  const sortable = state.columns.filter((c) => c.sortable !== false && !state.hiddenColumns.has(c.key) && c.dataType !== 'actions' && c.dataType !== 'button');
+  const { rows, titleCol, fieldCols, sortable } = cardModel(state, o);
   const sort = state.sortModel[0];
-  const first = Math.max(0, Math.min(rows.length - 1, Math.floor(view.top / unit)) - CARD_OVERSCAN);
-  const last = Math.min(rows.length, first + Math.ceil((view.height || 600) / unit) + 1 + CARD_OVERSCAN * 2);
+  const { first, last } = cardRange(rows.length, view.top, view.height, unit);
   const active = Math.min(current, Math.max(0, rows.length - 1));
 
   React.useLayoutEffect(() => {
@@ -230,8 +95,7 @@ export function CardList<T>({ engine, state, options, selectable, t }: CardListP
     const el = list.current;
     if (el) {
       // Scroll just far enough that the card is in view, so it is drawn
-      const y = next * unit;
-      const top = y < view.top ? y : y + unit > view.top + el.clientHeight ? y + unit - el.clientHeight : view.top;
+      const top = cardScrollTop(next, unit, view.top, el.clientHeight);
       el.scrollTop = top;
       setView({ top, height: el.clientHeight });
     }
