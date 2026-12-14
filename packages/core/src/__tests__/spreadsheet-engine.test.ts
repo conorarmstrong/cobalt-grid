@@ -3,6 +3,7 @@ import {
   HistoryManager,
   computeSelectionStats,
   computeSmartFill,
+  coerceNumberEntry,
   coercePastedValue,
   isCellInRanges,
   moveAddress,
@@ -16,7 +17,6 @@ import {
   type ColumnDef,
   type GridRow, FormulaEngine, FormulaError, isFormulaError, colIndexToLetter, colLetterToIndex, shiftFormulaReferences,
 } from '../index';
-import { coerceNumberEntry } from '../internal';
 import { toAggNumber } from '../aggregation-helpers';
 
 const range = (r1: number, c1: number, r2: number, c2: number): CellRange => ({

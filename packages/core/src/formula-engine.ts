@@ -15,7 +15,7 @@ import { isDayFirst, toWallClockMs } from './dates.js';
 import { colLetterToIndex } from './formula-refs.js';
 import { parseCellRef, formatCellRef, cellKey, type CellCoord } from './formula-cells.js';
 import { FormulaError, isFormulaError, type FormulaErrorCode } from './formula-error.js';
-import { roundTo } from './internal/round.js';
+import { roundTo } from './internal/round-half.js';
 import { createSheetEvaluator } from './formula-sheet-eval.js';
 import { provideSheetEvaluator } from './formula-sheet-slot.js';
 

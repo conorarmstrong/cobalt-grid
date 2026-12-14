@@ -7,6 +7,7 @@ import {
   computeAutoMergeSpans,
   computeSelectionStats,
   cellCopyText,
+  coerceNumberEntry,
   coercePastedValue,
   isUnreadableEntry,
   validateCellValue,
@@ -90,7 +91,7 @@ import { COLUMN_DRAG_MIME, type HeaderContext } from './grid/Header.js';
 import { internalFlags } from './grid/internalFlags.js';
 import type { GridView, ViewOptions, ViewportSnapshot } from '@cobalt-grid/dom/internal';
 import { useHeaderFocus } from './grid/headerFocus.js';
-import { escapeHtml, formulaBarText, coerceNumberEntry, formulasPart, textPart } from '@cobalt-grid/core/internal';
+import { escapeHtml, formulaBarText, formulasPart, textPart } from '@cobalt-grid/core/internal';
 import { useSheetTools, type SheetToolProps } from '../hooks/useSheetTools.js';
 import { SheetDialogHost } from './grid/sheetDialogHost.js';
 import { FormulaRefsHost, LazyFormulaPreview, createFormulaDraft, type FormulaAssistContext, type FormulaPointHost } from './grid/formulaPoint.js';

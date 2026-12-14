@@ -3798,6 +3798,7 @@ The React grid does not use the dependency graph. It evaluates each visible cell
 | `isColumnFormulaEnabled(column, gridFormulas?)` | Returns whether formulas are enabled for `column` given `gridFormulas` (default `true`). |
 | `parseClipboardMatrix(text)` | Parses quoted tab-separated text into `string[][]`. |
 | `isUnreadableEntry(value, column)` | True when a number or date column holds text that could not be read as one. Formulas, empty text and values that are not text give false. |
+| `coerceNumberEntry(text, column)` | Reads typed text in a number, currency, percent, progress or rating column as `coercePastedValue` does, so the React grid, the formula bar, the element and paste store the same number. Blank text is `null`. Text that is not a finite number stays as typed. A percent column takes a number below 1 as the ratio and any other as a percentage. |
 | `coercePastedValue(raw, column)` | Converts text to the column's type. Handles currency symbols, thousands separators, percent signs, accounting negatives, booleans and several date forms. Strings starting with `=` pass through. |
 | `validateCellValue(value, row, column)`, `validateGridRows(rows, columns, getValue)`, `revalidateGridRows(previous, changedRows, columns, getValue)`, `validationCellKey(rowId, colKey)` | Validation. |
 | `moveAddress(current, dRow, dCol, rowCount, colCount)` | Moves an address, clamped to the grid. |

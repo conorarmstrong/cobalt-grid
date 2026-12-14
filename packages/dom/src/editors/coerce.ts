@@ -1,5 +1,4 @@
-import { coerceNumberEntry } from '@cobalt-grid/core/internal';
-import { coercePastedValue, numberToEditText, toISODate, type ColumnDef } from '@cobalt-grid/core';
+import { coerceNumberEntry, coercePastedValue, numberToEditText, toISODate, type ColumnDef } from '@cobalt-grid/core';
 
 const NUMERIC_TYPES = ['number', 'currency', 'percent', 'progress', 'rating'];
 

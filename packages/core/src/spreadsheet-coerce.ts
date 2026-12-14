@@ -3,7 +3,6 @@ import { isDayFirst, toISODate } from './dates.js';
 import { normalizeNumberText } from './number-format.js';
 import { parseTagsText } from './cell-content.js';
 import { readBigInt, readDateTime, readTime, timeToText } from './rich-types.js';
-import { percentToRatio } from './internal/percent.js';
 import { roundFloat } from './internal/round.js';
 import type { ColumnDef } from './types.js';
 
@@ -141,7 +140,10 @@ export function coerceNumberEntry<T = Record<string, unknown>>(text: string, col
   }
   const n = coercePastedValue(text.replace(/%/g, ''), { ...column, dataType: 'number' });
   if (typeof n !== 'number') return text;
-  return percentToRatio(String(n), text.includes('%'));
+  if (!text.includes('%') && Math.abs(n) < 1) return n;
+  // Move the point two places in the decimal text, so 1.1 gives 0.011 and not 0.011000000000000001
+  const m = /^(-?[\d.]+)(?:e([+-]?\d+))?$/i.exec(String(n));
+  return m ? Number(`${m[1]}e${Number(m[2] ?? 0) - 2}`) : n / 100;
 }
 
 /**
