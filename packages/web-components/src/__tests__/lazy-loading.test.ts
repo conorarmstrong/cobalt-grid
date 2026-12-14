@@ -165,6 +165,27 @@ describe('<cobalt-grid> rows that wait for the filter and sort code', () => {
     await written;
   });
 
+  it('say the last sort or filter change once the code has arrived, and a sort is not replaced by a row count', async () => {
+    const { core, mount } = await fresh();
+    const el = mount();
+    el.columns = [{ key: 'a', title: 'A', dataType: 'number' }];
+    el.rows = [{ id: 1, a: 3 }, { id: 2, a: 1 }, { id: 3, a: 2 }];
+    const engine = (el as unknown as { engine: { setSortModel(s: object[]): void; setFilters(f: object[]): void } }).engine;
+    const live = () => el.shadowRoot!.querySelector('[aria-live="polite"]')!.textContent?.replace(/\u200b/g, '');
+    let release!: () => void;
+    const gate = new Promise<void>((r) => (release = r));
+    const real = core.pipelinePart.load.bind(core.pipelinePart);
+    vi.spyOn(core.pipelinePart, 'load').mockImplementation(() => gate.then(real));
+    engine.setSortModel([{ colKey: 'a', direction: 'asc' }]);
+    await Promise.resolve();
+    expect(live()).not.toContain('Sorted by');
+    release();
+    await vi.waitFor(() => expect(live()).toBe('Sorted by A ascending'));
+    // Nothing more is said afterwards
+    await new Promise((r) => setTimeout(r, 20));
+    expect(live()).toBe('Sorted by A ascending');
+  });
+
   const failing = (core: { pipelinePart: { load: () => Promise<unknown> }; createLazyPart: (name: string, load: () => Promise<unknown>) => object }, state: { ok: boolean }) => {
     const real = core.pipelinePart.load;
     Object.assign(

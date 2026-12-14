@@ -272,7 +272,8 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
   #viewportEl!: HTMLDivElement;
   #overlayEl!: HTMLDivElement;
   #retryBtn!: HTMLButtonElement;
-  #announceFiltered = false;
+  /** What to say once the row feature has loaded: the last sort or filter change made while it was pending */
+  #announceLater: 'sort' | 'filter' | null = null;
   #statusRows!: HTMLSpanElement;
   #statusSelection!: HTMLSpanElement;
   #zoomLevel = 1;
@@ -2531,9 +2532,10 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
 
     // A row feature that has not loaded its code has no rows to show yet, which is not an empty grid
     const waiting = this.engine.isLoadingParts();
-    if (!waiting && this.#announceFiltered) {
-      this.#announceFiltered = false;
-      this.#liveEl.textContent = this.#tr('announceFiltered', { n: state.filteredRowCount });
+    if (!waiting && this.#announceLater) {
+      const kind = this.#announceLater;
+      this.#announceLater = null;
+      this.#liveEl.textContent = kind === 'sort' ? this.#sortText(state) : this.#tr('announceFiltered', { n: state.filteredRowCount });
     }
     const partError = this.engine.getPartError();
     const empty = rowCount === 0 && !state.serverSide.enabled && !waiting && !partError;
@@ -2589,6 +2591,16 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
     this.#partNoticeTimer = window.setTimeout(() => bar.setAttribute('role', 'status'), 1000);
   }
 
+  #sortText(state: GridState<T>): string {
+    const t = this.#ctx.t;
+    const first = state.sortModel[0];
+    if (!first) return t('announceSortCleared');
+    return t('announceSorted', {
+      col: state.columns.find((c) => c.key === first.colKey)?.title ?? first.colKey,
+      dir: t(first.direction === 'asc' ? 'ascending' : 'descending'),
+    });
+  }
+
   /** Compares with the last render and raises an event for each kind of change a host may care about. */
   #afterRender(state: GridState<T>): void {
     const snap: Snapshot = {
@@ -2613,18 +2625,14 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
 
     if (prev.sortModel !== snap.sortModel) {
       this.#emit('cobalt-sort-change', { sortModel: state.sortModel });
-      const first = state.sortModel[0];
-      this.#liveEl.textContent = first
-        ? t('announceSorted', {
-            col: state.columns.find((c) => c.key === first.colKey)?.title ?? first.colKey,
-            dir: t(first.direction === 'asc' ? 'ascending' : 'descending'),
-          })
-        : t('announceSortCleared');
+      // A sort that has not been applied yet is said when the code has arrived
+      if (this.engine.isLoadingParts()) this.#announceLater = 'sort';
+      else this.#liveEl.textContent = this.#sortText(state);
     }
     if (prev.filters !== snap.filters || prev.compoundFilter !== snap.compoundFilter) {
       this.#emit('cobalt-filter-change', { quickSearch: state.quickSearch, filters: state.filters });
       // The count of a filter that has not been applied yet is not the answer, so it is said when the code has arrived
-      if (this.engine.isLoadingParts()) this.#announceFiltered = true;
+      if (this.engine.isLoadingParts()) this.#announceLater = 'filter';
       else this.#liveEl.textContent = t('announceFiltered', { n: state.filteredRowCount });
       for (const change of columnFilterChanges(prev.filters as ColumnFilter[], state.filters)) this.#emit('cobalt-column-filter-change', { colKey: change.colKey, filter: change.filter });
     }

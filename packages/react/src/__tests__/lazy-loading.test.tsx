@@ -1056,6 +1056,11 @@ describe('rows that wait for the filter and sort code', () => {
     const many = [{ id: 1, a: 3 }, { id: 2, a: 1 }, { id: 3, a: 2 }];
     const cols = [{ key: 'a', title: 'A', dataType: 'number' as const }];
     const first = () => host.querySelector('.cg-body [role="gridcell"]')?.textContent;
+    // Hold the part back so it cannot arrive before the assertions
+    let release!: () => void;
+    const gate = new Promise<void>((r) => (release = r));
+    const real = core.pipelinePart.load.bind(core.pipelinePart);
+    vi.spyOn(core.pipelinePart, 'load').mockImplementation(() => gate.then(real));
     await React.act(async () =>
       root.render(<lib.CobaltGrid rows={many} columns={cols} getRowId={(r: { id: number }) => r.id} sortModel={[{ colKey: 'a', direction: 'asc' }]} />)
     );
@@ -1063,9 +1068,56 @@ describe('rows that wait for the filter and sort code', () => {
     expect(first()).toBe('3');
     expect(host.querySelector('.cg-overlay-loading')).toBeNull();
     await React.act(async () => {
+      release();
+      await gate;
       await core.pipelinePart.load();
     });
     expect(first()).toBe('1');
+  });
+
+  it('say a sort once the code has arrived, and a row count does not replace it', async () => {
+    const { React, core, lib, host, root } = await fresh(false);
+    const live = () => host.querySelector('[aria-live="polite"]:not([data-remote-cursor-announcer])')!.textContent?.replace(/\u200b/g, '');
+    let release!: () => void;
+    const gate = new Promise<void>((r) => (release = r));
+    const real = core.pipelinePart.load.bind(core.pipelinePart);
+    vi.spyOn(core.pipelinePart, 'load').mockImplementation(() => gate.then(real));
+    const grid = (sort: 'asc' | undefined) => (
+      <lib.CobaltGrid rows={many} columns={cols} getRowId={(r: { id: number }) => r.id} sortModel={sort ? [{ colKey: 'a', direction: sort }] : []} />
+    );
+    await React.act(async () => root.render(grid(undefined)));
+    await React.act(async () => root.render(grid('asc')));
+    expect(core.pipelinePart.status()).not.toBe('ready');
+    expect(live()).not.toContain('Sorted by');
+    await React.act(async () => {
+      release();
+      await gate;
+      await core.pipelinePart.load();
+    });
+    await vi.waitFor(() => expect(live()).toBe('Sorted by A ascending'));
+    await new Promise((r) => setTimeout(r, 20));
+    expect(live()).toBe('Sorted by A ascending');
+  });
+
+  it('say the row count of a filter made while the code was loading, once it has arrived', async () => {
+    const { React, core, lib, host, root } = await fresh(false);
+    const live = () => host.querySelector('[aria-live="polite"]:not([data-remote-cursor-announcer])')!.textContent?.replace(/\u200b/g, '');
+    let release!: () => void;
+    const gate = new Promise<void>((r) => (release = r));
+    const real = core.pipelinePart.load.bind(core.pipelinePart);
+    vi.spyOn(core.pipelinePart, 'load').mockImplementation(() => gate.then(real));
+    const grid = (quickSearch: string) => (
+      <lib.CobaltGrid rows={many} columns={cols} getRowId={(r: { id: number }) => r.id} sortModel={[{ colKey: 'a', direction: 'asc' }]} quickSearch={quickSearch} />
+    );
+    await React.act(async () => root.render(grid('')));
+    await React.act(async () => root.render(grid('1')));
+    expect(live()).not.toContain('rows shown');
+    await React.act(async () => {
+      release();
+      await gate;
+      await core.pipelinePart.load();
+    });
+    await vi.waitFor(() => expect(live()).toBe('1 rows shown'));
   });
 
   const failing = (core: { pipelinePart: { load: () => Promise<unknown> }; createLazyPart: (name: string, load: () => Promise<unknown>) => object }, state: { ok: boolean }) => {

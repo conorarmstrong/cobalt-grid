@@ -2285,19 +2285,24 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
 
   // ---------- Notifications ----------
   const firstAnnounce = useRef(true);
+  // The last sort or filter change made while the row feature was loading, said once it has arrived
+  const announceLater = useRef<'sort' | 'filter' | null>(null);
+  const wasLoadingParts = useRef(partsLoading);
+  const sortAnnouncement = () => {
+    const first = state.sortModel[0];
+    if (!first) return t('announceSortCleared');
+    const col = stateRef.current.columns.find((c) => c.key === first.colKey);
+    return t('announceSorted', { col: col?.title ?? first.colKey, dir: t(first.direction === 'asc' ? 'ascending' : 'descending') });
+  };
   useEffect(() => {
     if (firstAnnounce.current) {
       firstAnnounce.current = false;
       return;
     }
-    const first = state.sortModel[0];
-    if (!first) setAnnouncement(t('announceSortCleared'));
-    else {
-      const col = stateRef.current.columns.find((c) => c.key === first.colKey);
-      setAnnouncement(
-        t('announceSorted', { col: col?.title ?? first.colKey, dir: t(first.direction === 'asc' ? 'ascending' : 'descending') })
-      );
-    }
+    if (partsLoading) announceLater.current = 'sort';
+    else setAnnouncement(sortAnnouncement());
+    // Only a changed sort is said, not the arrival of the code
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [state.sortModel, t]);
   // A refusal the grid raises itself carries a code, and its text comes from the locale.
   const rejectionText = useCallback(
@@ -2326,6 +2331,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
     announcedElsewhere.current = now;
   }, [state.pendingChanges.elsewhere, state.columns, t]);
   const firstFilterAnnounce = useRef(true);
+  const lastFilters = useRef({ filters: state.filters, quickSearch: state.quickSearch });
   const localeRef = useRef(gridOptions.locale);
   localeRef.current = gridOptions.locale;
   useEffect(() => {
@@ -2334,9 +2340,27 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
       return;
     }
     // The count of a filter that has not been applied yet is not the answer, so it is said when the code has arrived
-    if (partsLoading) return;
+    const filterChanged = lastFilters.current.filters !== state.filters || lastFilters.current.quickSearch !== state.quickSearch;
+    lastFilters.current = { filters: state.filters, quickSearch: state.quickSearch };
+    if (partsLoading) {
+      if (filterChanged) announceLater.current = 'filter';
+      return;
+    }
+    // Rows that only counted in when the code arrived are not a filter change
+    if (wasLoadingParts.current) return;
     setAnnouncement(t('announceFiltered', { n: state.filteredRowCount.toLocaleString(localeRef.current) }));
-  }, [state.filters, state.quickSearch, state.filteredRowCount, t, partsLoading]);
+    // Only a changed filter or count is said, not the arrival of the code
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [state.filters, state.quickSearch, state.filteredRowCount, t]);
+  useEffect(() => {
+    const was = wasLoadingParts.current;
+    wasLoadingParts.current = partsLoading;
+    if (partsLoading || !was || !announceLater.current) return;
+    const kind = announceLater.current;
+    announceLater.current = null;
+    setAnnouncement(kind === 'sort' ? sortAnnouncement() : t('announceFiltered', { n: state.filteredRowCount.toLocaleString(localeRef.current) }));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [partsLoading]);
 
   // A controlled parent may have refused or changed what was typed, which shows once the render is done
   // No dependency list on purpose: it runs after every render and only acts once after a typed change
