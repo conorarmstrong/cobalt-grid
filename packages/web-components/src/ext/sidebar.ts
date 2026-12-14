@@ -3,7 +3,7 @@ import { listPanels } from '@cobalt-grid/core/internal/side-bar';
 import '../locale-late.js';
 import { h } from './h.js';
 import type { ElementPart, PartCx } from './host.js';
-import { pivotSide } from './side-hosts.js';
+import { pivotSide, sideOpen } from './side-hosts.js';
 import type { Panel } from './sidebar-columns.js';
 import { ICONS, svg, type Tr } from './sidebar-ui.js';
 import type { ElementSideBar, ElementSideBarPanel } from './types.js';
@@ -61,6 +61,8 @@ const CSS = `
 .cg-sb-filters{display:flex;flex-direction:column}
 .cg-sb-frow{display:flex;align-items:center;justify-content:space-between;gap:4px;border-bottom:1px solid var(--cg-border)}
 .cg-sb-ftoggle{flex:1;min-width:0;display:flex;align-items:center;gap:6px;padding:6px 4px;font:inherit;color:inherit;text-align:start;background:none;border:0;cursor:pointer}
+.cg-sb-caret{display:inline-block}
+[dir=rtl] .cg-sb-caret{transform:scaleX(-1)}
 .cg-sb-ftitle{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .cg-sb-summary{margin-inline-start:auto;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:11px}
 .cg-sb-fbody{border-bottom:1px solid var(--cg-border)}
@@ -77,7 +79,7 @@ interface Resolved {
   path?: string;
   /** The icon of a panel of your own: text, or an element */
   icon?: string | Node;
-  mount(cx: PartCx, body: HTMLElement, o: Options, close: () => void): Panel | Promise<Panel>;
+  mount(cx: PartCx, body: HTMLElement, o: () => Options, close: () => void): Panel | Promise<Panel>;
 }
 
 /** The panels the grid provides. Each loads when it first opens. */
@@ -120,8 +122,15 @@ const part: ElementPart = {
     };
     const state = (): GridState<Data> => cx.engine.getState() as GridState<Data>;
 
-    const resolve = (): Resolved[] =>
-      listPanels<ElementSideBarPanel<Data>>(opts().panels, DEFAULTS, (name) => Object.prototype.hasOwnProperty.call(BUILT_IN, name)).map((p): Resolved => {
+    const resolve = (): Resolved[] => {
+      // A key given twice keeps its first panel
+      const seen = new Set<string>();
+      return listPanels<ElementSideBarPanel<Data>>(opts().panels, DEFAULTS, (name) => Object.prototype.hasOwnProperty.call(BUILT_IN, name))
+        .filter((p) => {
+          const k = typeof p === 'string' ? p : p.key;
+          return !seen.has(k) && (seen.add(k), true);
+        })
+        .map((p): Resolved => {
         if (typeof p === 'string') return { key: p, title: t(BUILT_IN[p].title), path: BUILT_IN[p].icon, mount: BUILT_IN[p].mount };
         return {
           key: p.key,
@@ -135,17 +144,42 @@ const part: ElementPart = {
           },
         };
       });
+    };
 
     const box = cx.slot('side');
     box.classList.add('cg-sb');
     const strip = h('div', { class: 'cg-sb-strip', role: 'toolbar', 'aria-orientation': 'vertical', 'aria-label': t('sideBar') });
     box.append(strip);
     let stripKey = '';
+    // The one button of the strip that Tab reaches: the one the focus was last on
+    let stop = '';
     let current: { key: string; el: HTMLElement; panel: Panel | null; token: number } | null = null;
     let token = 0;
     let lastProp: string | null | undefined;
 
     const tab = (key: string): HTMLElement | undefined => [...strip.querySelectorAll<HTMLElement>('[data-panel]')].find((b) => b.dataset.panel === key);
+
+    const tabs = (): HTMLElement[] => [...strip.querySelectorAll<HTMLElement>('[data-panel]')];
+    const roving = (): void => {
+      const all = tabs();
+      const at = all.find((b) => b.dataset.panel === stop) ?? all[0];
+      for (const b of all) b.tabIndex = b === at ? 0 : -1;
+    };
+    strip.addEventListener('focusin', (e) => {
+      const key = (e.target as HTMLElement).dataset?.panel;
+      if (key === undefined) return;
+      stop = key;
+      roving();
+    });
+    strip.addEventListener('keydown', (e) => {
+      const all = tabs();
+      const i = all.indexOf(e.target as HTMLElement);
+      if (i < 0 || e.defaultPrevented) return;
+      const to = e.key === 'ArrowDown' ? (i + 1) % all.length : e.key === 'ArrowUp' ? (i - 1 + all.length) % all.length : e.key === 'Home' ? 0 : e.key === 'End' ? all.length - 1 : -1;
+      if (to < 0) return;
+      e.preventDefault();
+      all[to].focus();
+    });
 
     const drawStrip = (list: Resolved[]): void => {
       const sig = list.map((p) => `${p.key}\u0000${p.title}`).join('\u0001');
@@ -161,10 +195,11 @@ const part: ElementPart = {
           return b;
         })
       );
+      roving();
     };
 
-    /** Shows the panel, or none. Nothing is told. */
-    const show = (key: string | null): void => {
+    /** Shows the panel, or none. Nothing is told by the app's callbacks. `quiet` keeps the grid's events back too, as when the part goes with its element. */
+    const show = (key: string | null, quiet = false): void => {
       if (current?.key === key) return;
       const was = current;
       if (was) {
@@ -174,8 +209,9 @@ const part: ElementPart = {
         current = null;
         tab(was.key)?.setAttribute('aria-expanded', 'false');
         tab(was.key)?.removeAttribute('aria-controls');
-        if (was.key === 'filters') cx.emit('cobalt-filter-closed', { ui: 'sideBar' });
+        if (was.key === 'filters' && !quiet) cx.emit('cobalt-filter-closed', { ui: 'sideBar' });
       }
+      if (!quiet) key === null ? sideOpen.delete(cx.el) : sideOpen.set(cx.el, key);
       const p = key === null ? undefined : resolve().find((r) => r.key === key);
       if (!p) return;
       const mine = ++token;
@@ -187,6 +223,9 @@ const part: ElementPart = {
       el.append(h('div', { class: 'cg-sb-head' }, h('strong', { id: `${uid}-title` }, p.title), shut), body);
       el.addEventListener('keydown', (e) => {
         if (e.key !== 'Escape' || e.defaultPrevented) return;
+        // A search box with text clears itself on Escape, and the panel stays
+        const target = e.target as HTMLInputElement;
+        if (target.type === 'search' && target.value !== '') return;
         e.stopPropagation();
         close();
       });
@@ -195,15 +234,24 @@ const part: ElementPart = {
       const button = tab(p.key);
       button?.setAttribute('aria-expanded', 'true');
       button?.setAttribute('aria-controls', `${uid}-panel`);
-      if (p.key === 'filters') cx.emit('cobalt-filter-opened', { ui: 'sideBar' });
-      const made = p.mount(cx, body, opts(), () => close());
+      if (p.key === 'filters' && !quiet) cx.emit('cobalt-filter-opened', { ui: 'sideBar' });
+      // A panel that cannot be made leaves no half-open box behind
+      const fail = (): void => {
+        if (current?.token === mine) show(null);
+        cx.notify(t('loadFailed'));
+      };
       const adopt = (panel: Panel): void => {
         if (current?.token !== mine) return panel.dispose?.();
         current.panel = panel;
         panel.render(state());
       };
-      if (made instanceof Promise) void made.then(adopt, () => cx.notify(t('loadFailed')));
-      else adopt(made);
+      try {
+        const made = p.mount(cx, body, opts, () => close());
+        if (made instanceof Promise) void made.then(adopt).catch(fail);
+        else adopt(made);
+      } catch {
+        fail();
+      }
     };
 
     /** The person, a method or the property changes the open panel */
@@ -221,13 +269,17 @@ const part: ElementPart = {
     const close = (): void => {
       const key = current?.key;
       set(null, 'user');
-      if (key) tab(key)?.focus({ preventScroll: true });
+      // The focus follows only a close that happened: an app that holds the panel open keeps it
+      if (key && !current) tab(key)?.focus({ preventScroll: true });
     };
 
     const sync = (): void => {
       const on = enabled();
       box.hidden = !on;
-      if (!on) return show(null);
+      if (!on) {
+        lastProp = undefined;
+        return show(null);
+      }
       const o = opts();
       box.classList.toggle('cg-sb-start', o.position === 'start');
       box.classList.toggle('cg-sb-end', o.position !== 'start');
@@ -235,12 +287,17 @@ const part: ElementPart = {
       drawStrip(list);
       if (current && !list.some((p) => p.key === current!.key)) show(null);
       if (current) current.el.style.width = `${o.width ?? 280}px`;
+      // A panel reads the options it was given as they are now
+      current?.panel?.render(state());
       if (o.open !== undefined && o.open !== lastProp) {
         lastProp = o.open;
         show(o.open);
       }
     };
     sync();
+    // The panel that was open when this part went with its element opens again, unless `open` says which
+    const was = sideOpen.get(cx.el);
+    if (was !== undefined && !current && opts().open === undefined && enabled()) show(was, true);
 
     return {
       update: sync,
@@ -257,7 +314,7 @@ const part: ElementPart = {
         closeSideBar: () => enabled() && set(null, 'api'),
         getSideBarPanel: () => current?.key ?? null,
       } as never,
-      dispose: () => show(null),
+      dispose: () => show(null, true),
     };
   },
 };

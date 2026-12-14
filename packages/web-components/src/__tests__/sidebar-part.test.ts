@@ -462,3 +462,177 @@ describe('the side bar and the element', () => {
     await until(() => expect(q(el, '.cg-sb-strip')).not.toBeNull());
   });
 });
+
+describe('the side bar, review fixes', () => {
+  const cssText = (el: El) => all(el, 'style').map((n) => n.textContent ?? '').join('');
+  const key = (node: Element, k: string, init: KeyboardEventInit = {}) => node.dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true, ...init }));
+
+  it('keeps the focus on the sibling button when a move leaves its own disabled, and says where the column went', async () => {
+    const el = await mount(true);
+    await openPanel(el, 'columns', '.cg-sb-list');
+    (btn(el, 'up:product') as HTMLElement).focus();
+    click(btn(el, 'up:product'));
+    expect(keysOf(el)).toBe('product,region,amount');
+    expect((btn(el, 'up:product') as HTMLButtonElement).disabled).toBe(true);
+    expect(el.shadowRoot!.activeElement).toBe(btn(el, 'down:product'));
+    expect(q(el, '.cg-sb-panel [aria-live=polite]')!.textContent).toBe('Moved Product to position 1');
+    (btn(el, 'down:region') as HTMLElement).focus();
+    click(btn(el, 'down:region'));
+    expect(keysOf(el)).toBe('product,amount,region');
+    expect(el.shadowRoot!.activeElement).toBe(btn(el, 'up:region'));
+  });
+
+  it('moves one place in the whole column order while a search hides columns in between', async () => {
+    const el = await mount(true);
+    el.gridEngine.moveColumn('amount', 'product', 'before');
+    expect(keysOf(el)).toBe('region,amount,product');
+    await openPanel(el, 'columns', '.cg-sb-list');
+    const input = q(el, '.cg-sb-tool input[type=search]') as HTMLInputElement;
+    input.value = 'r';
+    input.dispatchEvent(new Event('input'));
+    expect(all(el, '.cg-sb-item .cg-sb-label').map((l) => l.textContent)).toEqual(['Region', 'Product']);
+    click(btn(el, 'up:product'));
+    expect(keysOf(el)).toBe('region,product,amount');
+  });
+
+  it('forgets a drag a redraw cut short: a later drop that carries no column moves nothing', async () => {
+    const el = await mount(true);
+    await openPanel(el, 'columns', '.cg-sb-list');
+    const data = new Map<string, string>();
+    const dt = { effectAllowed: '', types: [COLUMN_DRAG_MIME], setData: (k: string, v: string) => data.set(k, v), getData: (k: string) => data.get(k) ?? '' };
+    const fire = (node: Element, type: string, d: Rec) => node.dispatchEvent(Object.assign(new Event(type, { bubbles: true, cancelable: true }), { dataTransfer: d, clientY: 0 }));
+    fire(all(el, '.cg-sb-item')[2], 'dragstart', dt);
+    // The list is drawn again, so the source row is gone and no dragend comes
+    el.gridEngine.setColumnHidden('product', true);
+    expect(all(el, '.cg-sb-item').length).toBe(3);
+    const foreign = { types: ['text/plain'], getData: () => '' };
+    const rows = all(el, '.cg-sb-item');
+    fire(rows[0], 'dragover', foreign);
+    fire(rows[0], 'drop', foreign);
+    expect(keysOf(el)).toBe('region,product,amount');
+  });
+
+  it('sets aria-controls on a filter heading only while its editor is there', async () => {
+    const el = await mount(true);
+    await openPanel(el, 'filters', '.cg-sb-filters');
+    expect(btn(el, 'toggle:amount').hasAttribute('aria-controls')).toBe(false);
+    click(btn(el, 'toggle:amount'));
+    const id = btn(el, 'toggle:amount').getAttribute('aria-controls')!;
+    expect(q(el, `#${id}`)).not.toBeNull();
+    expect(btn(el, 'toggle:region').hasAttribute('aria-controls')).toBe(false);
+  });
+
+  it('turns the filter caret over in right to left', async () => {
+    const el = await mount(true, { dir: 'rtl' });
+    await openPanel(el, 'filters', '.cg-sb-filters');
+    expect(cssText(el)).toContain('[dir=rtl] .cg-sb-caret{transform:scaleX(-1)}');
+  });
+
+  it('reads the saved filters and expression options again when they change while the panel is open', async () => {
+    const el = await mount({ open: 'filters' });
+    await until(() => expect(q(el, '.cg-sb-filters')).not.toBeNull());
+    expect(q(el, '.cg-sb-tool .fbar')).toBeNull();
+    el.sideBar = { open: 'filters', savedFilters: true, filterExpression: true };
+    await until(() => expect(q(el, '.cg-sb-tool .fbar')).not.toBeNull());
+    el.sideBar = { open: 'filters' };
+    await until(() => expect(q(el, '.cg-sb-tool .fbar')).toBeNull());
+  });
+
+  it('leaves an editor that has the focus until it loses it, then shows the filter that was set from outside', async () => {
+    const el = await mount(true);
+    await openPanel(el, 'filters', '.cg-sb-filters');
+    click(btn(el, 'toggle:amount'));
+    const input = q(el, '.cg-sb-fbody input[type=number]') as HTMLInputElement;
+    input.focus();
+    input.value = '5';
+    input.dispatchEvent(new Event('input'));
+    expect(el.gridEngine.getState().filters[0]).toMatchObject({ value: '5' });
+    await flush(0);
+    el.gridEngine.setColumnFilter({ colKey: 'amount', operator: 'gt', value: 99 });
+    // Still the same box: the user is in it
+    expect(q(el, '.cg-sb-fbody input[type=number]')).toBe(input);
+    input.dispatchEvent(new FocusEvent('focusout', { bubbles: true, relatedTarget: null }));
+    const next = q(el, '.cg-sb-fbody input[type=number]') as HTMLInputElement;
+    expect(next).not.toBe(input);
+    expect(next.value).toBe('99');
+  });
+
+  it('shows one tab for a panel key given twice', async () => {
+    const el = await mount({ panels: ['columns', 'filters', 'columns', { key: 'filters', title: 'Again', render: () => 'x' }] });
+    expect(all(el, '.cg-sb-tab[data-panel]').map((b) => b.dataset.panel)).toEqual(['columns', 'filters']);
+  });
+
+  it('keeps focus on the panel when the app refuses to close it', async () => {
+    const el = await mount({ open: 'columns', onOpenChange: () => undefined });
+    await until(() => expect(q(el, '.cg-sb-list')).not.toBeNull());
+    const input = q(el, '.cg-sb-tool input[type=search]') as HTMLInputElement;
+    input.focus();
+    key(input, 'Escape');
+    expect(q(el, '.cg-sb-panel')).not.toBeNull();
+    expect(el.shadowRoot!.activeElement).toBe(input);
+  });
+
+  it('leaves Escape to a search box that has text, and closes the panel when it is empty', async () => {
+    const el = await mount(true);
+    await openPanel(el, 'columns', '.cg-sb-list');
+    const input = q(el, '.cg-sb-tool input[type=search]') as HTMLInputElement;
+    input.value = 'am';
+    input.dispatchEvent(new Event('input'));
+    key(input, 'Escape');
+    expect(q(el, '.cg-sb-panel')).not.toBeNull();
+    input.value = '';
+    input.dispatchEvent(new Event('input'));
+    key(input, 'Escape');
+    expect(q(el, '.cg-sb-panel')).toBeNull();
+  });
+
+  it('closes a panel of your own whose render throws, and says so', async () => {
+    const el = await mount({ panels: [{ key: 'bad', title: 'Bad', render: () => { throw new Error('no'); } }] });
+    expect(() => click(tab(el, 'bad'))).not.toThrow();
+    expect(q(el, '.cg-sb-panel')).toBeNull();
+    expect(tab(el, 'bad').getAttribute('aria-expanded')).toBe('false');
+    expect(el.shadowRoot!.textContent).toContain('could not be loaded');
+  });
+
+  it('has one tab stop in the strip, which the arrow keys, Home and End move', async () => {
+    const el = await mount(true);
+    const tabs = () => all(el, '.cg-sb-tab[data-panel]');
+    expect(tabs().map((b) => b.tabIndex)).toEqual([0, -1, -1]);
+    const strip = q(el, '.cg-sb-strip')!;
+    tabs()[0].focus();
+    key(tabs()[0], 'ArrowDown');
+    expect(el.shadowRoot!.activeElement).toBe(tabs()[1]);
+    expect(tabs().map((b) => b.tabIndex)).toEqual([-1, 0, -1]);
+    key(tabs()[1], 'End');
+    expect(el.shadowRoot!.activeElement).toBe(tabs()[2]);
+    key(tabs()[2], 'ArrowUp');
+    expect(el.shadowRoot!.activeElement).toBe(tabs()[1]);
+    key(tabs()[1], 'Home');
+    expect(el.shadowRoot!.activeElement).toBe(tabs()[0]);
+    expect(strip.getAttribute('aria-orientation')).toBe('vertical');
+  });
+
+  it('says nothing when the element leaves the page, keeps the open panel for its return, and opens by open again after off and on', async () => {
+    const el = await mount(true);
+    await openPanel(el, 'filters', '.cg-sb-filters');
+    const seen: string[] = [];
+    for (const n of ['cobalt-filter-closed', 'cobalt-filter-opened', 'cobalt-side-bar-change']) el.addEventListener(n, () => seen.push(n));
+    const parent = el.parentElement!;
+    el.remove();
+    await flush(30);
+    expect(seen).toEqual([]);
+    parent.append(el);
+    await until(() => expect(q(el, '.cg-sb-filters')).not.toBeNull());
+    expect(tab(el, 'filters').getAttribute('aria-expanded')).toBe('true');
+    expect(seen).toEqual([]);
+    // Off and on with the same open
+    el.sideBar = { open: 'columns' };
+    await until(() => expect(q(el, '.cg-sb-list')).not.toBeNull());
+    click(tab(el, 'columns'));
+    expect(q(el, '.cg-sb-panel')).toBeNull();
+    el.sideBar = false;
+    await until(() => expect(q(el, '.cg-sb')!.hidden).toBe(true));
+    el.sideBar = { open: 'columns' };
+    await until(() => expect(q(el, '.cg-sb-list')).not.toBeNull());
+  });
+});

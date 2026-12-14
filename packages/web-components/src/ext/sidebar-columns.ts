@@ -60,7 +60,13 @@ export function keepFocus(root: ShadowRoot, body: HTMLElement, draw: () => void)
   const k = (root.activeElement as HTMLElement | null)?.dataset?.k;
   const inside = k !== undefined && body.contains(root.activeElement);
   draw();
-  if (inside) [...body.querySelectorAll<HTMLElement>('[data-k]')].find((e) => e.dataset.k === k)?.focus({ preventScroll: true });
+  if (!inside) return;
+  const find = (want: string): HTMLElement | undefined => [...body.querySelectorAll<HTMLElement>('[data-k]')].find((e) => e.dataset.k === want && !(e as HTMLButtonElement).disabled);
+  // A button that went disabled, as Move up does at the first place, hands the focus to the one beside it, or to the column's checkbox
+  const [kind, ...rest] = k.split(':');
+  const col = rest.join(':');
+  const beside = kind === 'up' ? 'down' : kind === 'down' ? 'up' : '';
+  (find(k) ?? (beside ? find(`${beside}:${col}`) : undefined) ?? (col ? find(`show:${col}`) : undefined))?.focus({ preventScroll: true });
 }
 
 export function mountColumns(cx: PartCx, body: HTMLElement): Panel {
@@ -69,7 +75,9 @@ export function mountColumns(cx: PartCx, body: HTMLElement): Panel {
   let dragging: string | null = null;
   const input = h('input', { type: 'search', class: 'cg-sb-input', placeholder: t('searchColumns'), 'aria-label': t('searchColumns') });
   const content = h('div', { class: 'cg-sb-stack' });
-  body.append(h('div', { class: 'cg-sb-tool' }, input, content));
+  // Says where a moved column went, which the buttons alone do not
+  const live = h('span', { class: 'sr-only', 'aria-live': 'polite' });
+  body.append(h('div', { class: 'cg-sb-tool' }, input, content, live));
   input.addEventListener('input', () => {
     search = input.value;
     draw(cx.engine.getState() as GridState<Data>);
@@ -77,11 +85,19 @@ export function mountColumns(cx: PartCx, body: HTMLElement): Panel {
 
   const draw = (state: GridState<Data>): void =>
     keepFocus(cx.root, body, () => {
+      // A drag that began on a row this draw replaces never sends its end
+      dragging = null;
       const engine = cx.engine;
       const titles = new Map(state.columns.map((c) => [c.key, c.title] as const));
       const titleOf = (k: string): string => titles.get(k) ?? k;
       const shown = searchColumns(orderedColumns(state.columns as ColumnDef<Data>[], state.columnOrder), search);
-      const keys = shown.map((c) => c.key);
+      // The moves go by the whole order, so a search that hides columns does not make one jump over them
+      const keys = orderedColumns(state.columns as ColumnDef<Data>[], state.columnOrder).map((c) => c.key);
+      const move = (col: ColumnDef<Data>, step: -1 | 1): void => {
+        moveColumnStep(engine, keys, col.key, step);
+        const n = orderedColumns(engine.getState().columns as ColumnDef<Data>[], engine.getState().columnOrder).findIndex((c) => c.key === col.key) + 1;
+        live.textContent = t('announceColumnMoved', { col: col.title, n });
+      };
       const a = columnAreas(engine, state);
       const toggle = (on: boolean, add: (k: string) => void, remove: (k: string) => void, key: string): void => (on ? remove(key) : add(key));
       const nodes: Node[] = [];
@@ -97,7 +113,8 @@ export function mountColumns(cx: PartCx, body: HTMLElement): Panel {
       nodes.push(h('div', { class: 'cg-sb-row' }, showAll, hideAll));
 
       const list = h('ul', { class: 'cg-sb-list', 'aria-label': t('columns') });
-      shown.forEach((col, i) => {
+      shown.forEach((col) => {
+        const i = keys.indexOf(col.key);
         const pin = state.pinnedColumns[col.key] !== undefined ? state.pinnedColumns[col.key] : col.pinned ?? null;
         const isGroup = a.groupKeys.includes(col.key);
         const isValue = a.values.some((v) => v.colKey === col.key);
@@ -105,8 +122,8 @@ export function mountColumns(cx: PartCx, body: HTMLElement): Panel {
         const box = h('input', { type: 'checkbox', 'aria-label': col.title, checked: !state.hiddenColumns.has(col.key), disabled: !canHideColumn(col), 'data-k': `show:${col.key}` });
         box.addEventListener('change', () => engine.setColumnHidden(col.key, !box.checked));
         const actions = h('span', { class: 'cg-sb-actions' },
-          iconBtn(ICONS.chevronDown, `${t('panelMoveUp')}: ${col.title}`, () => moveColumnStep(engine, keys, col.key, -1), { k: `up:${col.key}`, disabled: i === 0 || !engine.canMoveColumn(col.key, keys[i - 1], 'before') }),
-          iconBtn(ICONS.chevronDown, `${t('panelMoveDown')}: ${col.title}`, () => moveColumnStep(engine, keys, col.key, 1), { k: `down:${col.key}`, disabled: i === keys.length - 1 || !engine.canMoveColumn(col.key, keys[i + 1], 'after') }),
+          iconBtn(ICONS.chevronDown, `${t('panelMoveUp')}: ${col.title}`, () => move(col, -1), { k: `up:${col.key}`, disabled: i === 0 || !engine.canMoveColumn(col.key, keys[i - 1], 'before') }),
+          iconBtn(ICONS.chevronDown, `${t('panelMoveDown')}: ${col.title}`, () => move(col, 1), { k: `down:${col.key}`, disabled: i === keys.length - 1 || !engine.canMoveColumn(col.key, keys[i + 1], 'after') }),
           iconBtn(ICONS.pin, `${pin ? t('unpin') : t('pinLeft')}: ${col.title}`, () => engine.setColumnPinned(col.key, pin ? null : 'left'), { k: `pin:${col.key}`, pressed: pin !== null, disabled: !canPinColumn(col) }),
           iconBtn(ICONS.group, `${t('groupBy')}: ${col.title}`, () => toggle(isGroup, a.addGroup, a.removeGroup, col.key), { k: `group:${col.key}`, pressed: isGroup, disabled: !isGroup && !canGroupColumn(col) })
         );
@@ -138,14 +155,15 @@ export function mountColumns(cx: PartCx, body: HTMLElement): Panel {
           return e.clientY < r.top + r.height / 2 ? 'before' : 'after';
         };
         li.addEventListener('dragover', (e) => {
-          if (!dragging || dragging === col.key) return;
+          if (!e.dataTransfer?.types.includes(COLUMN_DRAG_MIME) || dragging === col.key) return;
           e.preventDefault();
           clear();
           li.classList.add(`cg-sb-${side(e)}`);
         });
         li.addEventListener('dragleave', () => li.classList.remove('cg-sb-before', 'cg-sb-after'));
         li.addEventListener('drop', (e) => {
-          const from = dragging;
+          // The row a drag began on may be gone, so the column comes from what the drag carries
+          const from = e.dataTransfer?.getData(COLUMN_DRAG_MIME);
           if (!from || from === col.key) return;
           e.preventDefault();
           e.stopPropagation();
