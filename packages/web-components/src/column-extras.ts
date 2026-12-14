@@ -297,6 +297,11 @@ export class ColumnExtras<T extends Record<string, unknown>> {
 
   /** Sets every editable cell of a boolean column in the filtered rows, as one undo step */
   public checkAll(col: ColumnDef<T>, checked: boolean, edit: EditController<T> | null): void {
+    // The filtered rows are not known while the filter code loads, so this waits for them and does nothing if they never come
+    if (this.#engine.isLoadingParts() || this.#engine.getPartError()) {
+      this.#engine.ready().then(() => this.checkAll(col, checked, edit), () => undefined);
+      return;
+    }
     const s = this.#engine.getState();
     if (!edit || (s.serverSide.enabled && !s.serverSide.editable)) return;
     const edits = s.processedRows

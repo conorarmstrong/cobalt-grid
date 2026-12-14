@@ -4077,7 +4077,9 @@ export class GridEngine<T = Record<string, unknown>> {
 
   public selectAllRows(selected: boolean): void {
     // The rows of a filter that has not been applied yet are not the rows to select, so it waits for them
-    if (selected && !this.#ssrm && this.#pipelineWaiting() && !this.#partError) {
+    // If that code could not load, the rows shown are not the filtered rows, so nothing is selected until Retry works
+    if (selected && !this.#ssrm && this.#pipelineWaiting()) {
+      if (this.#partError) return;
       this.#askPipeline();
       this.ready().then(() => this.selectAllRows(selected), () => undefined);
       return;

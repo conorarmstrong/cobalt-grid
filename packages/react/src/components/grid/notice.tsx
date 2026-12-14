@@ -48,3 +48,23 @@ export function Notice({ text, action, dismissLabel, onDismiss }: { text: string
     </div>
   );
 }
+
+/**
+ * The bar for a part of the grid that could not be loaded. It sits above the rows, so they stay in view and usable.
+ * It is an alert when it appears, so it is read out once, and a status after that.
+ */
+export function PartNotice({ text, retryLabel, onRetry }: { text: string; retryLabel: string; onRetry: () => void }) {
+  const [told, setTold] = useState(false);
+  useEffect(() => {
+    const timer = setTimeout(() => setTold(true), 1000);
+    return () => clearTimeout(timer);
+  }, []);
+  return (
+    <div className="cg-part-notice" role={told ? 'status' : 'alert'}>
+      <span className="cg-notice-text">{text}</span>
+      <button type="button" className="cg-btn" onClick={onRetry}>
+        {retryLabel}
+      </button>
+    </div>
+  );
+}

@@ -210,6 +210,8 @@ export function PivotExportButton<T>({ engine, t, onMessage }: { engine: GridEng
       onClick={async () => {
         setBusy(true);
         try {
+          // The rows of a filter that has not been applied yet are not the rows to write
+          if (engine.isLoadingParts() || engine.getPartError()) await engine.ready();
           const part = exportPart.get() ?? (await exportPart.load());
           const s = engine.getState();
           const { bytes } = part.exportPivotToXlsx(

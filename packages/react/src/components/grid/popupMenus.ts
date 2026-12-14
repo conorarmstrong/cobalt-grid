@@ -194,7 +194,12 @@ function markdownOf<T>(rows: GridRow<T>[], columns: ColumnDef<T>[]): Promise<str
 /** The entries of the toolbar's export menu. */
 export function exportItems<T>(host: PopupHost<T>): MenuEntry[] {
   const { t, exportAs } = host;
-  const copyMarkdown = (rows: ExportOptions['rows']) => {
+  const copyMarkdown = (rows: ExportOptions['rows']): void => {
+    // The rows of a filter or sort that has not been applied yet are not the rows to copy
+    if (host.engine.isLoadingParts() || host.engine.getPartError()) {
+      host.engine.ready().then(() => copyMarkdown(rows), () => undefined);
+      return;
+    }
     const chosen = chooseExport(host.latest(), rows ? { rows } : undefined);
     const { onBeforeExport, onBeforeCopy } = host.props;
     const event = { format: 'markdown' as const, filename: 'grid-export', options: rows ? { rows } : {}, rowCount: chosen.rows.length, columnCount: chosen.columns.length };

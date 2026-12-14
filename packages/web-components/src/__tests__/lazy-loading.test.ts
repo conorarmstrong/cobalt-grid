@@ -164,4 +164,70 @@ describe('<cobalt-grid> rows that wait for the filter and sort code', () => {
     expect(engine.getState().visibleRows.map((r) => r.data.a)).toEqual([1, 2, 3]);
     await written;
   });
+
+  const failing = (core: { pipelinePart: { load: () => Promise<unknown> }; createLazyPart: (name: string, load: () => Promise<unknown>) => object }, state: { ok: boolean }) => {
+    const real = core.pipelinePart.load;
+    Object.assign(
+      core.pipelinePart,
+      core.createLazyPart('pipeline', async () => {
+        if (!state.ok) throw new Error('offline');
+        return real();
+      })
+    );
+  };
+
+  it('say so in a slim bar that leaves the rows usable when they cannot load, and Retry sorts them', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout'] });
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const { core, mount } = await fresh();
+    const state = { ok: false };
+    failing(core, state);
+    const el = mount();
+    el.columns = [{ key: 'a', title: 'A', dataType: 'number' }];
+    el.rows = [{ id: 1, a: 3 }, { id: 2, a: 1 }, { id: 3, a: 2 }];
+    const engine = (el as unknown as { engine: { setSortModel(s: object[]): void; getState(): { visibleRows: Array<{ data: { a: number } }> } } }).engine;
+    engine.setSortModel([{ colKey: 'a', direction: 'asc' }]);
+    await vi.advanceTimersByTimeAsync(6000);
+    const root = el.shadowRoot!;
+    const bar = root.querySelector<HTMLElement>('.part-notice')!;
+    expect(bar.hidden).toBe(false);
+    expect(bar.textContent).toContain('could not be loaded');
+    expect(bar.getAttribute('role')).toBe('alert');
+    // The rows are not covered, and the block overlay stays away
+    expect(root.querySelector<HTMLElement>('.overlay')!.hidden).toBe(true);
+    expect(engine.getState().visibleRows.map((r) => r.data.a)).toEqual([3, 1, 2]);
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(bar.getAttribute('role')).toBe('status');
+    state.ok = true;
+    const retry = bar.querySelector('button')!;
+    expect(retry.textContent).toBe('Retry');
+    retry.click();
+    await vi.advanceTimersByTimeAsync(50);
+    vi.useRealTimers();
+    await vi.waitFor(() => expect(engine.getState().visibleRows.map((r) => r.data.a)).toEqual([1, 2, 3]));
+    expect(bar.hidden).toBe(true);
+  });
+
+  it('the header check-all box waits for the filter, so it does not tick rows the filter hides', async () => {
+    const { core, mount } = await fresh();
+    const { editingPart } = await import('../parts');
+    const el = mount();
+    el.columns = [{ key: 'name', title: 'Name', width: 100 }, { key: 'done', title: 'Done', dataType: 'boolean', width: 100, editable: true, headerCheckAll: true } as never];
+    el.rows = [{ id: 1, name: 'ann', done: false }, { id: 2, name: 'bob', done: false }, { id: 3, name: 'anna', done: false }];
+    const engine = (el as unknown as { engine: { setQuickSearch(q: string): void; getRowById(id: number): { data: { done: boolean } } } }).engine;
+    engine.setQuickSearch('an');
+    const root = el.shadowRoot!;
+    const box = await vi.waitFor(() => {
+      const b = root.querySelector<HTMLInputElement>('.cg-header-check');
+      expect(b).not.toBeNull();
+      return b!;
+    });
+    await vi.waitFor(() => expect(editingPart.get()).toBeTruthy());
+    box.click();
+    expect(engine.getRowById(2).data.done).toBe(false);
+    await core.pipelinePart.load();
+    await vi.waitFor(() => expect(engine.getRowById(1).data.done).toBe(true));
+    expect(engine.getRowById(3).data.done).toBe(true);
+    expect(engine.getRowById(2).data.done).toBe(false);
+  });
 });

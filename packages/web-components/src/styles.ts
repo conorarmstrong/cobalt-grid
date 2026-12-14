@@ -32,6 +32,7 @@ button.btn:focus-visible,input:focus-visible,select:focus-visible,.grid:focus-vi
 .cell-input{width:100%;background:var(--cg-bg);color:var(--cg-text);border:1px solid var(--cg-accent);border-radius:3px;padding:2px 5px;font:inherit}
 .overlay{position:absolute;inset-inline:0;bottom:0;display:flex;align-items:center;justify-content:center;gap:8px;color:var(--cg-text-muted);pointer-events:none}
 .overlay button{pointer-events:auto}
+.part-notice{display:flex;align-items:center;gap:8px;padding:4px 10px;font-size:12px;background:var(--cg-surface);border-bottom:1px solid var(--cg-border);border-inline-start:3px solid var(--cg-warning)}.part-notice[hidden]{display:none}
 .zoom{display:inline-flex;align-items:center;gap:6px;margin-inline-start:auto}.zoom[hidden]{display:none}.zoom input{width:110px;accent-color:var(--cg-accent)}.zoom .btn{min-width:56px}
 .status{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:6px 12px;font-size:11.5px;color:var(--cg-text-muted);background:var(--cg-surface);border-top:1px solid var(--cg-border);flex-wrap:wrap}
 select.cell-input{padding:1px 3px}

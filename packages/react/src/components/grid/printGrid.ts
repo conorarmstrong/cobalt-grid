@@ -51,6 +51,8 @@ export interface PrintOptions extends Pick<ExportOptions, 'rows' | 'columns' | '
  * writes no file. Pass the grid's `apiRef.current`. Needs a browser.
  */
 export async function printGrid<T>(api: Pick<CobaltGridApi<T>, 'engine'>, options: PrintOptions = {}): Promise<void> {
+  // The rows of a filter or sort that has not been applied yet are not the rows to print
+  if (api.engine.isLoadingParts() || api.engine.getPartError()) await api.engine.ready();
   const text = await textPart.load();
   const { rows, columns } = chooseExport(api.engine.getState(), options);
   const started = text.startExport('print', options, rows, columns, 'print', options);

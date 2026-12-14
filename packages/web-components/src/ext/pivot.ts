@@ -291,6 +291,8 @@ const part: ElementPart = {
     const exportXlsx = async (button: HTMLButtonElement): Promise<void> => {
       button.disabled = true;
       try {
+        // The rows of a filter that has not been applied yet are not the rows to write
+        if (cx.engine.isLoadingParts() || cx.engine.getPartError()) await cx.engine.ready();
         const writer = exportPart.get() ?? (await exportPart.load());
         const s = cx.engine.getState();
         const { bytes } = writer.exportPivotToXlsx(cx.engine.getSelectAllRows() as never, s.columns as never, s.pivot, s.pivot.enabled ? { table: { columns: cx.engine.getPivotColumns() as never, rows: s.processedRows as never } } : {});

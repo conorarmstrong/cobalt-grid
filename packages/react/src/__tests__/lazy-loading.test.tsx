@@ -1067,4 +1067,81 @@ describe('rows that wait for the filter and sort code', () => {
     });
     expect(first()).toBe('1');
   });
+
+  const failing = (core: { pipelinePart: { load: () => Promise<unknown> }; createLazyPart: (name: string, load: () => Promise<unknown>) => object }, state: { ok: boolean }) => {
+    const real = core.pipelinePart.load;
+    Object.assign(
+      core.pipelinePart,
+      core.createLazyPart('pipeline', async () => {
+        if (!state.ok) throw new Error('offline');
+        return real();
+      })
+    );
+  };
+  const many = [{ id: 1, a: 3 }, { id: 2, a: 1 }, { id: 3, a: 2 }];
+  const cols = [{ key: 'a', title: 'A', dataType: 'number' as const }];
+  const firstCell = (host: HTMLElement) => host.querySelector('.cg-body [role="gridcell"]')?.textContent;
+
+  it('say so in a slim bar that leaves the rows usable when they cannot load, and Retry sorts them', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout'] });
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const { React, core, lib, host, root } = await fresh(false);
+    const state = { ok: false };
+    failing(core, state);
+    await React.act(async () =>
+      root.render(<lib.CobaltGrid rows={many} columns={cols} getRowId={(r: { id: number }) => r.id} sortModel={[{ colKey: 'a', direction: 'asc' }]} />)
+    );
+    await React.act(async () => {
+      await vi.advanceTimersByTimeAsync(60_000);
+    });
+    const bar = host.querySelector<HTMLElement>('.cg-part-notice')!;
+    expect(bar).not.toBeNull();
+    expect(bar.textContent).toContain('could not be loaded');
+    expect(bar.getAttribute('role')).toBe('alert');
+    // The rows are not covered: no overlay, and the cells are there
+    expect(host.querySelector('.cg-overlay')).toBeNull();
+    expect(firstCell(host)).toBe('3');
+    // Announced once as an alert, then it is a status
+    await React.act(async () => {
+      await vi.advanceTimersByTimeAsync(2000);
+    });
+    expect(host.querySelector('.cg-part-notice')!.getAttribute('role')).toBe('status');
+    state.ok = true;
+    const retry = bar.querySelector<HTMLButtonElement>('button')!;
+    expect(retry.textContent).toBe('Retry');
+    await React.act(async () => {
+      retry.click();
+      await vi.advanceTimersByTimeAsync(50);
+    });
+    await vi.waitFor(() => expect(firstCell(host)).toBe('1'));
+    expect(host.querySelector('.cg-part-notice')).toBeNull();
+    vi.useRealTimers();
+  });
+
+  it('the header check-all box waits for the filter, so it does not tick rows the filter hides', async () => {
+    const { React, core, lib, host, root } = await fresh(true);
+    const flags = [{ id: 1, name: 'ann', done: false }, { id: 2, name: 'bob', done: false }, { id: 3, name: 'anna', done: false }];
+    const api: { current: { engine: { getRowById(id: number): { data: { done: boolean } } } } | null } = { current: null };
+    await React.act(async () =>
+      root.render(
+        <lib.CobaltGrid
+          rows={flags}
+          columns={[{ key: 'name', title: 'Name' }, { key: 'done', title: 'Done', dataType: 'boolean' as const, editable: true, headerCheckAll: true }]}
+          getRowId={(r: { id: number }) => r.id}
+          quickSearch="an"
+          apiRef={api as never}
+        />
+      )
+    );
+    expect(core.pipelinePart.status()).not.toBe('ready');
+    const box = host.querySelector<HTMLInputElement>('.cg-header-check')!;
+    await React.act(async () => box.click());
+    expect(api.current!.engine.getRowById(2).data.done).toBe(false);
+    await React.act(async () => {
+      await core.pipelinePart.load();
+    });
+    await vi.waitFor(() => expect(api.current!.engine.getRowById(1).data.done).toBe(true));
+    expect(api.current!.engine.getRowById(3).data.done).toBe(true);
+    expect(api.current!.engine.getRowById(2).data.done).toBe(false);
+  });
 });

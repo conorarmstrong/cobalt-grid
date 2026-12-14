@@ -281,6 +281,8 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
   #zoomBox!: HTMLSpanElement;
   #zoomSlider!: HTMLInputElement;
   #zoomReset!: HTMLButtonElement;
+  #partNotice!: HTMLElement;
+  #partNoticeTimer = 0;
   #partError!: HTMLSpanElement;
   #partErrorText!: HTMLSpanElement;
   #partRetry!: HTMLButtonElement;
@@ -1315,7 +1317,10 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
     // Beside the grid, because an ARIA grid may hold only rows and row groups
     const box = el('div', 'gridbox');
     box.append(grid, this.#overlayEl);
-    wrap.appendChild(box);
+    // The bar for a part that could not load. It sits above the rows, so they stay in view.
+    this.#partNotice = el('div', 'part-notice');
+    this.#partNotice.hidden = true;
+    wrap.append(this.#partNotice, box);
 
     // Empty and hidden until pagination is on, when the pager module fills it
     this.#pagerEl = el('div', 'pager');
@@ -1876,7 +1881,7 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
       before: this.#gridEl.parentElement as HTMLElement,
       notify: (text) => this.#notify(text),
       exportAs: (format) => this.#runExport(format),
-      markdown: () => textPart.load().then((m) => m.exportToMarkdown(this.#sheet.forExport(this.#exportBase(), this.#exportColumns()), this.#exportColumns())),
+      markdown: () => (this.engine.isLoadingParts() || this.engine.getPartError() ? this.engine.ready() : Promise.resolve()).then(() => textPart.load()).then((m) => m.exportToMarkdown(this.#sheet.forExport(this.#exportBase(), this.#exportColumns()), this.#exportColumns())),
       customItems: (params, defaults) => {
         const own = this.#rx ? this.#rx.menuItems(params, defaults) : defaults;
         const all = this.#ph ? this.#ph.menu(params, own) : own;
@@ -2534,7 +2539,8 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
     const empty = rowCount === 0 && !state.serverSide.enabled && !waiting && !partError;
     const failed = this.#lastLoadError !== null && state.totalRowCount === 0;
     const ss = state.serverSide;
-    const blockError = ss.enabled ? ss.error : partError ? partError.message : null;
+    const blockError = ss.enabled ? ss.error : null;
+    this.#syncPartNotice(partError !== null && blockError === null);
     // Rows that wait for the filter and sort code show as they are, so the loading overlay is only for a grid with nothing to show
     const firstLoad = (ss.enabled && ss.initialLoad && blockError === null) || (waiting && rowCount === 0);
     this.#overlayEl.hidden = !(empty || blockError !== null || firstLoad);
@@ -2564,6 +2570,23 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
     this.#syncExtras(state);
     this.#ph?.render(state);
     this.#afterRender(state);
+  }
+
+  /** Shows the bar for a part that could not load, and hides it when it has. It is an alert once, then a status. */
+  #syncPartNotice(failed: boolean): void {
+    const bar = this.#partNotice;
+    if (bar.hidden !== failed) return;
+    bar.hidden = !failed;
+    clearTimeout(this.#partNoticeTimer);
+    if (!failed) return bar.removeAttribute('role');
+    const retry = el('button', 'btn', { type: 'button' });
+    retry.textContent = this.#ctx.t('retry');
+    retry.addEventListener('click', () => this.engine.retryParts());
+    const msg = el('span');
+    msg.textContent = this.#ctx.t('loadFailed');
+    bar.replaceChildren(msg, retry);
+    bar.setAttribute('role', 'alert');
+    this.#partNoticeTimer = window.setTimeout(() => bar.setAttribute('role', 'status'), 1000);
   }
 
   /** Compares with the last render and raises an event for each kind of change a host may care about. */

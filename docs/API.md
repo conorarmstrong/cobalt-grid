@@ -1701,7 +1701,9 @@ Some calls answer from what has loaded. `getFilterFacets` gives empty counts unt
 
 A grid given no columns reads them from the rows with the part `'infer'`. It loads when such a grid is made, and the grid has no columns until it has arrived, then draws again. `restoreState` called meanwhile waits for the columns, then applies the whole state, so a saved sort, filter, pin or order is not dropped. Its report is empty at that call. A server render of a grid without columns needs `await preload('infer')` first, or it writes no columns. The same name works in `@cobalt-grid/react`, where it also loads the code that reads column types for `inferTypes`. `inferColumnsFromRows` itself is a plain function and needs no part.
 
-A part that fails to load is tried again after 0.4, 1.5 and 4 seconds. After the last try the engine keeps the error, `engine.getPartError()` returns it, `isLoadingParts()` is `false` and subscribers are told. The rows stay as they are, and the React grid and the element show the error with a Retry button. `engine.retryParts()` tries again, and `engine.ready()` rejects until it works.
+A part that fails to load is tried again after 0.4, 1.5 and 4 seconds. After the last try the engine keeps the error, `engine.getPartError()` returns it, `isLoadingParts()` is `false` and subscribers are told. The rows stay as they are, usable and not filtered or sorted, and the React grid and the element show a slim notice bar above the grid with the message and a Retry button. The bar does not cover the rows. It is announced once as an alert, then it stays as a status. `engine.retryParts()` tries again, and `engine.ready()` rejects until it works. A server-side block error still covers the rows.
+
+The calls that read rows at once, `forEachFilteredRow`, `getSelectAllRows` and the `processedRows` of the state, read the rows that are shown. While a part is pending or has failed with a filter, a quick search or a sort on, those rows may be unfiltered and unsorted. They are right once `await engine.ready()` has resolved. The grid's own paths that act on filtered rows wait for it, or do nothing if it rejects. These are select-all, the header check-all box, the exports, print, copy as Markdown and the pivot Excel export. Do the same in your own code before a bulk action.
 
 ## Renderer, editor and menu types
 
@@ -2810,7 +2812,7 @@ console.log(engine.getState().visibleRows.length); // 4: two group rows and thei
 | `updateCells` | `(updates: CellUpdate[]) => number` | Writes many cells with one recompute. Returns how many applied. |
 | `setPinnedTopRows`, `setPinnedBottomRows` | `(rows: Array<T \| GridRow<T>>) => void` | Replaces pinned rows. |
 | `getRowById` | `(rowId: RowId) => GridRow<T> \| undefined` | Constant-time lookup in the stored rows. |
-| `forEachRow`, `forEachFilteredRow`, `forEachVisibleRow` | `(fn: (row: GridRow<T>, index: number) => boolean \| void) => void` | Calls `fn` for each row of `rawRows`, `processedRows` or `visibleRows`, in order. Return `false` to stop. The server-side holes in the last two are skipped. `index` is the place in that list. |
+| `forEachRow`, `forEachFilteredRow`, `forEachVisibleRow` | `(fn: (row: GridRow<T>, index: number) => boolean \| void) => void` | Calls `fn` for each row of `rawRows`, `processedRows` or `visibleRows`, in order. Return `false` to stop. The server-side holes in the last two are skipped. `index` is the place in that list. `forEachFilteredRow` reads the rows shown, which may be unfiltered until `ready()` resolves. |
 | `setReadOnly` | `(readOnly: boolean) => void` | Turns the grid's `readOnly` switch on or off. |
 | `setTrackDataMutations` | `(on: boolean) => void` | Turns `trackDataMutations` on or off after the engine was made, for the rows it holds and for the rows it gets later. The element calls it for its `track-data-mutations` attribute. |
 | `getColumn` | `(colKey: ColumnKey) => ColumnDef<T> \| undefined` | Finds a definition. |
@@ -2893,7 +2895,7 @@ Undo history and the audit log live outside the engine. In React, `useCobaltGrid
 | `getGroupRows` | `(row: GridRow<T>) => GridRow<T>[]` | The data rows under a group row, however deep and whether the group is open or closed, after the filter. Under a tree parent, the leaf descendants. Empty for any other row and for server-side groups. |
 | `toggleGroupSelection` | `(row: GridRow<T>, selected?: boolean) => boolean` | With `groupSelectsChildren`, selects the rows under a group or tree parent, or clears them when all are selected. `selected` forces one. Returns false when the row is not such a parent. One change of the selection. |
 | `getSelectAllScope` | `() => SelectAllScope` | What select-all covers. |
-| `getSelectAllRows` | `() => GridRow<T>[]` | The rows select-all covers, before `isRowSelectable` is applied. |
+| `getSelectAllRows` | `() => GridRow<T>[]` | The rows select-all covers, before `isRowSelectable` is applied. They are the rows shown, so they may be unfiltered until `ready()` resolves. |
 | `setSelectionOptions` | `(options: { selectionMode?, isRowSelectable?, selectAllScope?, groupSelectsChildren? }) => void` | Changes the mode, the function or the scope of select-all. Moving to single mode keeps one selected row. The React grid calls it for you. |
 | `getSelectableVersion` | `() => number` | Changes whenever `isRowSelectable` is replaced. For callers that cache counts of selectable rows. |
 | `setValidationErrors` | `(errors: Record<string, ValidationResult>) => void` | Replaces the error map. |

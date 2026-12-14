@@ -100,7 +100,7 @@ import type {
   PasteBeforeParams,
 } from './grid/clipboardHooks.js';
 import type { ExportEventParams, ExportOptions } from './grid/exportSelection.js';
-import { Notice, useNotice, type NoticeAction } from './grid/notice.js';
+import { Notice, PartNotice, useNotice, type NoticeAction } from './grid/notice.js';
 import type { MenuEntry } from './grid/Menus.js';
 import { Icon } from './grid/icons.js';
 import {
@@ -2515,6 +2515,11 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
   headerCtx.selectAllCells = rowNumbersApi.selectAllCells;
   headerCtx.selectColumn = selectColumnOnHeaderClick ? columnSelectApi.selectColumn : undefined;
   headerCtx.checkAll = (col, checked) => {
+    // The filtered rows are not known while the filter code loads, so this waits for them and does nothing if they never come
+    if (engine.isLoadingParts() || engine.getPartError()) {
+      engine.ready().then(() => headerCtx.checkAll?.(col, checked), () => undefined);
+      return;
+    }
     const s = stateRef.current;
     if (beforeActionRef.current?.({ action: 'checkAll', colKey: col.key, checked }) === false) return;
     // A server-side grid takes edits only when its source can
@@ -3233,6 +3238,18 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
         </div>
       ))}
 
+      {partError && !state.serverSide.error && (
+        <PartNotice
+          text={t('loadFailed')}
+          retryLabel={t('retry')}
+          onRetry={() => {
+            inferTries.current = 0;
+            void coreInferPart.load().catch(() => undefined);
+            engine.retryParts();
+          }}
+        />
+      )}
+
       {filterPills && <FilterPills<T> engine={controlEngine} localeText={localeText} locale={gridOptions.locale} sections={filterPills === true ? undefined : filterPills} />}
 
       {groupPanelAbove && (
@@ -3353,20 +3370,6 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
                 {t('clearFilters')}
               </button>
             )}
-          </Overlay>
-        )}
-        {partError && !state.serverSide.error && (
-          <Overlay api={api} kind="error" render={renderOverlay} className="cg-overlay cg-overlay-empty" role="alert" style={{ top: chrome.header }}>
-            <span>
-              {t('loadError')}: {partError.message}
-            </span>
-            <button type="button" className="cg-btn" onClick={() => {
-                inferTries.current = 0;
-                void coreInferPart.load().catch(() => undefined);
-                engine.retryParts();
-              }}>
-              {t('retry')}
-            </button>
           </Overlay>
         )}
         {state.serverSide.error && (

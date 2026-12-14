@@ -119,6 +119,21 @@ describe('a load that fails', () => {
     expect(names(e)).toEqual(['a', 'b', 'c']);
   });
 
+  it('selectAllRows selects nothing after the filter code failed, as the rows shown are not the filtered rows', async () => {
+    vi.useFakeTimers();
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    vi.doMock('../pipeline-part.js', () => {
+      throw new Error('offline');
+    });
+    const { GridEngine } = await fresh();
+    const e = new GridEngine<Rec>({ columns, rows: data, selectionMode: 'multiple', quickSearch: 'a' });
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(e.getPartError()).toBeInstanceOf(Error);
+    e.selectAllRows(true);
+    expect(e.getState().selectedRowIds.size).toBe(0);
+    e.selectAllRows(false);
+  });
+
   it('does not touch a grid that was destroyed while it loaded', async () => {
     const { GridEngine, pipelinePart, names } = await fresh();
     const e = new GridEngine<Rec>({ columns, rows: data, sortModel: [{ colKey: 'n', direction: 'asc' }] });
