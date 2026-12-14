@@ -23,8 +23,8 @@
     "gzip": 453200
   },
   "web-components": {
-    "minified": 666000,
-    "gzip": 231500
+    "minified": 699400,
+    "gzip": 237800
   },
   "vue": {
     "minified": 4600,

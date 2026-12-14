@@ -41,7 +41,7 @@ import type { ContextMenuParams, ExportFormat, ExtrasHost, MenuEntry } from './e
 import type { Extras } from './extras.js';
 import { cellFeaturesPart, editingPart, extrasPart, gesturesPart, headerPart, menuPart, pagerPart, rowFeaturesPart, selectionPart, themesPart, toolsPart } from './parts.js';
 import { cellsNeeded, rowsNeeded } from './feature-needs.js';
-import { toBoolean } from '@cobalt-grid/dom/editors/coerce';
+import { toBoolean } from '@cobalt-grid/dom/editors/boolean';
 import { columnsInGroup } from '@cobalt-grid/core';
 import type { HeaderHooks, HeaderTranslate, HeaderView } from '@cobalt-grid/dom/header';
 import { drawStaticHeader } from '@cobalt-grid/dom/header-static';
@@ -84,7 +84,7 @@ export type { LocaleText } from './locale.js';
 export type { ContextMenuParams, MenuEntry } from './extras-types.js';
 export type { PasteResult } from './edit.js';
 export type { CellRendererParams, ElementColumn } from './renderers.js';
-import type { DetailRenderer, EditingState, ElementColumn } from './renderers.js';
+import type { DetailRenderer, EditingState } from './renderers.js';
 export type { DetailRenderer } from './renderers.js';
 export type { CorePart };
 

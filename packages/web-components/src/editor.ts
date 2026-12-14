@@ -2,7 +2,7 @@ import type { ColumnDef } from '@cobalt-grid/core';
 import { el } from './dom.js';
 
 // The reading of typed text is the shared editors' one, so the element and the shared body store the same values
-export { coerceEditValue, editText, toBoolean } from '@cobalt-grid/dom/editors/coerce';
+export { coerceEditValue, editText, toBoolean } from '@cobalt-grid/dom/editors';
 
 export type EditExit = 'enter' | 'tab' | 'blur' | 'change';
 

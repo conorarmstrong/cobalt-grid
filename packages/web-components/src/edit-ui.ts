@@ -1,4 +1,4 @@
-import type { CellRange, GridState } from '@cobalt-grid/core';
+import type { GridState } from '@cobalt-grid/core';
 import { ClipboardKeys, type ClipboardKeyHandlers } from './clipboard.js';
 import type { GridContext } from './context.js';
 import { el } from './dom.js';

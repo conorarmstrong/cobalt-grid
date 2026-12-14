@@ -37,7 +37,7 @@ export default defineConfig({
       '@cobalt-grid/dom/header': path.resolve(__dirname, 'packages/dom/src/header.ts'),
       '@cobalt-grid/dom/select-summary': path.resolve(__dirname, 'packages/dom/src/select-summary.ts'),
       '@cobalt-grid/dom/layout-zones': path.resolve(__dirname, 'packages/dom/src/layout-zones.ts'),
-      '@cobalt-grid/dom/editors/coerce': path.resolve(__dirname, 'packages/dom/src/editors/coerce.ts'),
+      '@cobalt-grid/dom/editors/boolean': path.resolve(__dirname, 'packages/dom/src/editors/boolean.ts'),
       '@cobalt-grid/dom/editors': path.resolve(__dirname, 'packages/dom/src/editors/index.ts'),
       '@cobalt-grid/dom/layout': path.resolve(__dirname, 'packages/dom/src/layout.ts'),
       '@cobalt-grid/dom/classes': path.resolve(__dirname, 'packages/dom/src/classes.ts'),

@@ -5,10 +5,7 @@ const NUMERIC_TYPES = ['number', 'currency', 'percent', 'progress', 'rating'];
 /** A stored percentage is a fraction: 0.125 is 12.5%. Rounded so 0.07 * 100 does not show binary noise. */
 const percentOf = (fraction: number): number => Math.round(fraction * 100 * 1e10) / 1e10;
 
-/** Whether a stored value counts as true, so the text "false" from a table is not true. */
-export function toBoolean(value: unknown): boolean {
-  return typeof value === 'string' ? /^(true|1|yes|y)$/i.test(value.trim()) : Boolean(value);
-}
+export { toBoolean } from './boolean.js';
 
 /** The text an editor opens with for a stored value. A percent opens as a percentage. */
 export function editText<T>(value: unknown, col: ColumnDef<T>): string {

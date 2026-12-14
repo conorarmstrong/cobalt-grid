@@ -65,9 +65,9 @@
       "types": "./dist/editors/index.d.ts",
       "import": "./dist/editors/index.js"
     },
-    "./editors/coerce": {
-      "types": "./dist/editors/coerce.d.ts",
-      "import": "./dist/editors/coerce.js"
+    "./editors/boolean": {
+      "types": "./dist/editors/boolean.d.ts",
+      "import": "./dist/editors/boolean.js"
     },
     "./header-features": {
       "types": "./dist/header-features.d.ts",
