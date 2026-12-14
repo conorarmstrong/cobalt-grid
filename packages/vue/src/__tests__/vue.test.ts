@@ -382,6 +382,23 @@ describe('@cobalt-grid/vue v-model, props and events', () => {
     w.unmount();
   });
 
+  it('passes the view modes, the chat and the property grid to the element, and re-emits the property event', async () => {
+    const cardView = { breakpoint: 500 };
+    const chat = { onAsk: async () => ({}) };
+    const propertyGrid = { object: { a: 1 } };
+    const w = mount(CobaltGrid, { props: { columns, rows, cardView, chat, propertyGrid, pageScroll: true, trackDataMutations: true }, attachTo: document.body });
+    await ready();
+    const el = w.element as GridEl & Record<string, unknown>;
+    expect(el.cardView).toBe(cardView);
+    expect(el.chat).toBe(chat);
+    expect(el.propertyGrid).toBe(propertyGrid);
+    for (const a of ['page-scroll', 'track-data-mutations']) expect(el.hasAttribute(a), a).toBe(true);
+    expect(typeof (w.vm as unknown as CobaltGridHandle).openChat).toBe('function');
+    el.dispatchEvent(new CustomEvent('cobalt-property-change', { detail: { key: 'a' } }));
+    expect(w.emitted('cobalt-property-change')).toHaveLength(1);
+    w.unmount();
+  });
+
   it('re-emits every event the element fires', async () => {
     const w = mount(CobaltGrid, { props: { columns, rows }, attachTo: document.body });
     await ready();
