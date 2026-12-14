@@ -166,6 +166,15 @@ describe('chart models', () => {
     await until(() => expect(q(el, '.cg-chart-drawer')).toBeNull());
   });
 
+  it('tells the person when a chart is capped at 5000 points', async () => {
+    const el = mount();
+    el.rows = Array.from({ length: 5001 }, (_, i) => ({ id: i, region: `r${i}`, amount: i, cost: 1 }));
+    el.chartModels = [{ type: 'line', category: 'region', series: ['amount'] }];
+    await until(() => expect(q(el, '.cg-chart-note')?.textContent).toBe('Showing the first 5,000 points only'));
+    el.rows = [{ id: 1, region: 'North', amount: 1, cost: 1 }];
+    await until(() => expect(q(el, '.cg-chart-note')).toBeNull());
+  });
+
   it('filters the grid when a point is picked with crossFilter, and clears it on a second pick', async () => {
     const el = mount();
     await el.createChart({ type: 'bar', category: 'region', series: ['amount'], aggregation: 'sum', crossFilter: true });

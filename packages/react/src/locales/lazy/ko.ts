@@ -58,6 +58,7 @@ export const koLazy: Readonly<Record<string, string>> = {
   chartLegend: '범례',
   chartSeriesValue: '값',
   chartNoData: '그릴 숫자 데이터가 없습니다',
+  chartTruncated: '처음 5,000개 점만 표시합니다',
   chartTypeBar: '막대',
   chartTypeLine: '선',
   chartTypeArea: '영역',

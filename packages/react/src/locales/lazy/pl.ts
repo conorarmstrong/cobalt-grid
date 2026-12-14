@@ -58,6 +58,7 @@ export const plLazy: Readonly<Record<string, string>> = {
   chartLegend: 'Legenda',
   chartSeriesValue: 'Wartość',
   chartNoData: 'Brak danych liczbowych do narysowania',
+  chartTruncated: 'Pokazano tylko pierwsze 5000 punktów',
   chartTypeBar: 'słupkowy',
   chartTypeLine: 'liniowy',
   chartTypeArea: 'warstwowy',

@@ -353,6 +353,17 @@ describe('charts in the grid', () => {
     expect(api.current!.removeChart(made.id!)).toBe(false);
   });
 
+  it('tells the person when a chart is capped at 5000 points', async () => {
+    const big = Array.from({ length: 5001 }, (_, i) => ({ id: i, region: `r${i}`, revenue: i, cost: 1 })) as unknown as Sale[];
+    const api = { current: null } as React.MutableRefObject<CobaltGridApi<Sale> | null>;
+    const el = await mount(<CobaltGrid<Sale> rows={big} columns={columns} apiRef={api} defaultChartModels={[{ id: 'c', type: 'line', category: 'region', series: ['revenue'] }]} />);
+    await settle();
+    expect(el.querySelector('.cg-chart-note')?.textContent).toBe('Showing the first 5,000 points only');
+    const small = await grid({ defaultChartModels: [{ id: 'c', type: 'line', category: 'region', series: ['revenue'] }] });
+    await settle();
+    expect(small.el.querySelector('.cg-chart-note')).toBeNull();
+  });
+
   it('gives ids to models without one, and replaces a chart made again with the same id', async () => {
     const { api } = await grid();
     let a!: ChartModel;

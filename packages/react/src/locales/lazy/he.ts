@@ -58,6 +58,7 @@ export const heLazy: Readonly<Record<string, string>> = {
   chartLegend: 'מקרא',
   chartSeriesValue: 'ערך',
   chartNoData: 'אין נתונים מספריים לשרטוט',
+  chartTruncated: 'מוצגות רק 5,000 הנקודות הראשונות',
   chartTypeBar: 'עמודות',
   chartTypeLine: 'קווי',
   chartTypeArea: 'שטח',

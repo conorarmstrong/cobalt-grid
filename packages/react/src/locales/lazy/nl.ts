@@ -58,6 +58,7 @@ export const nlLazy: Readonly<Record<string, string>> = {
   chartLegend: 'Legenda',
   chartSeriesValue: 'Waarde',
   chartNoData: 'Geen numerieke gegevens om weer te geven',
+  chartTruncated: 'Alleen de eerste 5.000 punten worden getoond',
   chartTypeBar: 'staaf',
   chartTypeLine: 'lijn',
   chartTypeArea: 'vlak',

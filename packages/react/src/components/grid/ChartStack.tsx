@@ -113,6 +113,7 @@ function ChartCard<T>({ model, p }: { model: ChartModel; p: Host<T> }) {
     setSel(null);
   };
   return (
+    <>
     <IntegratedChart
       data={shown.data}
       series={shown.series.length > 1 ? shown.series : undefined}
@@ -135,6 +136,12 @@ function ChartCard<T>({ model, p }: { model: ChartModel; p: Host<T> }) {
         p.remove(model.id as string);
       }}
     />
+    {shown.truncated && (
+      <p className="cg-chart-note" role="status">
+        {p.t('chartTruncated')}
+      </p>
+    )}
+    </>
   );
 }
 

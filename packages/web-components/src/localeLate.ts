@@ -142,6 +142,7 @@ export const LATE_LOCALE = {
   chartLegend: 'Legend',
   chartSeriesValue: 'Value',
   chartNoData: 'No numeric data to plot',
+  chartTruncated: 'Showing the first 5,000 points only',
   chartTypeBar: 'bar',
   chartTypeLine: 'line',
   chartTypeArea: 'area',
