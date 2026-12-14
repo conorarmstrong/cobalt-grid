@@ -2,6 +2,11 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { CobaltGridElement, defineCobaltGridElement } from '../index';
 import { editingPart } from '../parts';
 
+// Each test loads the parts again, which is slow while other test files run
+vi.setConfig({ testTimeout: 30_000 });
+/** A part downloads on its own schedule, which is slower while other tests run */
+const until = <R>(fn: () => R | Promise<R>) => vi.waitFor(fn, { timeout: 8000 });
+
 defineCobaltGridElement();
 afterEach(() => {
   document.body.innerHTML = '';
@@ -275,19 +280,17 @@ describe('fileImport', () => {
   it('imports a dropped file and announces it', async () => {
     const el = mount();
     el.fileImport = true;
-    await new Promise((r) => setTimeout(r, 30));
-    const event = drop(el, new File(['Name\nDee'], 'in.csv'));
-    expect(event.defaultPrevented).toBe(true);
-    await vi.waitFor(() => expect(el.rows).toHaveLength(4));
-    await vi.waitFor(() => expect(el.shadowRoot!.textContent).toContain('Imported 1 rows.'));
+    // The drop is taken once the part has loaded and listens, so it is sent again until it is
+    await until(() => expect(drop(el, new File(['Name\nDee'], 'in.csv')).defaultPrevented).toBe(true));
+    await until(() => expect(el.rows).toHaveLength(4));
+    await until(() => expect(el.shadowRoot!.textContent).toContain('Imported 1 rows.'));
   });
 
   it('says so when the file cannot be read', async () => {
     const el = mount();
     el.fileImport = true;
-    await new Promise((r) => setTimeout(r, 30));
-    drop(el, new File(['Nope\n1'], 'in.csv'));
-    await vi.waitFor(() => expect(el.shadowRoot!.textContent).toContain('Could not import the file'));
+    await until(() => expect(drop(el, new File(['Nope\n1'], 'in.csv')).defaultPrevented).toBe(true));
+    await until(() => expect(el.shadowRoot!.textContent).toContain('Could not import the file'));
   });
 
   it('ignores drops when it is off or turned off again', async () => {

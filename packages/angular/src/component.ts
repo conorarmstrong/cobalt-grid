@@ -451,6 +451,27 @@ export class CobaltGridComponent implements AfterViewInit, OnChanges, OnDestroy 
   clearRangeHighlights(): Promise<void> {
     return this.need().clearRangeHighlights();
   }
+  showPopup(...args: Parameters<CobaltGridElement<Data>['showPopup']>): ReturnType<CobaltGridElement<Data>['showPopup']> {
+    return this.need().showPopup(...args);
+  }
+  hidePopup(...args: Parameters<CobaltGridElement<Data>['hidePopup']>): ReturnType<CobaltGridElement<Data>['hidePopup']> {
+    return this.need().hidePopup(...args);
+  }
+  setPinnedArea(...args: Parameters<CobaltGridElement<Data>['setPinnedArea']>): ReturnType<CobaltGridElement<Data>['setPinnedArea']> {
+    return this.need().setPinnedArea(...args);
+  }
+  find(...args: Parameters<CobaltGridElement<Data>['find']>): ReturnType<CobaltGridElement<Data>['find']> {
+    return this.need().find(...args);
+  }
+  findNext(...args: Parameters<CobaltGridElement<Data>['findNext']>): ReturnType<CobaltGridElement<Data>['findNext']> {
+    return this.need().findNext(...args);
+  }
+  findPrevious(...args: Parameters<CobaltGridElement<Data>['findPrevious']>): ReturnType<CobaltGridElement<Data>['findPrevious']> {
+    return this.need().findPrevious(...args);
+  }
+  closeFind(...args: Parameters<CobaltGridElement<Data>['closeFind']>): ReturnType<CobaltGridElement<Data>['closeFind']> {
+    return this.need().closeFind(...args);
+  }
   /** Opens the chat panel. */
   openChat(): Promise<void> {
     return this.need().openChat();
@@ -533,7 +554,7 @@ export class CobaltGridComponent implements AfterViewInit, OnChanges, OnDestroy 
     if (changed('contextMenuItems')) el.contextMenuItems = this.contextMenuItems as never;
     if (changed('columnDragImage')) el.columnDragImage = this.columnDragImage as never;
     if (changed('localeText')) el.localeText = this.localeText;
-    if (changed('fileImport')) el.fileImport = this.fileImport;
+    if (changed('fileImport')) el.fileImport = this.fileImport ?? false;
     if (changed('onBeforeExport')) el.onBeforeExport = this.onBeforeExport;
     if (changed('onAfterExport')) el.onAfterExport = this.onAfterExport;
     if (changed('swipeActions')) el.swipeActions = this.swipeActions;

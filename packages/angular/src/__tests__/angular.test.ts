@@ -445,4 +445,13 @@ describe('@cobalt-grid/angular', () => {
     await host.grid.clearRangeHighlights();
   });
 
+
+  it('gives the element false, not undefined, when fileImport is bound to nothing', async () => {
+    const { el, host } = await mountHost();
+    expect((el as unknown as { fileImport: unknown }).fileImport).toEqual({ mode: 'replace' });
+    host.grid.fileImport = undefined as never;
+    host.grid.ngOnChanges({ fileImport: {} as never });
+    expect((el as unknown as { fileImport: unknown }).fileImport).toBe(false);
+  });
+
 });

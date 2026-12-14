@@ -101,11 +101,6 @@
 
   $effect(() => {
     const grid = el;
-    if (ready && grid && (rowOptions || grid.rowOptions)) grid.rowOptions = rowOptions;
-  });
-
-  $effect(() => {
-    const grid = el;
     if (!ready || !grid) return;
     // Only what differs is set: a source set again loads again, and a prop taken away is undone
     if (autoMergeColumns !== setSources.merge) grid.autoMergeColumns = autoMergeColumns ?? [];
@@ -140,9 +135,16 @@
     el.onAfterExport = onAfterExport;
   });
 
+  // Parts write some of these back, so only the ones that changed are set
+  const partSet: Record<string, unknown> = {};
   $effect(() => {
     if (!ready || !el) return;
-    for (const name of PART_PROPS) (el as unknown as Record<string, unknown>)[name] = (rest as Record<string, unknown>)[name];
+    for (const name of PART_PROPS) {
+      const value = (rest as Record<string, unknown>)[name];
+      if (value === partSet[name]) continue;
+      partSet[name] = value;
+      (el as unknown as Record<string, unknown>)[name] = value;
+    }
   });
 
   $effect(() => {
@@ -197,6 +199,20 @@
   export const exportAs = (f: Parameters<CobaltGridElement<Data>['exportAs']>[0], o?: Parameters<CobaltGridElement<Data>['exportAs']>[1]) => need().exportAs(f, o);
   export const print = (o?: Parameters<CobaltGridElement<Data>['print']>[0]) => need().print(o);
   export const importFile = (f: Blob, o?: Parameters<CobaltGridElement<Data>['importFile']>[1]) => need().importFile(f, o);
+  export const showPopup = (...a: Parameters<CobaltGridElement<Data>['showPopup']>) => need().showPopup(...a);
+  export const hidePopup = (...a: Parameters<CobaltGridElement<Data>['hidePopup']>) => need().hidePopup(...a);
+  export const createChart = (...a: Parameters<CobaltGridElement<Data>['createChart']>) => need().createChart(...a);
+  export const updateChart = (...a: Parameters<CobaltGridElement<Data>['updateChart']>) => need().updateChart(...a);
+  export const removeChart = (...a: Parameters<CobaltGridElement<Data>['removeChart']>) => need().removeChart(...a);
+  export const openChartBuilder = (...a: Parameters<CobaltGridElement<Data>['openChartBuilder']>) => need().openChartBuilder(...a);
+  export const showPivotRecords = (...a: Parameters<CobaltGridElement<Data>['showPivotRecords']>) => need().showPivotRecords(...a);
+  export const openChat = (...a: Parameters<CobaltGridElement<Data>['openChat']>) => need().openChat(...a);
+  export const closeChat = (...a: Parameters<CobaltGridElement<Data>['closeChat']>) => need().closeChat(...a);
+  export const setPinnedArea = (...a: Parameters<CobaltGridElement<Data>['setPinnedArea']>) => need().setPinnedArea(...a);
+  export const find = (...a: Parameters<CobaltGridElement<Data>['find']>) => need().find(...a);
+  export const findNext = (...a: Parameters<CobaltGridElement<Data>['findNext']>) => need().findNext(...a);
+  export const findPrevious = (...a: Parameters<CobaltGridElement<Data>['findPrevious']>) => need().findPrevious(...a);
+  export const closeFind = (...a: Parameters<CobaltGridElement<Data>['closeFind']>) => need().closeFind(...a);
   export const addRangeHighlight = (h: Parameters<CobaltGridElement<Data>['addRangeHighlight']>[0]) => need().addRangeHighlight(h);
   export const removeRangeHighlight = (id: string) => need().removeRangeHighlight(id);
   export const clearRangeHighlights = () => need().clearRangeHighlights();

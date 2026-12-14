@@ -1,6 +1,7 @@
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { CobaltGridElement } from '../index';
 import { S } from '../../../../e2e/element-selectors';
+import { drainParts } from './drain-parts';
 
 // Every test loads the element again, which is slow while other test files run
 vi.setConfig({ testTimeout: 30_000 });
@@ -30,6 +31,8 @@ async function fresh(attrs: Record<string, string> = {}, coarse = false) {
   if (coarse) (globalThis as unknown as { matchMedia: unknown }).matchMedia = () => ({ matches: true });
   const lib = await import('../index');
   await import('@cobalt-grid/dom/late-all');
+  const parts = await import('../parts');
+  lastParts = parts;
   const name = `touch-${tag++}`;
   customElements.define(name, class extends lib.CobaltGridElement {});
   const el = document.createElement(name) as CobaltGridElement<Row>;
@@ -44,13 +47,19 @@ async function fresh(attrs: Record<string, string> = {}, coarse = false) {
   const wrap = el.shadowRoot!.querySelector('.wrap') as HTMLElement;
   wrap.getBoundingClientRect = () => rect(0, 0, 400, 340);
   vp.dispatchEvent(new Event('scroll'));
+  // The touch gate listens for the first finger once the selection module is in, so a pointer sent before then goes nowhere
+  await parts.selectionPart.load();
+  await new Promise((r) => setTimeout(r, 0));
   return { el, vp, wrap };
 }
 
-afterEach(() => {
+let lastParts: object | null = null;
+
+afterEach(async () => {
   vi.useRealTimers();
   delete (globalThis as unknown as { matchMedia?: unknown }).matchMedia;
   document.body.innerHTML = '';
+  await drainParts(lastParts);
 });
 
 function pointer(target: EventTarget, type: string, x: number, y: number, pointerType = 'touch') {

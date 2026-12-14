@@ -7,6 +7,9 @@ import { CobaltGrid, IntegratedChart, Sparkline, type ChartModel, type CobaltGri
 import { bubbleRadius, histogramBins, radarPoint, timeTicks, treemapCells, waterfallBars, waterfallExtent, buildDomain } from '@cobalt-grid/core/internal/charts';
 import { buildChartData } from '@cobalt-grid/core/internal/charts';
 
+// A lazy part downloads on its own schedule, which is slower while other test files run
+vi.setConfig({ testTimeout: 30_000 });
+
 (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 const live: Root[] = [];
@@ -184,10 +187,10 @@ describe('time axis', () => {
 describe('standalone chart language', () => {
   it('takes a language code in localeText and loads the pack', async () => {
     const el = await mount(<IntegratedChart data={[{ label: 'A', value: 1, key: 'a' }]} type="bar" localeText="de" />);
-    await act(async () => {
-      await new Promise((r) => setTimeout(r, 100));
-    });
-    expect(Array.from(el.querySelectorAll('button')).some((b) => b.textContent === 'Als Bild laden')).toBe(true);
+    await vi.waitFor(async () => {
+      await act(async () => new Promise((r) => setTimeout(r, 10)));
+      expect(Array.from(el.querySelectorAll('button')).some((b) => b.textContent === 'Als Bild laden')).toBe(true);
+    }, { timeout: 8000 });
   });
 });
 

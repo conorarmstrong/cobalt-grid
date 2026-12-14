@@ -370,4 +370,24 @@ describe('@cobalt-grid/solid', () => {
     await handle.clearRangeHighlights();
   });
 
+  it('sets only the part properties that changed, so what a part wrote back stays', async () => {
+    const cellNotes = [{ rowId: 1, colKey: 'name', text: 'mine' }];
+    const [width, setWidth] = createSignal<number | undefined>(undefined);
+    const { el } = put({
+      columns,
+      rows,
+      cellNotes,
+      get pinnedMaxWidth() {
+        return width();
+      },
+    });
+    await ready();
+    const e = el() as GridEl & { cellNotes: unknown };
+    const added = [...cellNotes, { rowId: 2, colKey: 'name', text: 'added by the user' }];
+    e.cellNotes = added;
+    setWidth(300);
+    await ready();
+    expect(e.cellNotes).toBe(added);
+  });
+
 });

@@ -206,10 +206,16 @@ export function CobaltGrid(props: CobaltGridProps): JSX.Element {
     grid.localeText = props.localeText;
   });
 
+  const partSet: Record<string, unknown> = {};
   createEffect(() => {
     if (!ready()) return;
     grid.fileImport = props.fileImport ?? false;
-    for (const name of PART_PROPS) (grid as unknown as Record<string, unknown>)[name] = props[name];
+    // Parts write some of these back, so only the ones that changed are set
+    for (const name of PART_PROPS) {
+      if (props[name] === partSet[name]) continue;
+      partSet[name] = props[name];
+      (grid as unknown as Record<string, unknown>)[name] = props[name];
+    }
     grid.onBeforeExport = props.onBeforeExport;
     grid.onAfterExport = props.onAfterExport;
   });

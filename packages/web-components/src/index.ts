@@ -139,6 +139,8 @@ const FALLBACK_HEADER = 38;
 const COLUMN_OVERSCAN = 3;
 /** The header reads the pinned shadows and the drop marks in the direction of the grid. */
 const HEADER_DIR_CSS = '.wrap[dir=rtl]{--cg-dir-sign:-1}';
+/** The properties that are accessors over the values the lazy parts and the touch code read */
+const ACCESSORS = ['swipeActions', 'onRefresh', ...PART_PROPS];
 let nextUid = 0;
 
 interface Snapshot {
@@ -225,7 +227,7 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
   /** Called when a finger pulls the grid down at the top and lets go. Setting it loads the touch code. */
   declare public onRefresh: (() => void | Promise<unknown>) | undefined;
   static {
-    for (const k of ['swipeActions', 'onRefresh', ...PART_PROPS]) {
+    for (const k of ACCESSORS) {
       Object.defineProperty(this.prototype, k, {
         get(this: CobaltGridElement) {
           return this.#pv[k];
@@ -387,7 +389,7 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
   public connectedCallback(): void {
     // A property set before the element was defined sits on the instance and hides the accessor
     let preset = false;
-    for (const name of ['columns', 'rows', 'localeText', 'zoom', 'serverSide', 'renderDetailRow', 'cellRenderer', 'masterDetail', 'autoMergeColumns', 'contextMenuItems', 'selectedRowIds', 'rowOptions']) {
+    for (const name of ['columns', 'rows', 'localeText', 'zoom', 'serverSide', 'renderDetailRow', 'cellRenderer', 'masterDetail', 'autoMergeColumns', 'contextMenuItems', 'selectedRowIds', 'rowOptions', ...ACCESSORS]) {
       if (Object.prototype.hasOwnProperty.call(this, name)) {
         const value = (this as Record<string, unknown>)[name];
         delete (this as Record<string, unknown>)[name];

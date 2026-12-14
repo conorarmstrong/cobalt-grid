@@ -111,7 +111,7 @@ const part: ElementPart = {
       layer ??= cx.slot('popups');
       const box = document.createElement('div');
       box.append(node);
-      const pop = openPop(cx, layer, { at, label, content: box, role: hover ? 'tooltip' : 'dialog', focus: !hover, outside: !hover, onClose: () => void (shown?.pop === pop && (shown = null)) });
+      const pop = openPop(cx, layer, { at, label, content: box, role: 'dialog', focus: !hover, outside: !hover, onClose: () => void (shown?.pop === pop && (shown = null)) });
       pop.el.classList.add('cg-popup');
       // A hover pop-up has the pointer events its links and buttons need
       if (hover) {
@@ -143,17 +143,23 @@ const part: ElementPart = {
       const content = (column && o.cell?.({ row, column, rowIndex: ri, colIndex: ci, value, api })) || o.row?.({ row, rowIndex: ri, api });
       return { content, label: column?.title ?? t('popupLabel'), el: cell ?? rowEl };
     };
-    const onOver = (e: PointerEvent) => {
-      const o = prop<Popups>('popups');
-      if (!o || (o.trigger ?? 'hover') !== 'hover' || e.pointerType === 'touch') return;
+    const later = (target: EventTarget | null, o: Popups) => {
       clearTimeout(timer);
       clearTimeout(goneTimer);
-      const target = e.target;
       timer = setTimeout(() => {
         const hit = contentAt(target);
         if (hit && asNode(hit.content)) show(hit.el, hit.content, hit.label, true);
         else if (shown?.hover) hide();
       }, o.delay ?? 400);
+    };
+    const onOver = (e: PointerEvent) => {
+      const o = prop<Popups>('popups');
+      if (o && (o.trigger ?? 'hover') === 'hover' && e.pointerType !== 'touch') later(e.target, o);
+    };
+    // A cell that takes focus shows its pop-up as the pointer does
+    const onFocus = (e: FocusEvent) => {
+      const o = prop<Popups>('popups');
+      if (o && (o.trigger ?? 'hover') === 'hover') later(e.target, o);
     };
     const onLeave = () => {
       clearTimeout(timer);
@@ -168,6 +174,8 @@ const part: ElementPart = {
     const onScroll = () => shown?.hover && hide();
     viewport.addEventListener('pointerover', onOver);
     viewport.addEventListener('pointerleave', onLeave);
+    viewport.addEventListener('focusin', onFocus);
+    viewport.addEventListener('focusout', onLeave);
     viewport.addEventListener('click', onClick);
     viewport.addEventListener('scroll', onScroll, { passive: true });
 
@@ -215,6 +223,11 @@ const part: ElementPart = {
 
     cx.key((e) => {
       if (e.key === 'Escape' && shown) return hide(), true;
+      // Shift+F10 opens the pop-up of the focused cell or header, as a click does
+      if (e.key === 'F10' && e.shiftKey && prop<Popups>('popups')) {
+        const hit = contentAt(e.target);
+        if (hit && asNode(hit.content)) return show(hit.el, hit.content, hit.label, false), true;
+      }
       return false;
     });
 
@@ -234,6 +247,8 @@ const part: ElementPart = {
         clearTimeout(goneTimer);
         viewport.removeEventListener('pointerover', onOver);
         viewport.removeEventListener('pointerleave', onLeave);
+        viewport.removeEventListener('focusin', onFocus);
+        viewport.removeEventListener('focusout', onLeave);
         viewport.removeEventListener('click', onClick);
         viewport.removeEventListener('scroll', onScroll);
         viewport.removeEventListener('contextmenu', onContext);

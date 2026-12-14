@@ -346,14 +346,12 @@ const EVENTS = [
 const handlerName = (name: string) => 'onCobalt' + name.replace(/(^|-)(\w)/g, (_, __, c: string) => c.toUpperCase());
 const accept = () => true;
 
+/** The element methods of the extra exports and the file import, which the handle passes on. */
 const ELEMENT_METHODS = ['exportJSONL', 'exportArrow', 'exportParquet', 'exportXML2003', 'exportInBackground', 'exportAs', 'print', 'importFile', 'showPopup', 'hidePopup', 'createChart', 'updateChart', 'removeChart', 'openChartBuilder', 'showPivotRecords', 'openChat', 'closeChat', 'setPinnedArea', 'find', 'findNext', 'findPrevious', 'closeFind', 'addRangeHighlight', 'removeRangeHighlight', 'clearRangeHighlights'] as const;
 
 /** Properties of the element's lazy parts, passed on as they are. Each loads its part when it is first given a value. */
 const PART_PROPS = ['conditionalFormats', 'colourScales', 'cellNotes', 'cellMerges', 'titleBar', 'popups', 'emptyAreaMenu', 'sortTypes', 'postSort', 'sortWorker', 'naturalLanguageFilter', 'aiSampleRows', 'enableVoiceInput', 'renderFocusOutline', 'chartModels', 'cardView', 'alignedGrids', 'chat', 'propertyGrid', 'renderFloatingFilter', 'pinnedMaxWidth', 'renderFindBar', 'searchOptions', 'rangeHighlights', 'rangeHandle', 'copyOutline', 'pasteMode', 'pasteKey', 'pasteSkipBlanks', 'bulkActions', 'previewChanges', 'clipboardJson', 'namedRanges', 'validateFormula', 'formulaHelp', 'overlays', 'groupHeaders'] as const;
 
-/** The element methods of the extra exports and the file import, which the handle passes on. */
-
-/** Properties of the element's lazy parts, passed on as they are. Each loads its part when it is first given a value. */
 /** The same props as Vue declares them: any type, no default */
 const partProp = <K extends (typeof PART_PROPS)[number]>() => ({ type: null as unknown as PropType<PartProps<Data>[K]>, default: undefined });
 
@@ -504,7 +502,6 @@ export const CobaltGrid = defineComponent({
     overlays: partProp<'overlays'>(),
     /** The menu of a right click on a group header. */
     groupHeaders: partProp<'groupHeaders'>(),
-    /** Shows each row as a card, in place of the table, when the grid is narrower than 600 pixels. `true` takes the defaults. */
     /** Replaces the filter box of every column in the floating filter row. */
     renderFloatingFilter: partProp<'renderFloatingFilter'>(),
     /** Holds each pinned area to a width, in pixels. Its columns scroll inside it. */
@@ -513,6 +510,7 @@ export const CobaltGrid = defineComponent({
     renderFindBar: partProp<'renderFindBar'>(),
     /** How quick search reads its text. */
     searchOptions: partProp<'searchOptions'>(),
+    /** Shows each row as a card, in place of the table, when the grid is narrower than 600 pixels. `true` takes the defaults. */
     cardView: partProp<'cardView'>(),
     /** Other grids that scroll sideways and change columns with this one. Give each grid the others. */
     alignedGrids: partProp<'alignedGrids'>(),
@@ -652,11 +650,17 @@ export const CobaltGrid = defineComponent({
       { flush: 'post' },
     );
 
+    // Parts write some of these back (notes, merges, chart models), so only the ones that changed are set
+    const partSet: Record<string, unknown> = {};
     watch(
       [ready, ...PART_PROPS.map((name) => () => props[name])],
       () => {
         if (!ready.value || !el.value) return;
-        for (const name of PART_PROPS) (el.value as unknown as Record<string, unknown>)[name] = props[name];
+        for (const name of PART_PROPS) {
+          if (props[name] === partSet[name]) continue;
+          partSet[name] = props[name];
+          (el.value as unknown as Record<string, unknown>)[name] = props[name];
+        }
       },
       { flush: 'post' },
     );

@@ -134,7 +134,7 @@ const part: ElementPart = {
       }
       field.setAttribute('aria-label', line.name);
       let done = false;
-      const finish = (action: 'save' | 'cancel', down = false): void => {
+      const finish = (action: 'save' | 'cancel', down = false, blurred = false): void => {
         if (done) return;
         if (action === 'save') {
           const r = readPropertyDraft(field.value, type, spec, line.value);
@@ -150,14 +150,15 @@ const part: ElementPart = {
           editing = null;
           draw();
         }
-        focus(line.id);
+        // Focus that left the editor goes where the user sent it, which may be the next stop or the search
+        if (!blurred) focus(line.id);
         if (down) move(line.id, 1);
       };
       field.addEventListener('input', () => {
         field.removeAttribute('aria-invalid');
         field.removeAttribute('title');
       });
-      field.addEventListener('blur', () => finish('save'));
+      field.addEventListener('blur', () => finish('save', false, true));
       field.addEventListener('keydown', (e) => {
         e.stopPropagation();
         if (e.key === 'Escape') {
@@ -178,7 +179,7 @@ const part: ElementPart = {
         const box = el('span', undefined, line.value ? '☑' : '☐');
         box.setAttribute('role', 'checkbox');
         box.setAttribute('aria-checked', String(Boolean(line.value)));
-        box.setAttribute('aria-readonly', 'true');
+        if (line.readOnly) box.setAttribute('aria-readonly', 'true');
         box.setAttribute('aria-label', line.name);
         return box;
       }

@@ -90,6 +90,33 @@ describe('popups', () => {
     await vi.waitFor(() => expect(el.shadowRoot!.querySelector('.cg-popup')).toBeNull());
   });
 
+  it('opens a hover pop-up when a cell takes focus, and closes it when focus leaves', async () => {
+    const el = mount();
+    el.popups = { delay: 20, cell: ({ value, column }: any) => (column.key === 'a' ? `Value ${String(value)}` : null) };
+    await flush();
+    cell(el, 0, 0).dispatchEvent(new FocusEvent('focusin', { bubbles: true }));
+    await vi.waitFor(() => expect(el.shadowRoot!.querySelector('.cg-popup')?.textContent).toBe('Value x'));
+    cell(el, 0, 0).dispatchEvent(new FocusEvent('focusout', { bubbles: true }));
+    await vi.waitFor(() => expect(el.shadowRoot!.querySelector('.cg-popup')).toBeNull(), { timeout: 2000 });
+  });
+
+  it('opens the pop-up of the focused cell with Shift+F10, whatever the trigger', async () => {
+    const el = mount();
+    el.popups = { trigger: 'click', cell: ({ value, column }: any) => (column.key === 'a' ? `Value ${String(value)}` : null) };
+    await flush();
+    cell(el, 0, 0).dispatchEvent(new KeyboardEvent('keydown', { key: 'F10', shiftKey: true, bubbles: true, cancelable: true, composed: true }));
+    await vi.waitFor(() => expect(el.shadowRoot!.querySelector('.cg-popup')?.textContent).toBe('Value x'));
+  });
+
+  it('gives a pop-up the dialog role, hover or not, as its content may hold buttons', async () => {
+    const el = mount();
+    el.popups = { delay: 20, row: ({ row }: any) => `Row ${String(row.id)}` };
+    await flush();
+    cell(el, 1, 0).dispatchEvent(new MouseEvent('pointerover', { bubbles: true }));
+    await vi.waitFor(() => expect(el.shadowRoot!.querySelector('.cg-popup')).not.toBeNull());
+    expect(el.shadowRoot!.querySelector('.cg-popup')?.getAttribute('role')).toBe('dialog');
+  });
+
   it('does not open a hover pop-up for touch, and a header pop-up reads the column', async () => {
     const el = mount();
     el.popups = { trigger: 'click', header: ({ column }: any) => `About ${column.title}` };
