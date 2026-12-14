@@ -32,6 +32,7 @@
   "CobaltGrid pointer selection > Ctrl+click and Meta+click add further ranges",
   "CobaltGrid pointer selection > click sets the active cell and a single-cell range",
   "CobaltGrid pointer selection > dragging from one cell to another selects the rectangle",
+  "CobaltGrid pointer selection > onRowClicked fires when the button is let go, and not when the press becomes a drag",
   "CobaltGrid pointer selection > onRowClicked receives the row and index",
   "CobaltGrid pointer selection > right-click inside the selection keeps it; outside moves the active cell",
   "CobaltGrid pointer selection > shows aggregate stats for a multi-cell numeric selection",

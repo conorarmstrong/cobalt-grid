@@ -93,7 +93,7 @@ test.describe('mail demo', () => {
     expect(await folderRow(page, 'Inbox').locator('.cg-cell-util').first().evaluate((el) => el.getBoundingClientRect().width)).toBe(0);
     // Dragging a message opens nothing in the reading pane
     await expect(page.locator('.mail-reading .mail-empty')).toBeVisible();
-    await listRows(page).first().locator('.mail-sender').dragTo(folderRow(page, 'Receipts'), { targetPosition: { x: 40, y: 2 } });
+    await page.locator('.mail-list .cg-row.mail-unread').first().locator('.mail-sender').dragTo(folderRow(page, 'Receipts'), { targetPosition: { x: 40, y: 2 } });
     await expect(page.locator('.mail-reading .mail-empty')).toBeVisible();
     // Dragging a folder onto another does not select it, and the list stays on the folder it was on
     await folderRow(page, 'Newsletters').locator('.mail-name').dragTo(folderRow(page, 'Atlas'));
