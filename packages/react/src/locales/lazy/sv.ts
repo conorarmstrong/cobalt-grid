@@ -58,6 +58,7 @@ export const svLazy: Readonly<Record<string, string>> = {
   chartLegend: 'Förklaring',
   chartSeriesValue: 'Värde',
   chartNoData: 'Inga numeriska data att rita',
+  chartTruncated: 'Visar bara de första 5 000 punkterna',
   chartTypeBar: 'stapel',
   chartTypeLine: 'linje',
   chartTypeArea: 'yt',

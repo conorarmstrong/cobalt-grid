@@ -58,6 +58,7 @@ export const arLazy: Readonly<Record<string, string>> = {
   chartLegend: 'مفتاح المخطط',
   chartSeriesValue: 'القيمة',
   chartNoData: 'لا توجد بيانات رقمية للرسم',
+  chartTruncated: 'يتم عرض أول 5,000 نقطة فقط',
   chartTypeBar: 'شريطي',
   chartTypeLine: 'خطي',
   chartTypeArea: 'مساحي',

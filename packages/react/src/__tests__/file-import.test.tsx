@@ -62,6 +62,38 @@ it('replaces the rows with mode replace, and undoes it in one step', async () =>
   expect(data(api).map((d) => d.name)).toEqual(['Ann', 'Bob']);
 });
 
+it('keeps the rows and warns when mode replace has no record to import', async () => {
+  const { api } = mount();
+  const res = await act(async () => api.current!.importFile(file('Name,Qty\nbad,1'), { mode: 'replace' }));
+  expect(res).toMatchObject({ imported: 0, cancelled: true });
+  expect(res.warnings.map((w) => w.message)).toContain('The file has no record to import, so the rows were kept');
+  expect(data(api).map((d) => d.name)).toEqual(['Ann', 'Bob']);
+});
+
+it.each([
+  ['FF FE', [0xff, 0xfe], true],
+  ['FE FF', [0xfe, 0xff], false],
+])('reads a UTF-16 CSV with the %s byte order mark', async (_name, bom, little) => {
+  const { api } = mount();
+  const text = 'Name,Qty\nZoë,5';
+  const body = new Uint8Array(text.length * 2);
+  [...text].forEach((ch, i) => {
+    const c = ch.charCodeAt(0);
+    body[i * 2 + (little ? 0 : 1)] = c & 0xff;
+    body[i * 2 + (little ? 1 : 0)] = c >> 8;
+  });
+  const res = await act(async () => api.current!.importFile(new File([new Uint8Array(bom), body], 'in.csv')));
+  expect(res.imported).toBe(1);
+  expect(data(api)[2]).toMatchObject({ name: 'Zoë', qty: 5 });
+});
+
+it('does not read a record key that only the prototype has', async () => {
+  const { api } = mount();
+  const res = await act(async () => api.current!.importFile(file('[{"name":"Pat","constructor":"x","toString":"y"}]', 'in.json')));
+  expect(res.imported).toBe(1);
+  expect(data(api)[2]).toEqual({ name: 'Pat' });
+});
+
 it('checks records: validators, unreadable numbers and validate, and skips the ones that fail', async () => {
   const { api } = mount();
   const res = await act(async () =>

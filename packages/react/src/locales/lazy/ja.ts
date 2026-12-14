@@ -58,6 +58,7 @@ export const jaLazy: Readonly<Record<string, string>> = {
   chartLegend: '凡例',
   chartSeriesValue: '値',
   chartNoData: '描画できる数値データがありません',
+  chartTruncated: '最初の5,000点のみを表示しています',
   chartTypeBar: '棒',
   chartTypeLine: '折れ線',
   chartTypeArea: '面',

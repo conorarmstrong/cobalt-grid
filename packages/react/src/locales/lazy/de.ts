@@ -58,6 +58,7 @@ export const deLazy: Readonly<Record<string, string>> = {
   chartLegend: 'Legende',
   chartSeriesValue: 'Wert',
   chartNoData: 'Keine numerischen Daten zum Darstellen',
+  chartTruncated: 'Nur die ersten 5.000 Punkte werden gezeigt',
   chartTypeBar: 'Balken',
   chartTypeLine: 'Linie',
   chartTypeArea: 'Fläche',

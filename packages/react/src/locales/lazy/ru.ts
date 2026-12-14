@@ -58,6 +58,7 @@ export const ruLazy: Readonly<Record<string, string>> = {
   chartLegend: 'Легенда',
   chartSeriesValue: 'Значение',
   chartNoData: 'Нет числовых данных для построения',
+  chartTruncated: 'Показаны только первые 5000 точек',
   chartTypeBar: 'столбчатая',
   chartTypeLine: 'линейная',
   chartTypeArea: 'с областями',

@@ -58,6 +58,7 @@ export const esLazy: Readonly<Record<string, string>> = {
   chartLegend: 'Leyenda',
   chartSeriesValue: 'Valor',
   chartNoData: 'No hay datos numéricos para representar',
+  chartTruncated: 'Se muestran solo los primeros 5.000 puntos',
   chartTypeBar: 'Barras',
   chartTypeLine: 'Líneas',
   chartTypeArea: 'Área',

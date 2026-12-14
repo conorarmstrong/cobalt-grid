@@ -131,7 +131,7 @@ const part: ElementPart = {
     /** One chart with its heading, type buttons and legend */
     const drawer = (o: {
       key: string; data: ChartDatum[]; series: ChartData['series']; format?: ChartData['format']; type: ChartType; model?: ChartModel;
-      selectedIndex?: number | null; onPick?: (i: number, d: ChartDatum) => void; onClear?: () => void; onSettings: () => void; onType: (t: ChartType) => void; onClose: () => void;
+      truncated?: boolean; selectedIndex?: number | null; onPick?: (i: number, d: ChartDatum) => void; onClear?: () => void; onSettings: () => void; onType: (t: ChartType) => void; onClose: () => void;
     }): HTMLElement => {
       const title = o.model?.title ?? t('chartTitle');
       const box = h('div', { class: 'cg-chart-drawer', 'data-chart': o.key });
@@ -161,6 +161,7 @@ const part: ElementPart = {
           badge.textContent = text ?? '';
         },
       }));
+      if (o.truncated) box.append(h('p', { class: 'cg-chart-note', role: 'status' }, t('chartTruncated')));
       return box;
     };
 
@@ -188,7 +189,7 @@ const part: ElementPart = {
         selections.delete(id);
       };
       return drawer({
-        key: id, data: shown.data, series: shown.series, format: shown.format, type: model.type, model,
+        key: id, data: shown.data, series: shown.series, format: shown.format, truncated: shown.truncated, type: model.type, model,
         selectedIndex: sel ? sel.index : null,
         onPick: canFilter ? (index, d) => {
           const cur = selections.get(id);

@@ -58,6 +58,7 @@ export const trLazy: Readonly<Record<string, string>> = {
   chartLegend: 'Gösterge',
   chartSeriesValue: 'Değer',
   chartNoData: 'Çizilecek sayısal veri yok',
+  chartTruncated: 'Yalnızca ilk 5.000 nokta gösteriliyor',
   chartTypeBar: 'çubuk',
   chartTypeLine: 'çizgi',
   chartTypeArea: 'alan',
