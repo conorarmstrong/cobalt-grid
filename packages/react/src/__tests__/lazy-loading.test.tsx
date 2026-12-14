@@ -807,6 +807,19 @@ describe('keys', () => {
     expect(api.current!.engine.getState().selectionRanges.at(-1)).toMatchObject({ end: { rowIndex: 2 } });
   });
 
+  it('a press and release before the part has loaded fires onRowClicked once it has', async () => {
+    const onRowClicked = vi.fn();
+    const { React, parts, host } = await setup({ onRowClicked });
+    await React.act(async () => {
+      mouse(cellAt(host, 2), 'mousedown');
+      window.dispatchEvent(new MouseEvent('mouseup', { bubbles: true }));
+      expect(onRowClicked).not.toHaveBeenCalled();
+      await parts.inputPart.load();
+    });
+    expect(onRowClicked).toHaveBeenCalledTimes(1);
+    expect(onRowClicked.mock.calls[0][1]).toBe(2);
+  });
+
   it('a double click before the part has loaded opens the editor once it has', async () => {
     const { React, parts, host, api } = await setup();
     await React.act(async () => {

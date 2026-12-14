@@ -1,6 +1,6 @@
 import React, { useCallback, useDeferredValue, useMemo, useRef, useState } from 'react';
-import { CobaltGrid, type CellRendererParams, type CobaltGridApi, type CobaltGridColumn, type GroupRowRendererParams, type RowsReceivedParams, type SwipeActions } from '@cobalt-grid/react';
-import type { GridRow, RowId, SortModelItem } from '@cobalt-grid/core';
+import { CobaltGrid, type CellRendererParams, type CobaltGridApi, type CellKeyEventParams, type CobaltGridColumn, type GroupRowRendererParams, type RowsReceivedParams, type SwipeActions } from '@cobalt-grid/react';
+import type { CellMutation, GridRow, RowId, SortModelItem } from '@cobalt-grid/core';
 import {
   BUCKETS,
   bodyFor,
@@ -165,6 +165,9 @@ const ReadingPane: React.FC<{
   );
 };
 
+// The grids are given stable props, so a change in the search box or the selection count does not redraw them
+const Grid = React.memo(CobaltGrid) as typeof CobaltGrid;
+
 const GROUPING = { columns: ['bucket'], defaultExpanded: true, groupOrder: { bucket: [...BUCKETS] } };
 const TREE = { enabled: true, idField: 'id' as const, parentIdField: 'parentId' as const, defaultExpanded: true };
 
@@ -177,7 +180,9 @@ export const MailDemo: React.FC = () => {
   const [folderId, setFolderId] = useState('inbox');
   const [names, setNames] = useState<Record<string, string>>(() => Object.fromEntries(store.folders.map((f) => [f.id, f.name])));
   const [open, setOpen] = useState<{ convId: string; msgId: string } | null>(null);
-  const [selected, setSelected] = useState<RowId[]>([]);
+  // The selection can hold every conversation of a folder, so only its size is state. The ids are read when an action needs them.
+  const selectedIds = useRef<RowId[]>([]);
+  const [selectedCount, setSelectedCount] = useState(0);
   const [query, setQuery] = useState('');
   const [sort, setSort] = useState<SortModelItem[]>([{ colKey: 'ts', direction: 'desc' }]);
   const [, setTick] = useState(0);
@@ -185,7 +190,6 @@ export const MailDemo: React.FC = () => {
 
   const listApi = useRef<CobaltGridApi<Conversation> | null>(null);
   const folderApi = useRef<CobaltGridApi<FolderRow> | null>(null);
-  const actionPress = useRef(false);
   const actions = useRef<Actions>(null as unknown as Actions);
 
   /** The folder rows are plain objects the grid owns. Counts and names go in through the engine. */
@@ -322,12 +326,46 @@ export const MailDemo: React.FC = () => {
     };
   }, [deferredQuery]);
 
-  const getListRowClass = (row: GridRow<Conversation>): string | undefined => {
+  const openConvId = open?.convId;
+  const openMsgId = open?.msgId ?? null;
+  const getListRowClass = useCallback((row: GridRow<Conversation>): string | undefined => {
     if (row.kind === 'group' || !row.data) return undefined;
-    return [row.data.unread > 0 ? 'mail-unread' : '', open?.convId === row.data.id ? 'mail-current' : ''].filter(Boolean).join(' ') || undefined;
-  };
-  const getFolderRowClass = (row: GridRow<FolderRow>): string | undefined =>
-    [row.data.unread > 0 ? 'mail-unread' : '', row.id === folderId ? 'mail-active' : ''].filter(Boolean).join(' ') || undefined;
+    return [row.data.unread > 0 ? 'mail-unread' : '', openConvId === row.data.id ? 'mail-current' : ''].filter(Boolean).join(' ') || undefined;
+  }, [openConvId]);
+  const getFolderRowClass = useCallback((row: GridRow<FolderRow>): string | undefined =>
+    [row.data.unread > 0 ? 'mail-unread' : '', row.id === folderId ? 'mail-active' : ''].filter(Boolean).join(' ') || undefined, [folderId]);
+
+  const pickFolder = useCallback((row: GridRow<FolderRow>) => { if (row.kind !== 'group') setFolderId(String(row.id)); }, []);
+  const pickFolderOnEnter = useCallback(({ row, event }: CellKeyEventParams<FolderRow>) => {
+    // Enter picks the folder, as a click does. F2 renames it.
+    if (event.key !== 'Enter' || event.altKey || row.kind === 'group') return;
+    event.preventDefault();
+    setFolderId(String(row.id));
+  }, []);
+  const onFolderRenamed = useCallback((changes: CellMutation[]) => {
+    const renamed = changes.filter((c) => c.colKey === 'name');
+    if (renamed.length > 0) setNames((n) => ({ ...n, ...Object.fromEntries(renamed.map((c) => [String(c.rowId), String(c.after)])) }));
+  }, []);
+  const openRow = useCallback((row: GridRow<Conversation>) => {
+    if (row.kind === 'group' || row.kind === 'detail' || !row.data) return;
+    actions.current.openConversation(row.data);
+  }, []);
+  const openOnEnter = useCallback(({ row, event }: CellKeyEventParams<Conversation>) => {
+    if (event.key !== 'Enter' || event.altKey || event.ctrlKey || event.metaKey) return;
+    if (row.kind === 'group' || row.kind === 'detail' || !row.data) return;
+    event.preventDefault();
+    actions.current.openConversation(row.data);
+  }, []);
+  const onSelectionChange = useCallback((ids: RowId[]) => {
+    selectedIds.current = ids;
+    setSelectedCount(ids.length);
+  }, []);
+  const getListRowHeight = useCallback((row: GridRow<Conversation>) => (row.kind === 'group' ? 30 : undefined), []);
+  const renderThread = useCallback((row: GridRow<Conversation>) => <ThreadList conv={row.data} now={store.now} openId={openMsgId} actions={actions} />, [store, openMsgId]);
+  const getFolderId = useCallback((f: FolderRow) => f.id, []);
+  const getConvId = useCallback((c: Conversation) => c.id, []);
+  const onFolderReady = useCallback((api: CobaltGridApi<FolderRow>) => { folderApi.current = api; }, []);
+  const onListReady = useCallback((api: CobaltGridApi<Conversation>) => { listApi.current = api; }, []);
 
   /** Messages dropped on a folder, on any part of its row, move into it. Only their ids are read, since the rows come from the list grid. */
   const onFolderReceived = useCallback(
@@ -349,10 +387,9 @@ export const MailDemo: React.FC = () => {
   const conv = open ? store.getConversation(open.convId) : undefined;
   const msg = conv?.messages.find((m) => m.id === open?.msgId);
   const unreadHere = store.unreadIn(folderId);
-  const ids = selected.map(String);
   const each = (fn: (c: Conversation) => void): void => {
-    for (const id of ids) {
-      const c = store.getConversation(id);
+    for (const id of selectedIds.current) {
+      const c = store.getConversation(String(id));
       if (c) fn(c);
     }
   };
@@ -378,15 +415,15 @@ export const MailDemo: React.FC = () => {
         <section className="mail-folders" aria-label="Folders">
           <div className="mail-pane-head">
             <h3>Folders</h3>
-            <span className="mail-sub">Double click to rename, drag to nest</span>
+            <span className="mail-sub">Double click or F2 to rename, drag to nest</span>
           </div>
           <div className="mail-grid">
             {/* snippet:start */}
-            <CobaltGrid<FolderRow>
+            <Grid<FolderRow>
               theme="obsidian"
               rows={folderRows}
               columns={folderColumns}
-              getRowId={(f) => f.id}
+              getRowId={getFolderId}
               hideHeader
               treeData={TREE}
               renderCell={renderFolderCell}
@@ -398,12 +435,10 @@ export const MailDemo: React.FC = () => {
               rowDragColumn={{ width: 0 }}
               onRowsReceived={onFolderReceived}
               rowHeight={32}
-              onRowClicked={(row) => row.kind !== 'group' && setFolderId(String(row.id))}
-              onCellValueChanged={(changes) => {
-                const renamed = changes.filter((c) => c.colKey === 'name');
-                if (renamed.length > 0) setNames((n) => ({ ...n, ...Object.fromEntries(renamed.map((c) => [String(c.rowId), String(c.after)])) }));
-              }}
-              onGridReady={(api) => (folderApi.current = api)}
+              onRowClicked={pickFolder}
+              onCellKeyDown={pickFolderOnEnter}
+              onCellValueChanged={onFolderRenamed}
+              onGridReady={onFolderReady}
               showToolbar={false}
               showStatusBar={false}
               enableColumnMenu={false}
@@ -414,7 +449,7 @@ export const MailDemo: React.FC = () => {
           </div>
         </section>
 
-        <section className="mail-list" aria-label="Messages" onPointerDownCapture={(e) => (actionPress.current = (e.target as Element).closest('[data-mail-action]') != null)}>
+        <section className="mail-list" aria-label="Messages">
           <div className="mail-pane-head">
             <div style={{ display: 'flex', width: '100%', justifyContent: 'space-between', alignItems: 'baseline', gap: 8 }}>
               <h3>{names[folderId]}</h3>
@@ -434,17 +469,17 @@ export const MailDemo: React.FC = () => {
                 </button>
               ))}
               <span style={{ flex: 1 }} />
-              {selected.length === 0 ? (
+              {selectedCount === 0 ? (
                 <button type="button" className="mail-btn" onClick={() => listApi.current?.engine.selectAllRows(true)}>
                   Select all
                 </button>
               ) : (
                 <>
-                  <span className="mail-sub">{selected.length.toLocaleString('en-GB')} selected</span>
+                  <span className="mail-sub">{selectedCount.toLocaleString('en-GB')} selected</span>
                   <button type="button" className="mail-btn" onClick={() => each((c) => actions.current.toggleRead(c))}>
                     Read or unread
                   </button>
-                  <button type="button" className="mail-btn" onClick={() => actions.current.remove(ids)}>
+                  <button type="button" className="mail-btn" onClick={() => actions.current.remove(selectedIds.current.map(String))}>
                     Delete
                   </button>
                   <button type="button" className="mail-btn" onClick={() => listApi.current?.engine.setSelectedRowIds([])}>
@@ -456,27 +491,27 @@ export const MailDemo: React.FC = () => {
           </div>
           <div className="mail-grid">
             {/* snippet:start */}
-            <CobaltGrid<Conversation>
+            <Grid<Conversation>
               key={folderId}
               theme="obsidian"
               rows={rows}
               columns={listColumns}
-              getRowId={(c) => c.id}
+              getRowId={getConvId}
               hideHeader
               rowHeight={62}
-              getRowHeight={(row) => (row.kind === 'group' ? 30 : undefined)}
+              getRowHeight={getListRowHeight}
               grouping={GROUPING}
               stickyGroupRows
               renderGroupRow={renderGroupRow}
               renderCell={renderMessageCell}
               getRowClass={getListRowClass}
               masterDetail={masterDetail}
-              renderDetailRow={(row) => <ThreadList conv={row.data} now={store.now} openId={open?.msgId ?? null} actions={actions} />}
+              renderDetailRow={renderThread}
               sortModel={sort}
               onSortModelChange={setSort}
               externalFilter={externalFilter}
               enableRowSelection
-              onSelectedRowIdsChange={setSelected}
+              onSelectedRowIdsChange={onSelectionChange}
               enableRowDrag
               rowDragEntireRow
               rowDragMultiple
@@ -484,15 +519,9 @@ export const MailDemo: React.FC = () => {
               rowDragColumn={{ width: 0 }}
               canRowDrop={() => false}
               swipeActions={swipeActions}
-              onRowClicked={(row) => {
-                if (actionPress.current) {
-                  actionPress.current = false;
-                  return;
-                }
-                if (row.kind === 'group' || row.kind === 'detail' || !row.data) return;
-                actions.current.openConversation(row.data);
-              }}
-              onGridReady={(api) => (listApi.current = api)}
+              onRowClicked={openRow}
+              onCellKeyDown={openOnEnter}
+              onGridReady={onListReady}
               showToolbar={false}
               showStatusBar={false}
               enableColumnMenu={false}
@@ -503,7 +532,10 @@ export const MailDemo: React.FC = () => {
           </div>
         </section>
 
-        <section className="mail-reading" aria-label="Reading pane">
+        <section className="mail-reading" aria-label="Reading pane" tabIndex={0}>
+          <div className="mail-sr" role="status" aria-live="polite">
+            {msg ? `Opened ${msg.subject}, from ${msg.from}` : ''}
+          </div>
           <ReadingPane conv={conv} msg={msg} actions={actions} now={store.now} />
         </section>
       </div>

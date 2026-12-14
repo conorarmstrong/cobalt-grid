@@ -8,7 +8,7 @@ export const MAIL_CSS = `
 .mail-frame { display: flex; height: 640px; border: 1px solid var(--mail-line); border-radius: 10px; overflow: hidden; background: var(--mail-bg); color: var(--mail-text); }
 .mail-folders { flex: 0 0 236px; display: flex; flex-direction: column; border-right: 1px solid var(--mail-line); min-width: 0; }
 .mail-list { flex: 0 0 420px; display: flex; flex-direction: column; border-right: 1px solid var(--mail-line); min-width: 0; }
-.mail-reading { flex: 1 1 0; min-width: 0; overflow: auto; background: var(--mail-panel); }
+.mail-reading { position: relative; flex: 1 1 0; min-width: 0; overflow: auto; background: var(--mail-panel); }
 .mail-pane-head { flex: none; display: flex; align-items: center; gap: 8px; min-height: 46px; padding: 8px 12px; border-bottom: 1px solid var(--mail-line); background: var(--mail-panel); flex-wrap: wrap; }
 .mail-pane-head h3 { margin: 0; font-size: 13.5px; font-weight: 640; letter-spacing: 0.01em; }
 .mail-pane-head .mail-sub { font-size: 12px; color: var(--mail-muted); }
@@ -38,8 +38,10 @@ export const MAIL_CSS = `
 .mail-icon { flex: none; width: 13px; height: 13px; color: var(--mail-muted); }
 .mail-flag-on { color: var(--mail-accent); }
 .mail-count { flex: none; font-size: 11px; padding: 0 5px; border: 1px solid #3a4148; border-radius: 8px; color: var(--mail-muted); }
-.mail-actions { position: absolute; top: 1px; right: 0; display: none; gap: 2px; padding: 2px; background: #1f2428; border: 1px solid #3a4148; border-radius: 6px; }
-.cg-row:hover .mail-actions, .mail-msg:focus-within .mail-actions { display: flex; }
+.mail-actions { position: absolute; top: 1px; right: 0; display: flex; opacity: 0; pointer-events: none; gap: 2px; padding: 2px; background: #1f2428; border: 1px solid #3a4148; border-radius: 6px; }
+.cg-row:hover .mail-actions, .mail-msg:focus-within .mail-actions { opacity: 1; pointer-events: auto; }
+.mail-sr { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+.mail-reading:focus-visible { outline: 2px solid var(--mail-accent); outline-offset: -2px; }
 .mail-act { display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 22px; padding: 0; color: var(--mail-text); background: transparent; border: 0; border-radius: 4px; cursor: pointer; }
 .mail-act:hover { background: #343b41; }
 .mail-act svg { width: 14px; height: 14px; }
