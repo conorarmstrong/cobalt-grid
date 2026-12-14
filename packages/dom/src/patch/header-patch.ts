@@ -216,6 +216,7 @@ export class HeaderPatch<T> {
   }
 
   #release(rec: CellRec<T>): void {
+    this.#env.slots?.decorate?.release?.(rec.el);
     this.#byEl.delete(rec.el);
   }
 

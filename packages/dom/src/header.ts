@@ -17,6 +17,7 @@ export { HeaderPatch } from './patch/header-patch.js';
 export type { CellRec, PatchEnv } from './patch/header-patch.js';
 export type { FilterText, HeaderFeatures } from './features.js';
 export { startColumnResize, type ResizeOptions } from './gestures/column-resize.js';
+export { createIcon, type HeaderIconName } from './icons.js';
 export type { HeaderDecorator, HeaderRowSlot, HeaderSlotHost, HeaderSlotKind } from './slots.js';
 
 /** The events a view reads. Adapters that listen themselves pass them to `dispatch`. */

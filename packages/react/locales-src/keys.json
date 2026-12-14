@@ -773,7 +773,18 @@
       "cannotReadDateTime",
       "cannotReadTime",
       "cannotReadBigInt",
-      "cannotReadObject"
+      "cannotReadObject",
+      "findLabel",
+      "findPlaceholder",
+      "findNone",
+      "findSearching",
+      "findCapped",
+      "findCount",
+      "findPrev",
+      "findNext",
+      "findClose",
+      "findCappedNote",
+      "pinnedAreaSplitter"
     ],
     "overrides": {
       "exportCsv": "CSV",

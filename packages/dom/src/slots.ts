@@ -44,6 +44,8 @@ export interface HeaderDecorator<T = Record<string, unknown>> {
   name(m: HeaderCellModel<T>, el: HTMLElement): { icon?: Node | null; label?: Node | null; buttons?: readonly Node[] } | null;
   /** What a floating filter cell holds. `drawn` is the box the renderer made. Null keeps it. */
   filter(m: FilterCellModel<T>, el: HTMLElement, drawn: readonly Node[]): readonly Node[] | null;
+  /** The cell was taken away, or the view went */
+  release?(el: HTMLElement): void;
 }
 
 /**
