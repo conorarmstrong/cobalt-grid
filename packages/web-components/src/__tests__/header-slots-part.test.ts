@@ -66,7 +66,7 @@ describe('headerRenderer', () => {
     const calls: string[] = [];
     el.columns = [{
       key: 'a', title: 'A', width: 120, sortable: true,
-      headerRenderer: (col: { title: string }, box: HTMLElement) => {
+      headerRenderer: (col: { title: string }) => {
         calls.push(col.title);
         const b = document.createElement('b');
         b.textContent = `<${col.title}>`;
@@ -114,7 +114,7 @@ describe('floating filters from the app', () => {
     const el = mount({ 'floating-filters': '' });
     el.columns = [{ key: 'a', title: 'A', width: 120 }, { key: 'b', title: 'B', width: 120 }];
     el.rows = rows;
-    el.renderFloatingFilter = (p, box) => {
+    el.renderFloatingFilter = (p) => {
       const w = document.createElement('div');
       w.className = 'wrapped';
       w.dataset.col = p.column.key;
