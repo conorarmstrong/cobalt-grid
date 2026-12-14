@@ -1,4 +1,4 @@
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useLayoutEffect, useRef } from 'react';
 import type { GridRow, GridState, RowId } from '@cobalt-grid/core';
 import type { SelectionStore } from '@cobalt-grid/dom/selection-tools';
 import type { CobaltGridApi } from '../CobaltGrid.js';
@@ -118,6 +118,16 @@ export function BulkBar<T>({
   t: Translate;
 }) {
   const list = actions === true ? (['export', 'delete'] as const) : actions;
+  // The bar goes when the selection empties. Focus on it would be lost, so it goes back to the grid first.
+  const barRef = useRef<HTMLDivElement>(null);
+  const refocus = useRef(focus);
+  refocus.current = focus;
+  useLayoutEffect(() => {
+    const bar = barRef.current;
+    return () => {
+      if (bar?.contains(document.activeElement)) refocus.current();
+    };
+  }, []);
   const ids = Array.from(rowIds);
   const rows = (): GridRow<T>[] => ids.map((id) => api.engine.getRowById(id)).filter((r): r is GridRow<T> => r !== undefined);
   const buttons: BulkAction<T>[] = [];
@@ -129,6 +139,7 @@ export function BulkBar<T>({
   }
   return (
     <div
+      ref={barRef}
       className="cg-bulk-bar"
       role="toolbar"
       aria-label={t('bulkLabel')}

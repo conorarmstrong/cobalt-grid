@@ -441,6 +441,22 @@ describe('bulk actions (7.237)', () => {
     expect(bar(m)).toBeNull();
   });
 
+  it('gives focus back to the grid when Clear or an action empties the selection', async () => {
+    const m = await mount({ bulkActions: true, enableRowSelection: true });
+    pick(m, [1, 2]);
+    const clear = [...bar(m)!.querySelectorAll('button')].pop()!;
+    act(() => clear.focus());
+    expect(document.activeElement).toBe(clear);
+    act(() => clear.click());
+    expect(bar(m)).toBeNull();
+    expect(document.activeElement).toBe(viewport(m));
+    pick(m, [1]);
+    act(() => button(m, 'Delete').focus());
+    act(() => button(m, 'Delete').click());
+    expect(bar(m)).toBeNull();
+    expect(document.activeElement).toBe(viewport(m));
+  });
+
   it('has no Delete in a read-only grid', async () => {
     const m = await mount({ bulkActions: true, enableRowSelection: true, readOnly: true });
     pick(m, [1]);
