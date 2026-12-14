@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { GridEngine } from '../grid-engine.js';
 import { createEnterprisePipelineHook } from '../enterprise-engine.js';
 import { createSortWorkerHandler, type SortWorkerReply, type SortWorkerRequest } from '../internal/worker-sort-job.js';
@@ -6,18 +6,29 @@ import type { ColumnDef, GridOptions } from '../types.js';
 
 type Rec = { id: number; n: number; name: string; region: string; kind: string };
 
+/** Messages the fake workers have taken and not yet answered, so a test waits for them and not for a fixed time */
+let pending = 0;
+
 /** A worker that runs the real handler in this thread, after a tick, with messages copied as a worker would. */
 function fakeWorker() {
   const listeners: Array<(e: { data: SortWorkerReply }) => void> = [];
   const log: SortWorkerRequest[] = [];
   const handle = createSortWorkerHandler((reply) => {
-    setTimeout(() => listeners.forEach((l) => l({ data: reply })), 0);
+    pending++;
+    setTimeout(() => {
+      listeners.forEach((l) => l({ data: reply }));
+      pending--;
+    }, 0);
   });
   const worker = {
     postMessage(message: SortWorkerRequest) {
       const copy = structuredClone(message);
       log.push(copy);
-      setTimeout(() => handle(copy), 0);
+      pending++;
+      setTimeout(() => {
+        handle(copy);
+        pending--;
+      }, 0);
     },
     addEventListener(type: string, fn: (e: { data: SortWorkerReply }) => void) {
       if (type === 'message') listeners.push(fn);
@@ -34,7 +45,10 @@ const columns: ColumnDef<Rec>[] = [
   { key: 'region', title: 'Region' },
   { key: 'kind', title: 'Kind' },
 ];
-const settle = () => new Promise<void>((r) => setTimeout(r, 40));
+const settle = async () => {
+  await new Promise<void>((r) => setTimeout(r, 0));
+  await vi.waitFor(() => expect(pending).toBe(0), { timeout: 8000 });
+};
 const ids = (e: GridEngine<Rec>) => e.getState().visibleRows.map((r) => r.id);
 const base = (extra: Partial<GridOptions<Rec>> = {}) => ({ rows, columns, getRowId: (d: Rec) => d.id, ...extra });
 const make = (workerOptions: Record<string, unknown> = {}, extra: Partial<GridOptions<Rec>> = {}) => {

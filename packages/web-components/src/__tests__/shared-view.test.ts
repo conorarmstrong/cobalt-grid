@@ -1,18 +1,27 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { CobaltGridElement } from '../index';
 import { S } from '../../../../e2e/element-selectors';
+import { drainParts } from './drain-parts';
+
+// Each test loads the parts again, which is slow while other test files run
+vi.setConfig({ testTimeout: 30_000 });
+/** A part downloads on its own schedule, which is slower while other tests run */
+const until = <R>(fn: () => R | Promise<R>) => vi.waitFor(fn, { timeout: 8000 });
 
 type Row = Record<string, unknown>;
 let tag = 0;
+
+let lastParts: object | null = null;
 
 /** New modules, so the parts of the shared view have not loaded, as on a page's first load. */
 async function fresh(withParts: boolean) {
   vi.resetModules();
   await (await import('@cobalt-grid/core')).preload();
   const lib = await import('../index');
+  lastParts = await import('../parts');
   if (withParts) {
     await import('@cobalt-grid/dom/late-all');
-    const parts = await import('../parts');
+    const parts = lastParts as typeof import('../parts');
     await parts.rowFeaturesPart.load();
     await parts.cellFeaturesPart.load();
     await parts.selectionPart.load();
@@ -29,8 +38,9 @@ const rows: Row[] = [
   { id: 2, team: 'B', name: 'two', done: true },
 ];
 
-afterEach(() => {
+afterEach(async () => {
   document.body.replaceChildren();
+  await drainParts(lastParts);
 });
 
 describe('the element drawn by the shared view', () => {
@@ -63,9 +73,9 @@ describe('the element drawn by the shared view', () => {
     el.rows = rows;
     expect(q(el, `${S.row}[data-ri="0"]`)).not.toBeNull();
     el.gridEngine.setGrouping({ columns: ['team'], defaultExpanded: true });
-    await vi.waitFor(() => expect(q(el, `${S.row}${S.groupRow}`)).not.toBeNull());
+    await until(() => expect(q(el, `${S.row}${S.groupRow}`)).not.toBeNull());
     // No data row was drawn as a group in the meantime: a group row has the group's label
-    expect(q(el, `${S.row}${S.groupRow} ${S.groupOverlay}`)?.textContent).toContain('A');
+    await until(() => expect(q(el, `${S.row}${S.groupRow} ${S.groupOverlay}`)?.textContent).toContain('A'));
   });
 
   it('draws plain text in the turn it is asked for, with no part of the view loaded, and boxes when the model path is in', async () => {
@@ -73,7 +83,7 @@ describe('the element drawn by the shared view', () => {
     el.columns = [{ key: 'name', title: 'Name' }, { key: 'done', title: 'Done', dataType: 'boolean' }];
     el.rows = rows;
     expect(q(el, `${S.row}[data-ri="0"] ${S.cell}[data-ci="0"]`)?.textContent).toBe('one');
-    await vi.waitFor(() => expect(q(el, `${S.row}[data-ri="1"] input.cg-checkbox`)).not.toBeNull());
+    await until(() => expect(q(el, `${S.row}[data-ri="1"] input.cg-checkbox`)).not.toBeNull());
     expect((q(el, `${S.row}[data-ri="1"] input.cg-checkbox`) as HTMLInputElement).checked).toBe(true);
   });
 

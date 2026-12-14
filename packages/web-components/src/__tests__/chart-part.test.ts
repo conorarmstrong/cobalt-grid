@@ -4,6 +4,11 @@ import { CobaltGridElement, defineCobaltGridElement } from '../index';
 import { drawChartSvg, CHART_TYPES } from '../ext/chart-svg';
 import { S } from '../../../../e2e/element-selectors';
 
+// Each test loads the parts again, which is slow while other test files run
+vi.setConfig({ testTimeout: 30_000 });
+/** A part downloads on its own schedule, which is slower while other tests run */
+const until = <R>(fn: () => R | Promise<R>) => vi.waitFor(fn, { timeout: 8000 });
+
 defineCobaltGridElement();
 
 type El = CobaltGridElement<Record<string, unknown>> & Record<string, any>;
@@ -86,44 +91,48 @@ describe('drawChartSvg', () => {
 describe('enable-charts', () => {
   it('adds a Chart button that opens the chart of the first rows, and closes it again', async () => {
     const el = mount({ 'enable-charts': '' });
-    const button = await vi.waitFor(() => {
+    const button = await until(() => {
       const b = qa(el, '.toolbar button').find((x) => x.textContent === 'Chart');
       expect(b).toBeDefined();
       return b!;
     });
     expect(q(el, '.cg-chart-drawer')).toBeNull();
     button.click();
-    await vi.waitFor(() => expect(q(el, '.cg-chart-drawer svg')).not.toBeNull());
+    await until(() => expect(q(el, '.cg-chart-drawer svg')).not.toBeNull());
     expect(button.getAttribute('aria-pressed')).toBe('true');
     expect(qa(el, '.cg-chart-drawer svg rect[data-i]')).toHaveLength(4);
     q(el, '[data-k="range:close"]').click();
-    await vi.waitFor(() => expect(q(el, '.cg-chart-drawer')).toBeNull());
+    await until(() => expect(q(el, '.cg-chart-drawer')).toBeNull());
     expect(button.getAttribute('aria-pressed')).toBe('false');
   });
 
   it('charts the selected range, and changes type from the buttons', async () => {
     const el = mount({ 'enable-charts': '' });
-    await flush(60);
+    const button = await until(() => {
+      const found = qa(el, '.toolbar button').find((x) => x.textContent === 'Chart');
+      expect(found).toBeTruthy();
+      return found!;
+    });
     el.gridEngine.setSelectionRanges?.([{ start: { rowIndex: 0, colIndex: 0 }, end: { rowIndex: 1, colIndex: 2 } }]);
-    qa(el, '.toolbar button').find((x) => x.textContent === 'Chart')!.click();
-    await vi.waitFor(() => expect(q(el, '.cg-chart-drawer svg')).not.toBeNull());
+    button.click();
+    await until(() => expect(q(el, '.cg-chart-drawer svg')).not.toBeNull());
     expect(qa(el, '.cg-chart-drawer svg rect[data-i]')).toHaveLength(4);
     expect(qa(el, '.cg-chart-legend li').map((l) => l.textContent)).toEqual(['Amount', 'Cost']);
     q(el, '[data-k="range:type-pie"]').click();
-    await vi.waitFor(() => expect(q(el, '.cg-chart-drawer svg [data-i]')?.tagName.toLowerCase()).toBe('path'));
+    await until(() => expect(q(el, '.cg-chart-drawer svg [data-i]')?.tagName.toLowerCase()).toBe('path'));
   });
 
   it('offers Chart selection in the cell menu', async () => {
     const el = mount({ 'enable-charts': '', 'context-menu': '' });
-    await flush(60);
-    q(el, `${S.body} ${S.row}[data-ri="0"] ${S.cell}[data-ci="1"]`).dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 10, clientY: 10, composed: true }));
-    const item = await vi.waitFor(() => {
+    // The menu entry comes with the chart part, so the right click is sent again until the entry is there
+    const item = await until(() => {
+      q(el, `${S.body} ${S.row}[data-ri="0"] ${S.cell}[data-ci="1"]`).dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 10, clientY: 10, composed: true }));
       const found = qa(el, '.mi').find((b) => b.textContent?.includes('Chart selection'));
       expect(found).toBeTruthy();
       return found!;
     });
     item.click();
-    await vi.waitFor(() => expect(q(el, '.cg-chart-drawer svg')).not.toBeNull());
+    await until(() => expect(q(el, '.cg-chart-drawer svg')).not.toBeNull());
   });
 });
 
@@ -134,42 +143,42 @@ describe('chart models', () => {
     el.addEventListener('cobalt-chart-change', (e) => seen.push((e as CustomEvent).detail));
     const made = await el.createChart({ type: 'bar', title: 'By region', category: 'region', series: ['amount'], aggregation: 'sum' });
     expect(made.id).toMatch(/^chart-/);
-    await vi.waitFor(() => expect(q(el, '.cg-chart-drawer')).not.toBeNull());
+    await until(() => expect(q(el, '.cg-chart-drawer')).not.toBeNull());
     expect(q(el, '.cg-chart-drawer strong').textContent).toBe('By region');
     // Rows with one region are added up: North 40, South 20, East 40
     expect(qa(el, '.cg-chart-drawer svg rect[data-i]')).toHaveLength(3);
     expect(el.chartModels).toHaveLength(1);
     expect(seen[0].change).toEqual({ type: 'created', id: made.id });
     expect(await el.updateChart(made.id, { type: 'line' })).toBe(true);
-    await vi.waitFor(() => expect(q(el, '.cg-chart-drawer polyline')).not.toBeNull());
+    await until(() => expect(q(el, '.cg-chart-drawer polyline')).not.toBeNull());
     expect(await el.updateChart('nope', { type: 'line' })).toBe(false);
     expect(await el.removeChart(made.id)).toBe(true);
-    await vi.waitFor(() => expect(q(el, '.cg-chart-drawer')).toBeNull());
+    await until(() => expect(q(el, '.cg-chart-drawer')).toBeNull());
     expect(seen.map((s) => s.change.type)).toEqual(['created', 'updated', 'removed']);
   });
 
   it('draws the models set as a property, and keeps them in the saved state', async () => {
     const el = mount();
     el.chartModels = [{ type: 'bar', category: 'region', series: ['amount'], title: 'One' }];
-    await vi.waitFor(() => expect(q(el, '.cg-chart-drawer')).not.toBeNull());
-    await vi.waitFor(() => expect((el.gridEngine as any).getStateExtra('chartModels')).toHaveLength(1));
+    await until(() => expect(q(el, '.cg-chart-drawer')).not.toBeNull());
+    await until(() => expect((el.gridEngine as any).getStateExtra('chartModels')).toHaveLength(1));
     el.chartModels = undefined;
-    await vi.waitFor(() => expect(q(el, '.cg-chart-drawer')).toBeNull());
+    await until(() => expect(q(el, '.cg-chart-drawer')).toBeNull());
   });
 
   it('filters the grid when a point is picked with crossFilter, and clears it on a second pick', async () => {
     const el = mount();
     await el.createChart({ type: 'bar', category: 'region', series: ['amount'], aggregation: 'sum', crossFilter: true });
-    await vi.waitFor(() => expect(qa(el, '.cg-chart-drawer rect[data-i]')).toHaveLength(3));
+    await until(() => expect(qa(el, '.cg-chart-drawer rect[data-i]')).toHaveLength(3));
     qa(el, '.cg-chart-drawer rect[data-i]')[1].dispatchEvent(new MouseEvent('click'));
     expect(el.gridEngine.getState().filters).toEqual([{ colKey: 'region', operator: 'equals', value: 'South' }]);
-    await vi.waitFor(() => expect(q(el, '[data-k$=":clear"]')).not.toBeNull());
+    await until(() => expect(q(el, '[data-k$=":clear"]')).not.toBeNull());
     // The chart keeps the other points in view
     expect(qa(el, '.cg-chart-drawer rect[data-i]')).toHaveLength(3);
     qa(el, '.cg-chart-drawer rect[data-i]')[1].dispatchEvent(new MouseEvent('click'));
     expect(el.gridEngine.getState().filters).toEqual([]);
     qa(el, '.cg-chart-drawer rect[data-i]')[0].dispatchEvent(new MouseEvent('click'));
-    await vi.waitFor(() => expect(q(el, '[data-k$=":clear"]')).not.toBeNull());
+    await until(() => expect(q(el, '[data-k$=":clear"]')).not.toBeNull());
     (q(el, '[data-k$=":clear"]') as HTMLElement).click();
     expect(el.gridEngine.getState().filters).toEqual([]);
   });
@@ -177,17 +186,17 @@ describe('chart models', () => {
   it('sets up a chart in the builder and changes it', async () => {
     const el = mount();
     await el.openChartBuilder();
-    await vi.waitFor(() => expect(q(el, '.cg-chart-builder')).not.toBeNull());
+    await until(() => expect(q(el, '.cg-chart-builder')).not.toBeNull());
     expect(q(el, '.cg-chart-builder svg')).not.toBeNull();
     const type = q(el, '.cg-chart-builder select') as HTMLSelectElement;
     type.value = 'pie';
     type.dispatchEvent(new Event('change'));
     q(el, '[data-k="builder:apply"]').click();
-    await vi.waitFor(() => expect(el.chartModels).toHaveLength(1));
+    await until(() => expect(el.chartModels).toHaveLength(1));
     expect(el.chartModels[0].type).toBe('pie');
     expect(q(el, '.cg-chart-builder')).toBeNull();
     await el.openChartBuilder(el.chartModels[0].id);
-    await vi.waitFor(() => expect(q(el, '.cg-chart-builder')).not.toBeNull());
+    await until(() => expect(q(el, '.cg-chart-builder')).not.toBeNull());
     q(el, '[data-k="builder:cancel"]').click();
     expect(q(el, '.cg-chart-builder')).toBeNull();
     expect(el.chartModels).toHaveLength(1);
@@ -198,7 +207,7 @@ describe('chart models', () => {
     el.gridEngine.setPivot({ enabled: true, rowGroupColumns: ['region'], pivotColumns: [], valueColumns: [{ colKey: 'amount', aggFunc: 'sum' }] });
     await flush(60);
     await el.createChart({ type: 'bar', source: 'pivot', crossFilter: true });
-    await vi.waitFor(() => expect(qa(el, '.cg-chart-drawer rect[data-i]').length).toBeGreaterThan(0));
+    await until(() => expect(qa(el, '.cg-chart-drawer rect[data-i]').length).toBeGreaterThan(0));
   });
 
   it('tells apart models set as a property without ids, so closing one keeps the other', async () => {

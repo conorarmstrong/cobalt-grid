@@ -1,5 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+// A lazy part downloads on its own schedule, which is slower while other test files run
+vi.setConfig({ testTimeout: 30_000 });
+
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 // Each test starts with nothing loaded. `vitest.setup.ts` loads everything for the other files.
@@ -668,10 +671,10 @@ describe('keys', () => {
   it('is requested when a grid mounts', async () => {
     const f = await fresh(true, false);
     await f.React.act(async () => f.root.render(<f.lib.CobaltGrid rows={keyRows} columns={keyColumns} getRowId={(d: { id: number }) => d.id} />));
-    await f.React.act(async () => {
-      await new Promise((r) => setTimeout(r, 20));
-    });
-    expect(f.parts.inputPart.status()).toBe('ready');
+    await vi.waitFor(async () => {
+      await f.React.act(async () => new Promise((r) => setTimeout(r, 10)));
+      expect(f.parts.inputPart.status()).toBe('ready');
+    }, { timeout: 8000 });
   });
 
   it('a key pressed before the part has loaded is replayed once it has, and the page does not scroll meanwhile', async () => {

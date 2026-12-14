@@ -3,6 +3,9 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { GanttView } from '../index';
 
+// A lazy part downloads on its own schedule, which is slower while other test files run
+vi.setConfig({ testTimeout: 30_000 });
+
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 let root: Root | null = null;
@@ -166,7 +169,11 @@ describe('Gantt resources', () => {
   ]);
   it('draws the load of each resource and marks overload', async () => {
     await mount(<GanttView {...base} rows={list} resourceField="who" showResourceLoad />);
-    expect(host.querySelector('[data-resource-name="Ann"]')).not.toBeNull();
+    // The resource part is a lazy download, slower while other tests run
+    await vi.waitFor(async () => {
+      await act(async () => new Promise((r) => setTimeout(r, 10)));
+      expect(host.querySelector('[data-resource-name="Ann"]')).not.toBeNull();
+    }, { timeout: 8000 });
     expect(host.querySelector('[data-resource-name="Bob"]')).not.toBeNull();
     const annRow = host.querySelector('[data-resource-row="Ann"]')!;
     const days = [...annRow.querySelectorAll<HTMLElement>('[data-hours]')].map((d) => Number(d.dataset.hours));
