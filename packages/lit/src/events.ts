@@ -1,7 +1,8 @@
 import type { CellAddress, CellChangeSource, CellRange, CsvExportOptions, ExportShape, JsonExportOptions, PdfExportOptions, XlsxExportOptions, ColumnFilter, RowId, RowsChangedEvent, SortModelItem } from '@cobalt-grid/core';
-import type { CellRendererParams, CobaltGridElement, ContextMenuParams, GridImportOptions, LocaleText, MenuEntry, PasteResult, WebComponentTheme } from '@cobalt-grid/web-components';
+import type { CellRendererParams, CobaltGridElement, ContextMenuParams, GridImportOptions, LocaleText, MenuEntry, PasteResult, WebComponentTheme, SwipeActions } from '@cobalt-grid/web-components';
 
-export type { CellRendererParams, CobaltGridElement, ContextMenuParams, GridImportOptions, LocaleText, MenuEntry, PasteResult, WebComponentTheme };
+export type { CellRendererParams, CobaltGridElement, ContextMenuParams, GridImportOptions, LocaleText, MenuEntry, PasteResult, WebComponentTheme, SwipeActions };
+
 
 export type Data = Record<string, unknown>;
 
@@ -126,6 +127,17 @@ export interface MenuOpenDetail {
   colIndex?: number;
   colKey?: string;
 }
+/** Detail of `cobalt-refresh`. Pass a promise to `waitUntil` to keep the busy mark until it settles. */
+export interface RefreshDetail {
+  waitUntil(promise: Promise<unknown>): void;
+}
+/** Detail of `cobalt-swipe-action`. */
+export interface SwipeActionDetail<T = Data> {
+  key: string;
+  rowId: RowId;
+  row: T;
+  rowIndex: number;
+}
 
 /**
  * What the grid component gives you. `element` is the raw
@@ -184,4 +196,6 @@ export interface EventDetails {
   'cobalt-load-error': LoadErrorDetail;
   'cobalt-menu-open': MenuOpenDetail;
   'cobalt-menu-close': Record<string, never>;
+  'cobalt-refresh': RefreshDetail;
+  'cobalt-swipe-action': SwipeActionDetail;
 }

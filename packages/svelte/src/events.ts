@@ -1,7 +1,8 @@
 import type { CellAddress, CellChangeSource, CellRange, CsvExportOptions, ExportShape, JsonExportOptions, PdfExportOptions, XlsxExportOptions, ColumnFilter, RowId, RowsChangedEvent, SortModelItem } from '@cobalt-grid/core';
-import type { CellRendererParams, CobaltGridElement, ContextMenuParams, GridImportOptions, LocaleText, MenuEntry, PasteResult, WebComponentTheme } from '@cobalt-grid/web-components';
+import type { CellRendererParams, CobaltGridElement, ContextMenuParams, GridImportOptions, LocaleText, MenuEntry, PasteResult, WebComponentTheme, SwipeActions } from '@cobalt-grid/web-components';
 
-export type { CellRendererParams, CobaltGridElement, ContextMenuParams, GridImportOptions, LocaleText, MenuEntry, PasteResult, WebComponentTheme };
+export type { CellRendererParams, CobaltGridElement, ContextMenuParams, GridImportOptions, LocaleText, MenuEntry, PasteResult, WebComponentTheme, SwipeActions };
+
 
 export type Data = Record<string, unknown>;
 
@@ -126,6 +127,17 @@ export interface MenuOpenDetail {
   colIndex?: number;
   colKey?: string;
 }
+/** Detail of `cobalt-refresh`. Pass a promise to `waitUntil` to keep the busy mark until it settles. */
+export interface RefreshDetail {
+  waitUntil(promise: Promise<unknown>): void;
+}
+/** Detail of `cobalt-swipe-action`. */
+export interface SwipeActionDetail<T = Data> {
+  key: string;
+  rowId: RowId;
+  row: T;
+  rowIndex: number;
+}
 
 /**
  * What the grid component gives you. `element` is the raw
@@ -184,6 +196,8 @@ export interface EventDetails {
   'cobalt-load-error': LoadErrorDetail;
   'cobalt-menu-open': MenuOpenDetail;
   'cobalt-menu-close': Record<string, never>;
+  'cobalt-refresh': RefreshDetail;
+  'cobalt-swipe-action': SwipeActionDetail;
 }
 
 /** The element methods of the extra exports and the file import, which the handle passes on. */
@@ -216,6 +230,8 @@ export const EVENTS = [
   'load-error',
   'menu-open',
   'menu-close',
+  'refresh',
+  'swipe-action',
 ] as const;
 
 /** The event names without their `cobalt-` prefix. `cobalt-cell-edit` is listened to as `onCobaltCellEdit`. */
@@ -225,9 +241,9 @@ export const handlerName = (name: string) => 'onCobalt' + name.replace(/(^|-)(\w
 /** Attributes the element reads as strings or numbers. Each is set when the prop is given. */
 export const VALUE_ATTRS = ['theme', 'height', 'quickSearch', 'pageSize', 'src', 'rowHeight', 'locale', 'currency', 'dir', 'zoom', 'nonce'] as const;
 /** Attributes the element reads as flags. Each is present when the prop is true. */
-export const FLAG_ATTRS = ['pagination', 'editable', 'zoomControl', 'rowSelection', 'contextMenu', 'formulaBar', 'exportMenu', 'undoButtons', 'noFillHandle', 'groupPanel', 'floatingFilters', 'hideHeader'] as const;
+export const FLAG_ATTRS = ['pagination', 'editable', 'zoomControl', 'rowSelection', 'contextMenu', 'formulaBar', 'exportMenu', 'undoButtons', 'noFillHandle', 'groupPanel', 'floatingFilters', 'hideHeader', 'pullToRefresh'] as const;
 /** Properties the element takes as values, not attributes. */
-export const VALUE_PROPS = ['columns', 'autoMergeColumns', 'serverSide', 'masterDetail', 'contextMenuItems', 'localeText', 'fileImport', 'onBeforeExport', 'onAfterExport'] as const;
+export const VALUE_PROPS = ['columns', 'autoMergeColumns', 'serverSide', 'masterDetail', 'contextMenuItems', 'localeText', 'fileImport', 'onBeforeExport', 'onAfterExport', 'swipeActions', 'onRefresh'] as const;
 /** `quickSearch` becomes `quick-search`. */
 export const kebab = (name: string) => name.replace(/[A-Z]/g, (c) => '-' + c.toLowerCase());
 /** The TAG the wrappers render. */

@@ -84,7 +84,7 @@ describe('@cobalt-grid/preact', () => {
     const names = [
       'CellEdit', 'SortChange', 'RowClick', 'FilterChange', 'RowsChanged', 'Export', 'ZoomChange', 'Paste', 'CellsChanged',
       'RowSelectionChange', 'SelectionChange', 'PageChange', 'ColumnChange', 'ColumnFilterChange', 'GroupOpen', 'GroupClose',
-      'CellClick', 'RowDblclick', 'Copy', 'Cut', 'Scroll', 'Load', 'LoadError', 'MenuOpen', 'MenuClose',
+      'CellClick', 'RowDblclick', 'Copy', 'Cut', 'Scroll', 'Load', 'LoadError', 'MenuOpen', 'MenuClose', 'Refresh', 'SwipeAction',
     ];
     const spies = Object.fromEntries(names.map((n) => ['onCobalt' + n, vi.fn()]));
     const t = put({ columns, rows, ...spies });
@@ -93,6 +93,16 @@ describe('@cobalt-grid/preact', () => {
       el(t).dispatchEvent(new CustomEvent('cobalt-' + n.replace(/(?<=.)([A-Z])/g, '-$1').toLowerCase(), { detail: { n } }));
       expect(spies['onCobalt' + n], n).toHaveBeenCalledWith({ n });
     }
+  });
+
+  it('passes swipeActions, onRefresh and pullToRefresh to the element', async () => {
+    const swipeActions = { left: [{ key: 'del', label: 'Delete', onAction: () => undefined }] };
+    const onRefresh = () => undefined;
+    const t = put({ columns, rows, swipeActions, onRefresh, pullToRefresh: true });
+    await ready();
+    expect(el(t).swipeActions).toBe(swipeActions);
+    expect(el(t).onRefresh).toBe(onRefresh);
+    expect(el(t).hasAttribute('pull-to-refresh')).toBe(true);
   });
 
   it('reports rows through onRowsChange without resetting the grid', async () => {

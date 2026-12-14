@@ -109,6 +109,10 @@
       "types": "./dist/gestures/index.d.ts",
       "import": "./dist/gestures/index.js"
     },
+    "./touch": {
+      "types": "./dist/gestures/touch.d.ts",
+      "import": "./dist/gestures/touch.js"
+    },
     "./selection-marks": {
       "types": "./dist/features/selection-marks.d.ts",
       "import": "./dist/features/selection-marks.js"

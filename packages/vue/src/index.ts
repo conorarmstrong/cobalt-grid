@@ -12,9 +12,10 @@ import {
   type PropType,
 } from 'vue';
 import type { CellAddress, CellChangeSource, CellRange, ColumnDef, CsvExportOptions, ExportShape, JsonExportOptions, PdfExportOptions, XlsxExportOptions, ColumnFilter, GridRow, MasterDetailConfig, RowId, RowsChangedEvent, ServerDataSource, SortModelItem } from '@cobalt-grid/core';
-import type { CellRendererParams, CobaltGridElement, ContextMenuParams, GridImportOptions, LocaleText, MenuEntry, PasteResult, WebComponentTheme } from '@cobalt-grid/web-components';
+import type { CellRendererParams, CobaltGridElement, ContextMenuParams, GridImportOptions, LocaleText, MenuEntry, PasteResult, WebComponentTheme, SwipeActions } from '@cobalt-grid/web-components';
 
-export type { CellRendererParams, ContextMenuParams, GridImportOptions, LocaleText, MenuEntry, PasteResult, WebComponentTheme };
+export type { CellRendererParams, ContextMenuParams, GridImportOptions, LocaleText, MenuEntry, PasteResult, WebComponentTheme, SwipeActions };
+
 
 type Data = Record<string, unknown>;
 
@@ -140,6 +141,18 @@ export interface MenuOpenDetail {
   colKey?: string;
 }
 
+/** Detail of `cobalt-refresh`. Pass a promise to `waitUntil` to keep the busy mark until it settles. */
+export interface RefreshDetail {
+  waitUntil(promise: Promise<unknown>): void;
+}
+/** Detail of `cobalt-swipe-action`. */
+export interface SwipeActionDetail<T = Data> {
+  key: string;
+  rowId: RowId;
+  row: T;
+  rowIndex: number;
+}
+
 /**
  * What a template ref to `<CobaltGrid>` gives you. `element` is the raw
  * `<cobalt-grid>` element, so any method the element gains later is reachable
@@ -197,6 +210,8 @@ interface EventDetails {
   'cobalt-load-error': LoadErrorDetail;
   'cobalt-menu-open': MenuOpenDetail;
   'cobalt-menu-close': Record<string, never>;
+  'cobalt-refresh': RefreshDetail;
+  'cobalt-swipe-action': SwipeActionDetail;
 }
 
 const EVENTS = [
@@ -226,6 +241,8 @@ const EVENTS = [
   'load-error',
   'menu-open',
   'menu-close',
+  'refresh',
+  'swipe-action',
 ] as const;
 
 /** The event names without their `cobalt-` prefix. `cobalt-cell-edit` is listened to as `onCobaltCellEdit`. */
@@ -268,6 +285,12 @@ export const CobaltGrid = defineComponent({
     onBeforeExport: { type: Function as PropType<CobaltGridElement<Data>['onBeforeExport']>, default: undefined },
     /** Called after such an export is written. */
     onAfterExport: { type: Function as PropType<CobaltGridElement<Data>['onAfterExport']>, default: undefined },
+    /** Buttons a row shows when a finger or pen swipes it sideways. `left` shows after a swipe to the left, `right` after a swipe to the right. */
+    swipeActions: { type: Object as PropType<SwipeActions<Data>>, default: undefined },
+    /** Called when a finger pulls the grid down at the top and lets go. The busy mark stays until the returned promise settles. */
+    onRefresh: { type: Function as PropType<() => void | Promise<unknown>>, default: undefined },
+    /** Turns on pull to refresh with no function: `cobalt-refresh` fires. */
+    pullToRefresh: { type: Boolean, default: false },
     /** The formula bar. */
     formulaBar: { type: Boolean, default: false },
     /** One Export menu in place of the CSV, XLSX and PDF buttons. */
@@ -378,10 +401,12 @@ export const CobaltGrid = defineComponent({
     );
 
     watch(
-      [ready, () => props.contextMenuItems, () => props.localeText],
+      [ready, () => props.contextMenuItems, () => props.localeText, () => props.swipeActions, () => props.onRefresh],
       () => {
         if (!ready.value || !el.value) return;
         el.value.contextMenuItems = props.contextMenuItems as never;
+        el.value.swipeActions = props.swipeActions;
+        el.value.onRefresh = props.onRefresh;
         el.value.localeText = props.localeText;
       },
       { flush: 'post' },
@@ -438,7 +463,7 @@ export const CobaltGrid = defineComponent({
       for (const name of ['theme', 'height', 'quickSearch', 'pageSize', 'src', 'rowHeight', 'locale', 'currency', 'dir', 'nonce'] as const) {
         if (props[name] !== undefined) attrs[kebab(name)] = props[name];
       }
-      for (const name of ['pagination', 'editable', 'zoomControl', 'rowSelection', 'contextMenu', 'formulaBar', 'exportMenu', 'undoButtons', 'noFillHandle', 'groupPanel', 'floatingFilters', 'hideHeader'] as const) {
+      for (const name of ['pagination', 'editable', 'zoomControl', 'rowSelection', 'contextMenu', 'formulaBar', 'exportMenu', 'undoButtons', 'noFillHandle', 'groupPanel', 'floatingFilters', 'hideHeader', 'pullToRefresh'] as const) {
         if (props[name]) attrs[kebab(name)] = '';
       }
       // `^` keeps it an attribute: Vue would set the property, which the element's attribute then overrules

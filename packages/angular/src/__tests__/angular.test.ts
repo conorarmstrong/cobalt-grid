@@ -49,6 +49,11 @@ afterEach(() => TestBed.resetTestingModule());
       (cobaltImport)="imports.push($event)"
       [fileImport]="{ mode: 'replace' }"
       [onBeforeExport]="beforeExport"
+      [swipeActions]="swipe"
+      [onRefresh]="refresh"
+      pullToRefresh
+      (cobaltSwipeAction)="swipes.push($event)"
+      (cobaltRefresh)="refreshes.push($event)"
     />
     <ng-template #nameCell let-value><b class="pill">{{ value }}</b></ng-template>
     <ng-template #detail let-row><i class="more">{{ row.name }}</i></ng-template>
@@ -64,6 +69,10 @@ class HostComponent {
   menuCloses: unknown[] = [];
   imports: Array<{ imported: number }> = [];
   beforeExport = vi.fn(() => false);
+  swipe = { left: [{ key: 'del', label: 'Delete', onAction: () => undefined }] };
+  refresh = () => undefined;
+  swipes: unknown[] = [];
+  refreshes: unknown[] = [];
   sorts: Array<{ sortModel: unknown[] }> = [];
   clicks: Array<{ rowId: unknown }> = [];
   @ViewChild(CobaltGridComponent) grid!: CobaltGridComponent;
@@ -110,6 +119,17 @@ describe('@cobalt-grid/angular', () => {
     host.rowHeight.set(undefined);
     fixture.detectChanges();
     expect(el.hasAttribute('row-height')).toBe(false);
+  });
+
+  it('passes swipeActions, onRefresh and pullToRefresh to the element and emits their events', async () => {
+    const { el, host } = await mountHost();
+    expect((el as unknown as { swipeActions: unknown }).swipeActions).toBe(host.swipe);
+    expect((el as unknown as { onRefresh: unknown }).onRefresh).toBe(host.refresh);
+    expect(el.hasAttribute('pull-to-refresh')).toBe(true);
+    el.dispatchEvent(new CustomEvent('cobalt-swipe-action', { detail: { key: 'del', rowId: 1, row: {}, rowIndex: 0 } }));
+    el.dispatchEvent(new CustomEvent('cobalt-refresh', { detail: { waitUntil: () => undefined } }));
+    expect(host.swipes).toHaveLength(1);
+    expect(host.refreshes).toHaveLength(1);
   });
 
   it('emits cobaltMenuClose', async () => {

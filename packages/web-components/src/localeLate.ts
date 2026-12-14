@@ -73,4 +73,8 @@ export const LATE_LOCALE = {
   importSkipped: '{n} left out.',
   importFailed: 'Could not import the file',
   importCancelled: 'Nothing was imported',
+  swipeActionsLabel: 'Row actions',
+  pullToRefresh: 'Pull to refresh',
+  releaseToRefresh: 'Release to refresh',
+  refreshing: 'Refreshing',
 } as const;

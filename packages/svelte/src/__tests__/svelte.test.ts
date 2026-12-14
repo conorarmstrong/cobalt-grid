@@ -92,7 +92,7 @@ describe('@cobalt-grid/svelte', () => {
     const names = [
       'CellEdit', 'SortChange', 'RowClick', 'FilterChange', 'RowsChanged', 'Export', 'ZoomChange', 'Paste', 'CellsChanged',
       'RowSelectionChange', 'SelectionChange', 'PageChange', 'ColumnChange', 'ColumnFilterChange', 'GroupOpen', 'GroupClose',
-      'CellClick', 'RowDblclick', 'Copy', 'Cut', 'Scroll', 'Load', 'LoadError', 'MenuOpen', 'MenuClose',
+      'CellClick', 'RowDblclick', 'Copy', 'Cut', 'Scroll', 'Load', 'LoadError', 'MenuOpen', 'MenuClose', 'Refresh', 'SwipeAction',
     ];
     const spies = Object.fromEntries(names.map((n) => ['onCobalt' + n, vi.fn()]));
     const { el } = put(CobaltGrid, { columns, rows, ...spies });
@@ -102,6 +102,16 @@ describe('@cobalt-grid/svelte', () => {
       el().dispatchEvent(new CustomEvent(event, { detail: { n } }));
       expect(spies['onCobalt' + n], n).toHaveBeenCalledWith({ n });
     }
+  });
+
+  it('passes swipeActions, onRefresh and pullToRefresh to the element', async () => {
+    const swipeActions = { left: [{ key: 'del', label: 'Delete', onAction: () => undefined }] };
+    const onRefresh = () => undefined;
+    const { el } = put(CobaltGrid, { columns, rows, swipeActions, onRefresh, pullToRefresh: true });
+    await ready();
+    expect(el().swipeActions).toBe(swipeActions);
+    expect(el().onRefresh).toBe(onRefresh);
+    expect(el().hasAttribute('pull-to-refresh')).toBe(true);
   });
 
   it('binds rows after a cell edit without resetting the grid', async () => {

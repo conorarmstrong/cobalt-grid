@@ -1,6 +1,6 @@
 import type { Snippet } from 'svelte';
 import type { ColumnDef, GridRow, MasterDetailConfig, ServerDataSource } from '@cobalt-grid/core';
-import type { CellRendererParams, CobaltGridElement, ContextMenuParams, Data, EventDetails, GridImportOptions, LocaleText, MenuEntry, WebComponentTheme } from './events.js';
+import type { CellRendererParams, CobaltGridElement, ContextMenuParams, Data, EventDetails, GridImportOptions, LocaleText, MenuEntry, WebComponentTheme, SwipeActions } from './events.js';
 
 type Camel<S extends string> = S extends `${infer A}-${infer B}` ? `${A}${Camel<Capitalize<B>>}` : S;
 /** `cobalt-cell-edit` becomes the callback prop `onCobaltCellEdit`. */
@@ -36,6 +36,12 @@ export interface CobaltGridProps extends Handlers {
   onBeforeExport?: CobaltGridElement<Data>['onBeforeExport'];
   /** Called after such an export is written. */
   onAfterExport?: CobaltGridElement<Data>['onAfterExport'];
+  /** Buttons a row shows when a finger or pen swipes it sideways. `left` shows after a swipe to the left, `right` after a swipe to the right. */
+  swipeActions?: SwipeActions<Data>;
+  /** Called when a finger pulls the grid down at the top and lets go. The busy mark stays until the returned promise settles. */
+  onRefresh?: () => void | Promise<unknown>;
+  /** Turns on pull to refresh with no function: `cobalt-refresh` fires. */
+  pullToRefresh?: boolean;
   formulaBar?: boolean;
   exportMenu?: boolean;
   undoButtons?: boolean;

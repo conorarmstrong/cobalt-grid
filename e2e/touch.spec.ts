@@ -18,7 +18,7 @@ interface Finger {
 
 async function makeFinger(page: Page, browserName: string, pointerType: 'touch' | 'pen' = 'touch'): Promise<Finger> {
   // Touch support downloads just after the grid is drawn
-  await page.waitForFunction(() => performance.getEntriesByType('resource').some((r) => r.name.includes('touchInput')));
+  await page.waitForFunction(() => performance.getEntriesByType('resource').some((r) => r.name.includes('gestures/touch')));
   await page.waitForTimeout(150);
   if (browserName === 'chromium' && pointerType === 'touch') {
     const cdp = await page.context().newCDPSession(page);
@@ -302,7 +302,7 @@ test.describe('touch on the body', () => {
 test.describe('scrolling while dragging a selection', () => {
   test('a press held on a cell at the bottom edge is a click, and scrolls nothing', async ({ page }) => {
     await openTouch(page);
-    await page.waitForFunction(() => performance.getEntriesByType('resource').some((r) => r.name.includes('touchInput')));
+    await page.waitForFunction(() => performance.getEntriesByType('resource').some((r) => r.name.includes('gestures/touch')));
     await page.waitForTimeout(150);
     const box = (await viewport(page).boundingBox())!;
     const c = await centre(cell(page, 1, 1));

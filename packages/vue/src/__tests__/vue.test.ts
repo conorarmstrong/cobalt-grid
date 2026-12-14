@@ -320,6 +320,18 @@ describe('@cobalt-grid/vue v-model, props and events', () => {
     expect([...handle.selectedRowIds]).toEqual([]);
   });
 
+  it('passes swipeActions, onRefresh and pullToRefresh to the element', async () => {
+    const swipeActions = { left: [{ key: 'del', label: 'Delete', onAction: () => undefined }] };
+    const onRefresh = () => undefined;
+    const w = mount(CobaltGrid, { props: { columns, rows, swipeActions, onRefresh, pullToRefresh: true }, attachTo: document.body });
+    await ready();
+    const el = w.element as GridEl & { swipeActions: unknown; onRefresh: unknown };
+    expect(el.swipeActions).toBe(swipeActions);
+    expect(el.onRefresh).toBe(onRefresh);
+    expect(el.hasAttribute('pull-to-refresh')).toBe(true);
+    w.unmount();
+  });
+
   it('re-emits every event the element fires', async () => {
     const w = mount(CobaltGrid, { props: { columns, rows }, attachTo: document.body });
     await ready();
@@ -327,7 +339,7 @@ describe('@cobalt-grid/vue v-model, props and events', () => {
     const names = [
       'cobalt-selection-change', 'cobalt-page-change', 'cobalt-column-change', 'cobalt-column-filter-change',
       'cobalt-group-open', 'cobalt-group-close', 'cobalt-cell-click', 'cobalt-row-dblclick', 'cobalt-copy',
-      'cobalt-cut', 'cobalt-scroll', 'cobalt-load', 'cobalt-load-error', 'cobalt-menu-open', 'cobalt-menu-close',
+      'cobalt-cut', 'cobalt-scroll', 'cobalt-load', 'cobalt-load-error', 'cobalt-menu-open', 'cobalt-menu-close', 'cobalt-refresh', 'cobalt-swipe-action',
     ];
     for (const name of names) el.dispatchEvent(new CustomEvent(name, { detail: { name } }));
     for (const name of names) expect(w.emitted(name)!.at(-1), name).toEqual([{ name }]);

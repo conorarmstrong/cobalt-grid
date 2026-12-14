@@ -716,7 +716,11 @@
       "importDone",
       "importSkipped",
       "importFailed",
-      "importCancelled"
+      "importCancelled",
+      "swipeActionsLabel",
+      "pullToRefresh",
+      "releaseToRefresh",
+      "refreshing"
     ],
     "overrides": {
       "exportCsv": "CSV",
