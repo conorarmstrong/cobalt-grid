@@ -1237,8 +1237,8 @@ export class GridEngine<T = Record<string, unknown>> {
       toInsert.filter((c) => !this.getRowById(c.row.id))
     );
     if (entries.length > 0) this.insertRows(entries, source);
-    if (moves.length > 32) {
-      // Many moves, such as a big `moveRows`: replay them on the order in one pass and tell once
+    if (moves.length > 1) {
+      // More than one move, such as `moveRows`: replay them on the order in one pass and tell once
       const ordered = forward ? moves : moves.slice().reverse();
       const raw = this.#state.rawRows;
       const plan = replayRowMoves(

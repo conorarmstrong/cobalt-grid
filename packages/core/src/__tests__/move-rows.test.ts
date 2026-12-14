@@ -166,6 +166,25 @@ describe('large moves and their undo', () => {
     expect(raw(e)).toEqual(before);
   });
 
+  it('fires one event when a move of a few rows is undone and redone', () => {
+    const e = big(50);
+    const before = raw(e);
+    e.onRowsChanged((ev) => {
+      if (ev.source === 'drag') e.getHistory().pushRows('Move Row', rowChangesFromEvent(ev, e.getState().rawRows));
+    });
+    expect(e.moveRows(['r1', 'r5', 'r9'], 'r30', 'after', 'drag')).toBe(true);
+    const after = raw(e);
+    let events: Array<{ source: string }> = [];
+    e.onRowsChanged((ev) => events.push(ev));
+    e.undo();
+    expect(raw(e)).toEqual(before);
+    expect(events.map((v) => v.source)).toEqual(['undo']);
+    events = [];
+    e.redo();
+    expect(raw(e)).toEqual(after);
+    expect(events.map((v) => v.source)).toEqual(['redo']);
+  });
+
   it('keeps a sort and a filter while moving and undoing', () => {
     const e = big(500);
     e.setSortModel([{ colKey: 'n', direction: 'desc' }]);

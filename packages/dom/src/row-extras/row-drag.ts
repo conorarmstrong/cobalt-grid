@@ -289,7 +289,16 @@ export function createRowDrag<T>(
     if (p.onRowsReceived) {
       const res = p.onRowsReceived({ rows: from, sourceGridId: a.gridId, mode, targetRowId: target?.row.id ?? null, position });
       if (res === false) return false;
-      if (Array.isArray(res)) rows = res;
+      // An inside drop makes no cell edits of its own, so the handler must return the edited rows, or [] after handling it
+      if (position === 'inside' && !Array.isArray(res)) return false;
+      if (Array.isArray(res)) {
+        rows = res;
+        // [] means the app handled the drop and moves the data itself: nothing is added, and the source removes nothing
+        if (res.length === 0) {
+          a.taken = 'copy';
+          return true;
+        }
+      }
     }
     const taken = new Set<RowId>();
     const entries: Array<{ row: GridRow<T>; index: number }> = [];
