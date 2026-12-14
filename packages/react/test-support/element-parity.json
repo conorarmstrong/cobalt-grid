@@ -80,6 +80,7 @@
   "CobaltGrid validation > undo re-validates",
   "filters that do nothing say so > the floating filter is marked invalid, in the grid language, and clears when fixed",
   "percent entry > copy and paste inside a percent column is exact",
+  "percent entry > the formula bar keeps boolean text it cannot read",
   "percent entry > the formula bar shows the percentage and commits it unchanged",
   "row lifecycle > onRowsChanged reports engine adds, removes and moves with their source",
   "row lifecycle > replaceRowId keeps undo history and the audit log on the same row",

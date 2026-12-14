@@ -102,6 +102,24 @@ export class MenuController<T extends Record<string, unknown>> {
     this.#ctx.emit('cobalt-menu-open', { menu: 'column', colKey: col.key });
   }
 
+  /** Opens a list of actions, such as the `inMenu` actions of a row. Picking one closes the menu and runs it. */
+  public openActionMenu(items: ReadonlyArray<{ label: string; disabled?: boolean; onSelect(): void }>, anchor: { x: number; y: number }): void {
+    const menu = el('div', 'menu', { role: 'menu' });
+    for (const it of items) {
+      const b = el('button', 'mi', { type: 'button', role: 'menuitem' });
+      b.disabled = it.disabled === true;
+      const text = el('span');
+      text.textContent = it.label;
+      b.append(el('span', 'chk'), text);
+      b.addEventListener('click', () => {
+        this.close();
+        it.onSelect();
+      });
+      menu.appendChild(b);
+    }
+    this.show(menu, this.#ctx.t('rowActionsMore'), anchor);
+  }
+
   public openColumnsPanel(anchor: { x: number; y: number }): void {
     const { engine, t } = this.#ctx;
     const list = el('div', 'fp');

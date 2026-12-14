@@ -4,4 +4,4 @@ export { fillHandleGesture } from './fill-handle.js';
 export { rowResizeGesture } from './row-resize.js';
 export { rowDragGesture } from './row-drag.js';
 export { createGestureHost, type GestureHost, type GestureHostDeps } from './host.js';
-export { edgeDepth, edgeSpeed, scrollStep, signedSpeed, EDGE_ZONE, MAX_SPEED, type ScrollArea } from './auto-scroll.js';
+export { edgeDepth, edgeSpeed, scrollStep, signedSpeed, createAutoScroller, scrollArea, EDGE_ZONE, MAX_SPEED, type ScrollArea, type Insets, type AutoScroller, type AutoScrollOptions } from './auto-scroll.js';

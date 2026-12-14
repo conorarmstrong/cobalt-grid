@@ -96,6 +96,17 @@ bench('Sort by a number column', (e) => e.setSortModel([{ colKey: 'revenue', dir
 bench('Sort by a text column (100k distinct values)', (e) => e.setSortModel([{ colKey: 'customer', direction: 'asc' }]), {
   setup: newEngine,
 });
+// The alphanumeric sort type ranks over its own lazy part, which loads on the first such sort
+const alnumEngine = () => {
+  const engine = new GridEngine({ rows, columns: columns.map((c) => (c.key === 'customer' ? { ...c, sortType: 'alphanumeric' } : c)) });
+  engine.registerPipelineHook(createEnterprisePipelineHook());
+  return engine;
+};
+alnumEngine().setSortModel([{ colKey: 'customer', direction: 'asc' }]);
+await new Promise((resolve) => setTimeout(resolve, 100));
+bench('Sort by an alphanumeric column (100k distinct values)', (e) => e.setSortModel([{ colKey: 'customer', direction: 'asc' }]), {
+  setup: alnumEngine,
+});
 bench(
   'Sort by two columns (text, then number)',
   (e) =>

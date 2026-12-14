@@ -1,11 +1,13 @@
 import './locale-late.js';
 import type { CellAddress, CellRange, GridState } from '@cobalt-grid/core';
-import { editStartFor, isImeKey } from '@cobalt-grid/core/internal';
+import { isImeKey } from '@cobalt-grid/core/internal';
+import { editStartFor } from '@cobalt-grid/core/internal/lazy';
 import type { GridContext } from './context.js';
 import { columnStepForKey } from './column-rules.js';
 import type { Rect } from './layout.js';
 import { copyHtml, copyText } from './selection-copy.js';
 import { normalizeRect } from './selection-util.js';
+import { createTouchGate } from './touch-gate.js';
 
 export interface SelectionHooks {
   scrollToCell(rowIndex: number, colIndex: number): void;
@@ -25,6 +27,8 @@ const MAX_STATS_CELLS = 10_000;
 /** Range selection, keyboard navigation and copy for the body. */
 export class SelectionController<T extends Record<string, unknown>> {
   #dragging = false;
+  /** Starts the touch code when it is wanted */
+  public readonly touch = createTouchGate<T>();
 
   #ctx: GridContext<T>;
   #hooks: SelectionHooks;

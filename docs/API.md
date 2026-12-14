@@ -199,6 +199,7 @@ Formulas, Excel and PDF export, menus, charts and the searchable drop-down edito
 | `copyOutline` | `boolean` | `false` | Draws a moving outline round the cells of the last copy or cut, until Escape, a paste, an edit or a change of the rows. |
 | `pasteMode` | `PasteMode` | `'overwrite'` | What a paste does with its rows: `'overwrite'`, `'update'` or `'insert'`. See [Selection tools](#selection-tools). |
 | `pasteKey` | `string` | none | The column key that `pasteMode="update"` matches rows on. Default: the column the paste starts in. |
+| `pasteSkipBlanks` | `boolean` | `false` | A blank cell in what is pasted leaves the cell under it as it is. See [Selection tools](#selection-tools). |
 | `bulkActions` | `boolean \| (BulkActionName \| BulkAction<T>)[]` | none | A bar that shows while rows are selected. `true` gives Export and Delete. See [Selection tools](#selection-tools). |
 | `previewChanges` | `boolean` | `false` | Shows the cells a paste or fill would change, and waits for Enter or Escape before writing. |
 | `enableFind` | `boolean` | `false` | Ctrl or Cmd+F over the grid opens a find bar, and `api.find` works. See [Find](#find). |
@@ -285,8 +286,8 @@ Formulas, Excel and PDF export, menus, charts and the searchable drop-down edito
 | `naturalLanguageFilter` | `NaturalLanguageFilterHook \| true` | none | Adds a box to the end of the toolbar for filters written in plain words. Your own model turns the words into filters, the grid checks them against the columns, and the built-in English parser answers when the model fails. `true` uses the parser alone. See [Voice, plain-language filters and chat](#voice-plain-language-filters-and-chat). React only. |
 | `chat` | `ChatOptions` | none | Adds a Chat panel to the side bar, in which your own model drives the grid with tools. The side bar opens with just the chat when `sideBar` is not set. See [Voice, plain-language filters and chat](#voice-plain-language-filters-and-chat). React only. |
 | `aiSampleRows` | `number` | `5` | How many rows of sample values go to your model in the schema, 0 to 5. Use `0` to send no data values. |
-| `swipeActions` | `SwipeActions<T>` | none | Buttons a row shows when a finger or pen swipes it sideways. `left` shows at the right edge after a swipe to the left, and `right` at the left edge after a swipe to the right. Touch and pen only. See [Swipe actions and pull to refresh](#swipe-actions-and-pull-to-refresh). React only. |
-| `onRefresh` | `() => void \| Promise<unknown>` | none | Called when a finger pulls the grid down at the top and lets go past a short distance. A busy mark shows until the promise settles. Touch only. See [Swipe actions and pull to refresh](#swipe-actions-and-pull-to-refresh). React only. |
+| `swipeActions` | `SwipeActions<T>` | none | Buttons a row shows when a finger or pen swipes it sideways. `left` shows at the right edge after a swipe to the left, and `right` at the left edge after a swipe to the right. Touch and pen only. See [Swipe actions and pull to refresh](#swipe-actions-and-pull-to-refresh). The element has the same property. |
+| `onRefresh` | `() => void \| Promise<unknown>` | none | Called when a finger pulls the grid down at the top and lets go past a short distance. A busy mark shows until the promise settles. Touch only. See [Swipe actions and pull to refresh](#swipe-actions-and-pull-to-refresh). The element has the same property and a `cobalt-refresh` event. |
 | `focusCellControls` | `boolean` | `false` | Enter on a cell that holds a link, button or input drawn by `renderCell` or `cellRenderer` moves focus to the first one, and Escape returns focus to the grid with the cell still active. Tab and Shift + Tab then move between the cell's controls and on. A cell you can edit still opens its editor, and group rows still toggle. Controls with `tabindex="-1"` are skipped. |
 | `onCellMouseEnter` | `(params: CellEventParams<T>) => void` | none | The pointer moves onto a cell. |
 | `onCellMouseLeave` | `(params: CellEventParams<T>) => void` | none | The pointer leaves a cell, for another cell, other parts of the grid, or outside it. |
@@ -470,7 +471,23 @@ While `swipeActions` is set the rows take horizontal drags and let the browser s
 
 `onRefresh` needs the sheet scrolled to the top. Pulling down shows a bar with "Pull to refresh", then "Release to refresh" past 64 px, and "Refreshing" with a spinner from release until the promise settles. A refresh that throws or rejects ends the same way. It does not run again while one is busy. The bar's text is the `pullToRefresh`, `releaseToRefresh` and `refreshing` locale strings.
 
-Both live in the touch part, which loads when a grid sets either prop, with the first finger, or when the page is idle. They are React only.
+Both live in the touch part, which loads when a grid sets either prop, with the first finger, or when the page is idle. The element has both: see [Touch and pen in the element](#touch-and-pen-in-the-element).
+
+### Touch and pen in the element
+
+`<cobalt-grid>` takes touch and pen input from the same code as the React grid. The gestures are the ones in [Touch and pen](#touch-and-pen) that the element has: tap, double tap to edit, press and hold for the cell menu (with the `context-menu` attribute), the two corner handles that extend the selection, the fill handle, resizing and moving a column by its header, and edge scrolling while a drag is held at the edge. Right-to-left grids mirror the handles, the swipe and the edges. The element has no row drag, so the row handle and press and hold to lift a row do nothing, and a header drag does not pin, hide or group.
+
+The code is its own download. It loads when the device reports a touch screen (`any-pointer: coarse`), when the app sets `swipeActions` or `onRefresh` or turns on `pull-to-refresh`, or with the first finger or pen to touch the grid. A grid used with a mouse never loads it. While it is in, the root of the grid has the class `cg-root`, and `cg-touch` once the last press was a finger or a pen.
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `swipeActions` | `SwipeActions<T>` | Property. Buttons a row shows when a finger or pen swipes it sideways, as in React. `onAction` is optional here. Setting it loads the touch code. |
+| `onRefresh` | `() => void \| Promise<unknown>` | Property. Called when a finger pulls the grid down at the top and lets go. The busy mark shows until the promise settles. Setting it loads the touch code. |
+| `pull-to-refresh` | boolean attribute | Turns pull to refresh on with no function. Listen for `cobalt-refresh`. |
+| `cobalt-refresh` | `{ waitUntil(promise) }` | Event. A pull is released past the distance. Pass a promise to `waitUntil` to keep the busy mark until it settles. It fires in addition to `onRefresh`. |
+| `cobalt-swipe-action` | `{ key, rowId, row, rowIndex }` | Event. A swipe action button is pressed. It fires in addition to the action's `onAction`. |
+
+The strings of the buttons and the bar are the `swipeActionsLabel`, `pullToRefresh`, `releaseToRefresh` and `refreshing` entries of `localeText`. The Vue, Svelte, Solid, Preact and Angular wrappers take `swipeActions`, `onRefresh` and `pullToRefresh`, and re-emit both events. In Lit, set the properties on the element and listen for the events.
 
 ### Voice, plain-language filters and chat
 
@@ -1950,6 +1967,7 @@ The toolbar and empty-grid Clear filters buttons ask as `'filter'`. Grouping by 
 | `clearCells` | Delete, Backspace | Blank the selected cells. |
 | `contextMenu` | The Menu key, Shift + F10 | Open the cell menu. |
 | `columnMenu` | Alt + Down | Open the column menu. |
+| `focusBulkBar` | F6 | Move focus from the grid to the bulk actions bar, while the bar shows. |
 
 Write a key as modifiers and a key joined by `+`. The modifiers are Ctrl, Cmd, Meta and Mod, which all mean Ctrl or Cmd as everywhere else in the grid, then `Shift` and `Alt`. The key is a `KeyboardEvent.key` value, or a letter, not case sensitive. Space, Esc, Del, Up, Down, Left and Right are accepted as names for those keys. Modifiers must match exactly, so `'Ctrl+K'` does not fire for Ctrl + Shift + K. A set action replaces its default keys. To keep one and add another, list both. A key that has no action does nothing. Copy, cut and paste follow the browser's own clipboard events and cannot be changed here. Arrow keys, Home, End, Page Up, Page Down and Tab are steered with `navigateToNextCell`. Keys in an editor, the find bar and menus are not changed.
 
@@ -1993,7 +2011,7 @@ It is a variant of the stylesheet, not a ninth theme, so it works with all seven
 The grid has one polite live region. It says:
 
 - A sort, a filter, a rejected change and a change made by someone else, as before.
-- A cell edit: `announceEdited` names the column and the new value, cut to 60 characters. A batch, such as a paste or a fill, says `announceCellsChanged` with the count. Undo and redo say `announceUndone` and `announceRedone`.
+- A cell edit: `announceEdited` names the column and the new value, cut to 60 characters. A paste says `announcePasted` and a fill says `announceFilled`, each with the count. Other batches say `announceCellsChanged`. Undo and redo say `announceUndone` and `announceRedone`.
 - The size of a selection of more than one cell, `announceSelection`, a quarter of a second after it stops changing, so a drag does not read out every size.
 - Anything the grid shows as a notice, such as a value a validator refused or a paste that skipped cells.
 
@@ -2311,9 +2329,9 @@ With `enableFind`, Ctrl or Cmd+F while the grid has focus opens a small bar over
 | `saveEdits` | `() => Promise<boolean>` | Passes the held cells to `onSaveEdits`. `true` when saved. `false` when the save failed or one is already running. |
 | `revertEdits` | `() => void` | Puts every held cell back as one undo step. |
 | `runCheck` | `(params: CheckEditsParams<T>, fallback: string) => Promise<string \| null>` | Runs `checkEdits`. Resolves to the refusal message or `null`. Absent without `checkEdits`. |
-| `applySmartFill` | `(sourceRange: CellRange, targetRange: CellRange, preview?: (changes: PreviewChange[]) => void) => PasteResult` | Fills the target from the source. Skips non-editable cells. The fill code loads on its own when the grid is made. A call that comes before it arrives fills once it has loaded and returns all zeros. Cells refused by `onBeforeCellChange` or held back by `invalidEdits` count as `skipped`. Pass `preview` to get the cells that would change, and write none. |
+| `applySmartFill` | `(sourceRange: CellRange, targetRange: CellRange, preview?: (changes: PreviewChange[]) => void, copy?: boolean) => PasteResult` | Fills the target from the source. Skips non-editable cells. The fill code loads on its own when the grid is made. A call that comes before it arrives fills once it has loaded and returns all zeros. Cells refused by `onBeforeCellChange` or held back by `invalidEdits` count as `skipped`. Pass `preview` to get the cells that would change, and write none. With `copy`, the source cells are repeated and no series is continued. A formula still has its references shifted. |
 | `copyRangeToTSV` | `(range: CellRange, includeHeaders?: boolean, guardFormulas?: boolean) => string` | Evaluated values as tab-separated text. With `guardFormulas`, a text cell that is not a formula and starts with `=` gets a leading `'`, so Excel reads it as text. Text that already starts with `'` before such a character gets one more. The grid uses this for its clipboard copy. |
-| `pasteMatrixAt` | `(startRowIndex: number, startColIndex: number, matrix: string[][], options?: PasteOptions) => PasteResult` | As `pasteTSVAt`, for text already read into rows and cells. Applies `processPasteValue` and `pasteAddsRows`. `options` is a `PasteOptions`: `rowIndexes` places each pasted row on a row on show, with -1 to skip one. `addRows` adds rows for the pasted rows that run past the last row on show, as `pasteAddsRows` does, even when that is off. `preview` is called with the `PreviewChange` list and nothing is written. |
+| `pasteMatrixAt` | `(startRowIndex: number, startColIndex: number, matrix: string[][], options?: PasteOptions) => PasteResult` | As `pasteTSVAt`, for text already read into rows and cells. Applies `processPasteValue` and `pasteAddsRows`. `options` is a `PasteOptions`: `rowIndexes` places each pasted row on a row on show, with -1 to skip one. `addRows` adds rows for the pasted rows that run past the last row on show, as `pasteAddsRows` does, even when that is off. `preview` is called with the `PreviewChange` list and nothing is written. `skipBlanks` leaves the cell under a blank pasted cell as it is. |
 | `pasteTSVAt` | `(startRowIndex: number, startColIndex: number, tsvText: string) => PasteResult` | Pastes a matrix at a position. Skips non-editable cells, group rows, detail rows and cells past the last row or column. Values are coerced by column type. Removes one leading `'` from a cell that starts with `'` and then `=`, `+`, `-` or `@`, which undoes `guardFormulas`. Returns counts of cells. |
 | `valuesForExport` | `(rows: GridRow<T>[], columns: ColumnDef<T>[]) => GridRow<T>[]` | Rows with each formula cell holding its computed value. The CSV download uses it. In positional mode a row that is not on the current page keeps its formula text. |
 | `clearRanges` | `(ranges: CellRange[], label?: string, source?: 'clear' \| 'cut') => void` | Blanks editable cells as one undoable step. `false` for boolean columns, `null` otherwise. `source` is what `onBeforeCellChange` and `onCellValueChanged` see, default `'clear'`. |
@@ -3796,6 +3814,7 @@ The React grid does not use the dependency graph. It evaluates each visible cell
 | `isColumnFormulaEnabled(column, gridFormulas?)` | Returns whether formulas are enabled for `column` given `gridFormulas` (default `true`). |
 | `parseClipboardMatrix(text)` | Parses quoted tab-separated text into `string[][]`. |
 | `isUnreadableEntry(value, column)` | True when a number or date column holds text that could not be read as one. Formulas, empty text and values that are not text give false. |
+| `coerceNumberEntry(text, column)` | Reads typed text in a number, currency, percent, progress or rating column as `coercePastedValue` does, so the React grid, the formula bar, the element and paste store the same number. Blank text is `null`. Text that is not a finite number stays as typed. A percent column takes a number below 1 as the ratio and any other as a percentage. |
 | `coercePastedValue(raw, column)` | Converts text to the column's type. Handles currency symbols, thousands separators, percent signs, accounting negatives, booleans and several date forms. Strings starting with `=` pass through. |
 | `validateCellValue(value, row, column)`, `validateGridRows(rows, columns, getValue)`, `revalidateGridRows(previous, changedRows, columns, getValue)`, `validationCellKey(rowId, colKey)` | Validation. |
 | `moveAddress(current, dRow, dCol, rowCount, colCount)` | Moves an address, clamped to the grid. |
@@ -4546,6 +4565,7 @@ What it does not have is listed in [Not in the element](#not-in-the-element). Se
 | `export-menu` | boolean attribute | Replaces the CSV, XLSX and PDF buttons with one Export menu: XLSX, CSV, JSON, PDF and Copy as Markdown table. |
 | `undo-buttons` | boolean attribute | Adds Undo and Redo buttons to the toolbar. Undo and redo work from the keyboard and from `undo()` and `redo()` without it. |
 | `no-fill-handle` | boolean attribute | Turns off the fill handle and Ctrl+D. Both are drawn only for a grid that can be edited. |
+| `pull-to-refresh` | boolean attribute | Turns on pull to refresh by touch, with no function: `cobalt-refresh` fires. See [Touch and pen in the element](#touch-and-pen-in-the-element). |
 | `src` | URL | Fetches JSON and loads it. Either an array of objects or `{ columns, rows }`. For an array, columns are created from the first object's keys with capitalised titles. A failure raises `cobalt-load-error` and shows a message. |
 | `hide-header` | boolean attribute | Omits the header row (and floating filter row) while keeping layout height, ARIA row counts and keyboard navigation accurate. |
 
@@ -4558,15 +4578,21 @@ What it does not have is listed in [Not in the element](#not-in-the-element). Se
 | `zoom` | `number` | Get or set the zoom, from `0.5` to `2`. |
 | `serverSide` | `ServerDataSource<T> \| null` | Get or set. The element asks the source for blocks of rows as the user scrolls and draws skeleton bars for rows that have not arrived. Set it before or after the element is in the page, and set it again to replace it. `null` goes back to `rows`. Sort, filter and search go to the source, as in the React grid. |
 | `renderDetailRow` | `(row: GridRow<T>, el: HTMLElement) => string \| Node \| null \| void \| (() => void)` | Get or set. Draws the panel of an expanded master-detail row into `el`. It may return text or a node to place there, or a function that cleans up when the panel is recycled. Setting it turns master-detail on, and a toggle appears in the first column. Without it, `masterDetail` alone shows the row as JSON. |
+| `cellRenderer` | `(params: CellRendererParams<T>) => string \| Node \| null \| undefined` | Get or set. Draws every cell that has no `renderCell` or `mountCell` of its own, as the React grid's `renderCell` does. It returns text, a node to place, or `null` for an empty cell. `undefined` shows the cell's text. It runs again each time the cell is drawn, and also for totals rows, so keep it quick. Group rows are not drawn by it. Setting it or taking it away draws the cells again. |
 | `masterDetail` | `Partial<MasterDetailConfig<T>>` | Get or set. `enabled`, `detailHeight` (default 220) and `isRowMaster`, as the React grid's `masterDetail`. |
 | `autoMergeColumns` | `string[]` | Get or set. Column keys whose equal, vertically neighbouring cells draw as one tall cell. Empty cells and group rows never merge. |
 | `gridEngine` | `GridEngine<T>` | Read-only access to the engine, for anything the element does not expose. |
 | `selectedRowIds` | `Set<RowId>` | Get or set the keys of the rows ticked with `row-selection`. Set it from any iterable of keys. |
 | `contextMenuItems` | `(params: ContextMenuParams, defaults: MenuEntry[]) => MenuEntry[]` | Replaces the cell context menu. It gets the cell (`row`, `column`, `rowIndex`, `colIndex` and the `element`) and the default entries, and returns the whole list. An entry is `{ label, onSelect, shortcut?, checked?, disabled?, items? }` or `{ kind: 'separator' }`. Entries with `items` show those as an indented group under the label. |
+| `swipeActions` | `SwipeActions<T>` | Buttons a row shows when a finger or pen swipes it sideways. See [Touch and pen in the element](#touch-and-pen-in-the-element). |
+| `onRefresh` | `() => void \| Promise<unknown>` | Called when a finger pulls the grid down at the top and lets go. See [Touch and pen in the element](#touch-and-pen-in-the-element). |
 | `canUndo`, `canRedo` | `boolean` | Whether there is a step to undo or redo. |
+| `onBeforeExport`, `onAfterExport` | `(event: ElementExportEvent) => boolean \| void`, `(event: ElementExportEvent) => void` | Get or set. They run around `exportAs`, `print`, and the CSV button, the export buttons and the export menu. `event` is `{ format, filename, options, rowCount, columnCount }`, with the count after `skipRow`. `onBeforeExport` returning `false` writes nothing. The methods that return text or bytes (`exportCSV` and the rest) do not run them. |
+| `fileImport` | `boolean \| GridImportOptions` | Get or set. Turns on dropping a file on the element: it is imported with the options, and a notice says how many rows were added. The element has the class `cg-file-over` while a file is over it. |
 | `hideHeader` | `boolean` | Get or set whether the header row is hidden (mirrors the `hide-header` attribute). |
 | `columnDragImage` | `(params: { column: ColumnDef<T> }) => HTMLElement \| string \| null \| undefined` | The picture shown under the pointer while a header is dragged, in place of the browser's. Text is drawn in a small label, an element is used as it is and need not be in the page, and `null` keeps the browser's picture. Mouse and pen only. Set it just after the element is added, or before. |
 | `localeText` | `Partial<LocaleText> \| undefined` | Overrides for the element's text. It takes the same keys as the React grid, so a pack such as the German one can be assigned as it is. A pack's lazy half is loaded when it is assigned and put under the pack's own strings, so the element shows all of the pack once it arrives. The element does not take a language code. Import the pack and assign it. Keys the element does not use are ignored. It uses the search, filter, column menu, pager, announcement, `loading`, `retry`, `loadError` and export keys, and the keys of the editing tools: `undo`, `redo`, `export`, `exportJson`, `copyMarkdown`, `min`, `max`, `copy`, `copyWithHeaders`, `cut`, `paste`, `clearCells`, `insertRowAbove`, `insertRowBelow`, `deleteRows`, `selectAllRows`, `selectRow`, `formulaPlaceholder`, `formulaLabel`, `clipboardFailed`, `noticeDismiss`, `pasteNotice` and `undoDropped`. `exportJson` reads `JSON` in the element. The export buttons read `exportCsv`, `exportXlsx` and `exportPdf`, which default to `CSV`, `XLSX` and `PDF` in the element, not the longer text the React grid shows. A column made from an untitled table header reads `defaultColumnTitle`, which is `Col {n}` and is used by the element only. See [localeText keys](#localetext-keys). |
+| `localeText` | `Partial<LocaleText> \| undefined` | Overrides for the element's text. It takes the same keys as the React grid, so a pack such as the German one can be assigned as it is. A pack's lazy half is loaded when it is assigned and put under the pack's own strings, so the element shows all of the pack once it arrives. The element does not take a language code. Import the pack and assign it. Keys the element does not use are ignored. It uses the search, filter, column menu, pager, announcement, `loading`, `retry`, `loadError` and export keys, and the keys of the editing tools: `undo`, `redo`, `export`, `exportJson`, `copyMarkdown`, `min`, `max`, `copy`, `copyWithHeaders`, `cut`, `paste`, `clearCells`, `insertRowAbove`, `insertRowBelow`, `deleteRows`, `selectAllRows`, `selectRow`, `formulaPlaceholder`, `formulaLabel`, `clipboardFailed`, `noticeDismiss`, `pasteNotice`, `undoDropped`, `importDone`, `importSkipped`, `importFailed` and `importCancelled`. `exportJson` reads `JSON` in the element. The export buttons read `exportCsv`, `exportXlsx` and `exportPdf`, which default to `CSV`, `XLSX` and `PDF` in the element, not the longer text the React grid shows. A column made from an untitled table header reads `defaultColumnTitle`, which is `Col {n}` and is used by the element only. See [localeText keys](#localetext-keys). |
 
 ### Methods
 
@@ -4577,6 +4603,14 @@ What it does not have is listed in [Not in the element](#not-in-the-element). Se
 | `exportJSON(options?)` | `string` | JSON of the same. `options` is `JsonExportOptions` plus `skipRow` and `processCell`. |
 | `exportXLSX(options?)` | `Promise<Uint8Array>` | Workbook with a sheet named `CobaltGrid`. `options` is `XlsxExportOptions` plus `skipRow` and `processCell`, so `sheetName`, `freezeHeader`, `groupOutline`, `hyperlinks`, `images`, `merges` and the rest are open to the element. |
 | `exportPDF(options?)` | `Promise<Uint8Array>` | PDF titled `Cobalt Grid Report`, on the page size of the locale. `options` is `PdfExportOptions` plus `skipRow` and `processCell`. |
+| `exportJSONL(options?)` | `Promise<string>` | JSON Lines: one record on each line, as the core writer `exportToJSONL` writes them. `options` is the shaping options of [Choosing what an export writes](#choosing-what-an-export-writes). |
+| `exportArrow(options?)` | `Promise<Uint8Array>` | An Arrow file. `options` is `ArrowExportOptions` plus the shaping options. |
+| `exportParquet(options?)` | `Promise<Uint8Array>` | A Parquet file. `options` is `ParquetExportOptions` plus the shaping options. |
+| `exportXML2003(options?)` | `Promise<string>` | Excel XML, the "XML Spreadsheet 2003" format, with a sheet named `CobaltGrid`. `options` is `ExcelXmlOptions` plus the shaping options. |
+| `exportInBackground(options)` | `Promise<BackgroundExportResult>` | Writes `options.format` (`csv`, `json`, `jsonl`, `xlsx`, `pdf`, `arrow` or `parquet`) in chunks, or on a worker, so the page keeps moving. `options` is `BackgroundExportOptions` (`format`, `writer`, `worker`, `chunkSize`, `signal`, `onProgress`) plus the shaping options. Nothing is downloaded. |
+| `exportAs(format, options?)` | `Promise<void>` | Writes the file and downloads it, as the export buttons do. `format` is `csv`, `json`, `jsonl`, `xlsx`, `xml2003`, `arrow`, `parquet` or `pdf`. `options` is the shaping options plus `filename` (without the extension, default `cobalt-grid`) and the writer options of the format. Runs `onBeforeExport` and `onAfterExport` and raises `cobalt-export`. |
+| `print(options?)` | `Promise<void>` | Opens the browser's print dialog for the rows and columns the shaping options choose, as a plain table in a hidden frame. It writes no file and does not change the page. `options.title` is the heading, default `Grid export`. Runs the export hooks with the format `print`. |
+| `importFile(file, options?)` | `Promise<GridImportResult>` | Reads a CSV, TSV, JSON, XLSX, XLS or XLSB file into the rows, in one undo step when the grid can be edited. See [Importing a file](#importing-a-file-into-the-element). |
 
 | `hydrateFromHtmlTable(table)` | `void` | Builds columns and rows from a `<table>`. |
 | `loadFromUrl(url)` | `Promise<boolean>` | The code behind `src`. Resolves `false` on failure, and raises `cobalt-load-error`. |
@@ -4592,6 +4626,31 @@ What it does not have is listed in [Not in the element](#not-in-the-element). Se
 | `getCellRect(cell)` | `DOMRect \| null` | The box of a cell on the page. `cell` is `{ colKey, rowId }` or `{ colKey, rowIndex }`. It is `null` when the cell is not in the grid. The first call can answer `null` while the code that works it out loads. |
 
 The options you pass override these defaults. `skipRow` runs before formulas are written as A1 text, so the references fit the rows in the file. `processCell` runs after, and sees a formula cell as its A1 text.
+
+#### Choosing what an export writes
+
+Every export method and `print` take two more options.
+
+- `rows`: `'all'` (the default) is every row that passes the filters, in sort order. `'page'` is the rows now on show, which is the current page when `pagination` is on. `'selected'` is the rows ticked with `row-selection`.
+- `columns`: keys of the columns to write, in that order. Hidden columns may be named. The default is the visible columns. A key that is not a column is ignored, and a column with `exportable: false` is never written.
+
+`skipRow` runs on the rows chosen. `exportAs` and `print` also take `ElementExportEvent` hooks, set as the properties `onBeforeExport` and `onAfterExport`. The lines of code that write JSON Lines, Arrow, Parquet, Excel XML, a background file, a printed table and an import are one lazy part. It downloads the first time one of those methods, `onBeforeExport`, `fileImport` or an export button needs it.
+
+```ts
+const grid = document.querySelector('cobalt-grid');
+grid.onBeforeExport = ({ format, rowCount }) => rowCount > 0 || format === 'print';
+await grid.exportAs('parquet', { rows: 'selected', columns: ['name', 'qty'], filename: 'picked' });
+```
+
+#### Importing a file into the element
+
+`importFile(file, options?)` takes the same options as `api.importFile` of the React grid (`GridImportOptions`): `name`, `format`, `mode` (`'append'` or `'replace'`), `sheet`, `headerRow`, `delimiter`, `readers`, `mapRecord`, `validate`, `invalid` and `onBeforeImport`. The format comes from the file name, then from the first bytes. Header names match a column's `key` or `title`, ignoring case. Records are read as the column's type and checked by the column validators. The rows are added with `engine.applyTransaction`, so they show in `cobalt-rows-changed` with the source `import`, and with `editable` or another editing attribute they are one undo step. A grid with server-side rows, or that is read only, rejects. The result is also the detail of `cobalt-import`. With `fileImport` set, a dropped file goes through the same code, and the locale keys `importDone`, `importSkipped`, `importFailed` and `importCancelled` make the notice.
+
+```ts
+grid.fileImport = { mode: 'replace', invalid: 'skip' };
+grid.addEventListener('cobalt-import', (e) => console.log(e.detail.imported, e.detail.warnings));
+const result = await grid.importFile(file, { sheet: 'Q3' });
+```
 
 ### Events
 
@@ -4622,8 +4681,11 @@ All events bubble and are composed, so they cross the shadow boundary. Events th
 | `cobalt-column-renamed` | `{ colKey, title, previousTitle }` | A column's title changed through the header, the menu or `setColumnTitle`. `title` is the column's own title when a name was cleared. A new title in `columns` is not reported. |
 | `cobalt-columns-edited` | `{ kind, colKey, copyOf? }` | A column was added, duplicated or removed. `kind` is `'added'`, `'duplicated'` or `'removed'`, and `copyOf` is the source of a duplicate. It follows the menu and `addColumn`, `duplicateColumn` and `removeColumn`. |
 | `cobalt-column-drag-outside` | `{ colKey, clientX, clientY }` | A header is dropped outside the grid. Mouse and pen only. |
+| `cobalt-refresh` | `{ waitUntil(promise) }` | A pull to refresh is released. See [Touch and pen in the element](#touch-and-pen-in-the-element). |
+| `cobalt-swipe-action` | `{ key, rowId, row, rowIndex }` | A swipe action button is pressed. |
 | `cobalt-rows-changed` | `{ source, added, removed, moved, replaced }` | Rows are added, removed, moved or re-keyed through the engine, for example `el.gridEngine.addRow(...)`. The detail has the shape of `RowsChangedEvent`. See [Row keys and row events](#row-keys-and-row-events). |
-| `cobalt-export` | `{ format, content }` for CSV and JSON, `{ format, byteLength }` for XLSX and PDF | An export button or an entry of the export menu is used. |
+| `cobalt-export` | `{ format, content }` for the text formats (CSV, JSON, JSON Lines and Excel XML), `{ format, byteLength }` for the binary ones | An export button or an entry of the export menu is used, or `exportAs` finishes. |
+| `cobalt-import` | `GridImportResult`: `{ fileName, sheet?, imported, skipped, warnings, rows, cancelled }` | An import from `importFile` or a dropped file ends, also when it adds nothing. |
 | `cobalt-load` | `{ url, rowCount }` | Rows from `src` or `loadFromUrl` are in the grid. |
 | `cobalt-zoom-change` | `{ zoom }` | The zoom changes, from the user or the `zoom` property. Setting the `zoom` attribute does not raise it. |
 | `cobalt-load-error` | `{ url, error, message }` | A load failed, or inline JSON did not parse (`url` is `null`). Rows already shown stay. The error is also on `el.loadError`. |
@@ -4654,7 +4716,11 @@ These columns draw something other than text. Pinned rows use the same cells.
 | `dataType: 'badge'` | A pill with the label of the matching `options` entry, tinted by its `color`. |
 | `dataType: 'progress'` | A bar and a percentage, from 0 to 100. |
 | `dataType: 'rating'` | Up to five stars. |
-| `dataType: 'sparkline'` | A line, area, bar, win and loss, bullet, pie, timeline or arrows chart from an array of numbers, set by `sparkline`. |
+| `dataType: 'sparkline'` | A line, area, bar, win and loss, bullet, pie, timeline or arrows chart from an array of numbers, set by `sparkline`. It is an SVG with `role="img"` and the label `sparklineLabel`. |
+| `dataType: 'link'` | A link to the value, or to `content.url(value, row)`, with `content.text(value, row)` as its words. An address that is not `http:`, `https:`, `mailto:`, `tel:` or relative is drawn as text. |
+| `dataType: 'button'` | One button. The label is `content.text(value, row)`, else the column title. A press runs `content.onClick({ value, row, column })`, and `content.disabled` turns it off. |
+| `dataType: 'actions'` | The buttons and links of `actions(row)`, and a menu button for the ones marked `inMenu`. Enter on the cell moves focus to the first button, the arrow keys, Home and End move between them, and Escape gives focus back to the grid. A press on a button does not select the cell. |
+| `dataType: 'markdown'` | Inline Markdown as elements: strong, emphasis, strike, code, breaks and links. Text is never read as HTML. A link opens in a new tab, and one with an address that fails the link check shows only its words. |
 | `dataType: 'select'` | The label of the matching `options` entry. |
 | `cellStyle(value, row)` | Inline style properties on the cell. Layout properties such as `width` are left to the grid. |
 | `tooltip(value, row)` | The cell's `title`. A validation message wins. |
@@ -4664,11 +4730,11 @@ These columns draw something other than text. Pinned rows use the same cells.
 
 `params` is `{ value, formattedValue, row, column, rowIndex, colIndex }`, the same as the React grid's renderer params. Strings go in as text, never as HTML, so data cannot add markup. A cell with none of these settings is drawn as plain text, as before. Group rows ignore custom renderers.
 
-The code for the built-in cells, `cellStyle`, `tooltip`, the flash, spans and wrapped text loads the first time a grid has a column that uses one, and the code for `renderCell` and the sparkline loads the first time a column has one. A grid of plain text columns downloads none of it. A grid that needs a feature is drawn when its code has arrived. Custom cells show their formatted text until theirs arrives. If a part cannot load, the grid shows a notice and draws without it.
+The code for the built-in cells, `cellStyle`, `tooltip`, the flash, spans and wrapped text loads the first time a grid has a column that uses one, and the code for `renderCell` loads the first time a column has one. A grid of plain text columns downloads none of it. A grid that needs a feature is drawn when its code has arrived. Custom cells show their formatted text until theirs arrives. If a part cannot load, the grid shows a notice and draws without it.
 
 The Vue wrapper turns a `cell-<key>` slot into `mountCell` for you, and a `detail` slot into `renderDetailRow`. The [Angular guide](guides/angular.md#angular-templates-in-cells) does the same with `cellTemplates`.
 
-Types: `ElementColumn<T>` is `ColumnDef<T>` with `renderCell`, `mountCell` and `unmountCell`. `CellRendererParams<T>` is the `params` object. `DetailRenderer<T>` is the type of `renderDetailRow`.
+Types: `ElementColumn<T>` is `ColumnDef<T>` with `renderCell`, `mountCell` and `unmountCell`. `CellRendererParams<T>` is the `params` object, and the type of the one `cellRenderer` takes. `DetailRenderer<T>` is the type of `renderDetailRow`.
 
 ### Spans, pinned rows, detail rows and bands
 
@@ -4736,7 +4802,7 @@ The grid is built from `div` elements with ARIA roles, not a `<table>`. Code tha
 The element does not have these React grid features:
 
 - `createTheme`, the icon sets, the design token files and `ThemeDesigner`, from `@cobalt-grid/react/theme` and `@cobalt-grid/react/designer`. A theme's `css()` text styles the element too, because the element reads the same `--cg-` variables.
-- Touch swipe actions and pull to refresh (`swipeActions`, `onRefresh`), `tabBehavior`, `hideFocusOutline`, `renderFocusOutline`, `stateMarks`, voice input (`enableVoiceInput`), the plain-language filter box (`naturalLanguageFilter`) and the chat panel (`chat`, `aiSampleRows`). The core functions behind the last two work with its engine: `applyNaturalLanguageFilter`, `validateFilterModel` and `createGridTools`.
+- `tabBehavior`, `hideFocusOutline`, `renderFocusOutline`, `stateMarks`, voice input (`enableVoiceInput`), the plain-language filter box (`naturalLanguageFilter`) and the chat panel (`chat`, `aiSampleRows`). The core functions behind the last two work with its engine: `applyNaturalLanguageFilter`, `validateFilterModel` and `createGridTools`.
 
 - `filterPills`, the filter expression box, saved filters and `sideBar.savedFilters`. The engine side works: `setCompoundFilter`, `serializeState` and `restoreState`.
 - `groupPanelShow` and `groupPanelPosition`, `renderGroupRow`, `renderExpandIcon`, `renderFindBar` and `renderFloatingFilter`, and `treeData.guideLines`. The grouping, tree and `getChildren` options work in the element, since they are engine settings.
@@ -4746,11 +4812,10 @@ The element does not have these React grid features:
 - Row drag (`enableRowDrag`).
 - Detail grids (`detailGrid`). Use `renderDetailRow` to draw a grid in the panel.
 - The column options `editInPlace` and `editorPlacement`.
-- Importing a file: `api.importFile`, `fileImport` and `onImport`. The element has no `xml2003` export either. The core writers take the `table`, `pageSetup`, `protect` and `detailRows` options.
+- The XLSX options `table`, `pageSetup`, `protect` and `detailRows`, and the other writer options of the React `exportAs`, apply to the element only through the writer options passed to `exportXLSX` and `exportXML2003`.
 - The selection tools: `rangeHandle`, `rangeHighlights`, `copyOutline`, `pasteMode`, `pasteKey`, `bulkActions` and `previewChanges`, and the highlight methods of the API. See [Selection tools](#selection-tools).
 - Frozen rows, animated row and column moves, sticky group rows and totals, `enableCellDragOut`, `enableCellDrop`, row captions, `onLoadMore`, the draft row, `indexBar`, `onAddColumn`, `endPanel`, `overscrollX`, `overscrollY` and `enableRowActions`.
-- Export options that pick what is written: `rows`, `columns`, `onBeforeExport`, `onAfterExport` and print. The element writes the processed rows and visible columns. `skipRow` and `processCell` shape the file, and the writer options of each format are passed through.
-- Methods for JSON Lines, Arrow, Parquet and background export. Call the core functions. `exportPDF` takes every PDF option, so the layout, colour and right-to-left options work, and `rtl` is not set from the page direction.
+- The server-side options of an export (`allFromServer`, `maxRows`, `onProgress`, `signal`) and the `pdf` object of the React `exportAs`. The element writes the rows it holds. `exportPDF` takes every PDF option, so the layout, colour and right-to-left options work, and `rtl` is not set from the page direction. `exportAs('pdf')` sets it from the page direction.
 - A `readOnly` attribute. Call `engine.setReadOnly(true)` on the element's engine: the element's edit commit reads it from the engine and refuses every edit. `editable: false` on the columns still works for single columns.
 - `clipboardJson`.
 - The props `titleBar`, `popups`, `emptyAreaMenu`, `scrollAxisLock` and `alwaysShowScrollbars`, the group header `menu`, and the methods `showPopup` and `hidePopup`. The grid options `sortTypes`, `postSort`, `sortWorker` and the column options `sortType` and `cacheValue` are engine options: the element reads them from its `engine` only.
@@ -4765,13 +4830,13 @@ The element does not have these React grid features:
 - The column option `floatingFilterComponent`, the filter settings `valuesFollowFilters` and `valueTree`, and `AND` and `OR` typed in a floating filter box. The element's filter menu has no such value lists, and its floating filter box reads one condition. The element has no `searchOptions`, so no fuzzy search; call `engine.setFilterOptions` on its engine.
 - `onFilterOpened` and `onFilterClosed`. The filter box is part of the column menu, so use `cobalt-menu-open` with `menu: 'column'` and `cobalt-menu-close`. The element has no side bar.
 - The aggregate row of the status bar beyond count, sum, average, minimum and maximum.
-- `cellRenderer` and `renderCell` as React nodes. The element takes DOM nodes, `mountCell` or the framework slots instead. There is no grid-level `renderCell` for every column, and no `headerRenderer`.
+- `cellRenderer` and `renderCell` as React nodes. The element takes DOM nodes, `mountCell` or the framework slots instead. Its `cellRenderer` property draws every cell, as the React grid's `renderCell` does. There is no `headerRenderer`: the header cells are patched as nodes on every update, and React draws its own into portals, which the element has no host for.
 - Pinned rows and detail rows cannot be selected or edited, and detail rows cannot be reached with the keyboard.
 - Skeleton rows draw for server-side blocks that have not arrived, but there is no `renderLoadingCell`. The first load and a failed block show a loading message and an error with a Retry button.
 
 ### Exports
 
-`CobaltGridElement` (the class), `defineCobaltGridElement(tagName = 'cobalt-grid')` (registers once, skips if the name is taken), `WebComponentTheme`, `LocaleText`, `ContextMenuParams`, `MenuEntry` and `PasteResult`. Importing the package calls `defineCobaltGridElement()`.
+`CobaltGridElement` (the class), `defineCobaltGridElement(tagName = 'cobalt-grid')` (registers once, skips if the name is taken), `WebComponentTheme`, `LocaleText`, `ContextMenuParams`, `MenuEntry` and `PasteResult`; and the types of the exports and the import: `ElementExportShape` (`skipRow`, `processCell` and `ExportSelect`), `ExportSelect` (`rows` and `columns`), `ElementExportFormat` (the formats of `exportAs`), `ElementExportEvent` (what `onBeforeExport` and `onAfterExport` get), `GridImportOptions`, `GridImportResult`, `ImportFormat` and `ImportedWorkbook`. Importing the package calls `defineCobaltGridElement()`.
 
 ## Clipboard hooks
 
@@ -4808,11 +4873,13 @@ These are off until a prop turns them on. Their code loads the first time a grid
 
 ### Range handle
 
-`rangeHandle` puts a handle at the bottom-right corner of the selection. Dragging it over cells grows or shrinks the selection, from the active cell. It takes the place of the fill handle, so Fill stays on the keyboard keys, and it works when `readOnly` is set.
+`rangeHandle` puts a handle at the bottom-right corner of the selection. Dragging it over cells grows or shrinks the selection, from the active cell. It takes the place of the fill handle, so Fill stays on the keyboard keys, and it works when `readOnly` is set. With the keyboard, Shift with the arrow keys, Page Up and Page Down, Home and End, or Ctrl and an arrow key grows the selection the same way. A finger drags the handle as it drags the fill handle, and the handle takes its place at the end of the line in a right to left grid.
+
+The fill handle, which `enableFillHandle` shows, continues a series by default. Holding Ctrl or Cmd as the drag ends repeats the source cells without a series, as in Excel. Ctrl + D fills down, and the keys for the other three ways are set in `keyboardShortcuts`, see [Changing keys](#changing-keys). `previewChanges` holds a fill like a paste.
 
 ### Range highlights
 
-`rangeHighlights` and `api.addRangeHighlight` draw ranges in a colour, like the selection. A `RangeHighlight` is `{ id, range, color, label? }`. `range` is a `CellRange`. When an end has `rowId` or `colKey` it wins over the index, so the highlight follows the row or column through a sort or filter, and is left out while that row or column is not on show. `color` is any CSS colour. A value that could load a file, such as `url()`, is dropped. `label` is read to screen readers at the first cell. `api.addRangeHighlight` with an `id` that is already there replaces it. `api.removeRangeHighlight(id)` and `api.clearRangeHighlights()` take off those that were added by the API, and leave the prop alone.
+`rangeHighlights` and `api.addRangeHighlight` draw ranges in a colour, like the selection. A `RangeHighlight` is `{ id, range, color, label? }`. `range` is a `CellRange`. When an end has `rowId` or `colKey` it wins over the index, so the highlight follows the row or column through a sort or filter, and is left out while that row or column is not on show. `color` is any CSS colour. A value that could load a file, such as `url()`, is dropped. `label` is read to screen readers at the first cell, and does not draw. Draw your own caption from `cellStyle` or a cell renderer if you want it seen. `api.addRangeHighlight` with an `id` that is already there replaces it. `api.removeRangeHighlight(id)` and `api.clearRangeHighlights()` take off those that were added by the API, and leave the prop alone.
 
 ```tsx
 <CobaltGrid rangeHighlights={[{ id: 'late', range, color: '#e11d48', label: 'Late orders' }]} />
@@ -4831,11 +4898,18 @@ api.addRangeHighlight({ id: 'review', range, color: 'rgb(34 197 94)' });
 - `'update'` writes each pasted row into the row on show whose key column holds the same text. The key column is `pasteKey`, or the column the paste starts in. A pasted row with no match is skipped and counted in `skipped`. When the paste does not reach the key column, every row is skipped. The first row wins when two have the same key.
 - `'insert'` adds every pasted row as a new row at the end of the data, whatever is selected. `pasteAddsRows` makes the records, and without it each record is `{}`. Where `pasteAddsRows` does not work, which is server-side, grouped, tree and pivot views, the rows are skipped and counted in `skipped`.
 
-The cell menu has Paste special, with one entry for each mode, for a single paste. The same placing is open to code through `pasteMatrixAt` with `PasteOptions`.
+Two more choices change what is placed, whatever the mode:
+
+- Transpose turns the pasted rows into columns, so a copied row pastes down a column. The cell menu has it, as Paste transposed, and `pasteText` takes it as `transpose` in a `PasteSpecial`.
+- `pasteSkipBlanks` leaves the cell under a blank pasted cell as it is, so an empty cell does not clear data. The cell menu has it for a single paste as Paste, skipping blanks.
+
+The grid pastes text, so there is no choice of values or formats as in Excel. A pasted value is always written as a value.
+
+The cell menu has Paste special, with one entry for each mode and the two choices above, for a single paste. The same placing is open to code through `pasteMatrixAt` with `PasteOptions`.
 
 ### Preview before a paste or fill
 
-`previewChanges` holds a paste or fill back. A panel lists the cells that would change, with what they hold now and what they would hold, and the cells are marked in the grid. Enter applies the change and Escape cancels it. Escape after a fill drag puts the selection back as it was. A paste or fill that changes nothing is not held. The list is made before `onBeforeCellChange` and the validators run, so a cell they refuse can be shown and then skipped when the change is applied. `PreviewChange` is `{ rowIndex, colIndex, colKey, before, after }`. `after` is the value before the column reads it. A row that a paste would add has a `rowIndex` past the last row on show.
+`previewChanges` holds a paste or fill back. A panel lists the cells that would change, with what they hold now and what they would hold, and the cells are marked in the grid. Enter applies the change and Escape cancels it. Escape after a fill drag puts the selection back as it was. Tab stays inside the panel, and a cancel is read out. A paste or fill that changes nothing is not held. The list is made before `onBeforeCellChange` and the validators run, so a cell they refuse can be shown and then skipped when the change is applied. `PreviewChange` is `{ rowIndex, colIndex, colKey, before, after }`. `after` is the value before the column reads it. A row that a paste would add has a `rowIndex` past the last row on show.
 
 ### Bulk actions
 
@@ -4845,9 +4919,17 @@ The cell menu has Paste special, with one entry for each mode, for a single past
 - `'delete'` runs `api.deleteRows` on the selected ids. It is left out of a read-only grid.
 - A `BulkAction` is `{ key, label, onSelect, danger? }`. `onSelect` gets a `BulkActionParams`, `{ rows, rowIds, api }`. `rows` leaves out a row that is no longer in the grid.
 
+The bar is a toolbar. F6 in the grid moves focus to it, and the `focusBulkBar` shortcut can change the key. Left and Right move between the buttons, in the reading direction, Home and End go to the first and last, and Escape or F6 gives focus back to the grid. The buttons are at least 44 pixels square on a touch screen.
+
 ```tsx
 <CobaltGrid enableRowSelection bulkActions={['export', { key: 'archive', label: 'Archive', onSelect: ({ rowIds }) => archive(rowIds) }]} />
 ```
+
+### Screen readers, undo and direction
+
+A paste says "Pasted 3 cells" and a fill says "Filled 3 cells" through the grid's live region, and the notice for cells that were skipped is read as well. A cancelled preview is read out. Every paste and every fill is one undo step, with or without a preview, and so is a paste that adds rows. The marks, the preview and the bar follow `dir`. All the text is in `localeText` and the 15 languages of the catalogue.
+
+The props take their value as given: `rangeHighlights`, `pasteMode`, `pasteKey`, `pasteSkipBlanks`, `bulkActions`, `previewChanges`, `copyOutline` and `rangeHandle` apply on mount and when they change. None holds state the user can change, so none has a callback. `onPasteResult` reports what a paste did, and `onCellValueChanged` reports the cells of a paste or fill with the source `'paste'` or `'fill'`.
 
 ### Part-ticked tree parents
 
@@ -5281,6 +5363,9 @@ The chart, Kanban, Gantt and calendar keys also apply when those components are 
 | `pasteOverwrite` | Overwrite cells |
 | `pasteUpdate` | Update matching rows |
 | `pasteInsert` | Insert as new rows |
+| `pasteTranspose` | Paste transposed |
+| `pasteSkipBlanks` | Paste, skipping blanks |
+| `announcePreviewCancelled` | Change cancelled |
 | `previewTitle` | {count} cells will change |
 | `previewHint` | Enter to apply, Escape to cancel |
 | `previewRow` | Row |
@@ -5435,6 +5520,8 @@ The chart, Kanban, Gantt and calendar keys also apply when those components are 
 | `announceEdited` | {col} set to {value} |
 | `announceEmptyValue` | empty |
 | `announceCellsChanged` | {n} cells changed |
+| `announcePasted` | Pasted {n} cells |
+| `announceFilled` | Filled {n} cells |
 | `announceUndone` | Undone |
 | `announceRedone` | Redone |
 | `announceSelection` | {n} cells selected, {rows} by {cols} |
@@ -5833,7 +5920,8 @@ These describe the messages in the [protocol](PROTOCOL.md). Row keys are always 
 
 Each of these wraps the `<cobalt-grid>` element, so it has the element's features and none of the React grid's extras. Each one has its own README with a full example. Their runtime dependencies are `@cobalt-grid/core` and `@cobalt-grid/web-components`, pinned to the same version, and the framework as a peer. None of them imports the element module at load. They import it after mount, so server rendering gives an empty `<cobalt-grid>` tag.
 
-All of them take the same props, named as on the element in camel case: `rows`, `columns`, `theme`, `height`, `quickSearch`, `pagination`, `pageSize`, `editable`, `src`, `zoom`, `zoomControl`, `rowSelection`, `contextMenu`, `contextMenuItems`, `formulaBar`, `exportMenu`, `undoButtons`, `noFillHandle`, `groupPanel`, `floatingFilters`, `rowHeight`, `locale`, `currency`, `dir`, `localeText`, `autoMergeColumns`, `serverSide` and `masterDetail`. They all pass on every `cobalt-*` event with its `detail`, and they give the element's methods: `setQuickSearch`, `exportCSV`, `exportJSON`, `exportXLSX`, `exportPDF`, `loadFromUrl`, `hydrateFromHtmlTable`, `undo`, `redo` and the `selectedRowIds` set.
+All of them take the same props, named as on the element in camel case: `rows`, `columns`, `theme`, `height`, `quickSearch`, `pagination`, `pageSize`, `editable`, `src`, `zoom`, `zoomControl`, `rowSelection`, `contextMenu`, `contextMenuItems`, `formulaBar`, `exportMenu`, `undoButtons`, `noFillHandle`, `groupPanel`, `floatingFilters`, `rowHeight`, `locale`, `currency`, `dir`, `localeText`, `autoMergeColumns`, `serverSide`, `masterDetail`, `fileImport`, `onBeforeExport` and `onAfterExport`. They all pass on every `cobalt-*` event with its `detail`, and they give the element's methods: `setQuickSearch`, `exportCSV`, `exportJSON`, `exportXLSX`, `exportPDF`, `exportJSONL`, `exportArrow`, `exportParquet`, `exportXML2003`, `exportInBackground`, `exportAs`, `print`, `importFile`, `loadFromUrl`, `hydrateFromHtmlTable`, `undo`, `redo` and the `selectedRowIds` set.
+All of them take the same props, named as on the element in camel case: `rows`, `columns`, `theme`, `height`, `quickSearch`, `pagination`, `pageSize`, `editable`, `src`, `zoom`, `zoomControl`, `rowSelection`, `contextMenu`, `contextMenuItems`, `formulaBar`, `exportMenu`, `undoButtons`, `noFillHandle`, `groupPanel`, `floatingFilters`, `rowHeight`, `locale`, `currency`, `dir`, `localeText`, `autoMergeColumns`, `serverSide`, `masterDetail`, `swipeActions`, `onRefresh` and `pullToRefresh`. They all pass on every `cobalt-*` event with its `detail`, and they give the element's methods: `setQuickSearch`, `exportCSV`, `exportJSON`, `exportXLSX`, `exportPDF`, `loadFromUrl`, `hydrateFromHtmlTable`, `undo`, `redo` and the `selectedRowIds` set.
 
 | Package | Component | Rows | Events | Cells and detail |
 | --- | --- | --- | --- | --- |
@@ -5849,6 +5937,8 @@ A callback prop name is `on` plus the event name in camel case without a dash, s
 ### Exports
 
 Every package exports the detail types of the events: `CellEditDetail`, `SortChangeDetail`, `RowClickDetail`, `FilterChangeDetail`, `ZoomChangeDetail`, `CellsChangedDetail`, `RowSelectionChangeDetail`, `ExportDetail`, `CellClickDetail`, `RowDblClickDetail`, `SelectionChangeDetail`, `PageChangeDetail`, `ColumnChangeDetail`, `ColumnFilterChangeDetail`, `GroupToggleDetail`, `ClipboardDetail`, `ScrollDetail`, `LoadDetail`, `LoadErrorDetail`, `MenuOpenDetail`, `ColumnRenamedDetail`, `ColumnsEditedDetail` and `ColumnDragOutsideDetail`. They also re-export `CellRendererParams`, `ContextMenuParams`, `LocaleText`, `MenuEntry`, `PasteResult` and `WebComponentTheme`. The Vue, Svelte, Solid and Preact packages export `CobaltGridHandle`, the element methods above plus `element`.
+Every package exports the detail types of the events: `CellEditDetail`, `SortChangeDetail`, `RowClickDetail`, `FilterChangeDetail`, `ZoomChangeDetail`, `CellsChangedDetail`, `RowSelectionChangeDetail`, `ExportDetail`, `ImportDetail`, `CellClickDetail`, `RowDblClickDetail`, `SelectionChangeDetail`, `PageChangeDetail`, `ColumnChangeDetail`, `ColumnFilterChangeDetail`, `GroupToggleDetail`, `ClipboardDetail`, `ScrollDetail`, `LoadDetail`, `LoadErrorDetail` and `MenuOpenDetail`. They also re-export `CellRendererParams`, `ContextMenuParams`, `GridImportOptions`, `LocaleText`, `MenuEntry`, `PasteResult` and `WebComponentTheme`. The Vue, Svelte, Solid and Preact packages export `CobaltGridHandle`, the element methods above plus `element`.
+Every package exports the detail types of the events: `CellEditDetail`, `SortChangeDetail`, `RowClickDetail`, `FilterChangeDetail`, `ZoomChangeDetail`, `CellsChangedDetail`, `RowSelectionChangeDetail`, `ExportDetail`, `CellClickDetail`, `RowDblClickDetail`, `SelectionChangeDetail`, `PageChangeDetail`, `ColumnChangeDetail`, `ColumnFilterChangeDetail`, `GroupToggleDetail`, `ClipboardDetail`, `ScrollDetail`, `LoadDetail`, `LoadErrorDetail`, `MenuOpenDetail`, `RefreshDetail` and `SwipeActionDetail`. They also re-export `CellRendererParams`, `ContextMenuParams`, `LocaleText`, `MenuEntry`, `PasteResult`, `SwipeActions` and `WebComponentTheme`. The Vue, Svelte, Solid and Preact packages export `CobaltGridHandle`, the element methods above plus `element`.
 
 | Name | Package | Description |
 | --- | --- | --- |

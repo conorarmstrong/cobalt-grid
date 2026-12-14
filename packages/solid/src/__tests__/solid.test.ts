@@ -90,6 +90,7 @@ describe('@cobalt-grid/solid', () => {
       'CellEdit', 'SortChange', 'RowClick', 'FilterChange', 'RowsChanged', 'Export', 'ZoomChange', 'Paste', 'CellsChanged',
       'RowSelectionChange', 'SelectionChange', 'PageChange', 'ColumnChange', 'ColumnFilterChange', 'GroupOpen', 'GroupClose',
       'CellClick', 'RowDblclick', 'Copy', 'Cut', 'Scroll', 'Load', 'LoadError', 'MenuOpen', 'MenuClose', 'ColumnRenamed', 'ColumnsEdited', 'ColumnDragOutside',
+      'CellClick', 'RowDblclick', 'Copy', 'Cut', 'Scroll', 'Load', 'LoadError', 'MenuOpen', 'MenuClose', 'Refresh', 'SwipeAction',
     ];
     const spies = Object.fromEntries(names.map((n) => ['onCobalt' + n, vi.fn()]));
     const { el } = put({ columns, rows, ...spies });
@@ -98,6 +99,16 @@ describe('@cobalt-grid/solid', () => {
       el().dispatchEvent(new CustomEvent('cobalt-' + n.replace(/(?<=.)([A-Z])/g, '-$1').toLowerCase(), { detail: { n } }));
       expect(spies['onCobalt' + n], n).toHaveBeenCalledWith({ n });
     }
+  });
+
+  it('passes swipeActions, onRefresh and pullToRefresh to the element', async () => {
+    const swipeActions = { left: [{ key: 'del', label: 'Delete', onAction: () => undefined }] };
+    const onRefresh = () => undefined;
+    const { el } = put({ columns, rows, swipeActions, onRefresh, pullToRefresh: true });
+    await ready();
+    expect(el().swipeActions).toBe(swipeActions);
+    expect(el().onRefresh).toBe(onRefresh);
+    expect(el().hasAttribute('pull-to-refresh')).toBe(true);
   });
 
   it('reports rows through onRowsChange without resetting the grid', async () => {
@@ -122,6 +133,23 @@ describe('@cobalt-grid/solid', () => {
     el().dispatchEvent(new CustomEvent('cobalt-cells-changed', { detail: { changes: [], source: 'edit' } }));
     await new Promise((r) => setTimeout(r, 20));
     expect(el().rows).toBe(kept);
+  });
+
+  it('reaches the extra exports and the file import, and passes their props', async () => {
+    let handle!: CobaltGridHandle;
+    const before = vi.fn(() => false);
+    const onImport = vi.fn();
+    const { el } = put({ columns, rows, ref: (h) => (handle = h), fileImport: { mode: 'replace' }, onBeforeExport: before, onCobaltImport: onImport });
+    await ready();
+    const grid = el() as unknown as { fileImport: unknown; onBeforeExport: unknown };
+    expect(grid.fileImport).toEqual({ mode: 'replace' });
+    expect(grid.onBeforeExport).toBe(before);
+    expect((await handle.exportJSONL({ columns: ['name'] })).trim().split('\n')).toEqual(['{"name":"Widgets"}', '{"name":"Gadgets"}']);
+    await handle.exportAs('csv');
+    expect(before).toHaveBeenCalledWith(expect.objectContaining({ format: 'csv', rowCount: 2 }));
+    const result = await handle.importFile(new File(['Name,Qty\nSprockets,3'], 'in.csv'));
+    expect(result.imported).toBe(1);
+    expect(onImport).toHaveBeenCalledWith(expect.objectContaining({ imported: 1 }));
   });
 
   it('gives ref the element methods', async () => {

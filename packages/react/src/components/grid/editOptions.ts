@@ -1,5 +1,6 @@
 import type { ColumnDef, SelectOption } from '@cobalt-grid/core';
 import type { EditEnterMoves as CoreEnterMoves, EditPointerTrigger } from '@cobalt-grid/core/internal';
+import { roundTo } from '@cobalt-grid/core/internal';
 import { isNumericColumn } from './layout.js';
 
 /** The column as one row sees it: with `optionsFor`, its `options` are the ones that row gets */
@@ -29,8 +30,7 @@ export interface NumberEditLimits {
 export function limitNumber(n: number, limits: NumberEditLimits): number {
   let v = n;
   if (limits.editDecimals !== undefined && Number.isFinite(v)) {
-    const f = 10 ** Math.max(0, Math.min(15, limits.editDecimals));
-    v = Math.round((v + Number.EPSILON * Math.sign(v)) * f) / f;
+    v = roundTo(v, Math.max(0, Math.min(15, limits.editDecimals)), 'half');
   }
   if (limits.min !== undefined && v < limits.min) v = limits.min;
   if (limits.max !== undefined && v > limits.max) v = limits.max;

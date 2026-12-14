@@ -1,294 +1,330 @@
-# Feature matrix: Cobalt Grid against AG Grid
+# Feature matrix: Cobalt Grid against the mainstream grids
 
-This page lists AG Grid features by area and says whether Cobalt Grid supports each one. It exists to show evaluators what is missing. Where a feature is only partly there, the note says what is not. The last column says what the project plans to do about it.
+This page compares Cobalt Grid 2.0.0 with the grids people most often choose between: AG Grid, MUI X Data Grid, Handsontable, Syncfusion, DevExtreme, Kendo, TanStack Table and Tabulator. It says what each grid offers, which licence the feature needs, and where Cobalt Grid is weaker. Where a rival's page did not say, the cell reads Not checked. That is not the same as No.
 
-Related pages: [Migration guide](MIGRATION_GUIDE.md), [API reference](API.md), [Keyboard and mouse](KEYBOARD.md), [Getting started](GETTING_STARTED.md).
+Related pages: [Migration guide](MIGRATION_GUIDE.md), [API reference](API.md), [Keyboard and mouse](KEYBOARD.md), [Getting started](GETTING_STARTED.md), [Accessibility](ACCESSIBILITY.md).
 
 ## Contents
 
 1. [How to read this page](#how-to-read-this-page)
 2. [What was checked, and what was not](#what-was-checked-and-what-was-not)
-3. [Rendering and scale](#rendering-and-scale)
-4. [Columns](#columns)
-5. [Rows](#rows)
-6. [Sorting](#sorting)
-7. [Filtering](#filtering)
-8. [Editing](#editing)
-9. [Selection and clipboard](#selection-and-clipboard)
-10. [Grouping, aggregation, pivot, tree and master-detail](#grouping-aggregation-pivot-tree-and-master-detail)
-11. [Import and export](#import-and-export)
-12. [Charts and sparklines](#charts-and-sparklines)
-13. [Chrome: menus, panels and status bar](#chrome-menus-panels-and-status-bar)
-14. [Accessibility, keyboard and locale](#accessibility-keyboard-and-locale)
-15. [Theming and frameworks](#theming-and-frameworks)
-16. [Totals](#totals)
-17. [Largest gaps](#largest-gaps)
+3. [The grids at a glance](#the-grids-at-a-glance)
+4. [Feature by feature](#feature-by-feature)
+5. [Other grids in the survey](#other-grids-in-the-survey)
+6. [Where Cobalt Grid is weaker](#where-cobalt-grid-is-weaker)
+7. [When to pick something else](#when-to-pick-something-else)
 
 ## How to read this page
 
 | Mark | Meaning |
 | --- | --- |
-| Supported | The feature exists in this repository and does what the AG Grid feature does, for the cases the note names. |
+| Yes | The grid has it in its free or open licence. For Cobalt Grid that is every feature, as all of it is MIT. |
+| Paid | It needs a commercial licence or a paid edition. The cell names the edition when a page does. Handsontable, DevExtreme and Syncfusion sell the whole grid, so a feature they have reads Paid. Syncfusion also has a free community licence for small firms, listed below. |
 | Partial | Something close exists. The note says what is missing. |
-| Missing | Nothing in the source does this. |
+| No | The grid's own pages say it is not offered. |
+| Not checked | No page I read states it, or I did not read one. This is not evidence that the feature is missing. |
 
-The "AG Grid edition" column says whether AG Grid sells the feature in its free Community edition or its paid Enterprise edition. It takes one of four values.
+Details too long for a cell are listed under each table. Cobalt Grid marks come from this repository: [API](API.md), the [changelog](../CHANGELOG.md) and the source. Unless a note says otherwise, a Cobalt Grid feature is in the React component. The custom element has fewer. See [Not in the element](API.md#not-in-the-element).
 
-| Value | Meaning |
-| --- | --- |
-| Community, Enterprise | A page I read states it, or its example imports from `ag-grid-community` or `ag-grid-enterprise`. "Inferred" means it comes from the imports alone. |
-| Not confirmed | I read the AG Grid page for the feature, and it does not state an edition. |
-| Not checked | I did not read an AG Grid page for the feature. Its existence and edition are from general knowledge and are not confirmed here. |
-
-The "Plan" column is filled for every feature marked Partial or Missing. It holds one of three things.
-
-| Value | Meaning |
-| --- | --- |
-| A roadmap number | [ROADMAP.md](../ROADMAP.md) already covers it. Several numbers are listed when more than one item applies. |
-| Proposed | Not yet on the roadmap. The cell gives the scope in one line and a size of small, medium or large. A proposal is a candidate, not a commitment. |
-| Not planned | A reason is given. A client-side MIT grid should not try to do everything AG Grid does. |
-
-Cobalt Grid marks come from the source and the docs in this repository. The pages that carry the detail are [API](API.md), [Keyboard and mouse](KEYBOARD.md), [Getting started](GETTING_STARTED.md) and the [migration guide](MIGRATION_GUIDE.md#what-has-no-equivalent). Every Cobalt Grid feature here is MIT licensed. Nothing is paid.
-
-Unless a row says otherwise, Cobalt Grid features are in the React component. The custom element has fewer. See [its row](#theming-and-frameworks).
+The Kendo column is KendoReact Data Grid. Its Paid cells are its Premium tier. Kendo UI for jQuery is a separate product and is listed in the summary only.
 
 ## What was checked, and what was not
 
-AG Grid pages were read on 10 December 2026. The pages showed AG Grid version 37.0.0.
+| Source | Read on | What it gave |
+| --- | --- | --- |
+| This repository at 2.0.0 | 14 December 2026 | Every Cobalt Grid mark, size and count. |
+| AG Grid pages: pricing, Community versus Enterprise, per-feature pages | 10 and 14 December 2026 | AG Grid 37.0.0 editions. |
+| A survey of 12 grids and 321 items, behind roadmap Phase 7 | 11 December 2026 | Which grids have each feature, and which sell it. Versions: AG Grid 37.0.0, MUI X Data Grid 9.19.0, Ext JS 7.8 to 8.0, RevoGrid 4.34.0 and Pro, LyteNyte 2.2, Tabulator 6.7.1, Mantine React Table 2.0.0-beta.9, Simple Table 4.3.4, Glide Data Grid 6.0.4-alpha25, SVAR React DataGrid 2.7.9, TanStack Table 9.3.1, react-data-grid 7.0.0-beta.64. |
+| Official pages of Handsontable, Syncfusion, DevExtreme, Kendo, MUI X, TanStack Table and Tabulator | 14 December 2026 | Licences, prices where shown, frameworks and feature lists. URLs below. |
 
-Pages read:
+The survey lists only what rivals had and Cobalt Grid did not on 11 December 2026. Cobalt Grid built all 141 items left on that list by 1.7.0. The survey names a grid only where its documentation showed the feature, so a grid it does not name may still have it. A cell filled from the survey says Yes, or Paid where the survey marks a paid edition. It does not say which edition.
 
-- Community versus Enterprise and the licensing page.
-- Sorting, filtering overview, Set Filter, Advanced Filter and Multi Filter.
-- Cell editing, undo and redo, row selection, cell selection, clipboard and Find.
-- Row grouping, aggregation, pivoting, tree data, master detail and row numbers.
-- Server-side model, infinite scrolling, row height, row spanning, row dragging and row pinning.
-- Column groups, column menu, context menu, side bar and status bar.
-- CSV export, Excel export, integrated charts and sparklines.
-- Accessibility and right-to-left.
+Official pages read on 14 December 2026:
+
+- Handsontable: [software licence](https://handsontable.com/docs/javascript-data-grid/software-license/), [pricing](https://handsontable.com/pricing), [docs home](https://handsontable.com/docs/javascript-data-grid/), [plugins](https://handsontable.com/docs/javascript-data-grid/api/plugins/), [export](https://handsontable.com/docs/javascript-data-grid/export-to-excel/), [formulas](https://handsontable.com/docs/javascript-data-grid/formula-calculation/), [themes](https://handsontable.com/docs/javascript-data-grid/themes/), [accessibility](https://handsontable.com/docs/javascript-data-grid/accessibility/).
+- Syncfusion: [data grid](https://www.syncfusion.com/javascript-ui-controls/js-data-grid), [React data grid](https://www.syncfusion.com/react-components/react-data-grid), [what is new](https://www.syncfusion.com/products/whatsnew/grid-sdk), [community licence](https://www.syncfusion.com/products/communitylicense), [prices](https://www.syncfusion.com/sales/products/essentialjs2), [frozen columns](https://help.syncfusion.com/grid-sdk/react/data-grid/columns/frozen-column).
+- DevExtreme: [overview](https://js.devexpress.com/Overview/DataGrid/), [licensing](https://js.devexpress.com/Licensing/), [buy](https://js.devexpress.com/Buy/), [editing](https://js.devexpress.com/jQuery/Documentation/Guide/UI_Components/DataGrid/Editing/), [accessibility](https://js.devexpress.com/jQuery/Documentation/Guide/Common/Accessibility/), [themes](https://js.devexpress.com/jQuery/Documentation/Guide/Themes_and_Styles/Predefined_Themes/).
+- Kendo: [KendoReact grid](https://www.telerik.com/kendo-react-ui/components/grid), [free versus premium](https://www.telerik.com/kendo-react-ui/components/getting-started/free-vs-premium), [KendoReact pricing](https://www.telerik.com/kendo-react-ui/pricing), [Kendo UI for jQuery grid](https://www.telerik.com/kendo-jquery-ui/grid), [Kendo UI](https://www.telerik.com/kendo-jquery-ui).
+- MUI X: [licensing](https://mui.com/x/introduction/licensing/), [pricing](https://mui.com/pricing/), [data grid](https://mui.com/x/react-data-grid/), [master-detail](https://mui.com/x/react-data-grid/master-detail/), [cell selection](https://mui.com/x/react-data-grid/cell-selection/), [pivoting](https://mui.com/x/react-data-grid/pivoting/), [accessibility](https://mui.com/x/react-data-grid/accessibility/).
+- AG Grid: [pricing](https://www.ag-grid.com/license-pricing/), [licensing](https://www.ag-grid.com/javascript-data-grid/licensing/), [Community versus Enterprise](https://www.ag-grid.com/javascript-data-grid/community-vs-enterprise/), [accessibility](https://www.ag-grid.com/javascript-data-grid/accessibility/).
+- TanStack Table: [site](https://tanstack.com/table/latest) and [repository](https://github.com/TanStack/table). Tabulator: [site](https://tabulator.info/) and [repository](https://github.com/olifolkerd/tabulator).
 
 Known limits of this check:
 
-- The AG Grid pages were fetched through a summarising tool, not read in full. Sub-feature lists come from page headings and summaries.
-- The Community versus Enterprise page is short. It lists only a dozen headline features. Most editions here come from per-feature pages.
-- A summary of the licensing page lists "Row Grouping and Multi-Column Sorting" together under Enterprise. The sorting page documents multi-column sort with no edition and its examples import from `ag-grid-community`. Multi-column sorting is marked Community (inferred). The two pages disagree.
-- AG Grid pages mention PDF export in the export events and a related link. I did not read a PDF export page, so its edition is still not confirmed.
-- A second pass on 10 December 2026 re-read the licensing, sorting, row spanning, row height, right-to-left, CSV export, filtering overview, text filter, external filter, row pinning and cell editing pages. The row selection page I tried returned an error, so selection rows are unchanged.
-- The 321-item comparison with 12 grids, AG Grid included, made on 11 December 2026, was built in 1.3.0 to 1.7.0. What was built is in the [changelog](../CHANGELOG.md). Where this page and the changelog differ, trust the changelog.
-- Pages not read are marked Not checked. AG Grid may have changed them since.
+- Pages were fetched through a summarising tool, not read in full. Marketing pages gave several Syncfusion and DevExtreme rows. Check the vendor's documentation before you rely on a row.
+- The MUI X feature list lost its tick marks when fetched, so MUI X editions come from the licensing page, the per-feature pages and the survey. Where none states an edition, the cell says Paid with no edition or Not checked.
+- AG Grid's pages disagree on multi-column sorting. The licensing summary lists it under Enterprise. The sorting page documents it with no edition, and its examples import from `ag-grid-community`. The matrix marks it Yes.
+- DevExtreme sells subscription bundles, not feature tiers. A feature it has reads Paid with no edition. Syncfusion shows no tiers inside the grid licence, and has two React grids, the older `ej2-react-grids` and a newer pure React one. Some rows apply to the newer one only.
+- The Handsontable, Syncfusion and DevExtreme pages did not show some features, such as Handsontable row grouping and DevExtreme undo. The cell reads Not checked.
+- The survey read Tabulator 6.7.1. The Tabulator site on 14 December 2026 showed 6.6.1. The TanStack site showed v9, and the survey read 9.3.1.
+- Nothing was run. A cell shows that a feature is offered, not how well it works.
+- Prices and licence terms change. The prices below are what the vendor's page showed on the date given. Check the vendor's page for current prices.
 
-## Rendering and scale
+## The grids at a glance
 
-| Feature | AG Grid edition | Cobalt Grid | Note | Plan |
-| --- | --- | --- | --- | --- |
-| Row virtualisation | Community | Supported | Rows are recycled. Scroll scaling lifts the browser height limit. | - |
-| Column virtualisation | Community | Supported | It switches off while `colSpan`, `rowSpan` or `autoMergeColumns` is in use. | - |
-| Infinite row model | Community | Partial | Blocks load as the user scrolls, with sort, filter and search sent to your API. Every response must carry `totalRows`, so an unknown total is not possible. Read-only. Pagination is ignored. | Proposed: let a response omit `totalRows` and carry `hasMore`. Size: medium. |
-| Server-side row model | Enterprise | Partial | Blocks load on demand, with sort, filter and search sent to your API. See the next four rows for what it lacks. | See the next four rows. |
-| Server-side grouping and aggregation | Enterprise | Partial | Groups load lazily, one level at a time, with child counts, skeleton rows and sum, avg, min, max and count aggregates. The column menu does not offer "Group by" in this mode, and there is no server-side pivot. | - |
-| Server-side pivot and tree data | Enterprise | Missing | Client-side only. | Not planned: each backend would need its own pivot and tree contract. Client-side pivot and tree cover data that fits in memory. |
-| Server-side edits and transactions | Enterprise | Partial | Users cannot edit server-side cells in the grid. Your code can change a loaded row with `updateServerRow` and mark blocks stale. `@cobalt-grid/sync` does this for changes pushed by a server. | Proposed: editing server-side cells in the grid. Size: medium. |
-| Viewport row model | Not checked | Missing | No such model. | Not planned: server-side blocks with pushed changes (3.10) serve the same need. |
-| Client-side transactions | Not checked | Supported | `applyTransaction` takes `add`, `update`, `remove` and `merge`. | - |
-| Cell flashing on change | Not checked | Partial | `flashOnChange` flashes a cell when its numeric value changes. There is no call to flash chosen cells. | Proposed: add `api.flashCells(rowIds, colKeys)`. Size: small. |
-| Row animation | Not confirmed | Missing | The stylesheet has no row move animation. The AG Grid pages I read do not mention `animateRows`. | Not planned: rows are recycled, so move animation costs more than it gives. |
-| Overlays for loading and no rows | Not checked | Supported | Loading, empty and error overlays, with a retry button. | - |
+| Grid | Version read | Licence | Frameworks | Free | Paid | Note |
+| --- | --- | --- | --- | --- | --- | --- |
+| Cobalt Grid | 2.0.0 | MIT | React, plus Vue, Angular, Svelte, Solid, Preact and Lit over a custom element, and the element on its own | Everything | Nothing | New. In production use since 2.0, but a short track record, one maintainer, no support contract. |
+| AG Grid | 37.0.0 | Community is MIT. Enterprise is commercial. | React, Angular and Vue. Solid and Svelte through community integrations. | Sorting, filtering, editing, pagination, column pinning, row selection, CSV export | Row grouping, aggregation, pivot, tree data, master-detail, server-side row model, range selection, fill handle, clipboard, Excel and PDF export, formulas, side bar, menus, charts, AI Toolkit | The licensing page does not show a price until you configure a licence. Check the vendor's page. |
+| MUI X Data Grid | 9.19.0 | Community is MIT. Pro and Premium are commercial. | React only | The core grid. The pages read did not give a full list. | Pro: tree data, master-detail, advanced filtering. Premium: row grouping, aggregation, pivot, cell selection, Excel export, AI assistant. | The pricing page showed Pro at $299 and Premium at $599 per developer per year on 14 December 2026. Check the vendor's page. |
+| Handsontable | 19.0 | Commercial. It was MIT until 6.2.2 in December 2018. | JavaScript, React, Angular and Vue 3 | Nothing, except a free non-commercial licence for teaching and academic work. | Everything. There is one tier, which includes every feature and the XLSX add-on. Formulas use HyperFormula, which is licensed separately. | Priced by number of end users and not shown on the page. Trial of 45 days. |
+| Syncfusion Data Grid | Essential Studio 2026 Volume 3. A grid version was not shown. | Commercial, with a free community licence for firms under $1 million in annual revenue, with 5 or fewer developers, 10 or fewer employees and no more than $3 million in outside capital. | JavaScript, Angular, React, Vue and Blazor | Everything, under the community licence if you qualify | Everything, otherwise | The prices page showed the Grid SDK at $959 and the UI Component Suite at $1,199 per developer per year on 14 December 2026, with a one-year minimum. Check the vendor's page. |
+| DevExtreme DataGrid | 26.1 | Commercial only, with no free tier. | Angular, React, Vue and jQuery | Nothing. A 30-day trial. | Everything | The Buy page showed Complete at $899.99 new and $449.99 to renew on 14 December 2026. Check the vendor's page. |
+| KendoReact Data Grid | Not shown | Free tier plus a premium licence | React | Column virtualisation, in-cell editing, CSV export, accessibility, localisation, basic theming | Row virtualisation, grouping, aggregation, master-detail, column pinning, Excel and PDF export, server data, menus, charts, multi-column sort and filter, clipboard | The pricing page showed Lite at $649, Priority at $749 and Ultimate at $1,199 per developer on 14 December 2026. It also says licences are perpetual with one year of support, so check the vendor's page. |
+| Kendo UI for jQuery Grid | Not shown | Commercial | jQuery. The Kendo UI tier covers Angular, React, jQuery and Vue. | Not checked | Everything the page lists | Lite $799, Priority $899 and Ultimate $1,299 per developer per year on 14 December 2026. A free tier was not mentioned. |
+| TanStack Table | v9 on the site, 9.3.1 in the survey | MIT, from its README | React, Preact, Vue, Solid, Svelte, Angular, Lit, Ember and Alpine, with a framework-agnostic core | Everything | Nothing | Headless. It supplies state and logic, not markup or styles. You build the UI. |
+| Tabulator | 6.7.1 in the survey, 6.6.1 on the site | MIT, from its README | React, Angular and Vue, and plain JavaScript | Everything | Nothing. Commercial support plans exist. | Ships five themes and ARIA attributes. |
 
-## Columns
+Kendo and Kendo UI for jQuery are separate products with separate prices. Their numbers are not added together.
 
-| Feature | AG Grid edition | Cobalt Grid | Note | Plan |
-| --- | --- | --- | --- | --- |
-| Pin left and right | Not checked | Supported | By definition, by menu or by `setColumnPinned`. | - |
-| Resize | Not checked | Supported | Drag the edge, or `setColumnWidth`. | - |
-| Autosize to content | Not checked | Supported | Double-click the edge or `api.autoSizeColumns`. It measures up to 300 rows and caps at 640 px. | - |
-| Flex sizing | Not checked | Supported | `flex` shares spare width. | - |
-| Reorder by drag | Not checked | Supported | `reorderable: false` locks one. | - |
-| Show and hide columns | Not checked | Supported | Toolbar columns panel with search, and the column menu. | - |
-| Column state save and restore | Not checked | Partial | `serializeState` covers order, widths, hidden, pinned, sort, filters, search, paging, grouping and pivot. It leaves out the compound filter, selection and expansion. | Proposed: add the compound filter and tree expansion to `serializeState`. Size: small. |
-| Column groups | Community (inferred) | Partial | One band row only. `groupHeader` is one string per column. | Proposed: nested `groupHeader` paths with several band rows. Size: medium. |
-| Nested column groups | Community (inferred) | Missing | Nested names are joined into one string. | Proposed: same item as column groups. Size: medium. |
-| Open and close column groups with `columnGroupShow` | Community (inferred) | Missing | A band collapses to its first column. A child cannot choose when it shows. | Proposed: per-child `columnGroupShow`, after nested groups land. Size: small. |
-| Column spanning | Not checked | Supported | `colSpan(row, rowIndex)`. Not resolved in server-side mode. | - |
-| Value getter | Not checked | Supported | `valueGetter(row)`. Used for display, sort, filter, search, grouping and export. | - |
-| Value setter | Not checked | Supported | `valueSetter(row, value)` returns the new record. | - |
-| Value parser | Not checked | Missing | Typed text is converted by `dataType`. Custom parsing goes in `valueSetter`. AG Grid has `valueParser`. | Proposed: add `valueParser(text, row, column)` ahead of `valueSetter`. Size: small. |
-| Value formatter | Not checked | Supported | `valueFormatter(value, row, column)`. | - |
-| Cell data types | Not checked | Supported | Twelve types, including currency, percent, select, badge, progress and rating. | - |
-| Custom cell renderer | Community | Supported | React only. `cellRenderer(params)` or `renderCell`. It is not called for group rows, so there is no group cell renderer. | - |
-| Custom header component | Not checked | Partial | `headerRenderer` replaces the label only. Sorting, menu and resize stay built in. | Proposed: `headerComponent` that keeps built-in sort, menu and resize. Size: small. |
-| Cell classes and styles | Not checked | Supported | `cellClass`, `cellStyle`, `headerClass`. | - |
-| Row classes and styles | Not checked | Missing | There is no row class or row style callback. | Proposed: add `getRowClass` and `getRowStyle` callbacks. Size: small. |
-| User-added calculated columns | Enterprise | Missing | Computed columns are defined in code with `valueGetter` or formulas. | Not planned: needs a formula editing UI. Define computed columns in code with `valueGetter` or formulas. |
-| Column menu customisation | Enterprise | Missing | `suppressMenu` hides the menu per column. There is no callback to change its items. | Proposed: add `getColumnMenuItems` to add, remove or reorder items. Size: small. |
+## Feature by feature
 
-## Rows
+Each table has Cobalt Grid first. A Paid cell names the edition where a page does. Cobalt Grid never reads Paid.
 
-| Feature | AG Grid edition | Cobalt Grid | Note | Plan |
-| --- | --- | --- | --- | --- |
-| Pagination | Community | Partial | Page size selector and first, previous, next and last buttons. Client-side only. Custom pagination components are not supported. | Not planned: custom pager components are not worth the API. The built-in pager and `localeText` cover most needs. Server paging is the block loader. |
-| Pinned top and bottom rows | Community | Supported | `pinnedTopRows`, `pinnedBottomRows`. They ignore sort, filter and paging. | - |
-| Pin a row from the context menu | Enterprise | Missing | Pass pinned rows as props. | Not planned: pass `pinnedTopRows` from your own state and add a menu entry with `contextMenuItems`. |
-| Row dragging | Community (inferred) | Partial | One row per drag, by a handle column, and it reorders the stored order. The visible order does not change while a sort is on. No multi-row drag, drag between grids or external drop zones. | Proposed: multi-row drag and a managed order that works while a sort is on. Size: medium. |
-| Row spanning | Community (inferred) | Supported | `rowSpan`, and `autoMergeColumns` for equal neighbours. AG Grid needs `CellSpanModule`. | - |
-| Variable row height by callback | Community | Partial | Fixed height, or `GridRow.height` per row. There is no callback. | Proposed: add `getRowHeight(row)`, built with 4.5. Size: small. |
-| Wrapped text and auto row height | Not confirmed | Supported | `wrapText` and `autoHeight` on a column. AG Grid has both, and does not state an edition for them. | - |
-| Full-width rows | Not checked | Missing | Detail rows span the width, but there is no full-width renderer for ordinary rows. | Proposed: a `fullWidthRow` predicate and renderer, reusing the detail row layout. Size: small. |
-| Row numbers column | Enterprise | Missing |  | Proposed: a `rowNumbers` option that adds a pinned index column. Size: small. |
-| Tooltips | Not checked | Partial | `tooltip` returns text for the native `title` attribute. No custom tooltip component and no timing options. | Proposed: custom tooltip renderer with show and hide delays. Size: small. |
+### Rendering and scale
 
-## Sorting
+| Feature | Cobalt Grid | AG Grid | MUI X | Handsontable | Syncfusion | DevExtreme | Kendo | TanStack Table | Tabulator |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Row virtualisation | Yes | Yes | Not checked | Paid | Paid | Paid | Paid, Premium | Partial, logic only | Not checked |
+| Column virtualisation | Yes | Yes | Not checked | Not checked | Paid | Not checked | Yes | Partial, logic only | Not checked |
+| Batched live row updates | Yes | Yes | Yes | Not checked | Not checked | Not checked | Not checked | Not checked | Not checked |
+| Server-side row model | Yes | Paid, Enterprise | Paid | Partial | Paid | Paid | Paid, Premium | Not checked | Not checked |
+| Server-side tree data | Yes | Paid, Enterprise | Paid | Not checked | Not checked | Not checked | Not checked | Not checked | Not checked |
+| Server-side pivot | Yes | Paid, Enterprise | Paid | Not checked | Not checked | Not checked | Not checked | Not checked | Not checked |
+| Pages by number or cursor from a server | Yes | Paid, Enterprise | Yes | Not checked | Not checked | Not checked | Not checked | Partial, logic only | Not checked |
 
-| Feature | AG Grid edition | Cobalt Grid | Note | Plan |
-| --- | --- | --- | --- | --- |
-| Single-column sort | Community | Supported | Click cycles ascending, descending, off. | - |
-| Multi-column sort | Community (inferred) | Supported | Shift, Ctrl or Cmd click. A number shows the order. | - |
-| Custom comparator | Community (inferred) | Supported | `comparator(a, b, rowA, rowB)`. | - |
-| Natural and case-insensitive text order | Community (inferred) | Partial | Natural order is built in. There is no option for accent or case handling. The fast path ignores locale rules for ASCII text. | Proposed: a sort locale and accent option per column. Size: small. |
-| Missing values first or last | Community (inferred) | Supported | `nullsPosition`. | - |
-| Custom sort cycle (`sortingOrder`) | Community (inferred) | Missing | The cycle is fixed. AG Grid has `sortingOrder`. | Proposed: a `sortingOrder` option per column. Size: small. |
-| Absolute-value sort | Community (inferred) | Missing | AG Grid sorts by absolute value with `sort: { direction, type: 'absolute' }`. | Not planned: a `comparator` does it in one line. |
-| Post-sort callback | Community (inferred) | Partial | No dedicated callback. A pipeline hook runs after the sort. AG Grid has `postSortRows`. | Not planned: a pipeline hook already runs after the sort. |
-| Sort from the keyboard | Not checked | Supported | Enter or Space on a focused header sorts it. Shift, Ctrl or Cmd adds to a multi-sort. | - |
+- Row virtualisation: Cobalt scrolls past one million rows client side. Tall grids use scroll scaling.
+- Batched live row updates: Cobalt batches thousands of updates in one pass and can flash changed cells.
+- Server-side row model, Handsontable: Partial. Async cells only.
+- Server-side row model: Cobalt edits need a data source that takes them. Rows and groups load in cached blocks.
+- Server-side pivot: Cobalt sends sum, avg, min, max and count over the sync wire.
 
-## Filtering
+### Editing
 
-| Feature | AG Grid edition | Cobalt Grid | Note | Plan |
-| --- | --- | --- | --- | --- |
-| Text, number and date column filters | Community | Partial | Seventeen operators. The built-in UI sets one condition per column. Two conditions joined by AND or OR need the engine. AG Grid allows two in the UI by default. | Proposed: filter menu UI for two conditions joined by AND or OR. Size: medium. |
-| Set filter | Enterprise | Partial | Value list with search and select all. It reads at most 5,000 distinct values and shows 400. No tree list. In server-side mode it lists only `options`. | Proposed: `getFilterValues` callback so the server-side set filter lists real distinct values. Size: medium. |
-| Multi filter | Enterprise | Missing |  | Not planned: one filter kind per column is enough. The compound filter joins conditions. |
-| Floating filters | Not confirmed | Supported | One input per column with a short syntax such as `>100` and `10..20`. | - |
-| Quick filter | Not confirmed | Supported | Every word must match some column. Hidden columns are searched. Formatted text is not. | - |
-| Advanced filter and filter builder | Enterprise | Partial | The engine takes nested AND and OR groups through `setCompoundFilter`. There is no builder and no type-ahead input. Server-side requests do not carry it. | Proposed: builder UI over `setCompoundFilter`, with server-side requests carrying it. Size: large. |
-| External filter | Community (inferred) | Partial | No dedicated option. A pipeline hook can drop rows. AG Grid uses `isExternalFilterPresent` and `doesExternalFilterPass`. | Proposed: add `isExternalFilterPresent` and `doesExternalFilterPass`. Size: small. |
-| Custom filter components | Not confirmed | Missing | The filter UI is built in. `filterType` picks its kind. | Proposed: `filterComponent` for React columns. Size: medium. |
-| Filters tool panel | Enterprise | Missing | See [Chrome](#chrome-menus-panels-and-status-bar). | Proposed: a filters panel inside the side bar. Size: small. |
-| Get and set the filter model | Not checked | Supported | `engine.setFilters`, `setColumnFilter` and `state.filters`. | - |
+| Feature | Cobalt Grid | AG Grid | MUI X | Handsontable | Syncfusion | DevExtreme | Kendo | TanStack Table | Tabulator |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Inline cell editing with typed editors | Yes | Yes | Yes | Paid | Paid | Paid | Partial | Not checked | Yes |
+| Whole-row editing | Yes | Yes | Yes | Not checked | Not checked | Paid | Paid, Premium | Not checked | Not checked |
+| Undo and redo | Yes | Yes | Paid | Paid | Not checked | Not checked | Not checked | Not checked | Not checked |
+| Validation that refuses bad values | Yes | Yes | Yes | Not checked | Not checked | Not checked | Not checked | Not checked | Not checked |
+| Fill handle | Yes | Paid, Enterprise | Not checked | Paid | Paid | Not checked | Not checked | Not checked | Not checked |
+| Range selection | Yes | Paid, Enterprise | Paid, Premium | Paid | Paid | Not checked | Not checked | Not checked | Not checked |
+| Copy and paste of ranges | Yes | Paid, Enterprise | Not checked | Paid | Paid | Not checked | Paid, Premium | Not checked | Yes |
 
-## Editing
+- Inline cell editing with typed editors, Kendo: Partial. In-cell is free, inline and custom editors are Premium.
+- Undo and redo: Cobalt undoes edits and rows added, removed or moved.
+- Validation that refuses bad values: Cobalt marks invalid cells. Refusing them is an option, not the default.
+- Fill handle, Syncfusion: Paid. Newer React grid only.
+- Fill handle: The element draws it only on cells that can be edited.
+- Range selection: Cobalt has multiple ranges.
+- Copy and paste of ranges: Cobalt round-trips with Excel and Google Sheets.
 
-| Feature | AG Grid edition | Cobalt Grid | Note | Plan |
-| --- | --- | --- | --- | --- |
-| Cell editing | Community (inferred) | Supported | F2, Enter, typing or double-click. | - |
-| Built-in cell editors | Not confirmed | Partial | Text, number, date and select, and click-to-toggle for booleans. No large-text or rich select editor. | Proposed: a large-text editor and a searchable select editor. Size: small. |
-| Custom cell editors | Not confirmed | Supported | React only. `cellEditor(params)` calls `commit` or `cancel`. | - |
-| Conditional editing | Not confirmed | Supported | `editable` can be a function of the row. | - |
-| Full-row editing | Not confirmed | Missing | Editing is per cell. AG Grid has full-row editing and its events. | Proposed: edit a whole row, commit or cancel it as one step. Size: medium. |
-| Batch editing | Not confirmed | Missing | Each edit commits at once. AG Grid has a batch editing mode. | Proposed: hold edits until a commit call, with one undo step. Shares code with full-row editing. Size: medium. |
-| Validation | Not confirmed | Partial | Validators flag a cell with an error or warning after the edit. The invalid value is still saved. | Proposed: an option to refuse invalid values instead of saving them. Size: small. |
-| Undo and redo | Not confirmed | Supported | Edits, paste, fill, clear, and rows added, removed or moved. 100 steps by default. Streaming transactions are left out on purpose. | - |
-| Editing events | Community (inferred) | Partial | `onCellValueChanged` only. There are no events for editing started or stopped. AG Grid has seven editing events. | Proposed: `onCellEditingStarted` and `onCellEditingStopped`. Size: small. |
-| Read-only edit mode | Not checked | Missing | Edits always write into the grid's own copy of the rows. | Proposed: `onCellEditRequest` with an option that skips the local write. Size: small. |
-| Fill handle | Enterprise | Supported | Drag, or Ctrl + D. Continues numbers, dates, month and weekday names, text with a trailing number and formulas. | - |
-| Delete a range, copy range down, bulk edit | Enterprise | Partial | Delete, Backspace and Ctrl + D work. There is no Ctrl + Enter bulk edit. | Proposed: Ctrl + Enter writes the typed value to the whole range. Size: small. |
+### Filtering
 
-## Selection and clipboard
+| Feature | Cobalt Grid | AG Grid | MUI X | Handsontable | Syncfusion | DevExtreme | Kendo | TanStack Table | Tabulator |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Column filters for text, numbers and dates | Yes | Yes | Yes | Paid | Paid | Paid | Paid | Partial, logic only | Not checked |
+| Several conditions per column, AND or OR | Yes | Yes | Paid, Pro | Not checked | Not checked | Not checked | Not checked | Not checked | Not checked |
+| Set filter, a checkbox list of values | Yes | Paid, Enterprise | Not checked | Not checked | Paid | Paid | Not checked | Not checked | Not checked |
+| Filter builder with nested groups | Yes | Paid, Enterprise | Not checked | Not checked | Paid | Not checked | Not checked | Not checked | Not checked |
+| Your own filter components | Yes | Yes | Yes | Not checked | Not checked | Not checked | Not checked | Partial, logic only | Yes |
+| Find with next and previous | Yes | Paid, Enterprise | Not checked | Not checked | Not checked | Not checked | Not checked | Not checked | Not checked |
 
-| Feature | AG Grid edition | Cobalt Grid | Note | Plan |
-| --- | --- | --- | --- | --- |
-| Multi-row selection with checkboxes | Community (inferred) | Supported | Header checkbox selects every page. Shift extends a range. | - |
-| Single-row selection mode | Not confirmed | Missing | `enableRowSelection` is always multi-select checkboxes. The AG Grid single-row page returned an error, so its edition is unchecked. | Proposed: `selectionMode` of `single` or `multiple`. Size: small. |
-| Select a row by clicking it | Not confirmed | Missing | A click selects a cell. Use the checkbox or Space. | Proposed: `selectOnClick` option, built with single-row mode. Size: small. |
-| Row selectable callback | Not checked | Missing |  | Proposed: add `isRowSelectable(row)`. Size: small. |
-| Group row selection that selects children | Not confirmed | Missing | Group and detail rows are not selectable. | Not planned: children can be filtered or collapsed, so the meaning is unclear. Select by row id from your own code. |
-| Cell range selection | Enterprise | Supported | Drag, Shift and Ctrl click, multiple ranges, and keyboard extension. | - |
-| Column selection from the header | Enterprise | Missing |  | Not planned: rare in practice. Range selection covers it. |
-| Auto-scroll while dragging a range | Not checked | Missing | Scroll first, then Shift + click. | Proposed: scroll the body when the pointer nears an edge during a range drag. Size: small. |
-| Copy and paste ranges | Enterprise | Supported | Tab-separated text and an HTML table. Round-trips with Excel and Google Sheets. Values are coerced by column type. | - |
-| Cut | Enterprise | Supported | One undo step. | - |
-| Copy with headers | Enterprise | Supported | Through the context menu. | - |
-| Copy selected rows | Enterprise | Missing | Copy is the current range only. | Proposed: a copy action for the selected rows, not only the range. Size: small. |
-| Clipboard processing callbacks | Enterprise | Missing | There are no hooks to change values on copy or paste. | Proposed: `processCellForClipboard` and `processCellFromClipboard`. Size: small. |
-| Paste past the last row | Enterprise | Missing | The matrix is cut off. The grid does not add rows. | Proposed: an `onPasteOverflow` callback so the app can add rows. Size: small. |
-| Paste from HTML | Not checked | Missing | Only the text format is read. | Not planned: Excel and Sheets also put tab-separated text on the clipboard. Reading HTML adds a sanitising burden. |
+- Column filters for text, numbers and dates: Cobalt has seventeen operators and floating filters.
+- Set filter, a checkbox list of values: Cobalt reads at most 5,000 distinct values and shows 400.
 
-## Grouping, aggregation, pivot, tree and master-detail
+### Sorting
 
-| Feature | AG Grid edition | Cobalt Grid | Note | Plan |
-| --- | --- | --- | --- | --- |
-| Row grouping | Enterprise | Partial | Multi-level groups with counts and aggregates. No group footers, no grand total row, no group display types, and client-side only. | Proposed: group footers and a grand total row. Group display types are not planned. Size: medium. |
-| Row group panel | Enterprise | Supported | `showGroupPanel`, or "Group by" in the column menu. | - |
-| Expand all and collapse all | Enterprise | Partial | Set `defaultExpanded` or `expandedGroups` through `setGrouping`. There is no one-call expand all. | Proposed: `expandAll` and `collapseAll` on the grouping and tree API. Size: small. |
-| Aggregation functions | Enterprise | Supported | `sum`, `avg`, `min`, `max`, `count`, `first`, `last`, `distinctCount`, `median`, `stdDev`, `variance`, `range` and `uniqueValues`. | - |
-| Custom aggregation functions | Enterprise | Supported | `CustomAggregationFn`, per column. | - |
-| Pivot mode | Enterprise | Partial | `setPivot` builds pivot columns, row totals and a grand total. There is no pivot toggle or panel, no drag to pivot or value zones, and the output is read-only. | Proposed: pivot toggle and value and column zones in the side bar. Size: large. |
-| Tree data | Enterprise | Supported | Paths or parent ids. Parent rows can show aggregates of their descendants, and those cells are read-only. A path prefix with no row becomes a group row. | - |
-| Master-detail | Enterprise | Partial | A chevron opens a detail panel. The grid draws what `renderDetailRow` returns, and a nested `CobaltGrid` works. `masterDetail` is read once and cannot change after mount. The panel has one fixed height. | Proposed: allow `masterDetail` to change after mount and give each detail row its own height. Size: small. |
-| Group, tree and pivot in the server-side model | Enterprise | Partial | Grouping only. See [Rendering and scale](#rendering-and-scale). | Tree and pivot are not planned, see above. |
+| Feature | Cobalt Grid | AG Grid | MUI X | Handsontable | Syncfusion | DevExtreme | Kendo | TanStack Table | Tabulator |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Multi-column sort | Yes | Yes | Not checked | Paid | Paid | Paid | Paid, Premium | Partial, logic only | Yes |
+| Your own sort cycle and start direction | Yes | Yes | Yes | Not checked | Not checked | Not checked | Not checked | Partial, logic only | Yes |
 
-## Import and export
+- Multi-column sort, AG Grid: Community, one AG page lists it as Enterprise.
 
-| Feature | AG Grid edition | Cobalt Grid | Note | Plan |
-| --- | --- | --- | --- | --- |
-| CSV export through the API | Community | Supported | Raw or formatted values, custom delimiter, optional BOM and formula-injection guard. Also TSV, JSON, Markdown and HTML. | - |
-| CSV export from the context menu | Enterprise | Supported | Under the export menu and the cell menu. | - |
-| Excel export | Enterprise | Partial | Typed cells, number formats, styled and frozen header, autofilter, formulas, several sheets and outline levels. No cell colours or fonts from `cellStyle`. None of images, merged cells, hyperlinks, Excel tables, notes, page setup or protection appear in the writer. | Proposed: write `cellStyle` colours, fonts and borders as XLSX styles. Images and Excel tables are not planned. Size: medium. |
-| PDF export | Enterprise | Yes | Text beyond Western European needs a font from you. Capped at 10,000 rows by default. Margins, orientation, colours, images, a cover page and right-to-left text are options. | Built in 1.7.0. |
-| Export only selected or chosen columns | Community | Partial | Core functions take any rows and columns. The grid menu exports every processed row and the visible columns. | Proposed: export options for selected rows and column keys in the menu and toolbar. Size: small. |
-| Export hooks for cell values and extra content | Community | Missing | There are no callbacks to prepend, append or rewrite exported content. | Proposed: `processCell`, `prependContent` and `appendContent` export callbacks. Size: small. |
-| Import XLSX and CSV | Not checked | Supported | AG Grid has no importer that I found. This is extra, not a gap. | - |
+### Grouping and pivot
 
-## Charts and sparklines
+| Feature | Cobalt Grid | AG Grid | MUI X | Handsontable | Syncfusion | DevExtreme | Kendo | TanStack Table | Tabulator |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Row grouping | Yes | Paid, Enterprise | Paid, Premium | Not checked | Paid | Paid | Paid, Premium | Partial, logic only | Yes |
+| Aggregation and totals | Yes | Paid, Enterprise | Paid, Premium | Paid | Paid | Paid | Paid, Premium | Partial, logic only | Yes |
+| Pivot | Yes | Paid, Enterprise | Paid, Premium | Not checked | Partial | Partial | Not checked | Not checked | Not checked |
+| Tree data | Yes | Paid, Enterprise | Paid, Pro | Paid | Partial | Partial | Not checked | Partial, logic only | Yes |
+| Master-detail rows | Yes | Paid, Enterprise | Paid, Pro | Not checked | Paid | Paid | Paid, Premium | Not checked | Not checked |
+| Side bar with tool panels | Yes | Paid, Enterprise | Paid | Not checked | Not checked | Not checked | Not checked | Not checked | Not checked |
 
-| Feature | AG Grid edition | Cobalt Grid | Note | Plan |
-| --- | --- | --- | --- | --- |
-| Integrated charts from a selection | Enterprise | Partial | One label column against one or more value columns, with up to 8 series. Five types: bar, line, area, pie and scatter. Pie uses the first series. | 4.9. More chart types are not planned. |
-| Application-created charts, chart toolbar and tool panels | Enterprise | Missing | `IntegratedChart` is a drawer you can render. It has no tool panels and no customisation. | Not planned: chart authoring is a product of its own. Feed the grid data to a charting library. |
-| Pivot and time-series charts, save and restore, image export | Enterprise | Missing |  | Not planned: same reason as above. |
-| Sparklines | Enterprise | Supported | Line, area, bar and win-loss. AG Grid's page lists line, area, bar and column. | - |
+- Pivot, Syncfusion: Partial. Separate product.
+- Pivot, DevExtreme: Partial. Separate PivotGrid component.
+- Pivot: Cobalt pivots in the grid, with totals, subtotals and a heat map.
+- Tree data, Syncfusion: Partial. Newer React grid, and a separate Tree Grid.
+- Tree data, DevExtreme: Partial. Separate TreeList component.
+- Master-detail rows: The element draws the panel through renderDetailRow. Detail grids are React only.
+- Side bar with tool panels: Cobalt has columns, filters and pivot panels, and none in the element.
 
-## Chrome: menus, panels and status bar
+### Export and import
 
-| Feature | AG Grid edition | Cobalt Grid | Note | Plan |
-| --- | --- | --- | --- | --- |
-| Column menu | Enterprise | Partial | Sort, pin, autosize, group by, hide, and filter and column tabs. No item customisation. It opens from the keyboard. | Proposed: same item as column menu customisation. Size: small. |
-| Context menu | Enterprise | Partial | Copy, copy with headers, cut, paste, clear, chart and exports. `contextMenuItems` gets the built-in entries and returns the whole list, so it can also remove and replace them. The Menu key and Shift + F10 open it. | Done: `contextMenuItems(params, defaults)`. |
-| Side bar and tool panels | Enterprise | Missing | The toolbar has a columns panel. There are no panels for grouping, pivot, values or filters, and no custom panels. | Proposed: a side bar with columns, filters and grouping panels, and custom panels. Size: large. |
-| Status bar | Enterprise | Partial | Row counts, selection statistics and paging. The content is fixed. | Proposed: `statusPanels` option with custom content. Size: small. |
-| Find | Enterprise | Missing | Quick search filters rows. It does not highlight matches or step between them. | Proposed: highlight matches of quick search and step between them. Size: medium. |
-| Toolbar | Not checked | Supported | Search, undo and redo, chart, columns and export. `toolbarExtras` adds controls. | - |
+| Feature | Cobalt Grid | AG Grid | MUI X | Handsontable | Syncfusion | DevExtreme | Kendo | TanStack Table | Tabulator |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| CSV export | Yes | Yes | Yes | Paid | Paid | Paid | Yes | Not checked | Not checked |
+| Excel export | Yes | Paid, Enterprise | Paid, Premium | Paid | Paid | Paid | Paid, Premium | Not checked | Not checked |
+| Excel styles, merged cells, links and pictures | Yes | Paid, Enterprise | Paid | Not checked | Not checked | Not checked | Not checked | Not checked | Not checked |
+| PDF export | Yes | Paid, Enterprise | Not checked | Not checked | Paid | Paid | Paid, Premium | Not checked | Not checked |
+| Import of CSV and XLSX files | Yes | Not checked | Not checked | Paid | Not checked | Not checked | Not checked | Not checked | Not checked |
+| Print from the browser | Yes | Yes | Yes | Not checked | Not checked | Not checked | Not checked | Not checked | Yes |
 
-## Accessibility, keyboard and locale
+- Excel export, Handsontable: Paid. Needs the XLSX add-on.
+- PDF export, Cobalt Grid: Needs your TrueType font beyond Western European.
+- PDF export: Cobalt shapes Arabic and Hebrew. It does not shape Devanagari or Thai.
+- Import of CSV and XLSX files: Cobalt also reads .xls and .xlsb with a reader you supply.
 
-| Feature | AG Grid edition | Cobalt Grid | Note | Plan |
-| --- | --- | --- | --- | --- |
-| ARIA grid roles and live announcements | Community | Partial | Roles, `aria-sort`, `aria-activedescendant` and sort and filter announcements. Edits, selection and validation are not announced. No conformance report is published. | Proposed: announce edits, selection and validation. 2.2 covers the manual screen reader pass. Size: small. |
-| Cell keyboard navigation | Community | Supported | Arrows, Home, End, Page Up and Down, Tab, F2, Enter and type to edit. | - |
-| Header keyboard navigation | Community | Supported | Headers take focus. Sort, resize, reorder and the column menu work from the keyboard. See [Keyboard and mouse](KEYBOARD.md#header-navigation). | - |
-| Right-to-left layout | Community (inferred) | Supported | `dir="rtl"` or `dir="auto"`, in the React component. AG Grid has `enableRtl`. | - |
-| Text translation | Not checked | Partial | `localeText` replaces most strings. Fifteen language packs ship as entry points, unchecked by native speakers. The toolbar and formula `aria-label` values and the chart and view components are fixed English. | Proposed: route the remaining fixed English strings through `localeText`. Size: small. |
-| Locale-aware number and date formats | Not checked | Supported | `locale` and `currency` on the grid or a column. The status bar and charts still follow the browser. | - |
-| Reduced motion and forced colours | Not checked | Supported | Handled in the stylesheet. | - |
+### Formulas, charts and sheets
 
-## Theming and frameworks
+| Feature | Cobalt Grid | AG Grid | MUI X | Handsontable | Syncfusion | DevExtreme | Kendo | TanStack Table | Tabulator |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Formula engine | Yes, 206 functions | Paid, Enterprise | Paid | Paid | Paid | Not checked | Not checked | Not checked | Not checked |
+| Formula suggestions and coloured references | Yes | Paid, Enterprise | Paid | Not checked | Not checked | Not checked | Not checked | Not checked | Not checked |
+| Cell notes | Yes | Paid, Enterprise | Not checked | Not checked | Not checked | Not checked | Not checked | Not checked | Not checked |
+| Charts from a selection | Yes | Paid | Paid | Not checked | Partial | Not checked | Paid, Premium | Not checked | Not checked |
+| Sparklines in cells | Yes | Paid, Enterprise | Not checked | Not checked | Partial | Not checked | Not checked | Not checked | Not checked |
 
-| Feature | AG Grid edition | Cobalt Grid | Note | Plan |
-| --- | --- | --- | --- | --- |
-| Themes and CSS styling | Community | Supported | Seven themes, `--cg-*` variables, an automatic light and dark pair, and a theme builder in the demo site. | - |
-| React | Community | Supported | React 18 and 19. | - |
-| Angular, Vue and plain JavaScript | Community | Partial | Through `<cobalt-grid>`, which is virtualised and has the column menu, filters, pinning, paging, range selection and keyboard navigation. It has undo, paste, row selection, a context menu and cell renderers, but lacks charts and more. See [Not in the element](API.md#not-in-the-element). Vue has a typed package. Angular has a guide. | 4.24 |
-| Server-side rendering | Not checked | Supported | Tested with `renderToString`, hydration and a Next.js build. See [Server rendering](SSR.md). | - |
+- Formula engine, Handsontable: Paid. HyperFormula, about 400 functions, licensed separately.
+- Formula engine, Syncfusion: Paid. Function count not stated.
+- Formula engine: Cobalt formulas follow their records through sorting, filtering and paging.
+- Formula suggestions and coloured references: React only. The element has no formula help.
+- Cell notes: React only.
+- Charts from a selection, AG Grid: Paid. Enterprise Bundle.
+- Charts from a selection, Syncfusion: Partial. Charts from grid data.
+- Charts from a selection: Cobalt charts are React only.
+- Sparklines in cells, Syncfusion: Partial. Pivot Table only.
 
-## Totals
+### Live data and sync
 
-Counts are of the rows above.
+| Feature | Cobalt Grid | AG Grid | MUI X | Handsontable | Syncfusion | DevExtreme | Kendo | TanStack Table | Tabulator |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Live updates pushed to every browser | Yes | Not checked | Not checked | Not checked | Partial | Not checked | Partial | Not checked | Not checked |
 
-| Mark | Rows |
-| --- | ---: |
-| Supported | 55 |
-| Partial | 37 |
-| Missing | 35 |
+- Live updates pushed to every browser, Cobalt Grid: New, not yet confirmed in production use.
+- Live updates pushed to every browser, Syncfusion: Partial. WebSocket or SignalR.
+- Live updates pushed to every browser, Kendo: Partial. Streaming and remote sources.
+- Live updates pushed to every browser: Cobalt has a written wire protocol, a client, and Node and PHP reference servers.
 
-A row counts for one, whatever its size. The totals are a rough guide, not a score.
+### Theming and menus
 
-## Largest gaps
+| Feature | Cobalt Grid | AG Grid | MUI X | Handsontable | Syncfusion | DevExtreme | Kendo | TanStack Table | Tabulator |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Themes and CSS variables | Yes, seven themes | Yes | Not checked | Paid | Partial | Partial | Partial | Partial | Not checked |
+| Light and dark pair | Yes | Not checked | Not checked | Paid | Paid | Paid | Not checked | Not checked | Not checked |
+| Strict content security policy | Yes | Yes | Yes | Not checked | Not checked | Not checked | Not checked | Not checked | Not checked |
+| Context and column menus | Yes | Paid, Enterprise | Not checked | Paid | Paid | Paid | Paid, Premium | Not checked | Not checked |
+| Column pinning | Yes | Yes | Not checked | Paid | Paid | Paid | Paid, Premium | Partial, logic only | Not checked |
 
-1. No side bar or tool panels. Grouping, pivoting, values and filters are set in code or through the header.
-2. The server-side row model is read-only. It has lazy server-side groups, but no pivot, tree data, edits or unknown total.
-3. No nested column groups.
-4. No group footers or grand total row.
-5. Charts have five types and no tool panels.
-6. Excel export is plain. No cell styles, images, merged cells or hyperlinks.
-7. No filter builder, multi filter or custom filter components. The UI sets one condition per column.
-8. The custom element lacks features the React component has, so Vue and Angular users get less.
-9. No full-row or batch editing, and no value parser.
+- Themes and CSS variables, Handsontable: Paid. CSS variables and a Theme Builder.
+- Themes and CSS variables, Syncfusion: Partial. Themes and Theme Studio, CSS variables not stated.
+- Themes and CSS variables, DevExtreme: Partial. Predefined themes, a ThemeBuilder, no CSS variables stated.
+- Themes and CSS variables, Kendo: Partial. Basic theming is free.
+- Themes and CSS variables, TanStack Table: Partial. You supply the CSS.
+
+### Accessibility and locale
+
+| Feature | Cobalt Grid | AG Grid | MUI X | Handsontable | Syncfusion | DevExtreme | Kendo | TanStack Table | Tabulator |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Published accessibility statement | Partial | Yes | Partial | Paid | Paid | Paid | Yes | Not checked | Not checked |
+| Changeable keyboard shortcuts | Yes | Yes | Yes | Not checked | Not checked | Not checked | Not checked | Not checked | Yes |
+| Right-to-left layout | Yes | Yes | Not checked | Paid | Paid | Paid | Yes | Not checked | Not checked |
+| Touch and pen support | Yes | Yes | Yes | Not checked | Not checked | Not checked | Not checked | Not checked | Not checked |
+| Languages shipped | Partial | Yes | Yes | Yes | Yes | Not checked | Yes | Not checked | Yes |
+
+- Published accessibility statement, Cobalt Grid: Partial. Axe scans on 14 demos, no audit and no screen reader pass.
+- Published accessibility statement, AG Grid: VPAT and WCAG 2.2 AA report.
+- Published accessibility statement, MUI X: Partial. Aims at WCAG 2.2 AA, no report.
+- Published accessibility statement, Handsontable: Paid. Targets WCAG 2.2 A and AA.
+- Published accessibility statement, Syncfusion: Paid. WCAG 2.2 claimed.
+- Published accessibility statement, DevExtreme: Paid. Aims at WCAG, ARIA and Section 508.
+- Published accessibility statement, Kendo: Accessibility listed as free.
+- Published accessibility statement: Read the Accessibility page for what is and is not checked.
+- Languages shipped, Cobalt Grid: Partial. 15, machine translated and not reviewed.
+- Languages shipped, AG Grid: 20 to 50 in the survey.
+- Languages shipped, MUI X: 20 to 50 in the survey.
+- Languages shipped, Handsontable: 22 dictionaries.
+- Languages shipped, Tabulator: 20 to 50 in the survey.
+
+### Frameworks
+
+| Feature | Cobalt Grid | AG Grid | MUI X | Handsontable | Syncfusion | DevExtreme | Kendo | TanStack Table | Tabulator |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| React | Yes | Yes | Yes | Yes | Yes | Yes | Yes | Yes | Yes |
+| Angular | Partial | Yes | No, React only | Yes | Yes | Yes | Not checked | Yes | Yes |
+| Vue | Partial | Yes | No, React only | Yes | Yes | Yes | Not checked | Yes | Yes |
+| Svelte | Partial | Partial | No, React only | No | No | No | Not checked | Yes | Not checked |
+| Solid | Partial | Partial | No, React only | No | No | No | Not checked | Yes | Not checked |
+| Plain JavaScript or a custom element | Partial | Yes | No, React only | Yes | Yes | Yes, jQuery | Partial | Yes | Yes |
+
+- React: Yes here means supported, whatever the licence.
+- Angular, Cobalt Grid: Partial. Through the element.
+- Vue, Cobalt Grid: Partial. A typed wrapper over the element.
+- Svelte, Cobalt Grid: Partial. Through the element.
+- Svelte, AG Grid: Partial. Community integration.
+- Svelte, Handsontable: No. Not in the official list.
+- Svelte, Syncfusion: No. Not in the official list.
+- Svelte, DevExtreme: No. Not in the official list.
+- Solid, Cobalt Grid: Partial. Through the element.
+- Solid, AG Grid: Partial. Community integration.
+- Solid, Handsontable: No. Not in the official list.
+- Solid, Syncfusion: No. Not in the official list.
+- Solid, DevExtreme: No. Not in the official list.
+- Plain JavaScript or a custom element, Cobalt Grid: Partial. The element has fewer features.
+- Plain JavaScript or a custom element, Kendo: Partial. A separate jQuery product.
+- Plain JavaScript or a custom element, TanStack Table: Framework-agnostic core.
+- Plain JavaScript or a custom element: Cobalt Preact and Lit wrappers also sit on the element.
+
+### AI
+
+| Feature | Cobalt Grid | AG Grid | MUI X | Handsontable | Syncfusion | DevExtreme | Kendo | TanStack Table | Tabulator |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| MCP server for coding assistants | Yes | Yes | Not checked | Not checked | Partial | Not checked | Not checked | Not checked | Not checked |
+| Chat or prompt panel with your model | Yes, React only | Paid, Enterprise | Paid, Premium | Not checked | Paid | Paid | Paid, Premium | Not checked | Not checked |
+| Filters written in plain language | Partial | Not checked | Paid | Not checked | Paid | Not checked | Not checked | Not checked | Not checked |
+
+- MCP server for coding assistants, Syncfusion: Partial. WebMCP support in Volume 3.
+- Chat or prompt panel with your model: Cobalt edits from an assistant go through a proposal and approval step.
+- Filters written in plain language, Cobalt Grid: Partial. A built-in English parser.
+
+## Other grids in the survey
+
+The survey of 11 December 2026 also read these grids. The count is how many of the 321 items each one had. It measures how much of the list a grid covers, not quality. Licence and frameworks were not checked for most of them.
+
+| Grid | Version read | Items it had of 321 | Licence |
+| --- | --- | ---: | --- |
+| Ext JS | 7.8 to 8.0 | 83 | Paid as a whole, per the survey |
+| RevoGrid | 4.34.0, and Pro | 69 | Core is MIT and Pro is paid, per its pricing page read on 10 December 2026. Check the page for prices. |
+| LyteNyte | Core and Pro 2.2 | 68 | Core and Pro editions. Not checked beyond that. |
+| Mantine React Table | 2.0.0-beta.9 | 45 | Not checked |
+| Simple Table | 4.3.4 | 39 | Not checked |
+| Glide Data Grid | 6.0.4-alpha25 | 39 | Not checked |
+| SVAR React DataGrid | 2.7.9 | 37 | Not checked |
+| react-data-grid | 7.0.0-beta.64 | 20 | Not checked |
+
+## Where Cobalt Grid is weaker
+
+1. It is new. Version 2.0.0 reached npm in December 2026. Version 2.0 is in active use in a production system, but nobody has run it for years at scale, so expect edge cases. Live data and workbooks are not yet confirmed in production use.
+2. It has one maintainer and no support contract. Issues go to GitHub.
+3. The first load is large next to the small cores of TanStack Table and Tabulator. A page that uses `<CobaltGrid />` downloads 419 kB, or 152 kB gzipped. The custom element is 244 kB, or 88 kB gzipped. Formulas, export, menus and charts load when first used.
+4. The custom element has fewer features than the React component. It has no charts, no formula help, no cell notes, no manual merging and no side bar. The full list is [Not in the element](API.md#not-in-the-element). The Vue, Angular, Svelte, Solid, Preact and Lit packages sit on the element.
+5. The 15 language packs are machine translations. No native speaker has checked them.
+6. Accessibility is checked by tools only. axe-core scans 14 demos and finds no violations of the rules it knows. Nobody has used the grid with a screen reader, and no conformance report exists. AG Grid publishes one for each release. See [Accessibility](ACCESSIBILITY.md).
+7. The server-side row model is read-only until your data source takes edits. It pages by number or cursor only when the source asks for it.
+8. A formula that names another sheet counts rows in that sheet's stored order. `INDIRECT` reads A1 text only. There are no R1C1 references.
+9. PDF export needs a TrueType font from you for text beyond Western European. It does not shape Devanagari or Thai.
+10. A few actions are pointer only: dragging to group, dragging rows, dragging the fill handle and double-clicking to autosize. Each has a menu or API route instead.
+11. About 7,000 unit tests and 876 Playwright tests pass. That shows the code does what the tests say. It does not replace years of use.
+
+## When to pick something else
+
+- You need a vendor to call, a service agreement or a record of years in production. Choose AG Grid, DevExtreme, Syncfusion, Kendo or Handsontable, which have companies behind them.
+- You want a small core and your own markup and styles. TanStack Table is built for that.
+- You are on Angular or Vue and need every feature. AG Grid, Syncfusion and DevExtreme ship full components for them. Cobalt Grid's packages there sit on the element.
+- You need a published accessibility report. AG Grid has one. Cobalt Grid does not.
+- You want the full HyperFormula function set. Handsontable has it under a paid licence. Cobalt Grid has 206 functions, MIT.
+- You are on Blazor. Syncfusion lists it. Cobalt Grid does not support it.
+
+Cobalt Grid suits you when you want grouping, pivot, range selection, Excel export or formulas without a per-developer licence, and you can accept a new grid. The live demos and the benchmark on the website let you test it on your own data.

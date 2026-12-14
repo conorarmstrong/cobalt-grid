@@ -989,7 +989,8 @@ describe('dates, exports, locale and hostile input', () => {
     const data = [
       { id: 1, g: 'a', d: D(4) },
       { id: 2, g: 'a', d: D(6) },
-      { id: 3, g: 'a', d: D(5, 9) },
+      // 09:17, so no time zone sees it as UTC midnight, which exports as a date only
+      { id: 3, g: 'a', d: new Date(2026, 6, 5, 9, 17) },
       { id: 4, g: 'a', d: D(5, 17) },
     ];
     const engine = (columns = cols) => {
@@ -1062,8 +1063,8 @@ describe('dates, exports, locale and hostile input', () => {
       const rows = [{ id: 1, data: data[2] }];
       expect(exportToCSV(rows, [cols[0]])).toBe('D\r\n2026-07-05');
       const plain: ColumnDef[] = [{ key: 'd', title: 'D' }];
-      expect(exportToCSV(rows, plain)).toBe('D\r\n2026-07-05 09:00:00');
-      expect(exportToMarkdown(rows, plain)).toContain('2026-07-05 09:00:00');
+      expect(exportToCSV(rows, plain)).toBe('D\r\n2026-07-05 09:17:00');
+      expect(exportToMarkdown(rows, plain)).toContain('2026-07-05 09:17:00');
     });
 
     it('does not turn an impossible date into another day', () => {

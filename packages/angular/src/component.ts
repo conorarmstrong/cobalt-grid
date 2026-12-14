@@ -28,8 +28,10 @@ import type {
   ContextMenuParams,
   Data,
   EventDetails,
+  GridImportOptions,
   LocaleText,
   MenuEntry,
+  SwipeActions,
   WebComponentTheme,
 } from './events.js';
 
@@ -59,6 +61,7 @@ const OUTPUTS: ReadonlyArray<readonly [string, string]> = [
   ['cobalt-filter-change', 'cobaltFilterChange'],
   ['cobalt-rows-changed', 'cobaltRowsChanged'],
   ['cobalt-export', 'cobaltExport'],
+  ['cobalt-import', 'cobaltImport'],
   ['cobalt-zoom-change', 'cobaltZoomChange'],
   ['cobalt-paste', 'cobaltPaste'],
   ['cobalt-cells-changed', 'cobaltCellsChanged'],
@@ -81,6 +84,8 @@ const OUTPUTS: ReadonlyArray<readonly [string, string]> = [
   ['cobalt-column-renamed', 'cobaltColumnRenamed'],
   ['cobalt-columns-edited', 'cobaltColumnsEdited'],
   ['cobalt-column-drag-outside', 'cobaltColumnDragOutside'],
+  ['cobalt-refresh', 'cobaltRefresh'],
+  ['cobalt-swipe-action', 'cobaltSwipeAction'],
 ];
 
 @Component({
@@ -135,11 +140,23 @@ export class CobaltGridComponent implements AfterViewInit, OnChanges, OnDestroy 
   /** A picture to show under the pointer while a header is dragged. Text, an element, or null for the browser's. */
   @Input() columnDragImage: ((params: { column: ColumnDef<Data> }) => HTMLElement | string | null | undefined) | undefined;
   @Input({ transform: booleanAttribute }) hideHeader = false;
+  /** Turns on pull to refresh with no function: `cobaltRefresh` fires. */
+  @Input({ transform: booleanAttribute }) pullToRefresh = false;
   /** Columns, by key, whose equal neighbouring cells are merged. */
   @Input() autoMergeColumns: string[] | undefined;
   /** Replaces the context menu. It gets the cell and the default entries, and returns the whole list. */
   @Input() contextMenuItems: ((params: ContextMenuParams, defaults: MenuEntry[]) => MenuEntry[]) | undefined;
   @Input() localeText: Partial<LocaleText> | undefined;
+  /** Imports a file dropped on the grid. `true`, or the options of `importFile`. */
+  @Input() fileImport: boolean | GridImportOptions<Data> = false;
+  /** Called before an export from a button, `exportAs` or `print`. Return `false` to stop it. */
+  @Input() onBeforeExport: CobaltGridElement<Data>['onBeforeExport'];
+  /** Called after such an export is written. */
+  @Input() onAfterExport: CobaltGridElement<Data>['onAfterExport'];
+  /** Buttons a row shows when a finger or pen swipes it sideways. `left` shows after a swipe to the left, `right` after a swipe to the right. */
+  @Input() swipeActions: SwipeActions<Data> | undefined;
+  /** Called when a finger pulls the grid down at the top and lets go. The busy mark stays until the returned promise settles. */
+  @Input() onRefresh: (() => void | Promise<unknown>) | undefined;
   @Input() serverSide: ServerDataSource<Data> | undefined;
   @Input() masterDetail: Partial<MasterDetailConfig<Data>> | undefined;
   /** Angular templates for cells, by column key. A column with a template draws it in every cell. */
@@ -155,6 +172,7 @@ export class CobaltGridComponent implements AfterViewInit, OnChanges, OnDestroy 
   @Output() cobaltFilterChange = new EventEmitter<EventDetails['cobalt-filter-change']>();
   @Output() cobaltRowsChanged = new EventEmitter<EventDetails['cobalt-rows-changed']>();
   @Output() cobaltExport = new EventEmitter<EventDetails['cobalt-export']>();
+  @Output() cobaltImport = new EventEmitter<EventDetails['cobalt-import']>();
   @Output() cobaltZoomChange = new EventEmitter<EventDetails['cobalt-zoom-change']>();
   @Output() cobaltPaste = new EventEmitter<EventDetails['cobalt-paste']>();
   @Output() cobaltCellsChanged = new EventEmitter<EventDetails['cobalt-cells-changed']>();
@@ -177,6 +195,8 @@ export class CobaltGridComponent implements AfterViewInit, OnChanges, OnDestroy 
   @Output() cobaltColumnRenamed = new EventEmitter<EventDetails['cobalt-column-renamed']>();
   @Output() cobaltColumnsEdited = new EventEmitter<EventDetails['cobalt-columns-edited']>();
   @Output() cobaltColumnDragOutside = new EventEmitter<EventDetails['cobalt-column-drag-outside']>();
+  @Output() cobaltRefresh = new EventEmitter<EventDetails['cobalt-refresh']>();
+  @Output() cobaltSwipeAction = new EventEmitter<EventDetails['cobalt-swipe-action']>();
 
   @ViewChild('grid', { static: true }) private gridRef!: ElementRef<CobaltGridElement<Data>>;
 
@@ -242,6 +262,30 @@ export class CobaltGridComponent implements AfterViewInit, OnChanges, OnDestroy 
   }
   exportPDF(options?: Parameters<CobaltGridElement<Data>['exportPDF']>[0]): Promise<Uint8Array> {
     return this.need().exportPDF(options);
+  }
+  exportJSONL(options?: Parameters<CobaltGridElement<Data>['exportJSONL']>[0]): Promise<string> {
+    return this.need().exportJSONL(options);
+  }
+  exportArrow(options?: Parameters<CobaltGridElement<Data>['exportArrow']>[0]): Promise<Uint8Array> {
+    return this.need().exportArrow(options);
+  }
+  exportParquet(options?: Parameters<CobaltGridElement<Data>['exportParquet']>[0]): Promise<Uint8Array> {
+    return this.need().exportParquet(options);
+  }
+  exportXML2003(options?: Parameters<CobaltGridElement<Data>['exportXML2003']>[0]): Promise<string> {
+    return this.need().exportXML2003(options);
+  }
+  exportInBackground(options: Parameters<CobaltGridElement<Data>['exportInBackground']>[0]): ReturnType<CobaltGridElement<Data>['exportInBackground']> {
+    return this.need().exportInBackground(options);
+  }
+  exportAs(format: Parameters<CobaltGridElement<Data>['exportAs']>[0], options?: Parameters<CobaltGridElement<Data>['exportAs']>[1]): Promise<void> {
+    return this.need().exportAs(format, options);
+  }
+  print(options?: Parameters<CobaltGridElement<Data>['print']>[0]): Promise<void> {
+    return this.need().print(options);
+  }
+  importFile(file: Blob, options?: GridImportOptions<Data>): ReturnType<CobaltGridElement<Data>['importFile']> {
+    return this.need().importFile(file, options);
   }
   loadFromUrl(url: string): Promise<boolean> {
     return this.need().loadFromUrl(url);
@@ -316,6 +360,11 @@ export class CobaltGridComponent implements AfterViewInit, OnChanges, OnDestroy 
     if (changed('contextMenuItems')) el.contextMenuItems = this.contextMenuItems as never;
     if (changed('columnDragImage')) el.columnDragImage = this.columnDragImage as never;
     if (changed('localeText')) el.localeText = this.localeText;
+    if (changed('fileImport')) el.fileImport = this.fileImport;
+    if (changed('onBeforeExport')) el.onBeforeExport = this.onBeforeExport;
+    if (changed('onAfterExport')) el.onAfterExport = this.onAfterExport;
+    if (changed('swipeActions')) el.swipeActions = this.swipeActions;
+    if (changed('onRefresh')) el.onRefresh = this.onRefresh;
     if (changed('detailTemplate')) this.applyDetail(el);
   }
 

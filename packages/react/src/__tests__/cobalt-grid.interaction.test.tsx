@@ -840,14 +840,28 @@ describe('CobaltGrid editing', () => {
       expect(data(m, 1).qty).toBeNull();
     });
 
-    // BUG: CobaltGrid.tsx lines 438-440. coerceInput strips every character that is not a digit,
-    // sign, dot or exponent letter before calling Number(), so text with no digits strips to ''
-    // and Number('') is 0, which passes the NaN guard. Typing "n/a" or "abc" into a number
-    // column silently stores 0 instead of keeping the text (as the NaN branch intends).
     it('text that is not a number is kept as typed on a number column', () => {
       const m = mount();
       editCell(m, 0, 1, 'n/a');
       expect(data(m, 1).qty).toBe('n/a');
+    });
+
+    it('number edits read the same text as paste', () => {
+      const m = mount();
+      editCell(m, 0, 1, '(1,234.50)');
+      expect(data(m, 1).qty).toBe(-1234.5);
+      editCell(m, 0, 1, '\u22123');
+      expect(data(m, 1).qty).toBe(-3);
+      editCell(m, 0, 1, '\u20b9100');
+      expect(data(m, 1).qty).toBe(100);
+    });
+
+    it('non-finite number text is kept as typed', () => {
+      const m = mount();
+      for (const t of ['Infinity', '-Infinity', '1e309']) {
+        editCell(m, 0, 1, t);
+        expect(data(m, 1).qty).toBe(t);
+      }
     });
 
     it('formula text is stored with references bound to row and column keys', () => {
@@ -856,9 +870,6 @@ describe('CobaltGrid editing', () => {
       expect(data(m, 1).qty).toBe('=[2|qty]*2');
     });
 
-    // BUG: CobaltGrid.tsx line 441 divides the typed number by 100 directly, so decimal
-    // percentages pick up float noise: "1.1%" gives 0.011000000000000001. Paste goes through
-    // coercePastedValue, which rounds, so the same text yields different values by route.
     it('"1.1%" on a percent column becomes exactly 0.011', () => {
       const m = mount();
       editCell(m, 0, 2, '1.1%');
@@ -972,9 +983,7 @@ describe('CobaltGrid delete, undo and redo', () => {
     expect(onChanged.mock.calls[1][1]).toBe('undo');
   });
 
-  // BUG: useCobaltGrid.ts lines 314-318. clearRanges skips blank cells but not a boolean that is
-  // already false, so false -> false is pushed as a mutation: it shows up in the history entry,
-  // the audit trail and onCellValueChanged although nothing changed.
+  // clearRanges skips a cell that already holds the cleared value, so a false boolean is not a change.
   it('Delete does not report a no-op change for a boolean that is already false', () => {
     const onChanged = vi.fn();
     const m = mount({ onCellValueChanged: onChanged });
@@ -1446,10 +1455,7 @@ describe('CobaltGrid validation', () => {
     expect(cell(m, 0, 1).hasAttribute('aria-invalid')).toBe(false);
   });
 
-  // BUG: useCobaltGrid.ts only runs validation from runValidation(), which is called after edits,
-  // paste, fill, clear, undo and redo. Nothing validates the data the grid is mounted with, or
-  // rows supplied later through props, so pre-existing invalid cells are not marked until the
-  // user edits something.
+  // Validation runs on mount, and again when rows or columns change.
   it('marks cells that are invalid in the initial data', () => {
     const rows = makeRows();
     rows[1].qty = -1;
@@ -2115,6 +2121,17 @@ describe('percent entry', () => {
     setValue(bar, '40');
     press(bar, 'Enter');
     expect(data(m, 1).pct).toBe(0.4);
+  });
+
+  it('the formula bar keeps boolean text it cannot read', () => {
+    const m = mount({ showFormulaBar: true, rows: [{ id: 1, name: 'a', qty: 1, pct: 0.1, done: true }] });
+    clickCell(m, 0, 3);
+    const bar = q<HTMLInputElement>(m.container, '.cg-formula-input') as HTMLInputElement;
+    for (const [text, stored] of [['maybe', 'maybe'], ['2', '2'], ['on', true], ['false', false], ['Yes', true]] as const) {
+      setValue(bar, text);
+      press(bar, 'Enter');
+      expect(data(m, 1).done).toBe(stored);
+    }
   });
 
   it('copy and paste inside a percent column is exact', () => {

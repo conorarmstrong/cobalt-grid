@@ -1,5 +1,5 @@
 // Conformance checklist from docs/PROTOCOL.md, "Checklist". One test per number.
-// Only the baseline HTTP polling binding is used. Tests 84 to 92 are optional presence checks. Tests 93 to 102 are optional viewport checks. Tests 103 to 119 are optional pivot checks; 113 to 115 also need `features.pivotGrandTotal` and `features.pivotFilters`.
+// Only the baseline HTTP polling binding is used. Tests 84 to 92 are optional presence checks. Tests 93 to 102 are optional viewport checks. Tests 103 to 120 are optional pivot checks; 113 to 115 also need `features.pivotGrandTotal` and `features.pivotFilters`.
 
 import { isDeepStrictEqual } from 'node:util';
 import { TABLE, COLUMNS, COLUMN_KEYS, seedValues, range, where } from './fixture.mjs';
@@ -1273,7 +1273,7 @@ test(102, 'optional viewport: a malformed message or client id is 400 bad_reques
   if (failures.length) fail(failures.join(' | '));
 }));
 
-// Optional pivot checks, numbers 103 to 119. They need `features.pivot: true`. Test 112 runs only without it. Tests 116 to 118 need `features.pivotSubtotals` too, and 119 runs only when that is not true.
+// Optional pivot checks, numbers 103 to 120. They need `features.pivot: true`. Test 112 runs only without it. Tests 116 to 118 need `features.pivotSubtotals` too, and 119 runs only when that is not true.
 
 const SKIP_PIVOT = 'skipped, features.pivot is not true';
 const pivotOn = async (c) => (await c.info()).features.pivot === true;
@@ -1508,6 +1508,23 @@ test(119, 'optional pivot: a server without pivotSubtotals answers rowSubtotals 
   if (!(await pivotOn(c))) return SKIP_PIVOT;
   if (await pivotSubtotalsOn(c)) return 'skipped, features.pivotSubtotals is true';
   expectError(await c.block(0, 10, { pivot: pivotOf({ ...TWO_ROWS, rowSubtotals: 'top' }) }), 400, 'bad_request', 'rowSubtotals');
+});
+
+test(120, 'optional pivot: with no row or pivot columns and no row passing, there is no row and no grand total', pivotFieldsTest(async (c) => {
+  const none = { rowColumns: [], pivotColumns: [], grandTotal: true };
+  const a = await pivotOk(c, none, { extra: { filters: [{ colKey: 'qty', operator: 'gt', value: 100000 }] } });
+  eq(a.totalRows, 0, 'totalRows');
+  eq(a.pivotRows, [], 'rows');
+  eq(a.pivotGrandTotal, undefined, 'no grand total');
+  const b = await pivotOk(c, none);
+  eq(b.totalRows, 1, 'totalRows when rows pass');
+  ok(b.pivotGrandTotal && typeof b.pivotGrandTotal === 'object', `pivotGrandTotal is an object, got ${show(b.pivotGrandTotal)}`);
+}));
+
+test(121, 'text sorts by code point, so U+FFFF comes before a character above it', async (c) => {
+  await c.mutateOk([set('r001', 'name', '\u{1F600}', 'Row 001', 1), set('r002', 'name', '\uFFFF', 'Row 002', 1)]);
+  const keys = await c.keys(0, 50, { filters: [{ colKey: 'qty', operator: 'lte', value: 2 }], sortModel: [{ colKey: 'name', direction: 'asc' }] });
+  eq(keys, ['r002', 'r001'], 'U+FFFF before U+1F600');
 });
 
 // ---------- runner ----------

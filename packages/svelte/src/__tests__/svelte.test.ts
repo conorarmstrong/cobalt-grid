@@ -93,6 +93,7 @@ describe('@cobalt-grid/svelte', () => {
       'CellEdit', 'SortChange', 'RowClick', 'FilterChange', 'RowsChanged', 'Export', 'ZoomChange', 'Paste', 'CellsChanged',
       'RowSelectionChange', 'SelectionChange', 'PageChange', 'ColumnChange', 'ColumnFilterChange', 'GroupOpen', 'GroupClose',
       'CellClick', 'RowDblclick', 'Copy', 'Cut', 'Scroll', 'Load', 'LoadError', 'MenuOpen', 'MenuClose', 'ColumnRenamed', 'ColumnsEdited', 'ColumnDragOutside',
+      'CellClick', 'RowDblclick', 'Copy', 'Cut', 'Scroll', 'Load', 'LoadError', 'MenuOpen', 'MenuClose', 'Refresh', 'SwipeAction',
     ];
     const spies = Object.fromEntries(names.map((n) => ['onCobalt' + n, vi.fn()]));
     const { el } = put(CobaltGrid, { columns, rows, ...spies });
@@ -102,6 +103,16 @@ describe('@cobalt-grid/svelte', () => {
       el().dispatchEvent(new CustomEvent(event, { detail: { n } }));
       expect(spies['onCobalt' + n], n).toHaveBeenCalledWith({ n });
     }
+  });
+
+  it('passes swipeActions, onRefresh and pullToRefresh to the element', async () => {
+    const swipeActions = { left: [{ key: 'del', label: 'Delete', onAction: () => undefined }] };
+    const onRefresh = () => undefined;
+    const { el } = put(CobaltGrid, { columns, rows, swipeActions, onRefresh, pullToRefresh: true });
+    await ready();
+    expect(el().swipeActions).toBe(swipeActions);
+    expect(el().onRefresh).toBe(onRefresh);
+    expect(el().hasAttribute('pull-to-refresh')).toBe(true);
   });
 
   it('binds rows after a cell edit without resetting the grid', async () => {
@@ -150,6 +161,21 @@ describe('@cobalt-grid/svelte', () => {
       app.undo();
       app.redo();
     }).not.toThrow();
+  });
+
+  it('reaches the extra exports and the file import, and passes their props', async () => {
+    const before = vi.fn(() => false);
+    const onImport = vi.fn();
+    const { app, el } = put(CobaltGrid, { columns, rows, fileImport: { mode: 'replace' }, onBeforeExport: before, onCobaltImport: onImport });
+    await ready();
+    await vi.waitFor(() => expect((el() as unknown as { fileImport: unknown }).fileImport).toEqual({ mode: 'replace' }));
+    expect((el() as unknown as { onBeforeExport: unknown }).onBeforeExport).toBe(before);
+    expect((await app.exportJSONL({ columns: ['name'] })).trim().split('\n')).toEqual(['{"name":"Widgets"}', '{"name":"Gadgets"}']);
+    await app.exportAs('csv');
+    expect(before).toHaveBeenCalledWith(expect.objectContaining({ format: 'csv', rowCount: 2 }));
+    const result = await app.importFile(new File(['Name,Qty\nSprockets,3'], 'in.csv'));
+    expect(result.imported).toBe(1);
+    expect(onImport).toHaveBeenCalledWith(expect.objectContaining({ imported: 1 }));
   });
 
   it('draws cell and detail snippets into the element', async () => {

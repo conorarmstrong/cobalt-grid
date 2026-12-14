@@ -139,6 +139,8 @@ export const CORE_LOCALE_TEXT = {
   announceEdited: '{col} set to {value}',
   announceEmptyValue: 'empty',
   announceCellsChanged: '{n} cells changed',
+  announcePasted: 'Pasted {n} cells',
+  announceFilled: 'Filled {n} cells',
   announceUndone: 'Undone',
   announceRedone: 'Redone',
   announceSelection: '{n} cells selected, {rows} by {cols}',

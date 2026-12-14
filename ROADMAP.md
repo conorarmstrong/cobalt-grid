@@ -2,7 +2,7 @@
 
 This page lists what Cobalt Grid plans to do next, in priority order. It is a statement of intent, not a promise of dates. Each item says why it matters and how to tell when it is done.
 
-The order follows one rule: trust before features. The grid already has a wide feature set and is on npm. What it lacks is a production track record. That comes first.
+The order follows one rule: trust before features. The grid already has a wide feature set, is on npm and is in active use in a production system. What it lacks is a longer track record across more users. That comes first.
 
 Finished items are removed from this page. Item numbers are kept, so gaps in the numbering are items that are done. What was built is in [CHANGELOG.md](CHANGELOG.md).
 
@@ -17,7 +17,7 @@ To propose a change to this page, open an issue. See [CONTRIBUTING.md](CONTRIBUT
 | CI | Lint, build, size budget, typecheck, coverage, benchmarks, package checks, and consumer smoke tests for Vite and Next.js. A release workflow runs on each tag. It builds and tests, and publishes to npm with provenance. |
 | Packages | Thirteen, ESM only: core, dom, react, web-components, vue, svelte, solid, preact, lit, angular, sync, codemod and mcp. The custom element also ships as one bundled file. |
 | Renderers | One shared renderer, `@cobalt-grid/dom`, draws the body and header of the React grid, the custom element and the wrappers. The element lacks some React features, listed in [Not in the element](docs/API.md#not-in-the-element). |
-| Live data | Protocol version 1, the `@cobalt-grid/sync` client, and Node and PHP reference servers. New and not used in production. |
+| Live data | Protocol version 1, the `@cobalt-grid/sync` client, and Node and PHP reference servers. New and not yet confirmed in production use. |
 | Demo site | 22 demos. Pages deploys on push to `main`. |
 
 None of the finished work has had a human review yet.

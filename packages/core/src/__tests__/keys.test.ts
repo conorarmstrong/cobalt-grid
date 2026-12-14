@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { KEY_STAGES, runKeyChain, toKeyDesc, type KeyDesc, type KeyHandler } from '../controller/index.js';
+import { KEY_STAGES, runKeyChain, toKeyDesc, type KeyDesc, type KeyHandler } from '../controller/keys.js';
 
 const ev = (init: Partial<KeyboardEventInit> & { key: string }): KeyboardEvent => new KeyboardEvent('keydown', { bubbles: true, ...init });
 const k = (over: Partial<KeyDesc> = {}): KeyDesc => ({ ...toKeyDesc(ev({ key: 'a' }), false, false, 'body'), ...over });

@@ -85,6 +85,7 @@ describe('@cobalt-grid/preact', () => {
       'CellEdit', 'SortChange', 'RowClick', 'FilterChange', 'RowsChanged', 'Export', 'ZoomChange', 'Paste', 'CellsChanged',
       'RowSelectionChange', 'SelectionChange', 'PageChange', 'ColumnChange', 'ColumnFilterChange', 'GroupOpen', 'GroupClose',
       'CellClick', 'RowDblclick', 'Copy', 'Cut', 'Scroll', 'Load', 'LoadError', 'MenuOpen', 'MenuClose', 'ColumnRenamed', 'ColumnsEdited', 'ColumnDragOutside',
+      'CellClick', 'RowDblclick', 'Copy', 'Cut', 'Scroll', 'Load', 'LoadError', 'MenuOpen', 'MenuClose', 'Refresh', 'SwipeAction',
     ];
     const spies = Object.fromEntries(names.map((n) => ['onCobalt' + n, vi.fn()]));
     const t = put({ columns, rows, ...spies });
@@ -93,6 +94,16 @@ describe('@cobalt-grid/preact', () => {
       el(t).dispatchEvent(new CustomEvent('cobalt-' + n.replace(/(?<=.)([A-Z])/g, '-$1').toLowerCase(), { detail: { n } }));
       expect(spies['onCobalt' + n], n).toHaveBeenCalledWith({ n });
     }
+  });
+
+  it('passes swipeActions, onRefresh and pullToRefresh to the element', async () => {
+    const swipeActions = { left: [{ key: 'del', label: 'Delete', onAction: () => undefined }] };
+    const onRefresh = () => undefined;
+    const t = put({ columns, rows, swipeActions, onRefresh, pullToRefresh: true });
+    await ready();
+    expect(el(t).swipeActions).toBe(swipeActions);
+    expect(el(t).onRefresh).toBe(onRefresh);
+    expect(el(t).hasAttribute('pull-to-refresh')).toBe(true);
   });
 
   it('reports rows through onRowsChange without resetting the grid', async () => {
@@ -141,6 +152,24 @@ describe('@cobalt-grid/preact', () => {
       handle.undo();
       handle.redo();
     }).not.toThrow();
+  });
+
+  it('reaches the extra exports and the file import, and passes their props', async () => {
+    const gridRef = createRef<CobaltGridHandle>();
+    const before = vi.fn(() => false);
+    const onImport = vi.fn();
+    const t = put({ columns, rows, gridRef, fileImport: { mode: 'replace' }, onBeforeExport: before, onCobaltImport: onImport });
+    await ready();
+    const grid = el(t) as unknown as { fileImport: unknown; onBeforeExport: unknown };
+    expect(grid.fileImport).toEqual({ mode: 'replace' });
+    expect(grid.onBeforeExport).toBe(before);
+    const handle = gridRef.current!;
+    expect((await handle.exportJSONL({ columns: ['name'] })).trim().split('\n')).toEqual(['{"name":"Widgets"}', '{"name":"Gadgets"}']);
+    await handle.exportAs('csv');
+    expect(before).toHaveBeenCalledWith(expect.objectContaining({ format: 'csv', rowCount: 2 }));
+    const result = await handle.importFile(new File(['Name,Qty\nSprockets,3'], 'in.csv'));
+    expect(result.imported).toBe(1);
+    expect(onImport).toHaveBeenCalledWith(expect.objectContaining({ imported: 1 }));
   });
 
   it('draws cell and detail components into the element', async () => {

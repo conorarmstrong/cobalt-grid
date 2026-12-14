@@ -14,7 +14,8 @@ import {
   richSortValue,
 } from './rich-types.js';
 import { maskText, tagsText } from './cell-content.js';
-import type { SortTypeLookup } from './internal/sort-types.js';
+import type { AlphanumericRankPart, SortTypeLookup } from './internal/sort-types.js';
+import type { LazyPart } from './internal/lazy-parts.js';
 import { assertOptionsObject } from './internal/options-guard.js';
 import { enterprisePart } from './internal/lazy-parts.js';
 import { MAX_REGEX_TEXT, regexRefusal, type RegexRefusal } from './regex-safety.js';
@@ -1017,9 +1018,13 @@ export function sortRows<T = Record<string, unknown>>(
     let numericOnly = true;
 
     const typed = col.comparator ? null : (col.sortType && sortTypes?.(col.sortType)) || null;
-    const comparator = col.comparator ?? typed;
-    const rich = !comparator && isRichType(col.dataType);
-    const abs = col.sortByAbs && !comparator;
+    // The built-in alphanumeric order is ranked over the distinct values once its part has loaded. Until then it compares pairs.
+    const rankPart = (typed as { rankPart?: LazyPart<AlphanumericRankPart> } | null)?.rankPart;
+    rankPart?.request();
+    const ranker = rankPart?.get()?.alphanumericRanks;
+    const comparator = col.comparator ?? (ranker ? null : typed);
+    const rich = !comparator && !ranker && isRichType(col.dataType);
+    const abs = col.sortByAbs && !comparator && !ranker;
     for (let i = 0; i < n; i++) {
       let v = rich ? richSortValue(col, getCellValue(rows[i], col)) : getCellValue(rows[i], col);
       if (abs && typeof v === 'number') v = Math.abs(v);
@@ -1029,6 +1034,7 @@ export function sortRows<T = Record<string, unknown>>(
       const t = typeof v;
       if (t !== 'number' && t !== 'boolean' && !(v instanceof Date)) numericOnly = false;
     }
+    if (ranker) numericOnly = false;
 
     if (comparator) {
       const custom = comparator;
@@ -1074,13 +1080,13 @@ export function sortRows<T = Record<string, unknown>>(
           v === null ||
           v === undefined ||
           v === '' ||
-          (typeof v === 'number' && v !== v) ||
-          (v instanceof Date && v.getTime() !== v.getTime())
+          (!ranker && typeof v === 'number' && v !== v) ||
+          (v instanceof Date && !ranker && v.getTime() !== v.getTime())
         ) {
           slots[i] = -1;
           continue;
         }
-        const k = typeof v === 'object' ? textKey(v) : v;
+        const k = typeof v === 'object' ? (ranker && v instanceof Date ? String(v.getTime()) : textKey(v)) : v;
         let slot = slotOf.get(k);
         if (slot === undefined) {
           slot = reps.length;
@@ -1096,11 +1102,13 @@ export function sortRows<T = Record<string, unknown>>(
         reps.every((v) => typeof v === 'bigint' || typeof v === 'number') &&
         reps.some((v) => typeof v === 'bigint');
       const asciiKeys =
-        !allBigOrNum && isDefaultCollation(col.sortCollation)
+        !ranker && !allBigOrNum && isDefaultCollation(col.sortCollation)
           ? buildAsciiNaturalKeys(reps, col.locale)
           : null;
       let rank = 0;
-      if (allBigOrNum) {
+      if (ranker) {
+        rankOfSlot.set(ranker(reps));
+      } else if (allBigOrNum) {
         order.sort((a, b) => compareNumericValues(reps[a] as bigint | number, reps[b] as bigint | number) ?? 0);
         for (let i = 0; i < order.length; i++) {
           if (i > 0 && compareNumericValues(reps[order[i - 1]] as bigint | number, reps[order[i]] as bigint | number) !== 0) rank++;

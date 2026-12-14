@@ -14,7 +14,12 @@ import {
   validateGridRows,
   type CellAddress,
   type CellRange,
+  type ArrowExportOptions,
+  type BackgroundExportOptions,
+  type BackgroundExportResult,
   type CsvExportOptions,
+  type ExcelXmlOptions,
+  type ParquetExportOptions,
   type ExportKind,
   type ExportShape,
   type JsonExportOptions,
@@ -35,22 +40,24 @@ import type { GridContext } from './context.js';
 import { el } from './dom.js';
 import type { EditUi } from './edit-ui.js';
 import type { EditController } from './edit.js';
+import type { GridImportOptions, GridImportResult } from '@cobalt-grid/core/internal/import-file';
 import type { ContextMenuParams, ExportFormat, ExtrasHost, MenuEntry } from './extras-types.js';
 import type { Extras } from './extras.js';
-import { cellFeaturesPart, columnExtrasPart, editingPart, extrasPart, headerPart, menuPart, pagerPart, rowFeaturesPart, selectionPart, themesPart, toolsPart } from './parts.js';
+import type { ElementExportEvent, ElementExportFormat, ElementExportShape, ExportMoreHost, ExportSelect } from './export-more.js';
+import { cellFeaturesPart, columnExtrasPart, editingPart, exportMorePart, extrasPart, headerPart, menuPart, pagerPart, rowFeaturesPart, selectionPart, themesPart, toolsPart, lazyPart } from './parts.js';
 import { cellsNeeded, rowsNeeded } from './feature-needs.js';
 import { buildEditor, coerceEditValue, editText, toBoolean, type EditExit } from './editor.js';
 import { columnsInGroup } from '@cobalt-grid/core';
 import type { HeaderHooks, HeaderTranslate, HeaderView } from '@cobalt-grid/dom/header';
+import type { SwipeActions } from '@cobalt-grid/dom/touch';
 import { drawStaticHeader } from '@cobalt-grid/dom/header-static';
 import { BODY_CSS } from '@cobalt-grid/dom/body-css';
 import { HEADER_CSS } from '@cobalt-grid/dom/header-css';
 import { computeCenterColumnRange, computeColumnLayout, type ColumnLayout } from '@cobalt-grid/dom/layout';
-import { Dirty, type GridView, type RenderFeature, type ViewOptions } from '@cobalt-grid/dom/internal';
+import { Dirty, type ActionMenuItem, type CellParams, type GridView, type RenderFeature, type ViewOptions } from '@cobalt-grid/dom/internal';
 import { createSharedView, ElementSlots } from './shared-body.js';
 import type { DragState } from './group-panel.js';
 import type { GroupPanel, HeaderNav, HeaderNavHooks } from './chrome.js';
-import { lazyPart } from './parts.js';
 import {
   MAX_VIEWPORT_PX,
   resolveDirection,
@@ -90,9 +97,11 @@ export interface CellLocation {
   rowIndex: number;
   colIndex: number;
 }
-export type { CellRendererParams, ElementColumn } from './renderers.js';
-import type { DetailRenderer, EditingState } from './renderers.js';
-export type { DetailRenderer } from './renderers.js';
+export type { ElementExportEvent, ElementExportFormat, ElementExportShape, ExportSelect } from './export-more.js';
+export type { GridImportOptions, GridImportResult, ImportFormat, ImportedWorkbook } from '@cobalt-grid/core/internal/import-file';
+export type { SwipeAction, SwipeActions, SwipeActionParams } from '@cobalt-grid/dom/touch';
+export type { CellRendererParams, ElementColumn, DetailRenderer } from './renderers.js';
+import type { CellRendererParams, DetailRenderer, EditingState } from './renderers.js';
 export type { CorePart };
 
 /** A part of the element: those of core, and the themes other than obsidian, alpine and auto. */
@@ -149,7 +158,7 @@ const ElementBase = (typeof HTMLElement === 'undefined' ? class {} : HTMLElement
  */
 export class CobaltGridElement<T extends Record<string, unknown> = Record<string, unknown>> extends ElementBase {
   public static get observedAttributes(): string[] {
-    return ['theme', 'height', 'quick-search', 'pagination', 'page-size', 'editable', 'src', 'floating-filters', 'hide-header', 'row-height', 'locale', 'currency', 'dir', 'zoom', 'zoom-control', 'row-selection', 'formula-bar', 'export-menu', 'undo-buttons', 'context-menu', 'no-fill-handle', 'group-panel', 'undo-column-changes', 'highlight-hovered-column', 'auto-height'];
+    return ['theme', 'height', 'quick-search', 'pagination', 'page-size', 'editable', 'src', 'floating-filters', 'hide-header', 'row-height', 'locale', 'currency', 'dir', 'zoom', 'zoom-control', 'row-selection', 'formula-bar', 'export-menu', 'undo-buttons', 'context-menu', 'no-fill-handle', 'group-panel', 'pull-to-refresh', 'undo-column-changes', 'highlight-hovered-column', 'auto-height'];
   }
 
   public get hideHeader(): boolean {
@@ -177,6 +186,30 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
   #tr: Translate = createTranslator();
   #localeOverrides: Partial<LocaleText> | undefined;
   readonly #uid = `cg${nextUid++}`;
+
+  readonly #touchOpts: { swipeActions?: SwipeActions<T>; onRefresh?: () => void | Promise<unknown> } = {};
+  /** Buttons a row shows when a finger or pen swipes it sideways. Setting it loads the touch code. */
+  declare public swipeActions: SwipeActions<T> | undefined;
+  /** Called when a finger pulls the grid down at the top and lets go. Setting it loads the touch code. */
+  declare public onRefresh: (() => void | Promise<unknown>) | undefined;
+  static {
+    for (const k of ['swipeActions', 'onRefresh'] as const) {
+      Object.defineProperty(this.prototype, k, {
+        get(this: CobaltGridElement) {
+          return this.#touchOpts[k];
+        },
+        set(this: CobaltGridElement, v: never) {
+          this.#touchOpts[k] = v;
+          this.#touchAsk();
+        },
+      });
+    }
+  }
+
+  /** Tells the touch gate, which starts the code when this device or these options want it */
+  #touchAsk(): void {
+    if (this.#view) this.#withSelection((s) => s.touch.ask({ ctx: this.#ctx, hooks: this.#headerHooks, viewport: this.#viewportEl, root: this.#wrapEl, layout: () => this.#colLayout, opts: this.#touchOpts, attr: (n) => this.hasAttribute(n), addCss: (css) => this.#addCss(css) }));
+  }
 
   #wrapEl!: HTMLDivElement;
   #searchInputEl!: HTMLInputElement;
@@ -249,6 +282,7 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
   #spanCache: import('./cell-features.js').SpanCache<T> | null = null;
   #autoMerge: string[] = [];
   #detailRenderer: DetailRenderer<T> | null = null;
+  #cellRenderer: ((params: CellRendererParams<T>) => string | Node | null | undefined) | null = null;
   #detailConfig: Partial<MasterDetailConfig<T>> | undefined;
   #serverSource: ServerDataSource<T> | null = null;
   #collapsedBands: Record<string, boolean> = {};
@@ -258,6 +292,10 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
   #pagerEl!: HTMLDivElement;
   /** Null until the first menu opens, which loads its module */
   #menu: MenuController<T> | null = null;
+  #extrasPending = false;
+  #extrasWaiting: Array<(extras: Extras<T>) => void> = [];
+  #menuWaiting: Array<(menu: MenuController<T>) => void> = [];
+  #menuPending = false;
   /** A scroll asked for before the grid had drawn, which goes ahead once it has */
   #pendingScroll: { rowIndex: number; colIndex?: number } | null = null;
   /** Null until the selection module has loaded, which starts as the grid is drawn */
@@ -302,7 +340,7 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
   public connectedCallback(): void {
     // A property set before the element was defined sits on the instance and hides the accessor
     let preset = false;
-    for (const name of ['columns', 'rows', 'localeText', 'zoom', 'serverSide', 'renderDetailRow', 'masterDetail', 'autoMergeColumns', 'contextMenuItems', 'selectedRowIds']) {
+    for (const name of ['columns', 'rows', 'localeText', 'zoom', 'serverSide', 'renderDetailRow', 'cellRenderer', 'masterDetail', 'autoMergeColumns', 'contextMenuItems', 'selectedRowIds']) {
       if (Object.prototype.hasOwnProperty.call(this, name)) {
         const value = (this as Record<string, unknown>)[name];
         delete (this as Record<string, unknown>)[name];
@@ -388,6 +426,7 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
     this.#resizeObserver = null;
     this.#dirObserver?.disconnect();
     this.#dirObserver = null;
+    this.#selection?.touch.stop();
     if (this.#shellMounted) {
       this.#dropView();
       this.#menu?.close(false);
@@ -637,6 +676,30 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
     return this.#detailRenderer;
   }
 
+  /**
+   * Draws every cell that has no `renderCell` or `mountCell` of its own, as the React grid's `renderCell` does. It returns text, a node to
+   * place, or null for an empty cell. Undefined shows the cell's text. It is called again each time the cell is drawn, and for totals rows.
+   */
+  public set cellRenderer(fn: ((params: CellRendererParams<T>) => string | Node | null | undefined) | null | undefined) {
+    this.#cellRenderer = fn ?? null;
+    this.#view?.update({ renderCell: this.#cellRenderer ? this.#drawCell : undefined });
+    // The function the view holds is the same one when the app swaps renderers, so the cells are asked again
+    if (this.#shellMounted) {
+      this.#view?.invalidate(Dirty.OPTIONS | Dirty.DATA);
+      this.#paint();
+    }
+  }
+
+  public get cellRenderer(): ((params: CellRendererParams<T>) => string | Node | null | undefined) | null {
+    return this.#cellRenderer;
+  }
+
+  /** What the view calls for a cell when the app set `cellRenderer`: the text of the cell when the renderer has no answer, and in a group row */
+  readonly #drawCell = (p: CellParams<T>): string | Node | null => {
+    const out = p.row.kind === 'group' ? undefined : this.#cellRenderer?.(p);
+    return out === undefined ? p.formattedValue : out;
+  };
+
   /** Master-detail settings: `enabled`, `detailHeight` and `isRowMaster`, as the React grid's `masterDetail`. */
   public set masterDetail(config: Partial<MasterDetailConfig<T>> | undefined) {
     this.#detailConfig = config;
@@ -722,22 +785,66 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
     return exportToJSON(rows, columns, options);
   }
 
-  /** Loads the Excel writer first if it has not loaded. Rejects if it cannot. */
-  public async exportXLSX(options: XlsxExportOptions<T> & ExportShape<T> = {}): Promise<Uint8Array> {
-    const { exportToXlsxBytes } = await exportPart.load();
-    const { rows, columns } = this.#shapedExport('xlsx', options);
-    return exportToXlsxBytes(rows, columns, { ...options, sheetName: options.sheetName ?? 'CobaltGrid' });
+  /** Runs `fn` with the module of the exports and the file import, which loads the first time. Rejects if it cannot. */
+  #more<R>(fn: (m: NonNullable<ReturnType<typeof exportMorePart.get>>, host: ExportMoreHost<T>) => R | Promise<R>): Promise<R> {
+    return exportMorePart.load().then((m) => fn(m!, { el: this, shaped: (f, o) => this.#shapedExport(f, o), notify: (text) => this.#notify(text) }));
   }
 
+  // The methods that call the module of the exports. They are made in one loop, so each costs a name and no code.
+  static {
+    for (const name of ['exportJSONL', 'exportArrow', 'exportParquet', 'exportXML2003', 'exportInBackground', 'exportAs', 'print', 'importFile', 'exportXLSX', 'exportPDF'] as const) {
+      (this.prototype as unknown as Record<string, unknown>)[name] = function (this: CobaltGridElement, ...args: unknown[]) {
+        return this.#more((m, h) => (m.api[name] as (...a: unknown[]) => unknown)(h, ...args));
+      };
+    }
+  }
+
+  /** Called before an export from `exportAs`, `print`, the buttons or the export menu. Return `false` to stop it. */
+  declare public onBeforeExport?: (event: ElementExportEvent<T>) => boolean | void;
+
+  /** Called after such an export has been written. */
+  declare public onAfterExport?: (event: ElementExportEvent<T>) => void;
+
+  /** Loads the Excel writer first if it has not loaded. Rejects if it cannot. */
+  declare public exportXLSX: (options?: XlsxExportOptions<T> & ElementExportShape<T>) => Promise<Uint8Array>;
+
   /** Loads the PDF writer first if it has not loaded. Rejects if it cannot. */
-  public async exportPDF(options: PdfExportOptions<T> & ExportShape<T> = {}): Promise<Uint8Array> {
-    const { exportToPdfBytes, pdfPageSizeForLocale } = await exportPart.load();
-    const { rows, columns } = this.#shapedExport('pdf', options);
-    return exportToPdfBytes(rows, columns, {
-      ...options,
-      title: options.title ?? 'Cobalt Grid Report',
-      pageSize: options.pageSize ?? pdfPageSizeForLocale(this.engine.getFormat().locale),
-    });
+  declare public exportPDF: (options?: PdfExportOptions<T> & ElementExportShape<T>) => Promise<Uint8Array>;
+
+  /** JSON Lines text, one record on each line. Loads the writer first. */
+  declare public exportJSONL: (options?: ElementExportShape<T>) => Promise<string>;
+
+  /** An Arrow file. `options` is `ArrowExportOptions` plus the shaping options. */
+  declare public exportArrow: (options?: ArrowExportOptions & ElementExportShape<T>) => Promise<Uint8Array>;
+
+  /** A Parquet file. `options` is `ParquetExportOptions` plus the shaping options. */
+  declare public exportParquet: (options?: ParquetExportOptions & ElementExportShape<T>) => Promise<Uint8Array>;
+
+  /** Excel XML, the XML Spreadsheet 2003 format, as text. */
+  declare public exportXML2003: (options?: ExcelXmlOptions & ElementExportShape<T>) => Promise<string>;
+
+  /** Writes a file in chunks or on a worker, so the page keeps moving. See `exportInBackground` in core. */
+  declare public exportInBackground: (options: Partial<BackgroundExportOptions> & { format: BackgroundExportOptions['format'] } & ElementExportShape<T>) => Promise<BackgroundExportResult>;
+
+  /** Writes a file and downloads it, as an export button does, with `onBeforeExport` and `onAfterExport`. */
+  declare public exportAs: (format: ElementExportFormat, options?: ElementExportShape<T> & { filename?: string } & Record<string, unknown>) => Promise<void>;
+
+  /** Opens the browser's print dialog for the rows and columns on show, as a plain table. */
+  declare public print: (options?: ElementExportShape<T> & { title?: string }) => Promise<void>;
+
+  /** Reads a CSV, TSV, JSON, XLSX or other file into the rows, in one undo step. Raises `cobalt-import`. */
+  declare public importFile: (file: Blob, options?: GridImportOptions<T>) => Promise<GridImportResult<T>>;
+
+  #fileImport: boolean | GridImportOptions<T> = false;
+
+  /** Imports a file dropped on the element. `true`, or the options of `importFile`. */
+  public get fileImport(): boolean | GridImportOptions<T> {
+    return this.#fileImport;
+  }
+
+  public set fileImport(value: boolean | GridImportOptions<T>) {
+    this.#fileImport = value;
+    this.#more((m, h) => m.watchDrops(h)).catch(() => this.#notify(this.#ctx.t('loadFailed')));
   }
 
   /** The selected range as tab-separated text, as Copy puts it on the clipboard. Empty when nothing is selected. */
@@ -913,23 +1020,26 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
   }
 
   /** Rows with every formula written as A1 text, for an export */
-  /** The columns a file holds */
-  #exportColumns(): ColumnDef<T>[] {
-    return this.engine.getState().visibleColumns.filter((c) => c.exportable !== false);
+  /** The columns a file holds, or the ones named, in that order */
+  #exportColumns(keys?: string[]): ColumnDef<T>[] {
+    const s = this.engine.getState();
+    return (keys ? keys.map((k) => s.columns.find((c) => c.key === k)) : s.visibleColumns).filter((c) => c && c.exportable !== false) as ColumnDef<T>[];
   }
 
-  #exportRows(): GridRow<T>[] {
+  /** The rows an export starts from, before `skipRow`: all, the page, or the ticked rows */
+  #exportBase(mode?: string): GridRow<T>[] {
     const s = this.#syncSheet();
-    return this.#sheet.forExport(s.processedRows, this.#exportColumns());
+    const pick: Record<string, () => GridRow<T>[]> = { page: () => s.visibleRows, selected: () => s.processedRows.filter((r) => s.selectedRowIds.has(r.id)) };
+    return pick[mode ?? '']?.() ?? s.processedRows;
   }
 
   /** `skipRow` runs before formulas become A1 text, so the references fit the rows in the file. `processCell` runs after. */
-  #shapedExport(format: ExportKind, shape: ExportShape<T>): { rows: GridRow<T>[]; columns: ColumnDef<T>[] } {
-    if (!shape.skipRow && !shape.processCell) return { rows: this.#exportRows(), columns: this.#exportColumns() };
-    const s = this.#syncSheet();
-    const columns = this.#exportColumns();
-    const kept = shapeExport(s.processedRows, columns, { skipRow: shape.skipRow }, format).rows;
-    return shapeExport(this.#sheet.forExport(kept, columns), columns, { processCell: shape.processCell }, format);
+  #shapedExport(format: ExportKind, shape: ExportShape<T> & ExportSelect): { rows: GridRow<T>[]; columns: ColumnDef<T>[] } {
+    const columns = this.#exportColumns(shape.columns);
+    let rows = this.#exportBase(shape.rows);
+    if (shape.skipRow) rows = shapeExport(rows, columns, { skipRow: shape.skipRow }, format).rows;
+    rows = this.#sheet.forExport(rows, columns);
+    return shape.processCell ? shapeExport(rows, columns, { processCell: shape.processCell }, format) : { rows, columns };
   }
 
   #evaluateCell(rowIndex: number, colIndex: number): unknown {
@@ -1040,11 +1150,7 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
     actions.append(this.#clearFiltersBtn, this.#columnsBtn);
 
     const csvBtn = el('button', 'btn', { type: 'button' });
-    csvBtn.addEventListener('click', () => {
-      const csv = this.exportCSV();
-      this.#emit('cobalt-export', { format: 'csv', content: csv });
-      this.#download(csv, 'text/csv', 'cobalt-grid.csv');
-    });
+    csvBtn.addEventListener('click', () => this.#runExport('csv'));
     const xlsxBtn = el('button', 'btn', { type: 'button' });
     xlsxBtn.addEventListener('click', () => void this.#exportFile('xlsx'));
     const pdfBtn = el('button', 'btn', { type: 'button' });
@@ -1226,6 +1332,8 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
     const toggleOf = (target: EventTarget | null): number | null => {
       if (!(target instanceof Element)) return null;
       const mark = target.closest<HTMLElement>('[data-cg-action^="toggle-"]');
+      // A row action may be keyed `toggle-...`, and it is the actions cell's
+      if (mark?.closest('.cg-actions')) return null;
       const row = mark?.closest<HTMLElement>('.cg-row[data-ri]');
       return row ? Number(row.dataset.ri) : null;
     };
@@ -1418,6 +1526,12 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
     else this.engine.toggleTreeNodeExpanded(String(row.id));
   };
 
+  /** Opens the menu of a row's `inMenu` actions under the button that was pressed. The view calls it for the actions cell. */
+  readonly #actionMenu = (anchor: HTMLElement, items: ReadonlyArray<ActionMenuItem>): void => {
+    const r = anchor.getBoundingClientRect();
+    this.#withMenu((menu) => menu.openActionMenu(items, { x: this.#rtl ? r.right : r.left, y: r.bottom + 2 }));
+  };
+
   // ==================== EDITING, MENUS AND THE FORMULA BAR ====================
 
   /** True when the element or a column lets cells be edited */
@@ -1510,10 +1624,18 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
 
   /** Runs `fn` with the menus and the formula bar, loading them first if they have not loaded. */
   #withExtras(fn: (extras: Extras<T>) => void): void {
-    if (this.#extras) return fn(this.#extras);
-    // Asks that come while the parts load go in order, as the same promises settle in the order they were asked
+    if (this.#extras) {
+      fn(this.#extras);
+      return;
+    }
+    // Asks that came while the parts load go in order once they are in
+    this.#extrasWaiting.push(fn);
+    if (this.#extrasPending) return;
+    this.#extrasPending = true;
     Promise.all([editingPart.load(), extrasPart.load(), menuPart.load().then((m) => m ?? Promise.reject(new Error('menu'))), selectionPart.load().then((m) => m ?? Promise.reject(new Error('selection')))]).then(
       ([editing, mod, menuMod, selMod]) => {
+        this.#extrasPending = false;
+        const waiting = this.#extrasWaiting.splice(0);
         if (!this.isConnected) return;
         if (this.#shellMounted) {
           this.#makeMenu(menuMod);
@@ -1521,9 +1643,14 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
         }
         if (!this.edit && this.#shellMounted) this.#attachEditing(editing);
         if (!this.#extras && this.#shellMounted && this.edit) this.#extras = mod.createExtras(this.#extrasHost(this.edit));
-        if (this.#extras) fn(this.#extras);
+        const extras = this.#extras;
+        if (extras) for (const run of waiting) run(extras);
       },
-      () => this.#notify(this.#ctx.t('loadFailed'))
+      () => {
+        this.#extrasPending = false;
+        this.#extrasWaiting = [];
+        this.#notify(this.#ctx.t('loadFailed'));
+      }
     );
   }
 
@@ -1539,7 +1666,7 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
       before: this.#gridEl.parentElement as HTMLElement,
       notify: (text) => this.#notify(text),
       exportAs: (format) => this.#runExport(format),
-      markdown: () => textPart.load().then((m) => m.exportToMarkdown(this.#exportRows(), this.#exportColumns())),
+      markdown: () => textPart.load().then((m) => m.exportToMarkdown(this.#sheet.forExport(this.#exportBase(), this.#exportColumns()), this.#exportColumns())),
       customItems: (params, defaults) => (this.#menuItems ? this.#menuItems(params, defaults) : defaults),
       rawAt: (r, c) => this.#rawAt(r, c),
       isEditable: (col, row) => this.#isEditable(col, row),
@@ -1562,7 +1689,8 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
   }
 
   #runExport(format: ExportFormat): void {
-    if (format === 'csv' || format === 'json') {
+    if (this.onBeforeExport || this.onAfterExport) void this.exportAs(format);
+    else if (format === 'csv' || format === 'json') {
       const content = format === 'csv' ? this.exportCSV() : this.exportJSON();
       this.#emit('cobalt-export', { format, content });
       this.#download(content, format === 'csv' ? 'text/csv' : 'application/json', `cobalt-grid.${format}`);
@@ -1651,10 +1779,17 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
     if (this.#menu) return fn(this.#menu);
     const ready = menuPart.get();
     if (ready) return fn(this.#makeMenu(ready));
+    this.#menuWaiting.push(fn);
+    if (this.#menuPending) return;
+    this.#menuPending = true;
     void menuPart.load().then((m) => {
+      this.#menuPending = false;
+      const waiting = this.#menuWaiting.splice(0);
       if (!this.#shellMounted || !this.isConnected) return;
-      if (m) this.#withMenu(fn);
-      else this.#notify(this.#ctx.t('loadFailed'));
+      if (m) {
+        const menu = this.#makeMenu(m);
+        for (const run of waiting) run(menu);
+      } else this.#notify(this.#ctx.t('loadFailed'));
     });
   }
 
@@ -1907,6 +2042,7 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
       toggleExpand: this.#toggle,
       toggleDetail: this.#toggle,
       cellButtons: this.#x?.buttons,
+      actionMenu: this.#actionMenu,
       spans: this.#autoMerge.length > 0 || state.visibleColumns.some((c) => c.colSpan || c.rowSpan) ? this.#spanOption(state) : undefined,
     };
   }
@@ -1974,13 +2110,14 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
     for (const name of ['role', 'tabindex', 'aria-multiselectable', 'aria-rowcount', 'aria-colcount', 'aria-activedescendant']) this.#gridEl.removeAttribute(name);
     this.#gridEl.setAttribute('role', 'presentation');
     vp.removeAttribute('role');
-    const view = createSharedView<T>({ host: vp, engine: this.engine, options: this.#viewOptions(state, layout, null), slots, features: this.#features });
+    const view = createSharedView<T>({ host: vp, engine: this.engine, options: this.#viewOptions(state, layout, null), slots, features: this.#features, renderCell: this.#cellRenderer ? this.#drawCell : undefined });
     this.#view = view;
     // The header draws into the view's header host now
     this.#header?.destroy();
     this.#header = null;
     this.#headerEl = view.dom.headerHost as HTMLDivElement;
     this.#startHeader();
+    this.#touchAsk();
     return view;
   }
 

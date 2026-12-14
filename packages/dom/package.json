@@ -112,6 +112,9 @@
     "./column-drag-actions": {
       "types": "./dist/gestures/column-drag-actions.d.ts",
       "import": "./dist/gestures/column-drag-actions.js"
+    "./touch": {
+      "types": "./dist/gestures/touch.d.ts",
+      "import": "./dist/gestures/touch.js"
     },
     "./selection-marks": {
       "types": "./dist/features/selection-marks.d.ts",

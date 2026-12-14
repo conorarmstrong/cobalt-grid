@@ -299,6 +299,12 @@ describe('number editing', () => {
   it('helpers', () => {
     expect(limitNumber(5, { min: 6 })).toBe(6);
     expect(limitNumber(1.005, { editDecimals: 2 })).toBe(1.01);
+    // Halves round away from zero as the formula ROUND does, even where the binary value sits just under .5
+    expect(limitNumber(10.075, { editDecimals: 2 })).toBe(10.08);
+    expect(limitNumber(8.075, { editDecimals: 2 })).toBe(8.08);
+    expect(limitNumber(5.015, { editDecimals: 2 })).toBe(5.02);
+    expect(limitNumber(-10.075, { editDecimals: 2 })).toBe(-10.08);
+    expect(limitNumber(10.075, { editDecimals: 2, max: 10.05 })).toBe(10.05);
     expect(stepEditText('0.1', 1, { key: 'x', title: 'x', dataType: 'number', step: 0.2 } as never)).toBe('0.3');
     expect(stepEditText('abc', 1, { key: 'x', title: 'x', dataType: 'number', step: 1 } as never)).toBeNull();
   });

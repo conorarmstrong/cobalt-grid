@@ -11,7 +11,7 @@ const STUB_ROW = { id: '', data: {} } as unknown as GridRow<never>;
 /** Values a set filter reads from the data. */
 const DISTINCT_LIMIT = 5000;
 
-export { filterToText, parseFloatingFilter } from '@cobalt-grid/core/internal';
+export { filterToText, parseFloatingFilter } from '@cobalt-grid/core/internal/lazy';
 
 function valueLabel<T extends Record<string, unknown>>(ctx: GridContext<T>, col: ColumnDef<T>, value: unknown): string {
   if (value === null || value === undefined || value === '') return ctx.t('blanks');

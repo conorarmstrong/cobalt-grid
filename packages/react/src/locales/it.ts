@@ -142,6 +142,8 @@ export const it: LocalePack = {
   announceEdited: '{col} impostato su {value}',
   announceEmptyValue: 'vuoto',
   announceCellsChanged: '{n} celle modificate',
+  announcePasted: '{n} celle incollate',
+  announceFilled: '{n} celle riempite',
   announceUndone: 'Annullato',
   announceRedone: 'Ripetuto',
   announceSelection: '{n} celle selezionate, {rows} per {cols}',
