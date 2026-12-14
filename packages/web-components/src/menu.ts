@@ -4,7 +4,7 @@ import type { GridContext } from './context.js';
 import { el } from './dom.js';
 import { buildFilterPanel } from './filters.js';
 
-export interface MenuActions<T extends Record<string, unknown> = Record<string, unknown>> {
+export interface MenuActions {
   autosize(colKeys?: string[]): void;
   /** True when the grid has a group panel, so the menu offers to group by a column */
   canGroup?(): boolean;
@@ -24,9 +24,9 @@ export class MenuController<T extends Record<string, unknown>> {
   #ctx: GridContext<T>;
   #root: ShadowRoot;
   #host: HTMLElement;
-  #actions: MenuActions<T>;
+  #actions: MenuActions;
 
-  constructor(ctx: GridContext<T>, root: ShadowRoot, host: HTMLElement, actions: MenuActions<T>) {
+  constructor(ctx: GridContext<T>, root: ShadowRoot, host: HTMLElement, actions: MenuActions) {
     this.#ctx = ctx;
     this.#root = root;
     this.#host = host;

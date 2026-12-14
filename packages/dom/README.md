@@ -77,6 +77,14 @@ The view keeps the active row and the editing row drawn when they leave the wind
 | `createGestureHost`, `GestureHost`, `GestureHostDeps` | What the view uses to run the gestures. |
 | `edgeDepth`, `edgeSpeed`, `signedSpeed`, `scrollStep`, `EDGE_ZONE`, `MAX_SPEED`, `ScrollArea` | The auto-scroll maths: how far into an edge zone the pointer is, how fast to scroll for it, and how far one frame goes. |
 
+`@cobalt-grid/dom/column-drag-actions` holds the header drags that go beyond moving a column. It works on the browser's own drag of a header, so it needs nothing of the header view, and both the React grid and the element use it.
+
+| Export | What it is |
+| --- | --- |
+| `attachColumnDragActions` | Listens for header drags and returns the function that stops it. It shows the picture `hooks.columnDragImage` gives, tells `hooks.onColumnDragOutside` when a header is dropped outside the root, and with `dragToPin` or `dragToHide` pins or hides the column. `listen` says where the events are heard, which is the document by default and the shadow root for a grid in one. |
+| `DragHooks` | The two hooks: `columnDragImage` and `onColumnDragOutside`. |
+| `PIN_EDGE_ZONE` | How close to the start or end edge, in pixels, a header must be dropped to pin. |
+
 `@cobalt-grid/dom/selection-marks` holds `selectionMarks`, the feature that draws the boxes of the `marks` option over cells (range highlights, the copy outline and paste previews), and `marksOfCell`, the pure part that works out the boxes of one cell. The feature loads only for a grid that has marks.
 
 `@cobalt-grid/dom/models` also exports the feature modules of the shared body. An adapter passes the ones it wants in `features`, and each installs only when a grid needs it.

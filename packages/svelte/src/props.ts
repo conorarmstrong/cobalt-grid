@@ -40,6 +40,20 @@ export interface CobaltGridProps extends Handlers {
   currency?: string;
   dir?: 'ltr' | 'rtl' | 'auto';
   floatingFilters?: boolean;
+  /** Records resizing, moving, pinning and hiding columns as undo steps. */
+  undoColumnChanges?: boolean;
+  /** Tints the header and cells of the column under the pointer. */
+  highlightHoveredColumn?: boolean;
+  /** Sizes rows to fit wrapped columns. */
+  autoHeight?: boolean;
+  /** Adds Add, Duplicate and Remove column to the column menu. */
+  userColumns?: boolean;
+  /** Sends `cobalt-column-renamed`, `cobalt-columns-edited` and `cobalt-column-drag-outside` for changes made from code too. */
+  columnEvents?: boolean;
+  /** `'onRelease'` draws a guide line while a column is resized and sets the width on release. */
+  columnResizeMode?: 'live' | 'onRelease';
+  /** A picture to show under the pointer while a header is dragged. Text, an element, or null for the browser's. */
+  columnDragImage?: (params: { column: ColumnDef<Data> }) => HTMLElement | string | null | undefined;
   /** Hides the header row. */
   hideHeader?: boolean;
   /** A CSP nonce for the element's styles. */

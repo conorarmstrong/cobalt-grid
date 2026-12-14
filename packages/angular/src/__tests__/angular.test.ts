@@ -40,12 +40,20 @@ afterEach(() => TestBed.resetTestingModule());
       [rowHeight]="rowHeight()"
       [hideHeader]="hideHeader()"
       nonce="abc"
+      undoColumnChanges
+      highlightHoveredColumn
+      autoHeight
+      userColumns
+      columnEvents
+      columnResizeMode="onRelease"
+      [columnDragImage]="dragImage"
       [masterDetail]="{ enabled: true }"
       [cellTemplates]="{ name: nameCell }"
       [detailTemplate]="detail"
       (cobaltSortChange)="sorts.push($event)"
       (cobaltRowClick)="clicks.push($event)"
       (cobaltMenuClose)="menuCloses.push($event)"
+      (cobaltColumnRenamed)="renames.push($event)"
     />
     <ng-template #nameCell let-value><b class="pill">{{ value }}</b></ng-template>
     <ng-template #detail let-row><i class="more">{{ row.name }}</i></ng-template>
@@ -59,6 +67,8 @@ class HostComponent {
   rowHeight = signal<number | undefined>(undefined);
   hideHeader = signal(false);
   menuCloses: unknown[] = [];
+  renames: unknown[] = [];
+  dragImage = () => 'moving';
   sorts: Array<{ sortModel: unknown[] }> = [];
   clicks: Array<{ rowId: unknown }> = [];
   @ViewChild(CobaltGridComponent) grid!: CobaltGridComponent;
@@ -105,6 +115,15 @@ describe('@cobalt-grid/angular', () => {
     host.rowHeight.set(undefined);
     fixture.detectChanges();
     expect(el.hasAttribute('row-height')).toBe(false);
+  });
+
+  it('passes the column options and the rename event', async () => {
+    const { el, host } = await mountHost();
+    for (const name of ['undo-column-changes', 'highlight-hovered-column', 'auto-height', 'user-columns', 'column-events']) expect(el.hasAttribute(name), name).toBe(true);
+    expect(el.getAttribute('column-resize-mode')).toBe('onRelease');
+    expect((el as GridEl & { columnDragImage: unknown }).columnDragImage).toBe(host.dragImage);
+    el.dispatchEvent(new CustomEvent('cobalt-column-renamed', { detail: { colKey: 'a', title: 'B', previousTitle: 'A' } }));
+    expect(host.renames).toEqual([{ colKey: 'a', title: 'B', previousTitle: 'A' }]);
   });
 
   it('emits cobaltMenuClose', async () => {

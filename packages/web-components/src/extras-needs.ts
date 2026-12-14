@@ -14,6 +14,6 @@ export const EXTRAS_ATTRS = ['undo-column-changes', 'highlight-hovered-column', 
 export function extrasNeeded<T>(s: GridState<T>, host: Element): boolean {
   return Boolean((host as { columnDragImage?: unknown }).columnDragImage) || EXTRAS_ATTRS.some((a) => host.hasAttribute(a)) || s.visibleColumns.some((col) => {
     const c = col as ElementColumn<T>;
-    return c.copyButton || c.longText || c.renameable || c.headerCheckAll || c.headerTooltipRenderer || c.autoHeight;
+    return c.copyButton || c.longText || c.renameable || c.headerCheckAll || c.headerTooltipRenderer || c.autoHeight || c.responsive;
   });
 }

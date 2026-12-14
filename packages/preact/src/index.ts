@@ -48,6 +48,20 @@ export interface CobaltGridProps extends Handlers {
   currency?: string;
   dir?: 'ltr' | 'rtl' | 'auto';
   floatingFilters?: boolean;
+  /** Records resizing, moving, pinning and hiding columns as undo steps. */
+  undoColumnChanges?: boolean;
+  /** Tints the header and cells of the column under the pointer. */
+  highlightHoveredColumn?: boolean;
+  /** Sizes rows to fit wrapped columns. */
+  autoHeight?: boolean;
+  /** Adds Add, Duplicate and Remove column to the column menu. */
+  userColumns?: boolean;
+  /** Sends `cobalt-column-renamed`, `cobalt-columns-edited` and `cobalt-column-drag-outside` for changes made from code too. */
+  columnEvents?: boolean;
+  /** `'onRelease'` draws a guide line while a column is resized and sets the width on release. */
+  columnResizeMode?: 'live' | 'onRelease';
+  /** A picture to show under the pointer while a header is dragged. Text, an element, or null for the browser's. */
+  columnDragImage?: (params: { column: ColumnDef<Data> }) => HTMLElement | string | null | undefined;
   /** Hides the header row. */
   hideHeader?: boolean;
   /** A CSP nonce for the element's styles. */
@@ -157,8 +171,9 @@ function CobaltGridImpl(props: CobaltGridProps, ref: Ref<CobaltGridHandle>): VNo
   useEffect(() => {
     if (!ready || !el.current) return;
     el.current.contextMenuItems = props.contextMenuItems as never;
+    el.current.columnDragImage = props.columnDragImage as never;
     el.current.localeText = props.localeText;
-  }, [ready, props.contextMenuItems, props.localeText]);
+  }, [ready, props.contextMenuItems, props.columnDragImage, props.localeText]);
 
   useEffect(() => {
     if (!ready || !el.current || !props.rows) return;
@@ -217,7 +232,7 @@ function CobaltGridImpl(props: CobaltGridProps, ref: Ref<CobaltGridHandle>): VNo
   );
 
   // Anything that is not a grid prop, such as `id`, `style` or `data-*`, falls through to the element
-  const ownProps = new Set<string>([...VALUE_ATTRS, ...FLAG_ATTRS, 'rows', 'columns', 'autoMergeColumns', 'serverSide', 'masterDetail', 'contextMenuItems', 'localeText', 'cells', 'detail', 'onRowsChange']);
+  const ownProps = new Set<string>([...VALUE_ATTRS, ...FLAG_ATTRS, 'rows', 'columns', 'autoMergeColumns', 'serverSide', 'masterDetail', 'contextMenuItems', 'columnDragImage', 'localeText', 'cells', 'detail', 'onRowsChange']);
   const attrs: Record<string, unknown> = { ref: el };
   for (const [key, value] of Object.entries(props)) {
     if (!ownProps.has(key) && !key.startsWith('onCobalt')) attrs[key] = value;

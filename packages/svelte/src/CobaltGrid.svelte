@@ -13,6 +13,7 @@
     serverSide,
     masterDetail,
     contextMenuItems,
+    columnDragImage,
     localeText,
     cells,
     detail,
@@ -110,6 +111,7 @@
   $effect(() => {
     if (!ready || !el) return;
     el.contextMenuItems = contextMenuItems as never;
+    el.columnDragImage = columnDragImage as never;
     el.localeText = localeText;
   });
 

@@ -43,11 +43,11 @@ export function Orders() {
 
 ## Props
 
-`rows`, `columns`, `theme`, `height`, `quickSearch`, `pagination`, `pageSize`, `editable`, `src`, `zoom`, `zoomControl`, `rowSelection`, `contextMenu`, `formulaBar`, `exportMenu`, `undoButtons`, `noFillHandle`, `groupPanel`, `floatingFilters`, `rowHeight`, `locale`, `currency`, `dir`, `localeText`, `autoMergeColumns`, `serverSide`, `masterDetail` and `contextMenuItems`. They map to the element's attributes and properties, as described for [the element](../../docs/API.md#the-custom-element). Boolean props are flags: present when true. `contextMenuItems` is a function that gets the cell and the default entries and returns the whole list. `class` and any other attribute, such as `id`, `style` or `data-testid`, go to the element. `CobaltGridProps` is the type of all of them.
+`rows`, `columns`, `theme`, `height`, `quickSearch`, `pagination`, `pageSize`, `editable`, `src`, `zoom`, `zoomControl`, `rowSelection`, `contextMenu`, `formulaBar`, `exportMenu`, `undoButtons`, `noFillHandle`, `groupPanel`, `floatingFilters`, `undoColumnChanges`, `highlightHoveredColumn`, `autoHeight`, `userColumns`, `columnEvents`, `columnResizeMode`, `columnDragImage`, `rowHeight`, `locale`, `currency`, `dir`, `localeText`, `autoMergeColumns`, `serverSide`, `masterDetail` and `contextMenuItems`. They map to the element's attributes and properties, as described for [the element](../../docs/API.md#the-custom-element). Boolean props are flags: present when true. `contextMenuItems` is a function that gets the cell and the default entries and returns the whole list. `class` and any other attribute, such as `id`, `style` or `data-testid`, go to the element. `CobaltGridProps` is the type of all of them.
 
 ## Events
 
-Every `cobalt-*` event the element fires is passed on to a callback prop: `cobalt-cell-edit`, `cobalt-sort-change`, `cobalt-row-click`, `cobalt-filter-change`, `cobalt-rows-changed`, `cobalt-export`, `cobalt-zoom-change`, `cobalt-paste`, `cobalt-cells-changed`, `cobalt-row-selection-change`, `cobalt-selection-change`, `cobalt-page-change`, `cobalt-column-change`, `cobalt-column-filter-change`, `cobalt-group-open`, `cobalt-group-close`, `cobalt-cell-click`, `cobalt-row-dblclick`, `cobalt-copy`, `cobalt-cut`, `cobalt-scroll`, `cobalt-load`, `cobalt-load-error`, `cobalt-menu-open` and `cobalt-menu-close`. Each handler gets the event `detail`, not the `CustomEvent`. The callback prop is `on` plus the event name in camel case, so `cobalt-cell-edit` is `onCobaltCellEdit` and `cobalt-row-dblclick` is `onCobaltRowDblclick`. The detail types are exported:
+Every `cobalt-*` event the element fires is passed on to a callback prop: `cobalt-cell-edit`, `cobalt-sort-change`, `cobalt-row-click`, `cobalt-filter-change`, `cobalt-rows-changed`, `cobalt-export`, `cobalt-zoom-change`, `cobalt-paste`, `cobalt-cells-changed`, `cobalt-row-selection-change`, `cobalt-selection-change`, `cobalt-page-change`, `cobalt-column-change`, `cobalt-column-filter-change`, `cobalt-group-open`, `cobalt-group-close`, `cobalt-cell-click`, `cobalt-row-dblclick`, `cobalt-copy`, `cobalt-cut`, `cobalt-scroll`, `cobalt-load`, `cobalt-load-error`, `cobalt-menu-open`, `cobalt-menu-close`, `cobalt-column-renamed`, `cobalt-columns-edited` and `cobalt-column-drag-outside`. Each handler gets the event `detail`, not the `CustomEvent`. The callback prop is `on` plus the event name in camel case, so `cobalt-cell-edit` is `onCobaltCellEdit` and `cobalt-row-dblclick` is `onCobaltRowDblclick`. The detail types are exported:
 
 | Event | Detail type | Fields |
 | --- | --- | --- |
@@ -73,6 +73,9 @@ Every `cobalt-*` event the element fires is passed on to a callback prop: `cobal
 | `cobalt-load-error` | `LoadErrorDetail` | `url`, `error`, `message` |
 | `cobalt-menu-open` | `MenuOpenDetail` | `menu`, then `rowIndex` and `colIndex` or `colKey` |
 | `cobalt-menu-close` | none | an empty object |
+| `cobalt-column-renamed` | `ColumnRenamedDetail` | `colKey`, `title`, `previousTitle` |
+| `cobalt-columns-edited` | `ColumnsEditedDetail` | `kind`, `colKey`, then `copyOf` for a duplicate |
+| `cobalt-column-drag-outside` | `ColumnDragOutsideDetail` | `colKey`, `clientX`, `clientY` |
 
 
 ## Cells

@@ -78,6 +78,9 @@ const OUTPUTS: ReadonlyArray<readonly [string, string]> = [
   ['cobalt-load-error', 'cobaltLoadError'],
   ['cobalt-menu-open', 'cobaltMenuOpen'],
   ['cobalt-menu-close', 'cobaltMenuClose'],
+  ['cobalt-column-renamed', 'cobaltColumnRenamed'],
+  ['cobalt-columns-edited', 'cobaltColumnsEdited'],
+  ['cobalt-column-drag-outside', 'cobaltColumnDragOutside'],
 ];
 
 @Component({
@@ -117,6 +120,20 @@ export class CobaltGridComponent implements AfterViewInit, OnChanges, OnDestroy 
   @Input({ transform: booleanAttribute }) noFillHandle = false;
   @Input({ transform: booleanAttribute }) groupPanel = false;
   @Input({ transform: booleanAttribute }) floatingFilters = false;
+  /** Records resizing, moving, pinning and hiding columns as undo steps. */
+  @Input({ transform: booleanAttribute }) undoColumnChanges = false;
+  /** Tints the header and cells of the column under the pointer. */
+  @Input({ transform: booleanAttribute }) highlightHoveredColumn = false;
+  /** Sizes rows to fit wrapped columns. */
+  @Input({ transform: booleanAttribute }) autoHeight = false;
+  /** Adds Add, Duplicate and Remove column to the column menu. */
+  @Input({ transform: booleanAttribute }) userColumns = false;
+  /** Sends `cobalt-column-renamed`, `cobalt-columns-edited` and `cobalt-column-drag-outside` for changes made from code too. */
+  @Input({ transform: booleanAttribute }) columnEvents = false;
+  /** `'onRelease'` draws a guide line while a column is resized and sets the width on release. */
+  @Input() columnResizeMode: 'live' | 'onRelease' | undefined;
+  /** A picture to show under the pointer while a header is dragged. Text, an element, or null for the browser's. */
+  @Input() columnDragImage: ((params: { column: ColumnDef<Data> }) => HTMLElement | string | null | undefined) | undefined;
   @Input({ transform: booleanAttribute }) hideHeader = false;
   /** Columns, by key, whose equal neighbouring cells are merged. */
   @Input() autoMergeColumns: string[] | undefined;
@@ -157,6 +174,9 @@ export class CobaltGridComponent implements AfterViewInit, OnChanges, OnDestroy 
   @Output() cobaltLoadError = new EventEmitter<EventDetails['cobalt-load-error']>();
   @Output() cobaltMenuOpen = new EventEmitter<EventDetails['cobalt-menu-open']>();
   @Output() cobaltMenuClose = new EventEmitter<EventDetails['cobalt-menu-close']>();
+  @Output() cobaltColumnRenamed = new EventEmitter<EventDetails['cobalt-column-renamed']>();
+  @Output() cobaltColumnsEdited = new EventEmitter<EventDetails['cobalt-columns-edited']>();
+  @Output() cobaltColumnDragOutside = new EventEmitter<EventDetails['cobalt-column-drag-outside']>();
 
   @ViewChild('grid', { static: true }) private gridRef!: ElementRef<CobaltGridElement<Data>>;
 
@@ -294,6 +314,7 @@ export class CobaltGridComponent implements AfterViewInit, OnChanges, OnDestroy 
     if (this.masterDetail !== was.detail) el.masterDetail = this.masterDetail;
     this.setSources = { merge: this.autoMergeColumns, server: this.serverSide, detail: this.masterDetail };
     if (changed('contextMenuItems')) el.contextMenuItems = this.contextMenuItems as never;
+    if (changed('columnDragImage')) el.columnDragImage = this.columnDragImage as never;
     if (changed('localeText')) el.localeText = this.localeText;
     if (changed('detailTemplate')) this.applyDetail(el);
   }

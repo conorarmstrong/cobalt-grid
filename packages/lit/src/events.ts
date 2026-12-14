@@ -116,6 +116,27 @@ export interface MenuOpenDetail {
   colKey?: string;
 }
 
+/** Detail of `cobalt-column-renamed`. */
+export interface ColumnRenamedDetail {
+  colKey: string;
+  /** The new title. It is the column's own title when the name was cleared. */
+  title: string;
+  previousTitle: string;
+}
+/** Detail of `cobalt-columns-edited`: a user added, duplicated or removed a column. */
+export interface ColumnsEditedDetail {
+  kind: 'added' | 'duplicated' | 'removed';
+  colKey: string;
+  /** For `'duplicated'`, the column that was copied */
+  copyOf?: string;
+}
+/** Detail of `cobalt-column-drag-outside`: a header was dropped outside the grid. */
+export interface ColumnDragOutsideDetail {
+  colKey: string;
+  clientX: number;
+  clientY: number;
+}
+
 /**
  * What the grid component gives you. `element` is the raw
  * `<cobalt-grid>` element, so any method the element gains later is reachable
@@ -164,4 +185,7 @@ export interface EventDetails {
   'cobalt-load-error': LoadErrorDetail;
   'cobalt-menu-open': MenuOpenDetail;
   'cobalt-menu-close': Record<string, never>;
+  'cobalt-column-renamed': ColumnRenamedDetail;
+  'cobalt-columns-edited': ColumnsEditedDetail;
+  'cobalt-column-drag-outside': ColumnDragOutsideDetail;
 }

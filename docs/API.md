@@ -109,7 +109,7 @@ Formulas, Excel and PDF export, menus, charts and the searchable drop-down edito
 | `filterPills` | `boolean \| Array<'filters' \| 'groups' \| 'columns'>` | off | A bar of pills above the header for the filters, the grouped columns and the shown columns. See [FilterPills](#saved-filters-the-expression-box-and-pills). React only. |
 | `enableContextMenu` | `boolean` | `true` | Right-click menu on body cells. |
 | `enableColumnMenu` | `boolean` | `true` | Menu button on each header, and right-click on a header. |
-| `userColumns` | `boolean` | `false` | Adds Add column, Duplicate column and Remove column to the column menu (keys `addColumn`, `duplicateColumn`, `removeColumn`, with `separatorColumns` before them). See [Adding, duplicating and removing columns](#adding-duplicating-and-removing-columns). React only. |
+| `userColumns` | `boolean` | `false` | Adds Add column, Duplicate column and Remove column to the column menu (keys `addColumn`, `duplicateColumn`, `removeColumn`, with `separatorColumns` before them). See [Adding, duplicating and removing columns](#adding-duplicating-and-removing-columns). |
 | `enableColumnTotals` | `boolean` | `false` | Adds a Total entry (key `columnTotal`, with `separatorTotal` before it) to the column menu. It lists the functions that suit the column, with the current one ticked: for a numeric column sum, average, min, max, count, median, standard deviation, variance, range and distinct count, for any other count, distinct count and unique values. The names of the first five are the status bar's `sum`, `avg`, `min`, `max` and `count`. It sets what the column shows on group rows, totals rows and the grand total. Shown only when grouping, `groupTotals`, `grandTotal` or an aggregating tree shows totals, and not for server-side rows or a pivot. Calls `engine.setColumnAggFunc`. |
 | `enableCharts` | `boolean` | `true` | Shows the Chart toolbar button and the "Chart selection" menu entry. |
 | `enableRowSelection` | `boolean` | `false` | Adds a checkbox column. 38 px wide. The checkbox is disabled for a row `isRowSelectable` refuses, and the header box is left out in `selectionMode: 'single'`. |
@@ -736,13 +736,13 @@ The hook behind this is `useControlledGridState(engine, props)`. The component c
 | `columnGroupShow` | `'open' \| 'closed'` | none | With `groupHeader`: show the column only while its innermost group is open, or only while it is collapsed. Columns of that group with neither setting always show. A group with any such column does not keep its first column when it collapses, so leave at least one column that always shows. A `'closed'` column starts hidden, as groups start open. It uses the same hidden state as the columns panel. React only. |
 | `tooltip` | `(value: unknown, row: GridRow<T>) => string \| undefined` | none | Native `title` text for the cell. A validation message takes priority. |
 | `headerClass` | `string \| ((params: HeaderParams<T>) => string \| undefined)` | none | Extra class on the header cell. A function gets `{ column, context }`. |
-| `headerStyle` | `Record<string, string \| number> \| ((params: HeaderParams<T>) => Record<string, string \| number> \| undefined)` | none | Inline style on the header cell. The grid's own width and position win over it. React only. |
+| `headerStyle` | `Record<string, string \| number> \| ((params: HeaderParams<T>) => Record<string, string \| number> \| undefined)` | none | Inline style on the header cell. The grid's own width and position win over it. |
 | `headerValueGetter` | `(params: HeaderParams<T>) => string` | none | Works out the header text in place of `title`. The result is the column's title in the header, menus, aria labels and exports. It runs again when `context` or the columns change. A title the user typed with `renameable` wins over it. |
 | `headerTooltip` | `string \| ((params: HeaderParams<T>) => string \| undefined)` | none | The tooltip of the header cell, in place of `description`. A function gets `{ column, context }`. |
 | `description` | `string` | none | Header `title` text. Falls back to `title`. |
-| `renameable` | `boolean` | `false` | Lets the user rename the column: double click its header, or choose Rename column in its menu. See [Renaming columns](#renaming-columns). React only. |
+| `renameable` | `boolean` | `false` | Lets the user rename the column: double click its header, or choose Rename column in its menu. See [Renaming columns](#renaming-columns). |
 | `responsive` | `ColumnResponsive` | none | Lets the column give way when the grid is narrow: `{ minWidth?, hide?, priority? }`. See [Responsive columns](#responsive-columns). React only. |
-| `headerSummary` | `ColumnFooter<T>` | none | A value worked out over the rows that pass the filters and shown under the title in the header. It takes the settings of `footer`. See [Column footers](#column-footers). React only. |
+| `headerSummary` | `ColumnFooter<T>` | none | A value worked out over the rows that pass the filters and shown under the title in the header. It takes the settings of `footer`. See [Column footers](#column-footers). |
 | `valueLabels` | `Record<string, string> \| ((value: unknown) => string \| undefined)` | none | Names for the codes in the column. Cells, the set filter, copy, find and the grid's exports show the label, and a code with no label shows as it is. `valueFormatter` still wins. Sorting, filtering and the stored value keep using the codes. |
 | `exportLabels` | `boolean` | `true` | With `valueLabels`: set `false` to write the codes, not the labels, in exports. |
 | `flashOnChange` | `boolean` | `false` | Flash the cell when its value changes. Green when the number rises or stays level, red when it falls. 0.9 s. |
@@ -4533,6 +4533,12 @@ What it does not have is listed in [Not in the element](#not-in-the-element). Se
 | `zoom` | number | How large the sheet is drawn, from `0.5` to `2`. Default `1`. |
 | `nonce` | string | The nonce for the `<style>` element the element adds in a browser without constructable style sheets. Browsers that have them need no nonce. See [Content security policy and CSS layers](#content-security-policy-and-css-layers). |
 | `zoom-control` | boolean | Lets the user zoom, with Ctrl and the mouse wheel over the sheet, and with a slider in the status bar. |
+| `undo-column-changes` | boolean attribute | Records resizing, moving, pinning, hiding and showing columns as undo steps. See [Header and column features](#header-and-column-features). |
+| `highlight-hovered-column` | boolean attribute | Tints the header and the cells of the column under the pointer. The colour is `--cg-col-hover`. |
+| `auto-height` | boolean attribute | Sizes rows to fit every column that sets `wrapText: true`, as the grid option `autoHeight` does. A column's own `autoHeight` overrides it. |
+| `user-columns` | boolean attribute | Adds Add column, Duplicate column and Remove column to the column menu. |
+| `column-resize-mode` | `'live' \| 'onRelease'` | `'onRelease'` draws a guide line that follows the pointer while a column is resized, kept inside `minWidth` and `maxWidth`, and sets the width on release. Default `'live'`. |
+| `column-events` | boolean attribute | Loads the code behind `cobalt-column-renamed`, `cobalt-columns-edited` and `cobalt-column-drag-outside` for a grid that has no other reason to, so changes made from code send them too. |
 | `row-height` | number | Row height in px. Defaults to 28 for `compact-terminal` and 36 otherwise. |
 | `row-selection` | boolean attribute | Draws a checkbox column with a header checkbox. Space on the active row ticks it, and Shift with a checkbox or Space ticks the rows between. The ticked rows are `selectedRowIds`. |
 | `context-menu` | boolean attribute | Replaces the browser's menu on a cell with the grid's context menu: copy, copy with headers, cut, paste, clear cells, insert row above and below, delete rows and the exports. The Menu key and Shift+F10 open it on the active cell. Setting `contextMenuItems` turns it on as well. |
@@ -4559,6 +4565,7 @@ What it does not have is listed in [Not in the element](#not-in-the-element). Se
 | `contextMenuItems` | `(params: ContextMenuParams, defaults: MenuEntry[]) => MenuEntry[]` | Replaces the cell context menu. It gets the cell (`row`, `column`, `rowIndex`, `colIndex` and the `element`) and the default entries, and returns the whole list. An entry is `{ label, onSelect, shortcut?, checked?, disabled?, items? }` or `{ kind: 'separator' }`. Entries with `items` show those as an indented group under the label. |
 | `canUndo`, `canRedo` | `boolean` | Whether there is a step to undo or redo. |
 | `hideHeader` | `boolean` | Get or set whether the header row is hidden (mirrors the `hide-header` attribute). |
+| `columnDragImage` | `(params: { column: ColumnDef<T> }) => HTMLElement \| string \| null \| undefined` | The picture shown under the pointer while a header is dragged, in place of the browser's. Text is drawn in a small label, an element is used as it is and need not be in the page, and `null` keeps the browser's picture. Mouse and pen only. Set it just after the element is added, or before. |
 | `localeText` | `Partial<LocaleText> \| undefined` | Overrides for the element's text. It takes the same keys as the React grid, so a pack such as the German one can be assigned as it is. A pack's lazy half is loaded when it is assigned and put under the pack's own strings, so the element shows all of the pack once it arrives. The element does not take a language code. Import the pack and assign it. Keys the element does not use are ignored. It uses the search, filter, column menu, pager, announcement, `loading`, `retry`, `loadError` and export keys, and the keys of the editing tools: `undo`, `redo`, `export`, `exportJson`, `copyMarkdown`, `min`, `max`, `copy`, `copyWithHeaders`, `cut`, `paste`, `clearCells`, `insertRowAbove`, `insertRowBelow`, `deleteRows`, `selectAllRows`, `selectRow`, `formulaPlaceholder`, `formulaLabel`, `clipboardFailed`, `noticeDismiss`, `pasteNotice` and `undoDropped`. `exportJson` reads `JSON` in the element. The export buttons read `exportCsv`, `exportXlsx` and `exportPdf`, which default to `CSV`, `XLSX` and `PDF` in the element, not the longer text the React grid shows. A column made from an untitled table header reads `defaultColumnTitle`, which is `Col {n}` and is used by the element only. See [localeText keys](#localetext-keys). |
 
 ### Methods
@@ -4581,6 +4588,8 @@ What it does not have is listed in [Not in the element](#not-in-the-element). Se
 | `redo()` | `void` | Does the last undone step again. |
 | `openColumnMenu(colKey)` | `void` | Opens the column menu for a visible column. |
 | `closeMenu()` | `void` | Closes the column menu or the columns panel. |
+| `getCellAtPoint(clientX, clientY)` | `CellLocation \| null` | The cell of the body under a point of the page: `{ rowId, colKey, rowIndex, colIndex }`. It is `null` over the header, the pinned rows and anything that is not a cell. The first call can answer `null` while the code that works it out loads. |
+| `getCellRect(cell)` | `DOMRect \| null` | The box of a cell on the page. `cell` is `{ colKey, rowId }` or `{ colKey, rowIndex }`. It is `null` when the cell is not in the grid. The first call can answer `null` while the code that works it out loads. |
 
 The options you pass override these defaults. `skipRow` runs before formulas are written as A1 text, so the references fit the rows in the file. `processCell` runs after, and sees a formula cell as its A1 text.
 
@@ -4610,11 +4619,31 @@ All events bubble and are composed, so they cross the shadow boundary. Events th
 | `cobalt-group-close` | `{ groupKey, level }` | A group is closed. |
 | `cobalt-menu-open` | `{ menu, colKey? }` | The column menu (`menu: 'column'`), the columns panel (`'columns'`), the cell context menu (`'context'`, with `rowIndex` and `colIndex`) or the export menu (`'export'`) opens. |
 | `cobalt-menu-close` | `{}` | A menu closes. |
+| `cobalt-column-renamed` | `{ colKey, title, previousTitle }` | A column's title changed through the header, the menu or `setColumnTitle`. `title` is the column's own title when a name was cleared. A new title in `columns` is not reported. |
+| `cobalt-columns-edited` | `{ kind, colKey, copyOf? }` | A column was added, duplicated or removed. `kind` is `'added'`, `'duplicated'` or `'removed'`, and `copyOf` is the source of a duplicate. It follows the menu and `addColumn`, `duplicateColumn` and `removeColumn`. |
+| `cobalt-column-drag-outside` | `{ colKey, clientX, clientY }` | A header is dropped outside the grid. Mouse and pen only. |
 | `cobalt-rows-changed` | `{ source, added, removed, moved, replaced }` | Rows are added, removed, moved or re-keyed through the engine, for example `el.gridEngine.addRow(...)`. The detail has the shape of `RowsChangedEvent`. See [Row keys and row events](#row-keys-and-row-events). |
 | `cobalt-export` | `{ format, content }` for CSV and JSON, `{ format, byteLength }` for XLSX and PDF | An export button or an entry of the export menu is used. |
 | `cobalt-load` | `{ url, rowCount }` | Rows from `src` or `loadFromUrl` are in the grid. |
 | `cobalt-zoom-change` | `{ zoom }` | The zoom changes, from the user or the `zoom` property. Setting the `zoom` attribute does not raise it. |
 | `cobalt-load-error` | `{ url, error, message }` | A load failed, or inline JSON did not parse (`url` is `null`). Rows already shown stay. The error is also on `el.loadError`. |
+
+### Header and column features
+
+These features load as their own download the first time a grid uses one, so a plain grid does not carry them. The grid asks for the code when it has an attribute above, a `renameable`, `copyButton`, `longText`, `headerCheckAll`, `autoHeight` or `responsive` column, a `headerTooltipRenderer`, a `columnDragImage`, or text in the search box. `column-events` asks for it by itself.
+
+- **Renaming.** A column with `renameable: true` turns its title into a box on a double click, and its menu gets Rename column. Enter or leaving the box saves, Escape cancels, and empty text goes back to the column's own title. The new title is sent as `cobalt-column-renamed`. `setColumnTitle` on the engine does the same from code.
+- **Adding, duplicating and removing columns.** With `user-columns` the column menu gets the three entries. The engine functions `addColumn`, `duplicateColumn` and `removeColumn` work on `gridEngine`. Each is one undo step, and `el.undo()` takes it back. `cobalt-columns-edited` reports them.
+- **Undoing column changes.** With `undo-column-changes`, a resize, a move, a pin and a hide are steps of the same history as cell edits, so `undo()` and Ctrl+Z put the layout back. Width changes of one column less than a second apart are one step.
+- **Header options.** `headerStyle`, `headerClass`, `headerTooltip` and `headerSummary` on a column work as in the React grid, since the shared header draws them. `headerCheckAll` on an editable `boolean` column draws a box that sets every editable cell of the filtered rows as one undo step, with the source `'toggle'` in `cobalt-cells-changed`. `headerTooltipRenderer({ column, text, context })` returns text or a node for a tooltip drawn in place of the browser's.
+- **Cell buttons.** `copyButton` draws a button in each cell that copies the cell as plain text. `longText` draws a button that opens a pop-up with the whole text, wrapped and selectable. Escape and a click outside close it.
+- **Dragging headers.** `columnDragImage` sets the picture under the pointer. `cobalt-column-drag-outside` reports a drop outside the grid.
+- **Resizing.** `column-resize-mode="onRelease"` draws a guide line and sets the width on release.
+- **Hover.** `highlight-hovered-column` marks the column under the pointer with the class `cg-col-hover`.
+- **Responsive columns.** A column with `responsive` gives way to the grid's own width: `minWidth` leaves it out while the grid is narrower, and `priority` leaves columns out, highest number first, until the rest fit. A pipeline hook leaves them out, so the hidden columns and the saved layout are not touched. Columns without `hide` are shown as a list under their row, in the detail row, and master-detail turns on for it unless the app has it on. A `renderDetailRow` of the app draws below that list. The grid is measured as it resizes.
+- **Automatic row height.** A column with `autoHeight: true`, or `wrapText: true` with `auto-height`, sizes its rows to the wrapped text. The rows in view are measured after each draw, the heights go to the engine, and the scroll position is held so the rows you are looking at do not move. It works for client and server-side rows. `engine.setRowHeightResolver` is used, so a grid that sets its own resolver is left alone.
+- **Clear buttons.** The search box, the condition box and the value search box of the filter menu get a small button that empties them. The floating filter box has had one already.
+- **Finding a cell.** `getCellAtPoint` and `getCellRect` work from the layout, with no read of the page, so they are cheap to call on every pointer move.
 
 ### Cell renderers
 
@@ -4709,11 +4738,10 @@ The element does not have these React grid features:
 - `createTheme`, the icon sets, the design token files and `ThemeDesigner`, from `@cobalt-grid/react/theme` and `@cobalt-grid/react/designer`. A theme's `css()` text styles the element too, because the element reads the same `--cg-` variables.
 - Touch swipe actions and pull to refresh (`swipeActions`, `onRefresh`), `tabBehavior`, `hideFocusOutline`, `renderFocusOutline`, `stateMarks`, voice input (`enableVoiceInput`), the plain-language filter box (`naturalLanguageFilter`) and the chat panel (`chat`, `aiSampleRows`). The core functions behind the last two work with its engine: `applyNaturalLanguageFilter`, `validateFilterModel` and `createGridTools`.
 
-- Renaming from the header or menu (`renameable`, `onColumnRenamed`), `headerStyle`, `headerSummary`, `headerTooltipRenderer`, `columnDragImage`, `onColumnDragOutside` and `undoColumnChanges`. The engine side works: `setColumnTitle`, `headerValueGetter`, `headerClass` and `headerTooltip` as functions, `valueLabels` and `trackColumnHistory`.
 - `filterPills`, the filter expression box, saved filters and `sideBar.savedFilters`. The engine side works: `setCompoundFilter`, `serializeState` and `restoreState`.
 - `groupPanelShow` and `groupPanelPosition`, `renderGroupRow`, `renderExpandIcon`, `renderFindBar` and `renderFloatingFilter`, and `treeData.guideLines`. The grouping, tree and `getChildren` options work in the element, since they are engine settings.
 
-- Adding, duplicating and removing columns from the menu and `api` (`userColumns`, `onColumnsEdited`), responsive columns (`responsive`), and pinned areas that scroll, resize and collapse (`pinnedMaxWidth`, `resizablePinnedAreas`, `onPinnedAreaChange`, `api.setPinnedArea`). The engine side of the first works: `addColumn`, `duplicateColumn`, `removeColumn` and `columnEdits` in `serializeState`.
+- Pinned areas that scroll, resize and collapse (`pinnedMaxWidth`, `resizablePinnedAreas`, `onPinnedAreaChange`, `api.setPinnedArea`). They hold the width of a pinned area in the layout, draw handles in the header and clip the cells, and the element's first load has no room for the layout change. The engine side works: `getPinnedAreas` and `setPinnedAreas` keep the widths and `serializeState` saves them.
 - The headless parts (`@cobalt-grid/react/parts`) and the developer tools panel. `linkGrids` and `engine.refreshRows` work on its engine. Its option `trackDataMutations` is not read from an attribute.
 - Row drag (`enableRowDrag`).
 - Detail grids (`detailGrid`). Use `renderDetailRow` to draw a grid in the panel.
@@ -4726,8 +4754,7 @@ The element does not have these React grid features:
 - A `readOnly` attribute. Call `engine.setReadOnly(true)` on the element's engine: the element's edit commit reads it from the engine and refuses every edit. `editable: false` on the columns still works for single columns.
 - `clipboardJson`.
 - The props `titleBar`, `popups`, `emptyAreaMenu`, `scrollAxisLock` and `alwaysShowScrollbars`, the group header `menu`, and the methods `showPopup` and `hidePopup`. The grid options `sortTypes`, `postSort`, `sortWorker` and the column options `sortType` and `cacheValue` are engine options: the element reads them from its `engine` only.
-- Clear buttons in the search and filter boxes. The browser may show its own on a search box.
-- The column options `headerCheckAll`, `copyButton`, `headerIcon`, `headerButtons` and `longText`, and the grid options `highlightHoveredColumn`, `features`, `rowSelectColumn`, `rowDragColumn`, `columnResizeMode` and `groupHeaders`.
+- The column options `headerIcon` and `headerButtons`, which need content from the app in the header cell and the element has no slot host for it, and the grid options `features`, `rowSelectColumn`, `rowDragColumn` and `groupHeaders`. Use the column options and the attributes of the element in place of `features`.
 - From the editing tools, the audit log. Text that a number or date column cannot read is kept as text and counted in `cobalt-paste`, but the cell gets no warning mark.
 - Row selection, the context menu, the formula bar, the export menu and the Undo and Redo buttons are off until their attribute is set, so an existing page looks as it did. The editing code loads just after the grid is drawn, so an edit made in the first moments has no step to undo.
 - Charts (`enableCharts`) and the multi views.
@@ -4737,11 +4764,9 @@ The element does not have these React grid features:
 - Formula help, formula previews and checks (`validateFormula`), cell notes, merging cells by hand, `namedRanges`, conditional formatting rules, colour scales, `overlays`, and the `cellClassRules` and `editableWhen` column settings. See [Sheet tools](#sheet-tools).
 - The column option `floatingFilterComponent`, the filter settings `valuesFollowFilters` and `valueTree`, and `AND` and `OR` typed in a floating filter box. The element's filter menu has no such value lists, and its floating filter box reads one condition. The element has no `searchOptions`, so no fuzzy search; call `engine.setFilterOptions` on its engine.
 - `onFilterOpened` and `onFilterClosed`. The filter box is part of the column menu, so use `cobalt-menu-open` with `menu: 'column'` and `cobalt-menu-close`. The element has no side bar.
-- `getCellAtPoint` and `getCellRect`.
 - The aggregate row of the status bar beyond count, sum, average, minimum and maximum.
 - `cellRenderer` and `renderCell` as React nodes. The element takes DOM nodes, `mountCell` or the framework slots instead. There is no grid-level `renderCell` for every column, and no `headerRenderer`.
 - Pinned rows and detail rows cannot be selected or edited, and detail rows cannot be reached with the keyboard.
-- Automatic row height, for client and server-side rows alike. The element measures no rows.
 - Skeleton rows draw for server-side blocks that have not arrived, but there is no `renderLoadingCell`. The first load and a failed block show a loading message and an error with a Retry button.
 
 ### Exports
@@ -5823,7 +5848,7 @@ A callback prop name is `on` plus the event name in camel case without a dash, s
 
 ### Exports
 
-Every package exports the detail types of the events: `CellEditDetail`, `SortChangeDetail`, `RowClickDetail`, `FilterChangeDetail`, `ZoomChangeDetail`, `CellsChangedDetail`, `RowSelectionChangeDetail`, `ExportDetail`, `CellClickDetail`, `RowDblClickDetail`, `SelectionChangeDetail`, `PageChangeDetail`, `ColumnChangeDetail`, `ColumnFilterChangeDetail`, `GroupToggleDetail`, `ClipboardDetail`, `ScrollDetail`, `LoadDetail`, `LoadErrorDetail` and `MenuOpenDetail`. They also re-export `CellRendererParams`, `ContextMenuParams`, `LocaleText`, `MenuEntry`, `PasteResult` and `WebComponentTheme`. The Vue, Svelte, Solid and Preact packages export `CobaltGridHandle`, the element methods above plus `element`.
+Every package exports the detail types of the events: `CellEditDetail`, `SortChangeDetail`, `RowClickDetail`, `FilterChangeDetail`, `ZoomChangeDetail`, `CellsChangedDetail`, `RowSelectionChangeDetail`, `ExportDetail`, `CellClickDetail`, `RowDblClickDetail`, `SelectionChangeDetail`, `PageChangeDetail`, `ColumnChangeDetail`, `ColumnFilterChangeDetail`, `GroupToggleDetail`, `ClipboardDetail`, `ScrollDetail`, `LoadDetail`, `LoadErrorDetail`, `MenuOpenDetail`, `ColumnRenamedDetail`, `ColumnsEditedDetail` and `ColumnDragOutsideDetail`. They also re-export `CellRendererParams`, `ContextMenuParams`, `LocaleText`, `MenuEntry`, `PasteResult` and `WebComponentTheme`. The Vue, Svelte, Solid and Preact packages export `CobaltGridHandle`, the element methods above plus `element`.
 
 | Name | Package | Description |
 | --- | --- | --- |

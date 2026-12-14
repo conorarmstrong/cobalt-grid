@@ -9,6 +9,7 @@ import {
   getCellValue,
   isCellEditable,
   removeColumn,
+  responsiveColumns,
   rowValueSignature,
   scrollTopToVirtual,
   trackColumnHistory,
@@ -37,6 +38,9 @@ export { clearable };
 export const takesPartInHeight = (c: { wrapText?: boolean; autoHeight?: boolean }, grid: boolean): boolean => c.wrapText !== false && (c.autoHeight ?? (grid && c.wrapText === true));
 
 export const EXTRAS_CSS = `
+.cg-responsive-detail{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:6px 16px;margin:0 0 8px}
+.cg-responsive-item dt{font-size:11px;opacity:.7}
+.cg-responsive-item dd{margin:0;overflow-wrap:anywhere}
 .cg-col-hover{background:var(--cg-col-hover,var(--cg-row-hover))!important}
 .cg-resize-guide{position:absolute;top:0;bottom:0;width:2px;margin-inline-start:-1px;background:var(--cg-accent);pointer-events:none;z-index:30}
 .cg-copy-btn,.cg-readmore-btn{position:absolute;inset-inline-end:3px;top:50%;transform:translateY(-50%);display:none;align-items:center;justify-content:center;width:20px;height:20px;padding:0;color:var(--cg-text-muted);background:var(--cg-surface-elevated);border:1px solid var(--cg-border);border-radius:4px;cursor:pointer}
@@ -92,6 +96,7 @@ export class ColumnExtras<T extends Record<string, unknown>> {
   #stopButtons: (() => void) | null = null;
   #stopResize: (() => void) | null = null;
   #stopScroll: (() => void) | null = null;
+  #responsive: { left: ReadonlySet<ColumnKey>; notify: () => void; stop: () => void; owned: boolean; app: unknown; mine: unknown; width: ResizeObserver | null } | null = null;
   #stopRename: (() => void) | null = null;
   #closeReader: (() => void) | null = null;
   #searchWrapped: HTMLInputElement | null = null;
@@ -163,6 +168,7 @@ export class ColumnExtras<T extends Record<string, unknown>> {
     }
     this.#syncHeight();
     this.#syncSearch();
+    this.#syncResponsive();
     // The grid paints as it scrolls, which brings other rows to measure
     const vp = this.#viewport();
     if (this.#height && !this.#stopScroll && vp) {
@@ -184,6 +190,7 @@ export class ColumnExtras<T extends Record<string, unknown>> {
   }
 
   public destroy(): void {
+    this.#unwatchResponsive();
     for (const stop of [this.#stopHistory, this.#stopHover, this.#stopDrag, this.#stopEvents, this.#stopTip, this.#stopButtons, this.#stopResize, this.#stopScroll, this.#stopRename, this.#closeReader]) stop?.();
     this.#stopHistory = this.#stopHover = this.#stopDrag = this.#stopEvents = this.#stopTip = this.#stopButtons = this.#stopResize = this.#stopScroll = this.#stopRename = this.#closeReader = null;
     this.#unwatchHeight();
@@ -357,6 +364,96 @@ export class ColumnExtras<T extends Record<string, unknown>> {
     document.addEventListener('pointerdown', onDown, true);
     this.#closeReader = shut;
     body.focus();
+  }
+
+  // ---- columns that give way to a narrow grid ----
+
+  /**
+   * Applies the columns' `responsive` rules to the grid's own width. The columns that give way are left out by a pipeline hook, so the
+   * grid's hidden columns and saved layout are not touched. While some are to be shown in the detail row, master-detail is turned on,
+   * unless the app has it on, and the detail panel starts with their values.
+   */
+  #syncResponsive(): void {
+    const engine = this.#engine;
+    const s = engine.getState();
+    const uses = s.columns.some((c) => c.responsive);
+    let r = this.#responsive;
+    if (!uses) return void (r && this.#unwatchResponsive());
+    const vp = this.#viewport();
+    if (!vp) return;
+    if (!r) {
+      // The hook is on the state before it is registered, since registering draws the grid, which asks this again
+      const hook = { left: new Set<ColumnKey>() as ReadonlySet<ColumnKey>, notify: () => undefined as void };
+      const width = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(() => this.#syncResponsive());
+      r = this.#responsive = Object.assign(hook, { stop: () => undefined as void, owned: false, app: undefined as unknown, mine: undefined as unknown, width });
+      width?.observe(vp);
+      r.stop = engine.registerPipelineHook({
+        transformColumns: (columns) => (hook.left.size > 0 ? columns.filter((c) => !hook.left.has(c.key)) : columns),
+        onReady: (notify) => {
+          hook.notify = notify;
+          return () => undefined;
+        },
+      });
+    }
+    const gridWidth = vp.clientWidth;
+    const lead = Array.from(this.#root.querySelectorAll<HTMLElement>('.cg-header .cg-cell-util')).reduce((n, e) => n + e.offsetWidth, 0);
+    const found = gridWidth > 0 ? responsiveColumns(s.columns, gridWidth, gridWidth - lead, (c) => s.columnWidths[c.key] ?? c.width ?? 150, s.hiddenColumns) : null;
+    const left = found?.left ?? new Set<ColumnKey>();
+    if (left.size !== r.left.size || [...left].some((k) => !r.left.has(k))) {
+      r.left = left;
+      r.notify();
+    }
+    const keys = found?.collapsed ?? [];
+    const grid = this.#el as unknown as { renderDetailRow: unknown };
+    if (keys.length > 0 && !engine.getState().masterDetail.enabled) {
+      r.owned = true;
+      engine.setMasterDetail({ enabled: true, autoDetailHeight: true });
+    } else if (keys.length === 0 && r.owned) {
+      r.owned = false;
+      engine.setMasterDetail({ enabled: false, autoDetailHeight: false });
+    }
+    // The detail panel draws the collapsed values first, then what the app draws. A renderer the app sets later is kept and wrapped again.
+    if (grid.renderDetailRow !== r.mine) r.app = grid.renderDetailRow;
+    if (keys.length === 0) {
+      if (r.mine && grid.renderDetailRow === r.mine) grid.renderDetailRow = r.app;
+      r.mine = undefined;
+      return;
+    }
+    const app = r.app as ((row: GridRow<T>, host: HTMLElement) => unknown) | null | undefined;
+    const same = r.mine && (r.mine as { keys?: string }).keys === keys.join('\u0000');
+    if (same && grid.renderDetailRow === r.mine) return;
+    const mine = (row: GridRow<T>, host: HTMLElement) => {
+      const master = (row.masterRowId !== undefined ? engine.getRowById(row.masterRowId) : undefined) ?? row;
+      const dl = el('dl', 'cg-responsive-detail');
+      for (const key of keys) {
+        const item = el('div', 'cg-responsive-item', { 'data-col-key': key });
+        const dt = el('dt');
+        dt.textContent = engine.getState().columns.find((c) => c.key === key)?.title ?? key;
+        const dd = el('dd');
+        dd.textContent = engine.formatCellValue(master, key);
+        item.append(dt, dd);
+        dl.appendChild(item);
+      }
+      host.appendChild(dl);
+      const rest = el('div');
+      host.appendChild(rest);
+      return app?.(row, rest) as void;
+    };
+    (mine as unknown as { keys: string }).keys = keys.join('\u0000');
+    r.mine = mine;
+    grid.renderDetailRow = mine;
+  }
+
+  #unwatchResponsive(): void {
+    const r = this.#responsive;
+    if (!r) return;
+    this.#responsive = null;
+    r.width?.disconnect();
+    r.stop();
+    r.notify();
+    if (r.owned) this.#engine.setMasterDetail({ enabled: false, autoDetailHeight: false });
+    const grid = this.#el as unknown as { renderDetailRow: unknown };
+    if (r.mine && grid.renderDetailRow === r.mine) grid.renderDetailRow = r.app;
   }
 
   // ---- finding a cell on the page ----

@@ -121,6 +121,26 @@ export interface LoadErrorDetail {
   error: Error;
   message: string;
 }
+/** Detail of `cobalt-column-renamed`. */
+export interface ColumnRenamedDetail {
+  colKey: string;
+  /** The new title. It is the column's own title when the name was cleared. */
+  title: string;
+  previousTitle: string;
+}
+/** Detail of `cobalt-columns-edited`: a user added, duplicated or removed a column. */
+export interface ColumnsEditedDetail {
+  kind: 'added' | 'duplicated' | 'removed';
+  colKey: string;
+  /** For `'duplicated'`, the column that was copied */
+  copyOf?: string;
+}
+/** Detail of `cobalt-column-drag-outside`: a header was dropped outside the grid. */
+export interface ColumnDragOutsideDetail {
+  colKey: string;
+  clientX: number;
+  clientY: number;
+}
 /** Detail of `cobalt-menu-open`. `cobalt-menu-close` carries an empty object. */
 export interface MenuOpenDetail {
   menu: 'context' | 'export' | 'column' | 'columns';
@@ -177,6 +197,9 @@ interface EventDetails {
   'cobalt-load-error': LoadErrorDetail;
   'cobalt-menu-open': MenuOpenDetail;
   'cobalt-menu-close': Record<string, never>;
+  'cobalt-column-renamed': ColumnRenamedDetail;
+  'cobalt-columns-edited': ColumnsEditedDetail;
+  'cobalt-column-drag-outside': ColumnDragOutsideDetail;
 }
 
 const EVENTS = [
@@ -205,6 +228,9 @@ const EVENTS = [
   'load-error',
   'menu-open',
   'menu-close',
+  'column-renamed',
+  'columns-edited',
+  'column-drag-outside',
 ] as const;
 
 /** The event names without their `cobalt-` prefix. `cobalt-cell-edit` is listened to as `onCobaltCellEdit`. */
@@ -258,6 +284,20 @@ export const CobaltGrid = defineComponent({
     dir: { type: String as PropType<'ltr' | 'rtl' | 'auto'> },
     /** A row of filter inputs under the header. */
     floatingFilters: Boolean,
+    /** Records resizing, moving, pinning and hiding columns as undo steps. */
+    undoColumnChanges: { type: Boolean, default: false },
+    /** Tints the header and cells of the column under the pointer. */
+    highlightHoveredColumn: { type: Boolean, default: false },
+    /** Sizes rows to fit wrapped columns. */
+    autoHeight: { type: Boolean, default: false },
+    /** Adds Add, Duplicate and Remove column to the column menu. */
+    userColumns: { type: Boolean, default: false },
+    /** Sends `cobalt-column-renamed`, `cobalt-columns-edited` and `cobalt-column-drag-outside` for changes made from code too. */
+    columnEvents: { type: Boolean, default: false },
+    /** `'onRelease'` draws a guide line while a column is resized and sets the width on release. */
+    columnResizeMode: { type: String as PropType<'live' | 'onRelease'>, default: undefined },
+    /** A picture to show under the pointer while a header is dragged. Text, an element, or null for the browser's. */
+    columnDragImage: { type: Function as PropType<(params: { column: ColumnDef<Data> }) => HTMLElement | string | null | undefined>, default: undefined },
     /** Hides the header row. */
     hideHeader: Boolean,
     /** A CSP nonce for the element's styles. */
@@ -348,10 +388,11 @@ export const CobaltGrid = defineComponent({
     );
 
     watch(
-      [ready, () => props.contextMenuItems, () => props.localeText],
+      [ready, () => props.contextMenuItems, () => props.columnDragImage, () => props.localeText],
       () => {
         if (!ready.value || !el.value) return;
         el.value.contextMenuItems = props.contextMenuItems as never;
+        el.value.columnDragImage = props.columnDragImage as never;
         el.value.localeText = props.localeText;
       },
       { flush: 'post' },
@@ -393,10 +434,10 @@ export const CobaltGrid = defineComponent({
       const attrs: Record<string, unknown> = { ref: el };
       // The attribute is the prop name in kebab-case. A flag is present when true. Anything else is set when given.
       const kebab = (name: string) => name.replace(/[A-Z]/g, (c) => '-' + c.toLowerCase());
-      for (const name of ['theme', 'height', 'quickSearch', 'pageSize', 'src', 'rowHeight', 'locale', 'currency', 'dir', 'nonce'] as const) {
+      for (const name of ['theme', 'height', 'quickSearch', 'pageSize', 'src', 'rowHeight', 'locale', 'currency', 'dir', 'nonce', 'columnResizeMode'] as const) {
         if (props[name] !== undefined) attrs[kebab(name)] = props[name];
       }
-      for (const name of ['pagination', 'editable', 'zoomControl', 'rowSelection', 'contextMenu', 'formulaBar', 'exportMenu', 'undoButtons', 'noFillHandle', 'groupPanel', 'floatingFilters', 'hideHeader'] as const) {
+      for (const name of ['pagination', 'editable', 'zoomControl', 'rowSelection', 'contextMenu', 'formulaBar', 'exportMenu', 'undoButtons', 'noFillHandle', 'groupPanel', 'floatingFilters', 'hideHeader', 'undoColumnChanges', 'highlightHoveredColumn', 'autoHeight', 'userColumns', 'columnEvents'] as const) {
         if (props[name]) attrs[kebab(name)] = '';
       }
       // `^` keeps it an attribute: Vue would set the property, which the element's attribute then overrules

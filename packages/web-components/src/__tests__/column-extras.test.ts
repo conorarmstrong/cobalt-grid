@@ -446,3 +446,66 @@ describe('automatic row height', () => {
     expect(el.gridEngine.getVirtualizer().getRowHeight(0)).toBe(el.gridEngine.getDefaultRowHeight());
   });
 });
+
+describe('responsive columns', () => {
+  function narrow(el: El, width: number): void {
+    const vp = q(el, S.viewport);
+    Object.defineProperty(vp, 'clientWidth', { configurable: true, get: () => width });
+    Object.defineProperty(vp, 'clientHeight', { configurable: true, get: () => 300 });
+    vp.dispatchEvent(new Event('scroll'));
+  }
+  const cols = (): ColumnDef<Row>[] => [
+    { key: 'a', title: 'A', width: 150 },
+    { key: 'n', title: 'N', width: 150, responsive: { priority: 1 } },
+    { key: 'b', title: 'B', width: 150, responsive: { priority: 2, hide: true } },
+  ];
+
+  it('leaves out the columns that do not fit, lowest priority first, and shows them again when the grid widens', async () => {
+    const el = mount(cols());
+    narrow(el, 900);
+    await ready();
+    el.gridEngine.setColumnWidth('a', 151);
+    await vi.waitFor(() => expect(el.gridEngine.getState().visibleColumns.map((c) => c.key)).toEqual(['a', 'n', 'b']));
+    narrow(el, 200);
+    el.gridEngine.setColumnWidth('a', 152);
+    await vi.waitFor(() => expect(el.gridEngine.getState().visibleColumns.map((c) => c.key)).toEqual(['a']));
+    // The hidden state of the grid is not touched
+    expect(el.gridEngine.getState().hiddenColumns.size).toBe(0);
+    narrow(el, 900);
+    el.gridEngine.setColumnWidth('a', 153);
+    await vi.waitFor(() => expect(el.gridEngine.getState().visibleColumns).toHaveLength(3));
+  });
+
+  it('shows the values of the columns that gave way in the detail row, and turns the detail rows off again', async () => {
+    const el = mount(cols());
+    narrow(el, 200);
+    await ready();
+    el.gridEngine.setColumnWidth('a', 151);
+    await vi.waitFor(() => expect(el.gridEngine.getState().masterDetail.enabled).toBe(true));
+    // Only the column without `hide` is in the detail
+    el.gridEngine.toggleMasterRowExpanded(1);
+    await vi.waitFor(() => expect(q(el, '.cg-responsive-detail')).not.toBeNull());
+    const items = qa(el, '.cg-responsive-item');
+    expect(items.map((i) => i.dataset.colKey)).toEqual(['n']);
+    expect(items[0].querySelector('dt')?.textContent).toBe('N');
+    expect(items[0].querySelector('dd')?.textContent).toBe('3');
+    narrow(el, 900);
+    el.gridEngine.setColumnWidth('a', 152);
+    await vi.waitFor(() => expect(el.gridEngine.getState().masterDetail.enabled).toBe(false));
+  });
+
+  it('keeps the detail the app draws below the collapsed values', async () => {
+    const el = mount(cols());
+    el.renderDetailRow = (row, host) => {
+      host.textContent = `app ${String(row.id)}`;
+    };
+    narrow(el, 200);
+    await ready();
+    el.gridEngine.setColumnWidth('a', 151);
+    await vi.waitFor(() => expect(typeof el.renderDetailRow).toBe('function'));
+    el.gridEngine.toggleMasterRowExpanded(2);
+    await vi.waitFor(() => expect(q(el, '.cg-responsive-detail')).not.toBeNull());
+    expect(q(el, '.cg-row-detail')?.textContent).toMatch(/^N4app /);
+    expect(el.gridEngine.getState().masterDetail.enabled).toBe(true);
+  });
+});

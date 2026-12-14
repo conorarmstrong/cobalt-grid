@@ -116,6 +116,27 @@ export interface MenuOpenDetail {
   colKey?: string;
 }
 
+/** Detail of `cobalt-column-renamed`. */
+export interface ColumnRenamedDetail {
+  colKey: string;
+  /** The new title. It is the column's own title when the name was cleared. */
+  title: string;
+  previousTitle: string;
+}
+/** Detail of `cobalt-columns-edited`: a user added, duplicated or removed a column. */
+export interface ColumnsEditedDetail {
+  kind: 'added' | 'duplicated' | 'removed';
+  colKey: string;
+  /** For `'duplicated'`, the column that was copied */
+  copyOf?: string;
+}
+/** Detail of `cobalt-column-drag-outside`: a header was dropped outside the grid. */
+export interface ColumnDragOutsideDetail {
+  colKey: string;
+  clientX: number;
+  clientY: number;
+}
+
 /**
  * What the grid component gives you. `element` is the raw
  * `<cobalt-grid>` element, so any method the element gains later is reachable
@@ -164,6 +185,9 @@ export interface EventDetails {
   'cobalt-load-error': LoadErrorDetail;
   'cobalt-menu-open': MenuOpenDetail;
   'cobalt-menu-close': Record<string, never>;
+  'cobalt-column-renamed': ColumnRenamedDetail;
+  'cobalt-columns-edited': ColumnsEditedDetail;
+  'cobalt-column-drag-outside': ColumnDragOutsideDetail;
 }
 
 export const EVENTS = [
@@ -192,6 +216,9 @@ export const EVENTS = [
   'load-error',
   'menu-open',
   'menu-close',
+  'column-renamed',
+  'columns-edited',
+  'column-drag-outside',
 ] as const;
 
 /** The event names without their `cobalt-` prefix. `cobalt-cell-edit` is listened to as `onCobaltCellEdit`. */
@@ -199,9 +226,9 @@ export const handlerName = (name: string) => 'onCobalt' + name.replace(/(^|-)(\w
 
 
 /** Attributes the element reads as strings or numbers. Each is set when the prop is given. */
-export const VALUE_ATTRS = ['theme', 'height', 'quickSearch', 'pageSize', 'src', 'rowHeight', 'locale', 'currency', 'dir', 'zoom', 'nonce'] as const;
+export const VALUE_ATTRS = ['theme', 'height', 'quickSearch', 'pageSize', 'src', 'rowHeight', 'locale', 'currency', 'dir', 'zoom', 'nonce', 'columnResizeMode'] as const;
 /** Attributes the element reads as flags. Each is present when the prop is true. */
-export const FLAG_ATTRS = ['pagination', 'editable', 'zoomControl', 'rowSelection', 'contextMenu', 'formulaBar', 'exportMenu', 'undoButtons', 'noFillHandle', 'groupPanel', 'floatingFilters', 'hideHeader'] as const;
+export const FLAG_ATTRS = ['pagination', 'editable', 'zoomControl', 'rowSelection', 'contextMenu', 'formulaBar', 'exportMenu', 'undoButtons', 'noFillHandle', 'groupPanel', 'floatingFilters', 'hideHeader', 'undoColumnChanges', 'highlightHoveredColumn', 'autoHeight', 'userColumns', 'columnEvents'] as const;
 /** Properties the element takes as values, not attributes. */
 export const VALUE_PROPS = ['columns', 'autoMergeColumns', 'serverSide', 'masterDetail', 'contextMenuItems', 'localeText'] as const;
 /** `quickSearch` becomes `quick-search`. */

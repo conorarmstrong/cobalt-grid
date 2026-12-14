@@ -212,6 +212,20 @@ describe('@cobalt-grid/vue slots', () => {
     w.unmount();
   });
 
+  it('passes the column options to the element', async () => {
+    const image = () => 'moving';
+    const w = mount(CobaltGrid, {
+      props: { columns, rows, undoColumnChanges: true, highlightHoveredColumn: true, autoHeight: true, userColumns: true, columnEvents: true, columnResizeMode: 'onRelease', columnDragImage: image },
+      attachTo: document.body,
+    });
+    await ready();
+    const el = w.element as GridEl & { columnDragImage: unknown };
+    for (const name of ['undo-column-changes', 'highlight-hovered-column', 'auto-height', 'user-columns', 'column-events']) expect(el.hasAttribute(name), name).toBe(true);
+    expect(el.getAttribute('column-resize-mode')).toBe('onRelease');
+    expect(el.columnDragImage).toBe(image);
+    w.unmount();
+  });
+
   it('passes autoMergeColumns and groupPanel to the element', async () => {
     const w = mount(CobaltGrid, {
       props: { columns, rows: [{ id: 1, name: 'A', qty: 1 }, { id: 2, name: 'A', qty: 2 }], autoMergeColumns: ['name'], groupPanel: true },
@@ -306,7 +320,7 @@ describe('@cobalt-grid/vue v-model, props and events', () => {
     const names = [
       'cobalt-selection-change', 'cobalt-page-change', 'cobalt-column-change', 'cobalt-column-filter-change',
       'cobalt-group-open', 'cobalt-group-close', 'cobalt-cell-click', 'cobalt-row-dblclick', 'cobalt-copy',
-      'cobalt-cut', 'cobalt-scroll', 'cobalt-load', 'cobalt-load-error', 'cobalt-menu-open', 'cobalt-menu-close',
+      'cobalt-cut', 'cobalt-scroll', 'cobalt-load', 'cobalt-load-error', 'cobalt-menu-open', 'cobalt-menu-close', 'cobalt-column-renamed', 'cobalt-columns-edited', 'cobalt-column-drag-outside',
     ];
     for (const name of names) el.dispatchEvent(new CustomEvent(name, { detail: { name } }));
     for (const name of names) expect(w.emitted(name)!.at(-1), name).toEqual([{ name }]);

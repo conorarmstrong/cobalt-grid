@@ -89,7 +89,7 @@ describe('@cobalt-grid/solid', () => {
     const names = [
       'CellEdit', 'SortChange', 'RowClick', 'FilterChange', 'RowsChanged', 'Export', 'ZoomChange', 'Paste', 'CellsChanged',
       'RowSelectionChange', 'SelectionChange', 'PageChange', 'ColumnChange', 'ColumnFilterChange', 'GroupOpen', 'GroupClose',
-      'CellClick', 'RowDblclick', 'Copy', 'Cut', 'Scroll', 'Load', 'LoadError', 'MenuOpen', 'MenuClose',
+      'CellClick', 'RowDblclick', 'Copy', 'Cut', 'Scroll', 'Load', 'LoadError', 'MenuOpen', 'MenuClose', 'ColumnRenamed', 'ColumnsEdited', 'ColumnDragOutside',
     ];
     const spies = Object.fromEntries(names.map((n) => ['onCobalt' + n, vi.fn()]));
     const { el } = put({ columns, rows, ...spies });
@@ -213,6 +213,15 @@ describe('@cobalt-grid/solid', () => {
     await ready();
     expect((el() as GridEl & { autoMergeColumns: string[] }).autoMergeColumns).toEqual(['name']);
     expect(el().hasAttribute('group-panel')).toBe(true);
+  });
+
+  it('passes the column options to the element', async () => {
+    const image = () => 'moving';
+    const { el } = put({ columns, rows, undoColumnChanges: true, highlightHoveredColumn: true, autoHeight: true, userColumns: true, columnEvents: true, columnResizeMode: 'onRelease', columnDragImage: image });
+    await ready();
+    for (const name of ['undo-column-changes', 'highlight-hovered-column', 'auto-height', 'user-columns', 'column-events']) expect(el().hasAttribute(name), name).toBe(true);
+    expect(el().getAttribute('column-resize-mode')).toBe('onRelease');
+    expect((el() as GridEl & { columnDragImage: unknown }).columnDragImage).toBe(image);
   });
 
   it('does not import the element module at load', async () => {
