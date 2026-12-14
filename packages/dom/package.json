@@ -121,6 +121,10 @@
       "types": "./dist/gestures/touch.d.ts",
       "import": "./dist/gestures/touch.js"
     },
+    "./theme": {
+      "types": "./dist/theme/index.d.ts",
+      "import": "./dist/theme/index.js"
+    },
     "./selection-tools": {
       "types": "./dist/selection-tools.d.ts",
       "import": "./dist/selection-tools.js"

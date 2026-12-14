@@ -26,6 +26,7 @@
       "@cobalt-grid/dom/touch": ["../../packages/dom/src/gestures/touch.ts"],
       "@cobalt-grid/dom/selection-marks": ["../../packages/dom/src/features/selection-marks.ts"],
       "@cobalt-grid/dom/selection-tools": ["../../packages/dom/src/selection-tools.ts"],
+      "@cobalt-grid/dom/theme": ["../../packages/dom/src/theme/index.ts"],
       "@cobalt-grid/dom/internal": ["../../packages/dom/src/internal.ts"],
       "@cobalt-grid/dom/header-css": ["../../packages/dom/src/header-css.ts"],
       "@cobalt-grid/dom/header": ["../../packages/dom/src/header.ts"],

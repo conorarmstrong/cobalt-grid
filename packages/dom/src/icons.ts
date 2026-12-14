@@ -15,7 +15,7 @@ const SVG_NS = 'http://www.w3.org/2000/svg';
 /** An icon of the grid's own set, drawn as the React `Icon` does. Icons that point along the inline axis are mirrored in right-to-left layouts. */
 export function createIcon(name: HeaderIconName, size: number, doc: Document = document): SVGSVGElement {
   const svg = doc.createElementNS(SVG_NS, 'svg');
-  svg.setAttribute('class', name === 'chevronRight' ? 'cg-icon cg-icon-dir' : 'cg-icon');
+  svg.setAttribute('class', name === 'chevronRight' ? 'cg-icon cg-icon-dir' : name === 'filter' ? 'cg-icon cg-icon-closed' : 'cg-icon');
   svg.setAttribute('width', String(size));
   svg.setAttribute('height', String(size));
   svg.setAttribute('viewBox', '0 0 16 16');

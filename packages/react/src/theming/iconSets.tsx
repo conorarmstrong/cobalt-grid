@@ -1,9 +1,8 @@
 import React from 'react';
+import { ICON_SET_NAMES, type IconSetName } from '@cobalt-grid/dom/theme';
 import { ICON_PATHS, type IconOverrides, type IconName } from '../components/grid/icons.js';
 
-/** The names of the icon sets that ship. */
-export const ICON_SET_NAMES = ['cobalt', 'bold', 'duotone'] as const;
-export type IconSetName = (typeof ICON_SET_NAMES)[number];
+export { ICON_SET_NAMES, type IconSetName };
 
 interface Style {
   strokeWidth: number;

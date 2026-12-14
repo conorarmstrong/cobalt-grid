@@ -35,6 +35,7 @@ export default defineConfig({
       '@cobalt-grid/dom/touch': path.resolve(__dirname, 'packages/dom/src/gestures/touch.ts'),
       '@cobalt-grid/dom/selection-marks': path.resolve(__dirname, 'packages/dom/src/features/selection-marks.ts'),
       '@cobalt-grid/dom/selection-tools': path.resolve(__dirname, 'packages/dom/src/selection-tools.ts'),
+      '@cobalt-grid/dom/theme': path.resolve(__dirname, 'packages/dom/src/theme/index.ts'),
       '@cobalt-grid/dom/internal': path.resolve(__dirname, 'packages/dom/src/internal.ts'),
       '@cobalt-grid/dom/body-css': path.resolve(__dirname, 'packages/dom/src/body-css.ts'),
       '@cobalt-grid/dom/feature-css': path.resolve(__dirname, 'packages/dom/src/feature-css.ts'),

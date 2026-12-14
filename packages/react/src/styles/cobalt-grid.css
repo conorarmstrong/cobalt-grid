@@ -841,6 +841,15 @@
 .cg-icon {
   flex: none;
   display: block;
+  /* A theme's icon set changes these. The defaults are the built-in icons. */
+  stroke-width: var(--cg-icon-stroke, 1.5);
+  stroke-linecap: var(--cg-icon-cap, round);
+  stroke-linejoin: var(--cg-icon-join, round);
+}
+
+.cg-icon-closed {
+  fill: var(--cg-icon-closed-fill, none);
+  fill-opacity: var(--cg-icon-closed-opacity, 1);
 }
 
 .cg-muted {
