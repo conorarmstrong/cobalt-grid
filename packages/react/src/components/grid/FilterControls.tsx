@@ -9,7 +9,7 @@ import {
   type GridRow,
   type RelativeDate,
 } from '@cobalt-grid/core';
-import { relativeDateRange } from '@cobalt-grid/core/internal';
+import { relativeDateRange } from '@cobalt-grid/core/internal/lazy';
 import { dayText, relativeChoices, RELATIVE_LABELS } from './filterParamsUi.js';
 import type { Translate } from './locale.js';
 import { ClearButton } from './ClearButton.js';

@@ -1,5 +1,6 @@
 import { getCellValue, type ColumnDef, type ColumnFilter, type GridRow, type GridState } from '@cobalt-grid/core';
-import { applyFilters, isNumericColumn } from '@cobalt-grid/core/internal';
+import { isNumericColumn } from '@cobalt-grid/core/internal';
+import { applyFilters } from '@cobalt-grid/core/internal/lazy';
 import {
   buildChartData, chartModel, downloadChartPng,
   type ChartAggregation, type ChartData, type ChartDatum, type ChartModel, type ChartTheme, type ChartType,

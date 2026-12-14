@@ -15,6 +15,8 @@ describe('the first draw of the header', () => {
     vi.resetModules();
     const { defineCobaltGridElement } = await import('../index');
     const { headerPart } = await import('../parts');
+    // The sort is drawn as rows, so the filter and sort code is in. It is a part of its own.
+    await (await import('@cobalt-grid/core')).preload('pipeline', 'infer');
     defineCobaltGridElement();
     expect(headerPart.get()).toBeFalsy();
     const el = document.createElement('cobalt-grid') as CobaltGridElement<Row>;

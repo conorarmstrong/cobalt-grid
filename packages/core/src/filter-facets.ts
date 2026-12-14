@@ -1,4 +1,5 @@
-import { applyFilters, filterValueKey, getCellValue, type FilterRowsOptions, type QuickSearchCache } from './data-pipeline.js';
+import { filterValueKey, getCellValue, type FilterRowsOptions, type QuickSearchCache } from './data-pipeline.js';
+import { applyFilters } from './filter-apply.js';
 import { toISODate } from './dates.js';
 import type { ColumnDef, ColumnFilter, CompoundFilter, GridRow } from './types.js';
 

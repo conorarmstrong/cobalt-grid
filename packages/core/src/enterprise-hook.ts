@@ -1,6 +1,6 @@
 import type { EnterpriseLabels, createEnterprisePipelineHook } from './enterprise-engine.js';
 import type { RowPipelineHook } from './grid-engine.js';
-import { enterprisePart } from './internal/lazy-parts.js';
+import { enterprisePart, pipelinePart } from './internal/lazy-parts.js';
 import type { GridState } from './types.js';
 
 type RealHook<T> = ReturnType<typeof createEnterprisePipelineHook<T>>;
@@ -26,10 +26,14 @@ export function createLazyEnterpriseHook<T = Record<string, unknown>>(options: {
   };
   const pivotOn = (s: GridState<T>): boolean => s.pivot.enabled && s.pivot.valueColumns.length > 0;
   const needed = (s: GridState<T>): boolean => pivotOn(s) || s.treeData.enabled || s.grouping.columns.length > 0 || s.masterDetail.enabled;
-  // Once the page is quiet, so a grid that turns one of these on later has it at once
+  // Once the page is quiet, so a grid that turns one of these on later has it at once. The filter and sort code is the same.
   if (typeof window !== 'undefined') {
-    if (typeof requestIdleCallback === 'function') requestIdleCallback(() => enterprisePart.request(), { timeout: 3000 });
-    else setTimeout(() => enterprisePart.request(), 500);
+    const idle = (): void => {
+      enterprisePart.request();
+      pipelinePart.request();
+    };
+    if (typeof requestIdleCallback === 'function') requestIdleCallback(idle, { timeout: 3000 });
+    else setTimeout(idle, 500);
   }
   return {
     getLabels: () => labels,

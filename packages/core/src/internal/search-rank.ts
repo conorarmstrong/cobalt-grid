@@ -1,4 +1,6 @@
-import { foldCase, getCellValue, sortRows, type FilterRowsOptions } from '../data-pipeline.js';
+import { getCellValue, type FilterRowsOptions } from '../data-pipeline.js';
+import { foldCase } from '../filter-apply.js';
+import { sortRows } from '../sort-rows.js';
 import { foldAccents, parseSearchTerms } from '../filter-match.js';
 import { cellText } from '../rich-types.js';
 import type { ColumnDef, GridOptions, GridRow, GridState } from '../types.js';

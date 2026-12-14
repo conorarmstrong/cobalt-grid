@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { GridEngine } from '../grid-engine.js';
-import { filterRows, validateFilter } from '../data-pipeline.js';
+import { filterRows, validateFilter } from '../filter-apply.js';
 import type { ColumnDef, ColumnFilter, ServerBlockRequest } from '../types.js';
 
 type Rec = Record<string, unknown>;

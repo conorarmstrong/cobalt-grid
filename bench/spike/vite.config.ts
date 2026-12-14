@@ -52,6 +52,8 @@ export default defineConfig({
       '@cobalt-grid/dom/select-summary': pkg('dom/src/select-summary.ts'),
       '@cobalt-grid/dom/layout': pkg('dom/src/layout.ts'),
       '@cobalt-grid/dom/classes': pkg('dom/src/classes.ts'),
+      '@cobalt-grid/dom/view-modes': pkg('dom/src/view-modes.ts'),
+      '@cobalt-grid/dom/touch': pkg('dom/src/gestures/touch.ts'),
       '@cobalt-grid/dom': pkg('dom/src/index.ts'),
       '@cobalt-grid/react/styles.css': pkg('react/src/styles/cobalt-grid.css'),
       '@cobalt-grid/react/theme': pkg('react/src/theme.ts'),

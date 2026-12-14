@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { filterRows, sortRows } from '../data-pipeline.js';
+import { filterRows } from '../filter-apply.js';
+import { sortRows } from '../sort-rows.js';
 import { buildGroupedRows, buildPivotTable, createEnterprisePipelineHook } from '../enterprise-engine.js';
 import { GridEngine } from '../grid-engine.js';
 import { applyNaturalLanguageQuery, exportToPdfBytes, pdfPageSizeForLocale } from '../index.js';

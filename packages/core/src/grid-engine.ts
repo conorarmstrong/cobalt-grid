@@ -1,30 +1,27 @@
 import {
   COMPONENT_FILTER_OPERATOR,
   filterConditions,
-  applyFilters,
+  filterStructureProblem,
   filterValueKey,
-  validateFilter,
   type FilterProblem,
   formatCellValue,
   getCellValue,
   naturalCollator,
   paginateRows,
-  sortRows,
   type FilterRowsOptions,
   type QuickSearchCache,
 } from './data-pipeline.js';
 import { fieldPathsOverlap, setFieldValue } from './field-path.js';
 import { relativeFilterDay } from './relative-day.js';
-import { inferColumnsFromRows } from './infer-types.js';
 import { withContext } from './column-context.js';
 import { nextInSortCycle, resolveSortCycle } from './column-defaults.js';
 import { columnLayoutOf, COLUMN_RESET_PARTS } from './internal/column-reset.js';
 import { canMoveColumnTo, movedColumnOrder } from './internal/column-locks.js';
 import { isMultiSortGesture, limitSortColumns, type MultiSortKey, type SortGesture } from './internal/sort-rules.js';
 import { fitWidths } from './column-fit.js';
-import { computeFacets, type FilterFacets } from './filter-facets.js';
+import type { FilterFacets } from './filter-facets.js';
 import { planRowMoves, replayRowMoves } from './internal/row-order.js';
-import { createHold, heldRows, holdIsCurrent, type OrderHold } from './deferred-order.js';
+import type { OrderHold } from './deferred-order.js';
 import {
   changeKey,
   emptyPendingChanges,
@@ -43,14 +40,14 @@ import {
 import type { EnterpriseLabels, ServerSideRowModel } from './enterprise-engine.js';
 import type { ServerHost } from './server-engine.js';
 import { querySignature } from './server-total.js';
-import { columnEditsPart, enterprisePart } from './internal/lazy-parts.js';
+import { columnEditsPart, enterprisePart, inferPart, orderPart, pipelinePart, queuePart } from './internal/lazy-parts.js';
 
 import type { ServerFetchOptions, ServerFetchResult } from './server-export.js';
 import { PIVOT_GROUP_PREFIX } from './pivot-prefix.js';
 import { parsePivotDateKey } from './pivot-date-key.js';
 import type { ServerEdits, ServerEditHost } from './server-edits.js';
 import { withGrandTotal } from './totals.js';
-import { TransactionQueue } from './transaction-queue.js';
+import type { TransactionQueue } from './transaction-queue.js';
 import { isDevelopment } from './internal/dev.js';
 import { trackData, untrackData } from './row-tracking.js';
 import type { DevCheckInput } from './dev-warnings.js';
@@ -411,6 +408,7 @@ export class GridEngine<T = Record<string, unknown>> {
     this.#strictRowKeys = options.strictRowKeys ?? false;
     this.#trackData = options.trackDataMutations === true;
     this.#deferReordering = options.deferReordering ?? false;
+    if (this.#deferReordering) orderPart.request();
     this.#sortOptions = options;
     this.#holdRowsWhileEditing = options.holdRowsWhileEditing ?? true;
 
@@ -440,7 +438,7 @@ export class GridEngine<T = Record<string, unknown>> {
     const initialColumns = hasExplicitColumns
       ? options.columns!
       : rawRows.length > 0
-        ? inferColumnsFromRows<T>(rawRows)
+        ? (inferPart.get()?.inferColumnsFromRows<T>(rawRows) ?? this.#askInfer())
         : [];
     this.#baseColumns = initialColumns;
     this.#propColumns = initialColumns;
@@ -566,6 +564,7 @@ export class GridEngine<T = Record<string, unknown>> {
 
   /** Release subscriptions (server-side row model). */
   public destroy(): void {
+    this.#txDestroyed = true;
     this.#txQueue?.cancel(new Error('The grid was destroyed before the queued transaction ran'));
     this.#ssrmUnsub?.();
     this.#ssrmUnsub = null;
@@ -1008,7 +1007,45 @@ export class GridEngine<T = Record<string, unknown>> {
   /** Register an extensible pipeline hook (used by Grouping, Tree, Pivot, Master-Detail, Formulas). */
   /** True while a row feature that is turned on is still loading its code, so the grid has no rows to show yet. */
   public isLoadingParts(): boolean {
-    return this.#pipelineHooks.some((h) => h.pending?.(this.#state) === true);
+    return (!this.#ssrm && this.#pipelineWaiting()) || this.#pipelineHooks.some((h) => h.pending?.(this.#state) === true);
+  }
+
+  /** True when a filter, a quick search, a test of your own or a sort is on, which is when the filter and sort code is needed. */
+  #needsPipeline(): boolean {
+    const s = this.#state;
+    const c = s.compoundFilter;
+    return s.sortModel.length > 0 || s.filters.length > 0 || (c !== null && c.conditions.length > 0) || s.quickSearch.trim() !== '' || Boolean(s.filterOptions?.external);
+  }
+
+  /** True while rows need the filter and sort code and it has not arrived. Such rows are pending: neither filtered nor sorted yet. */
+  #pipelineWaiting(): boolean {
+    return !pipelinePart.get() && this.#needsPipeline();
+  }
+
+  #pipelineAsked = false;
+
+  /** Loads the filter and sort code once, and lays the rows out again when it has arrived. A failed load is tried again at the next change. */
+  #askPipeline(): void {
+    if (this.#pipelineAsked) return;
+    this.#pipelineAsked = true;
+    pipelinePart.load().then(
+      () => this.#refreshSort(),
+      () => {
+        this.#pipelineAsked = false;
+      }
+    );
+  }
+
+  /** The rows that pass the filters. They are all of them when no filter code has loaded, which is only so when none is asked for. */
+  #applyFilters(rows: GridRow<T>[]): GridRow<T>[] {
+    const s = this.#state;
+    return pipelinePart.get()?.applyFilters(rows, s.columns, s.filters, s.compoundFilter, s.quickSearch, this.#searchCache, s.filterOptions) ?? rows;
+  }
+
+  /** The rows in the order of the sort model. Unsorted when no sort code has loaded, which is only so when there is no sort. */
+  #sortPlain(rows: GridRow<T>[]): GridRow<T>[] {
+    const s = this.#state;
+    return pipelinePart.get()?.sortRows(rows, s.columns, s.sortModel) ?? rows;
   }
 
   public registerPipelineHook(hook: RowPipelineHook<T>): () => void {
@@ -1549,6 +1586,11 @@ export class GridEngine<T = Record<string, unknown>> {
   #runFilterSort(): { filtered: GridRow<T>[]; sorted: GridRow<T>[] } {
     const s = this.#state;
     const c = this.#stageCache;
+    // The rows are pending until the filter and sort code has arrived. Nothing is kept, so they are laid out again when it has.
+    if (this.#pipelineWaiting()) {
+      this.#askPipeline();
+      return { filtered: [], sorted: [] };
+    }
 
     // Stage 1: filter (memoized on input identity)
     let filtered: GridRow<T>[];
@@ -1584,7 +1626,7 @@ export class GridEngine<T = Record<string, unknown>> {
       const sourceRows = s.hiddenRowIds.size > 0 ? s.rawRows.filter((r) => !s.hiddenRowIds.has(r.id)) : s.rawRows;
       filtered =
         this.#pipelineHooks.find((h) => h.filterRows)?.filterRows?.(sourceRows, s, this.#sortOptions, this.#refreshSort) ??
-        applyFilters(sourceRows, s.columns, s.filters, s.compoundFilter, s.quickSearch, this.#searchCache, s.filterOptions);
+        this.#applyFilters(sourceRows);
       if (treeFilter) filtered = treeFilter(sourceRows, filtered, t);
       c.fRaw = s.rawRows;
       c.fHidden = s.hiddenRowIds;
@@ -1611,7 +1653,7 @@ export class GridEngine<T = Record<string, unknown>> {
     if (c.sorted && c.sIn === filtered && c.sModel === s.sortModel && c.sCols === s.columns && c.sVer === this.#sortVer) {
       sorted = c.sorted;
     } else {
-      sorted = this.#pipelineHooks.find((h) => h.sortRows)?.sortRows?.(filtered, s, this.#sortOptions, this.#refreshSort) ?? sortRows(filtered, s.columns, s.sortModel);
+      sorted = this.#pipelineHooks.find((h) => h.sortRows)?.sortRows?.(filtered, s, this.#sortOptions, this.#refreshSort) ?? this.#sortPlain(filtered);
       c.sIn = filtered;
       c.sModel = s.sortModel;
       c.sCols = s.columns;
@@ -1636,13 +1678,13 @@ export class GridEngine<T = Record<string, unknown>> {
   #filterRowsNow(rows: GridRow<T>[]): GridRow<T>[] {
     const s = this.#state;
     const source = s.hiddenRowIds.size > 0 ? rows.filter((r) => !s.hiddenRowIds.has(r.id)) : rows;
-    const filtered = applyFilters(source, s.columns, s.filters, s.compoundFilter, s.quickSearch, this.#searchCache, s.filterOptions);
+    const filtered = this.#applyFilters(source);
     const t = s.treeData;
     const treeFilter = t.enabled && t.filterMode && t.filterMode !== 'strict' ? this.#pipelineHooks.find((h) => h.treeFilter)?.treeFilter : undefined;
     if (!treeFilter) return filtered;
     // Tree filter modes need the whole tree, so match every row, then keep those asked about
     const all = s.hiddenRowIds.size > 0 ? s.rawRows.filter((r) => !s.hiddenRowIds.has(r.id)) : s.rawRows;
-    const matched = applyFilters(all, s.columns, s.filters, s.compoundFilter, s.quickSearch, this.#searchCache, s.filterOptions);
+    const matched = this.#applyFilters(all);
     const keep = new Set<RowId>();
     for (const r of treeFilter(all, matched, t)) keep.add(r.id);
     return source.filter((r) => keep.has(r.id));
@@ -1653,7 +1695,8 @@ export class GridEngine<T = Record<string, unknown>> {
     const h = this.#held;
     if (!h) return null;
     const s = this.#state;
-    if (!holdIsCurrent(h, s) || (!this.#deferReordering && !s.editingCell)) {
+    // A hold only exists once the code that makes it has loaded
+    if (!orderPart.get()?.holdIsCurrent(h, s) || (!this.#deferReordering && !s.editingCell)) {
       this.#held = null;
       return null;
     }
@@ -1666,11 +1709,17 @@ export class GridEngine<T = Record<string, unknown>> {
    * ids still starts the hold, for rows that are about to arrive.
    */
   #noteOrderChange(ids: Iterable<RowId>): void {
-    if (this.#ssrm) return;
+    if (this.#ssrm || this.#pipelineWaiting()) return;
     if (!this.#held) {
       if (!this.#deferReordering && !(this.#holdRowsWhileEditing && this.#state.editingCell)) return;
+      // The code that holds rows loads when an edit starts, or when `deferReordering` is on. A change before it has arrived is not held.
+      const order = orderPart.get();
+      if (!order) {
+        orderPart.request();
+        return;
+      }
       const s = this.#state;
-      this.#held = createHold(this.#runFilterSort().sorted, s.rawRows, s);
+      this.#held = order.createHold(this.#runFilterSort().sorted, s.rawRows, s);
     }
     for (const id of ids) this.#held.changed.add(id);
   }
@@ -1689,7 +1738,8 @@ export class GridEngine<T = Record<string, unknown>> {
   public setDeferReordering(on: boolean): void {
     if (this.#deferReordering === on) return;
     this.#deferReordering = on;
-    if (!on) this.refreshOrder();
+    if (on) orderPart.request();
+    else this.refreshOrder();
   }
 
   #recomputeRows(): void {
@@ -1705,20 +1755,21 @@ export class GridEngine<T = Record<string, unknown>> {
     }
     const s = this.#state;
 
-    const hold = this.#currentHold();
+    // A hold is of rows that were laid out, so it waits while the rows are pending
+    const hold = this.#pipelineWaiting() ? null : this.#currentHold();
     let filtered: GridRow<T>[];
     let sorted: GridRow<T>[];
     if (hold) {
       // The held view is built apart from the memoised stages and never writes to them
       const sortModel = s.sortModel;
-      sorted = filtered = heldRows(
+      sorted = filtered = orderPart.get()!.heldRows(
         hold,
         s.rawRows,
         this.#getRowIndexMap(),
         (rows) => this.#filterRowsNow(rows),
         // sortRows is stable, so the returning row comes first only when it sorts strictly before
         sortModel.length > 0 && this.#returning.size > 0
-          ? { ids: this.#returning, sortsBefore: (row, held) => sortRows([held, row], s.columns, sortModel)[0] === row }
+          ? { ids: this.#returning, sortsBefore: (row, held) => this.#sortPlain([held, row])[0] === row }
           : undefined
       );
     } else {
@@ -2330,7 +2381,13 @@ export class GridEngine<T = Record<string, unknown>> {
     if (hit) return hit;
     this.#syncSearchCache();
     const sourceRows = s.hiddenRowIds.size > 0 ? s.rawRows.filter((r) => !s.hiddenRowIds.has(r.id)) : s.rawRows;
-    const facets = computeFacets(sourceRows, s.columns, s.filters, s.compoundFilter, s.quickSearch, s.filterOptions, col, this.#searchCache);
+    const pipeline = pipelinePart.get();
+    // The counts need the filter code. Until it has loaded they are empty and are not kept, and they are asked for again when it has.
+    if (!pipeline) {
+      this.#askPipeline();
+      return { counts: new Map(), min: null, max: null };
+    }
+    const facets = pipeline.computeFacets(sourceRows, s.columns, s.filters, s.compoundFilter, s.quickSearch, s.filterOptions, col, this.#searchCache);
     memo.byColumn.set(colKey, facets);
     return facets;
   }
@@ -2356,7 +2413,7 @@ export class GridEngine<T = Record<string, unknown>> {
     const gone = [...this.#state.selectedRowIds].filter((id) => !keep.has(id) && !pinned.has(id));
     this.#unselect(gone);
     for (const id of this.#state.expandedMasterRows) if (!keep.has(id)) this.#state.expandedMasterRows.delete(id);
-    const colsUpdated = this.#autoColumns && normalized.length > 0 && this.#applyColumnsInternal(inferColumnsFromRows<T>(normalized));
+    const colsUpdated = this.#autoColumns && normalized.length > 0 && this.#applyInferred(normalized);
     this.#devCheck(['rows']);
     // Row data objects are shared with the caller, not copied. A caller that mutated
     // them in place and passed them again must not get stale cached search text.
@@ -2385,7 +2442,7 @@ export class GridEngine<T = Record<string, unknown>> {
       next.splice(index, 0, ...normalizedList);
     }
     this.#state.rawRows = next;
-    const colsUpdated = this.#autoColumns && this.#state.columns.length === 0 && next.length > 0 && this.#applyColumnsInternal(inferColumnsFromRows<T>(next));
+    const colsUpdated = this.#autoColumns && this.#state.columns.length === 0 && next.length > 0 && this.#applyInferred(next);
     this.#touchData();
     this.recompute(true, colsUpdated ? 'all' : 'rows');
     this.#emitRowsChanged({
@@ -2419,7 +2476,7 @@ export class GridEngine<T = Record<string, unknown>> {
     }
     this.#state.rawRows = next;
     if (this.#held && (source === 'undo' || source === 'redo')) for (const a of added) this.#returning.add(a.row.id);
-    const colsUpdated = this.#autoColumns && this.#state.columns.length === 0 && next.length > 0 && this.#applyColumnsInternal(inferColumnsFromRows<T>(next));
+    const colsUpdated = this.#autoColumns && this.#state.columns.length === 0 && next.length > 0 && this.#applyInferred(next);
     this.#touchData();
     this.recompute(true, colsUpdated ? 'all' : 'rows');
     this.#returning.clear();
@@ -2479,28 +2536,49 @@ export class GridEngine<T = Record<string, unknown>> {
    * rejects with its own `RowKeyError`; one bad transaction does not stop the rest.
    */
   public queueTransaction(tx: RowTransaction<T>): Promise<RowTransactionResult<T>> {
-    if (!this.#txQueue) {
-      this.#txQueue = new TransactionQueue<T>(
-        () => this.#txWait,
-        (items) => {
-          this.batch(() => {
-            for (const { tx: t, done } of items) {
-              try {
-                done(this.#applyTransactionNow(t));
-              } catch (e) {
-                done(e instanceof Error ? e : new Error(String(e)));
-              }
+    if (this.#txQueue) return this.#txQueue.add(tx);
+    const mod = queuePart.get();
+    if (mod) return this.#makeTxQueue(mod).add(tx);
+    // The queue is code that loads with the first transaction. Each one waits for the same load, so they keep their order.
+    this.#txLoading++;
+    return queuePart.load().then((loaded) => {
+      if (this.#txDestroyed) throw new Error('The grid was destroyed before the queued transaction ran');
+      const queue = this.#txQueue ?? this.#makeTxQueue(loaded);
+      const result = queue.add(tx);
+      // A flush asked for while the code loaded applies everything that was waiting for it
+      if (--this.#txLoading === 0 && this.#txFlushAsked) {
+        this.#txFlushAsked = false;
+        queue.flush();
+      }
+      return result;
+    });
+  }
+
+  #txLoading = 0;
+  #txFlushAsked = false;
+  #txDestroyed = false;
+
+  #makeTxQueue(mod: NonNullable<ReturnType<typeof queuePart.get>>): TransactionQueue<T> {
+    return (this.#txQueue = new mod.TransactionQueue<T>(
+      () => this.#txWait,
+      (items) => {
+        this.batch(() => {
+          for (const { tx: t, done } of items) {
+            try {
+              done(this.#applyTransactionNow(t));
+            } catch (e) {
+              done(e instanceof Error ? e : new Error(String(e)));
             }
-          });
-        }
-      );
-    }
-    return this.#txQueue.add(tx);
+          }
+        });
+      }
+    ));
   }
 
   /** Apply the queued transactions now instead of waiting. Does nothing when none are queued. */
   public flushTransactions(): void {
-    this.#txQueue?.flush();
+    if (this.#txQueue) this.#txQueue.flush();
+    else if (this.#txLoading > 0) this.#txFlushAsked = true;
   }
 
   /**
@@ -2659,7 +2737,7 @@ export class GridEngine<T = Record<string, unknown>> {
         this.#rowIndexMapFor = null;
       }
       this.#state.rawRows = next;
-      const colsUpdated = this.#autoColumns && this.#state.columns.length === 0 && next.length > 0 && this.#applyColumnsInternal(inferColumnsFromRows<T>(next));
+      const colsUpdated = this.#autoColumns && this.#state.columns.length === 0 && next.length > 0 && this.#applyInferred(next);
       this.#touchData();
       this.recompute(true, colsUpdated ? 'all' : 'rows');
       this.#emitRowsChanged({
@@ -3184,10 +3262,12 @@ export class GridEngine<T = Record<string, unknown>> {
    */
   public getFilterProblems(): FilterProblemReport[] {
     const out: FilterProblemReport[] = [];
+    const pipeline = pipelinePart.get();
     const check = (f: ColumnFilter) => {
       // Each condition of a multi-condition filter is reported with its own operator
       for (const part of filterConditions(f) ?? [{ ...f, extraConditions: undefined }]) {
-        const reason = validateFilter(part, this.#state.columns);
+        // Without the filter code only an unknown column or operator is found. The rest is found when it has loaded.
+        const reason = pipeline ? pipeline.validateFilter(part, this.#state.columns) : filterStructureProblem(part, this.#state.columns);
         if (reason) out.push({ colKey: f.colKey, operator: part.operator, reason });
       }
     };
@@ -3206,6 +3286,11 @@ export class GridEngine<T = Record<string, unknown>> {
 
   #warnFilterProblems(): void {
     if (typeof __COBALT_DEV__ !== 'undefined' ? !__COBALT_DEV__ : !isDevelopment()) return;
+    // The checks of a regex or a range are in the filter code, so they are made when it has loaded
+    if (!pipelinePart.get()) {
+      pipelinePart.load().then(() => this.#warnFilterProblems(), () => undefined);
+      return;
+    }
     for (const p of this.getFilterProblems()) {
       const id = `${p.colKey}\u0000${p.operator}\u0000${p.reason}`;
       if (this.#warnedFilterProblems.has(id)) continue;
@@ -3371,6 +3456,37 @@ export class GridEngine<T = Record<string, unknown>> {
     this.recompute(true);
   }
 
+  #inferAsked = false;
+
+  /** Asks for the code that reads columns from rows, once. Gives no columns, which stand until it has loaded. */
+  #askInfer(): ColumnDef<T>[] {
+    if (this.#inferAsked) return [];
+    this.#inferAsked = true;
+    inferPart.load().then(
+      (mod) => {
+        // Rows that came while it loaded are read as they are now. Columns set in the meantime stand.
+        const rows = this.#state.rawRows;
+        if (!this.#autoColumns || this.#state.columns.length > 0 || rows.length === 0) return;
+        this.#applyColumnsInternal(mod.inferColumnsFromRows<T>(rows));
+        this.recompute(true, 'all');
+      },
+      () => {
+        this.#inferAsked = false;
+      }
+    );
+    return [];
+  }
+
+  /** Reads columns from rows and applies them, or waits for the code that does, which applies them when it has loaded. */
+  #applyInferred(rows: GridRow<T>[]): boolean {
+    const mod = inferPart.get();
+    if (!mod) {
+      this.#askInfer();
+      return false;
+    }
+    return this.#applyColumnsInternal(mod.inferColumnsFromRows<T>(rows));
+  }
+
   #applyColumnsInternal(given: ColumnDef<T>[], fromProps = true): boolean {
     const s = this.#state;
     if (fromProps) this.#propColumns = given;
@@ -3403,7 +3519,12 @@ export class GridEngine<T = Record<string, unknown>> {
     this.#autoColumns = columns.length === 0;
     this.#devCheck(['columns', 'grouping', 'sort']);
     const rows = this.#state.rawRows;
-    this.#applyColumnsInternal(columns.length === 0 && rows.length > 0 ? inferColumnsFromRows<T>(rows) : columns);
+    // Without the code that reads columns the grid has none until it has loaded
+    if (columns.length === 0 && rows.length > 0 && inferPart.get()) this.#applyInferred(rows);
+    else {
+      this.#applyColumnsInternal(columns);
+      if (columns.length === 0 && rows.length > 0) this.#askInfer();
+    }
     this.recompute(true);
   }
 
@@ -3550,6 +3671,8 @@ export class GridEngine<T = Record<string, unknown>> {
 
   public setEditingCell(address: CellAddress | null): void {
     const prev = this.#state.editingCell;
+    // An edit can hold rows in place, which is code that loads with the first edit
+    if (address) orderPart.request();
     this.#state.editingCell = address ? this.#fill(address) : null;
     const next = this.#state.editingCell;
     if (prev && prev.rowId !== undefined && prev.colKey !== undefined && (!next || next.rowId !== prev.rowId || next.colKey !== prev.colKey)) {
@@ -4454,7 +4577,7 @@ export class GridEngine<T = Record<string, unknown>> {
         if (inner) conditions.push(inner);
       } else if (!isRecord(item)) drop(at, 'not an object');
       else {
-        const problem = validateFilter(item as unknown as ColumnFilter, this.#state.columns);
+        const problem = filterStructureProblem(item as unknown as ColumnFilter, this.#state.columns);
         if (problem === 'unknownColumn' || problem === 'unknownOperator') drop(at, problem);
         else conditions.push(cloneValue(item as unknown as ColumnFilter));
       }
@@ -4585,7 +4708,7 @@ export class GridEngine<T = Record<string, unknown>> {
         const kept: ColumnFilter[] = [];
         snapshot.filters.forEach((f: unknown, i) => {
           if (!isRecord(f)) return drop(`filters[${i}]`, 'not an object');
-          const problem = validateFilter(f as unknown as ColumnFilter, this.#state.columns);
+          const problem = filterStructureProblem(f as unknown as ColumnFilter, this.#state.columns);
           // A regex that is refused stays, and is reported by getFilterProblems. It matches nothing.
           if (problem === 'unknownColumn' || problem === 'unknownOperator') drop(`filters[${i}]`, problem);
           else kept.push(cloneValue(f as unknown as ColumnFilter));

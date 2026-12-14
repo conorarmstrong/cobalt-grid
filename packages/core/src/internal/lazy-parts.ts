@@ -85,6 +85,21 @@ export const exportPart = createLazyPart('export', () => import('../export-part.
 /** Grouping, tree data, pivot, master-detail, server-side rows and fuzzy quick search. */
 export const enterprisePart = createLazyPart('enterprise', () => import('../enterprise-part.js'));
 
+/** Filtering, quick search and sorting. A grid with none of them never loads it. */
+export const pipelinePart = createLazyPart('pipeline', () => import('../pipeline-part.js'));
+
+/** Reading column types from the rows, for a grid that was given no columns. */
+export const inferPart = createLazyPart('infer', () => import('../infer-types.js'));
+
+/** Holding rows in place while a cell is edited, or until the order is refreshed. Not a `CorePart` name. */
+export const orderPart = createLazyPart('order', () => import('../deferred-order.js'));
+
+/** The queue that batches `queueTransaction` calls. Not a `CorePart` name. */
+export const queuePart = createLazyPart('queue', () => import('../transaction-queue.js'));
+
+/** The plugin manager. Not a `CorePart` name. */
+export const pluginsPart = createLazyPart('plugins', () => import('../plugin-manager.js'));
+
 /** The CSV, JSON and Markdown writers. */
 export const textPart = createLazyPart('text', () => import('../text-part.js'));
 

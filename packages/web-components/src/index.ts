@@ -8,7 +8,6 @@ import {
   isTreeAggregateCell,
   isFormulaError,
   getCellValue,
-  inferColumnsFromRows,
   normalizeNumberText,
   revalidateGridRows,
   validateGridRows,
@@ -76,7 +75,7 @@ import { createTranslator, LAZY_LOCALE, type LocaleText, type Translate } from '
 import type { MenuController } from './menu.js';
 import type { Pager } from './pager.js';
 import type { ColumnExtras } from './column-extras.js';
-import { clampZoom, columnFilterChanges, createLazyEnterpriseHook, exportPart, formulasPart, groupSnapshot, type GroupSnapshot, groupToggles, textPart, wheelZoom, ZOOM_MAX, ZOOM_MIN } from '@cobalt-grid/core/internal';
+import { clampZoom, columnFilterChanges, createLazyEnterpriseHook, exportPart, formulasPart, groupSnapshot, type GroupSnapshot, groupToggles, inferPart, textPart, wheelZoom, ZOOM_MAX, ZOOM_MIN } from '@cobalt-grid/core/internal';
 import { copyHtml, copyText } from './selection-copy.js';
 import type { SelectionController } from './selection.js';
 import { isFormField, normalizeRect } from './selection-util.js';
@@ -651,7 +650,10 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
       if (Array.isArray(data)) {
         if (data.length > 0 && (this.#autoColumns || this.engine.getState().columns.length === 0)) {
           const editable = this.hasAttribute('editable');
-          const cols = inferColumnsFromRows<T>(data, {
+          const infer = await inferPart.load();
+          // A newer load started while the code arrived
+          if (token !== this.#loadToken) return false;
+          const cols = infer.inferColumnsFromRows<T>(data, {
             defaults: { sortable: true, filterable: true, editable },
           });
           this.engine.setColumns(cols);

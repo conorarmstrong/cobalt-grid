@@ -1,5 +1,5 @@
 import { beforeAll, describe, expect, it, vi } from 'vitest';
-import { filterRows } from '../data-pipeline.js';
+import { filterRows } from '../filter-apply.js';
 import { GridEngine } from '../grid-engine.js';
 import { enterprisePart } from '../internal/lazy-parts.js';
 import { fuzzyMatcher, defaultTypos } from '../fuzzy-search.js';

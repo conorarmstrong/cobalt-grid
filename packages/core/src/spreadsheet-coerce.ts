@@ -1,5 +1,6 @@
 // Reading pasted text into a typed value, apart from `spreadsheet-engine.ts` so a first load that only validates leaves it out.
-import { isDayFirst, toISODate } from './dates.js';
+import { toISODate } from './dates.js';
+import { isDayFirst } from './day-first.js';
 import { normalizeNumberText } from './number-format.js';
 import { parseTagsText } from './cell-content.js';
 import { readBigInt, readDateTime, readTime, timeToText } from './rich-types.js';

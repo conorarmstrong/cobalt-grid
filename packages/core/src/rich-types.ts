@@ -89,9 +89,6 @@ export function formatDateTime(ms: number, locale?: string): string {
   return `${p.date} ${p.time}`;
 }
 
-/** Midnight of the day a date and time falls on, in the same milliseconds. */
-export const dayOfMs = (ms: number): number => Math.floor(ms / DAY_MS) * DAY_MS;
-
 const TIME_TEXT = /^(\d{1,2}):(\d{2})(?::(\d{2})(?:\.\d+)?)?\s*(am|pm)?$/i;
 
 /**
@@ -234,30 +231,6 @@ export function cellText<T>(value: unknown, col: ColumnDef<T>): string {
       return maskText(value, col.content?.keep, col.content?.maskChar);
     default:
       return plainText(value, col.dataType === 'date');
-  }
-}
-
-/**
- * What a sort compares for a value of one of these types: milliseconds for a datetime, seconds for
- * a time, a `bigint`, or JSON text for an object. Null when the value is empty or unreadable, so
- * it sorts with the empty cells. Undefined for other types, which sort as they always did.
- */
-export function richSortValue<T>(col: ColumnDef<T>, value: unknown): number | bigint | string | null | undefined {
-  switch (col.dataType) {
-    case 'datetime':
-      return readDateTime(value);
-    case 'time':
-      return readTime(value);
-    case 'bigint':
-      return readBigInt(value, col.locale);
-    case 'object':
-      return value === null || value === undefined || value === '' ? null : objectText(value);
-    case 'tags': {
-      const text = tagsText(value, col);
-      return text === '' ? null : text;
-    }
-    default:
-      return undefined;
   }
 }
 

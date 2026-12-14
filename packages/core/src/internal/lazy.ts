@@ -10,6 +10,9 @@ export * from './align-grids.js';
 export * from './chat-session.js';
 export * from './property-grid.js';
 export { columnEditEvents } from '../user-columns.js';
+// The filter code, for the chart parts, which load lazily and need it at once. The grids get it as the `pipeline` part.
+export { applyFilters } from '../filter-apply.js';
+export { RELATIVE_DATES, relativeDateRange } from '../filter-match.js';
 // The rules of the pointer gestures: fill, row drag and row resize. Only the gestures, which load lazily, use them.
 export * from '../controller/fill.js';
 export * from '../controller/row-drag.js';
