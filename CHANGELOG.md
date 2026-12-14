@@ -89,6 +89,8 @@ Element features, loaded as parts on first use. A small part host in `@cobalt-gr
 
 ### Fixed
 
+- `cobalt-cell-click` and `cobalt-row-click` fire when a cell is clicked. A press redraws the cell, so the browser sent no click before.
+- In WebKit, clicking a cell keeps keyboard focus on the element, so Space, undo and redo work, and card view draws only the cards in view.
 - React file import with `mode: 'replace'` and no usable record cancels with a warning instead of removing every row. It also reads UTF-16 CSV files and ignores keys only the prototype has.
 Number and calculation bugs:
 
