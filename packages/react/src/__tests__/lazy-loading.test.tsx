@@ -644,9 +644,8 @@ describe('cell notes', () => {
     expect(host.querySelector('.cg-cell-editor')).toBeNull();
     await React.act(async () => {
       await parts.sheetDialogsPart.load();
-      await new Promise((r) => setTimeout(r, 20));
     });
-    expect(document.querySelector('textarea.cg-note-text')).toBeTruthy();
+    await vi.waitFor(() => expect(document.querySelector('textarea.cg-note-text')).toBeTruthy(), { timeout: 8000 });
     expect(host.querySelector('.cg-cell-editor')).toBeNull();
   });
 });
@@ -752,9 +751,9 @@ describe('keys', () => {
     await React.act(async () => {
       release();
       await gate;
-      await new Promise((r) => setTimeout(r, 20));
     });
-    expect(api.current!.engine.getState().activeCell).toMatchObject({ rowIndex: 2, colIndex: 0 });
+    // The replay runs once the part has loaded, which is slower under coverage
+    await vi.waitFor(() => expect(api.current!.engine.getState().activeCell).toMatchObject({ rowIndex: 2, colIndex: 0 }), { timeout: 8000 });
   });
 
   it('keys typed into a cell editor do not have their scroll blocked while the part loads', async () => {
@@ -824,10 +823,9 @@ describe('keys', () => {
       prevented = !mouse(cellAt(host, 1), 'contextmenu', { button: 2 });
       await parts.inputPart.load();
       await parts.menusPart.load();
-      await new Promise((r) => setTimeout(r, 20));
     });
     expect(prevented).toBe(true);
-    expect(document.querySelector('.cg-popover')).not.toBeNull();
+    await vi.waitFor(() => expect(document.querySelector('.cg-popover')).not.toBeNull(), { timeout: 8000 });
   });
 
   it('the first click opens the editor of editTrigger click, though the part had not loaded', async () => {
