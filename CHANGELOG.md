@@ -4,6 +4,45 @@ All notable changes to Cobalt Grid are recorded here. The format follows [Keep a
 
 ## [Unreleased]
 
+The first load is smaller. The React grid goes from 147.3 kB to about 140.0 kB gzipped, and the element from 90.2 kB to about 84.4 kB.
+
+### Added
+
+- Two core parts. `'pipeline'` is the code that filters, searches and sorts rows. `'infer'` is the code that reads columns from rows. `preload('pipeline')` and `preload('infer')` load them, and the React `preload()` with no names includes both.
+- `engine.ready()` resolves when no part is loading. `engine.getPartError()` gives the error of a part that could not load. `engine.retryParts()` tries again.
+- `data-cg-parts` on the React grid root, and `GridEngine.pipelineApplied()` and `releasePipeline()`. Hydration uses them to follow the filter and sort part the server used.
+- `RowPipelineHook.handlesFilterSort`, and a `searchCache` option on `filterRows`.
+
+### Changed
+
+Behaviour changes:
+
+- Filtering, search and sorting load as a part. Until it arrives the rows show as they are, usually before first paint. Then they are sorted and filtered.
+- Column reading, the transaction queue and the plugin manager load when first used.
+- In React, header keys and the clipboard fallback chord handling load with the input part. The row edit state stays in the first load.
+- Grouped, tree and pivot grids with the grouping code loaded do not wait for the filter part.
+- React hydration no longer needs `await preload('pipeline')`. The server order stays until the part loads.
+- Exports, select all, the header check-all, print, copy as Markdown and the pivot Excel export wait for the filter code.
+- A part that cannot load is tried again. Then a slim notice bar with Retry shows above the rows.
+- `forEachFilteredRow` and `getSelectAllRows` read the shown rows until `ready()` resolves. This is documented in `docs/API.md`.
+- `selectAllRows` does nothing after a failed filter load.
+- A server render of a grid without columns needs `await preload('infer')`, or it writes no columns.
+
+### Fixed
+
+Fixes from a review of this work:
+
+- `restoreState` right after the construction of a grid without columns keeps the sort, filters, pins and order.
+- `deferReordering` holds edits from the first edit. Its code is back in the main chunk.
+- The `queueTransaction` counter after a failed load.
+- The copy button and clipboard writes start within the click, for Safari and Firefox.
+- `api.startEditing` works at once in row edit mode.
+- An early copy or cut chord respects `onCellKeyDown` and an open editor. It copies or cuts the cells it was pressed on.
+- A failed chord load reports the failure.
+- A sort or filter made while the filter code loads is announced correctly once it arrives.
+- Late updates after destroy.
+- Dev warnings no longer load the filter code for grids without filters.
+
 ## [2.2.0] - 2026-12-14
 
 ### Added

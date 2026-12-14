@@ -308,7 +308,7 @@ The survey of 11 December 2026 also read these grids. The count is how many of t
 
 1. It is new. Version 2.0.0 reached npm in December 2026. Version 2.0 is in active use in a production system, but nobody has run it for years at scale, so expect edge cases. Live data and workbooks are not yet confirmed in production use.
 2. It has one maintainer and no support contract. Issues go to GitHub.
-3. The first load is large next to the small cores of TanStack Table and Tabulator. A page that uses `<CobaltGrid />` downloads 403 kB, or 147 kB gzipped. The custom element is 248 kB, or 89 kB gzipped. Formulas, export, menus and charts load when first used.
+3. The first load is large next to the small cores of TanStack Table and Tabulator. A page that uses `<CobaltGrid />` downloads 386 kB, or 140 kB gzipped. The custom element is 237 kB, or 84 kB gzipped. Formulas, export, menus and charts load when first used.
 4. The custom element has fewer features than the React component. It has no theme designer, no headless parts and no Kanban, Gantt or calendar views. The full list is [Not in the element](API.md#not-in-the-element). The Vue, Angular, Svelte, Solid, Preact and Lit packages sit on the element.
 5. The 15 language packs are machine translations. No native speaker has checked them.
 6. Accessibility is checked by tools only. axe-core scans 14 demos and finds no violations of the rules it knows. Nobody has used the grid with a screen reader, and no conformance report exists. AG Grid publishes one for each release. See [Accessibility](ACCESSIBILITY.md).
