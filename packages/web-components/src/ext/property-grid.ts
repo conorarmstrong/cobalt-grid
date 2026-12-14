@@ -10,6 +10,7 @@ import type { ElementPropertyGrid } from './types.js';
 
 const CSS = `
 .wrap.cg-prop-mode>.toolbar,.wrap.cg-prop-mode>.gridbox,.wrap.cg-prop-mode>.pager,.wrap.cg-prop-mode>.status,.wrap.cg-prop-mode>.cg-footer-slot{display:none}
+.wrap.cg-prop-mode>.cg-side-row{display:none!important}
 .cg-props{flex:1;min-height:0;overflow:auto;background:var(--cg-bg);--cg-props-name:220px}
 .cg-props-head,.cg-props-row{display:grid;grid-template-columns:var(--cg-props-name) minmax(0,1fr);align-items:stretch;min-height:32px;border-bottom:1px solid var(--cg-border)}
 .cg-props-head{position:sticky;top:0;z-index:1;background:var(--cg-header-bg);font-weight:600}
@@ -47,7 +48,8 @@ const part: ElementPart = {
     // The box is in the grid while the property holds an object, and the grid's own rows show otherwise
     const show = (on: boolean): void => {
       if (on === box.isConnected) return;
-      if (on) wrap.insertBefore(box, gridbox);
+      // The side bar, when on, puts the rows in a row of its own: the box goes before that
+      if (on) wrap.insertBefore(box, gridbox.parentElement === wrap ? gridbox : gridbox.parentElement);
       else box.remove();
       wrap.classList.toggle('cg-prop-mode', on);
     };

@@ -236,4 +236,24 @@ describe('propertyGrid', () => {
     await vi.waitFor(() => expect(box('Public').getAttribute('aria-readonly')).toBe('true'));
   });
 
+  it('works with the side bar on: the side row is hidden in property mode and the grid is back when it ends', async () => {
+    const el = document.createElement('cobalt-grid') as El;
+    document.body.appendChild(el);
+    el.columns = [{ key: 'a', title: 'A' }];
+    el.rows = [{ a: 1 }];
+    el.sideBar = true;
+    await vi.waitFor(() => expect(q(el, '.cg-side-row')).not.toBeNull());
+    el.propertyGrid = { object: OBJECT, schema: SCHEMA };
+    await vi.waitFor(() => expect(q(el, '.cg-props')).not.toBeNull());
+    const wrap = q(el, '.wrap')!;
+    expect(wrap.classList.contains('cg-prop-mode')).toBe(true);
+    // The row carries an inline display, so the hide rule must win over it
+    expect(all(el, 'style').map((n) => n.textContent).join('')).toContain('.wrap.cg-prop-mode>.cg-side-row{display:none!important}');
+    expect(q(el, '.cg-props')!.nextElementSibling).toBe(q(el, '.cg-side-row'));
+    el.propertyGrid = undefined;
+    await vi.waitFor(() => expect(q(el, '.cg-props')).toBeNull());
+    expect(q(el, '.wrap')!.classList.contains('cg-prop-mode')).toBe(false);
+    expect(q(el, '.cg-side-row')!.querySelector('.gridbox')).not.toBeNull();
+  });
+
 });
