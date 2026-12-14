@@ -2798,18 +2798,22 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
     clearRanges(ranges);
   };
 
+  // The range a cut chord read, which it clears. A chord read before the input part loaded must not clear what a later key selected.
+  const cutRange = useRef<CellRange | null>(null);
   const clipboardKeys = useClipboardKeys({
     onFail: () => showNotice(t('clipboardFailed')),
     read: (kind) => {
       const s = stateRef.current;
       const range = s.selectionRanges[s.selectionRanges.length - 1];
       if (!range) return null;
+      if (kind === 'x') cutRange.current = range;
       const text = clipboardText(range, kind === 'x' ? 'cut' : 'copy');
       return text === null ? null : { text, html: htmlFor(range) };
     },
     onCut: () => {
       const s = stateRef.current;
-      const range = s.selectionRanges[s.selectionRanges.length - 1];
+      const range = cutRange.current ?? s.selectionRanges[s.selectionRanges.length - 1];
+      cutRange.current = null;
       if (range) clearRanges([range], 'Cut', 'cut');
     },
     onPasteText: pasteText,

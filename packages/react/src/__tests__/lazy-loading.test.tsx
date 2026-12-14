@@ -845,6 +845,21 @@ describe('keys', () => {
     await vi.waitFor(() => expect(writeText).toHaveBeenCalledWith('1'), { timeout: 8000 });
   });
 
+  it('a cut chord pressed before the part has loaded clears the cells it was pressed on, though keys follow it', async () => {
+    const { React, parts, host, api } = await setup();
+    const writeText = vi.fn(async () => undefined);
+    Object.defineProperty(navigator, 'clipboard', { value: { readText: vi.fn(async () => ''), writeText }, configurable: true });
+    await React.act(async () => {
+      api.current!.engine.setSelectionRanges([{ start: { rowIndex: 0, colIndex: 0 }, end: { rowIndex: 0, colIndex: 0 } }]);
+      press(host, { key: 'x', ctrlKey: true });
+      press(host, { key: 'ArrowDown' });
+      await parts.inputPart.load();
+    });
+    await vi.waitFor(() => expect(writeText).toHaveBeenCalledWith('1'), { timeout: 8000 });
+    await vi.waitFor(() => expect(api.current!.engine.getRowById(1)).toMatchObject({ data: { a: null } }), { timeout: 8000 });
+    expect(api.current!.engine.getRowById(2)).toMatchObject({ data: { a: 2 } });
+  });
+
   it('a copy chord the app claimed in onCellKeyDown, or pressed with a cell open, copies nothing once the part has loaded', async () => {
     const claim = vi.fn((p: { event: KeyboardEvent }) => p.event.preventDefault());
     const { React, parts, host, api } = await setup({ onCellKeyDown: claim });
