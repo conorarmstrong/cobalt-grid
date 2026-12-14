@@ -4,6 +4,8 @@ All notable changes to Cobalt Grid are recorded here. The format follows [Keep a
 
 ## [Unreleased]
 
+## [2.1.0] - 2026-12-14
+
 The element gets nearly every feature of the React grid, the React first load gets smaller, and a review of the work fixed the bugs listed below. The element has about 104 of 161 React interaction tests passing, up from 72 of 158. What it still lacks is in `docs/API.md` under [Not in the element](docs/API.md#not-in-the-element).
 
 ### Added
