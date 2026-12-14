@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useEffect, useId, useMemo, useRef, useState } from 'react';
-import { pivotRecordText, readPivotRecordCell } from '@cobalt-grid/core/internal';
+import { pivotRecordText, readPivotRecordCell } from '@cobalt-grid/core/internal/pivot-panel';
 import { getCellValue, isCellEditable, type ColumnDef, type GridEngine, type GridRow } from '@cobalt-grid/core';
 import { themeClassFor, type CobaltGridThemeSetting } from './autoTheme.js';
 import { createTranslator, useLocaleText, type LocalePack, type LocaleCode } from './grid/locale.js';

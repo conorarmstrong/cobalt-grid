@@ -7,6 +7,8 @@
       "@cobalt-grid/core": ["../../packages/core/src/index.ts"],
       "@cobalt-grid/core/internal": ["../../packages/core/src/internal.ts"],
       "@cobalt-grid/core/legacy-excel": ["../../packages/core/src/legacy-excel.ts"],
+      "@cobalt-grid/core/internal/charts": ["../../packages/core/src/internal/charts.ts"],
+      "@cobalt-grid/core/internal/pivot-panel": ["../../packages/core/src/internal/pivot-panel.ts"],
       "@cobalt-grid/core/internal/import-file": ["../../packages/core/src/internal/import-file.ts"],
       "@cobalt-grid/core/internal/lazy": ["../../packages/core/src/internal/lazy.ts"],
       "@cobalt-grid/core/internal/filter-compound": ["../../packages/core/src/internal/filter-compound.ts"],

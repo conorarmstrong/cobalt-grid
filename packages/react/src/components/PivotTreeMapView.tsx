@@ -2,7 +2,7 @@
 
 import React, { useEffect, useMemo, useState } from 'react';
 import { pivotTreeMapLeaves, type GridEngine } from '@cobalt-grid/core';
-import { layoutTreeMap } from '@cobalt-grid/core/internal';
+import { layoutTreeMap } from '@cobalt-grid/core/internal/charts';
 import { themeClassFor, type CobaltGridThemeSetting } from './autoTheme.js';
 import { createTranslator, useLocaleText, type LocalePack, type LocaleCode } from './grid/locale.js';
 

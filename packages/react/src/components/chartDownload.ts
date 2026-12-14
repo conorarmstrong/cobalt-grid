@@ -1,1 +1,1 @@
-export { downloadChartPng, standaloneSvg } from '@cobalt-grid/core/internal';
+export { downloadChartPng, standaloneSvg } from '@cobalt-grid/core/internal/charts';

@@ -17,6 +17,8 @@ describe('standalone build', () => {
       write: false,
       metafile: true,
       alias: {
+        '@cobalt-grid/core/internal/charts': path.resolve(path.dirname(core), 'internal/charts.ts'),
+        '@cobalt-grid/core/internal/pivot-panel': path.resolve(path.dirname(core), 'internal/pivot-panel.ts'),
         '@cobalt-grid/core/internal/import-file': path.resolve(path.dirname(core), 'internal/import-file.ts'),
         '@cobalt-grid/core/internal/lazy': path.resolve(path.dirname(core), 'internal/lazy.ts'),
         '@cobalt-grid/core/internal/filter-compound': path.resolve(path.dirname(core), 'internal/filter-compound.ts'),

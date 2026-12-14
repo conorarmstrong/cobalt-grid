@@ -2,7 +2,7 @@
 
 import React, { useEffect, useId, useMemo, useRef, useState } from 'react';
 import type { AggregationFnName, GridEngine } from '@cobalt-grid/core';
-import { movePivotField, pivotAreaKeys, pivotAreaOf, pivotFields, setPivotAgg, PIVOT_AGGS, PIVOT_AREAS, type PivotArea } from '@cobalt-grid/core/internal';
+import { movePivotField, pivotAreaKeys, pivotAreaOf, pivotFields, setPivotAgg, PIVOT_AGGS, PIVOT_AREAS, type PivotArea } from '@cobalt-grid/core/internal/pivot-panel';
 import { themeClassFor, type CobaltGridThemeSetting } from './autoTheme.js';
 import { Icon } from './grid/icons.js';
 import { createTranslator, type LocaleKey, type LocalePack, type LocaleCode, useLocaleText } from './grid/locale.js';

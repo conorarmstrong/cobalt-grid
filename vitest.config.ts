@@ -11,6 +11,8 @@ export default defineConfig({
     alias: {
       '@cobalt-grid/react/styles.css': path.resolve(__dirname, 'packages/react/src/styles/cobalt-grid.css'),
       '@cobalt-grid/core/legacy-excel': path.resolve(__dirname, 'packages/core/src/legacy-excel.ts'),
+      '@cobalt-grid/core/internal/charts': path.resolve(__dirname, 'packages/core/src/internal/charts.ts'),
+      '@cobalt-grid/core/internal/pivot-panel': path.resolve(__dirname, 'packages/core/src/internal/pivot-panel.ts'),
       '@cobalt-grid/core/internal/import-file': path.resolve(__dirname, 'packages/core/src/internal/import-file.ts'),
       '@cobalt-grid/core/internal/lazy': path.resolve(__dirname, 'packages/core/src/internal/lazy.ts'),
       '@cobalt-grid/core/internal/filter-compound': path.resolve(__dirname, 'packages/core/src/internal/filter-compound.ts'),

@@ -1,8 +1,9 @@
 import { getCellValue, type ColumnDef, type ColumnFilter, type GridRow, type GridState } from '@cobalt-grid/core';
+import { applyFilters, isNumericColumn } from '@cobalt-grid/core/internal';
 import {
-  applyFilters, buildChartData, chartModel, downloadChartPng, isNumericColumn,
+  buildChartData, chartModel, downloadChartPng,
   type ChartAggregation, type ChartData, type ChartDatum, type ChartModel, type ChartTheme, type ChartType,
-} from '@cobalt-grid/core/internal';
+} from '@cobalt-grid/core/internal/charts';
 import '../locale-late.js';
 import { CHART_TYPES, CHART_TYPE_KEYS, drawChartSvg } from './chart-svg.js';
 import { btn, h, select } from './h.js';

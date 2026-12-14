@@ -2,7 +2,7 @@ import {
   areaPath, barRects, baselineY, bubbleRadius, buildDomain, histogramBins, linePoints, pieShares, radarPoint, scaleY, stackedRects, stackExtent,
   timeTicks, treemapCells, waterfallBars, waterfallExtent,
   type ChartDatum, type ChartDomain, type ChartSeries, type ChartType, type PlotBox,
-} from '@cobalt-grid/core/internal';
+} from '@cobalt-grid/core/internal/charts';
 
 // The SVG of a chart, drawn with DOM calls. It is the drawing of the React grid's IntegratedChart, on the same maths from core, without a
 // framework. It makes a whole new svg for the given data: the part draws again when the data, the type or the selected point changes.

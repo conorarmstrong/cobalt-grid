@@ -112,7 +112,7 @@ export type { CellRendererParams, ElementColumn, DetailRenderer } from './render
 import type { CellRendererParams, DetailRenderer, EditingState } from './renderers.js';
 export type { CorePart };
 export type { PartAttrs, PartMethods, PartProps } from './ext/types.js';
-export type { ChartAggregation, ChartModel, ChartTheme, ChartType } from '@cobalt-grid/core/internal';
+export type { ChartAggregation, ChartModel, ChartTheme, ChartType } from '@cobalt-grid/core/internal/charts';
 export type { CellNotesChangeDetail, ChartChangeDetail, PivotDrillDownDetail, PivotTreeMapClickDetail, ElementEmptyAreaMenu, ElementFocusOutlineParams, ElementPopups, ElementTitleBar, MergeChangeDetail, PopupContent } from './ext/types.js';
 
 /** A part of the element: those of core, and the themes other than obsidian, alpine and auto. */

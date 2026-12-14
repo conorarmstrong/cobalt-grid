@@ -7,7 +7,7 @@ import { LAZY_LOCALE_TEXT } from './grid/localeLazy.js';
 import {
   areaPath, barRects, baselineY, bubbleRadius, buildDomain, histogramBins, linePoints, pieShares, radarPoint, scaleY, stackedRects, stackExtent,
   timeTicks, treemapCells, waterfallBars, waterfallExtent, type ChartAggregation, type ChartDatum, type ChartDomain, type ChartModel, type ChartSeries, type ChartTheme, type ChartType, type PlotBox,
-} from '@cobalt-grid/core/internal';
+} from '@cobalt-grid/core/internal/charts';
 
 export type { ChartAggregation, ChartDatum, ChartModel, ChartSeries, ChartTheme, ChartType };
 

@@ -1,7 +1,8 @@
 'use client';
 
 import React, { useEffect, useId, useMemo, useState } from 'react';
-import { exportPart, setPivotFilterValues } from '@cobalt-grid/core/internal';
+import { exportPart } from '@cobalt-grid/core/internal';
+import { setPivotFilterValues } from '@cobalt-grid/core/internal/pivot-panel';
 import { deletePivotLayout, getPivotLayoutNames, loadPivotLayout, onPivotChanged, pivotFieldLabels, pivotHeatMap, savePivotLayout, type GridEngine, type GridState, type PivotChangedEvent, type PivotConfig, type PivotLayoutMode } from '@cobalt-grid/core';
 import { ColourScaleLegend } from './ColourScaleLegend.js';
 import type { LocaleKey, Translate } from './grid/locale.js';

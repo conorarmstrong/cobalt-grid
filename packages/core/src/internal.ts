@@ -28,8 +28,3 @@ export { relativeDateRange } from './filter-match.js';
 export { querySignature } from './server-total.js';
 export * from './data-pipeline.js';
 export * from './field-path.js';
-export * from './internal/chart-math.js';
-export * from './internal/chart-data.js';
-export * from './internal/pivot-treemap-layout.js';
-export * from './internal/pivot-panel.js';
-export * from './internal/chart-download.js';

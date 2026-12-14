@@ -3,10 +3,12 @@ import {
   pivotTreeMapLeaves, savePivotLayout,
   type AggregationFnName, type ColumnDef, type GridRow, type GridState, type PivotLayoutMode,
 } from '@cobalt-grid/core';
+import { exportPart } from '@cobalt-grid/core/internal';
+import { layoutTreeMap } from '@cobalt-grid/core/internal/charts';
 import {
-  exportPart, layoutTreeMap, movePivotField, pivotAreaKeys, pivotAreaOf, pivotFields, pivotRecordText, readPivotRecordCell, setPivotAgg, setPivotFilterValues, PIVOT_AGGS, PIVOT_AREAS,
+  movePivotField, pivotAreaKeys, pivotAreaOf, pivotFields, pivotRecordText, readPivotRecordCell, setPivotAgg, setPivotFilterValues, PIVOT_AGGS, PIVOT_AREAS,
   type PivotArea,
-} from '@cobalt-grid/core/internal';
+} from '@cobalt-grid/core/internal/pivot-panel';
 import { PIVOT_CSS } from '@cobalt-grid/dom/feature-css';
 import '../locale-late.js';
 import { btn, h, select } from './h.js';

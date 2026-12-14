@@ -11,7 +11,7 @@ import {
   niceStep,
   pieShares,
   scaleY,
-} from '@cobalt-grid/core/internal';
+} from '@cobalt-grid/core/internal/charts';
 import React, { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import type { GridRow } from '@cobalt-grid/core';
@@ -216,7 +216,7 @@ describe('stacked and donut charts', () => {
   ];
 
   it('piles positive values up and negative values down', async () => {
-    const { stackExtent, stackedRects } = await import('@cobalt-grid/core/internal');
+    const { stackExtent, stackedRects } = await import('@cobalt-grid/core/internal/charts');
     expect(stackExtent([[3, -1], [2, -2]], 2)).toEqual([5, 0, 0, -3]);
     const domain = buildDomain(stackExtent([[3, -1], [2, -2]], 2));
     const rects = stackedRects([[3, -1], [2, -2]], 2, domain, box);

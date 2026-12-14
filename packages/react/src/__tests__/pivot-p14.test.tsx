@@ -3,7 +3,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, describe, expect, it } from 'vitest';
 import { GridEngine, createEnterprisePipelineHook, getPivotLayoutNames, getPivotRecords, type ColumnDef } from '@cobalt-grid/core';
 import { PivotPanel, PivotRecordsDialog, PivotTreeMap } from '../index.js';
-import { layoutTreeMap, squarify } from '@cobalt-grid/core/internal';
+import { layoutTreeMap, squarify } from '@cobalt-grid/core/internal/charts';
 
 (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 

@@ -1,4 +1,4 @@
-import type { ChartModel } from '@cobalt-grid/core/internal';
+import type { ChartModel } from '@cobalt-grid/core/internal/charts';
 import type { CellMerge, CellNote, ColourScale, ColumnDef, ConditionalFormat, GridEngine, GridOptions, GridRow, NaturalLanguageFilterHook } from '@cobalt-grid/core';
 import type { MenuEntry } from '../extras-types.js';
 
