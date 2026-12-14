@@ -336,37 +336,45 @@ export function createMailStore(total = TOTAL_MESSAGES): MailStore {
       conv.flagged = next;
     },
     moveTo(ids, folderId) {
-      const changed: string[] = [];
-      for (const id of ids) {
+      const target = byFolder.get(folderId);
+      if (!target) return [];
+      const changed = new Set<string>();
+      // The conversations leaving each folder are taken out in one pass over it, not with a splice for each
+      const leaving = new Map<string, Set<Conversation>>();
+      for (const id of new Set(ids)) {
         const conv = byId.get(id);
-        if (!conv || conv.folderId === folderId || !byFolder.has(folderId)) continue;
-        const from = byFolder.get(conv.folderId)!;
-        from.splice(from.indexOf(conv), 1);
+        if (!conv || conv.folderId === folderId) continue;
+        let set = leaving.get(conv.folderId);
+        if (!set) leaving.set(conv.folderId, (set = new Set()));
+        set.add(conv);
         bump(conv.folderId, -conv.unread);
         bump(folderId, conv.unread);
-        changed.push(conv.folderId, folderId);
+        changed.add(conv.folderId).add(folderId);
         conv.folderId = folderId;
-        byFolder.get(folderId)!.push(conv);
+        target.push(conv);
       }
-      return touched(...changed);
+      for (const [from, set] of leaving) byFolder.set(from, byFolder.get(from)!.filter((c) => !set.has(c)));
+      return [...changed];
     },
     remove(ids) {
-      const changed: string[] = [];
+      const changed = new Set<string>();
       const toTrash: string[] = [];
-      for (const id of ids) {
+      const gone = new Set<Conversation>();
+      for (const id of new Set(ids)) {
         const conv = byId.get(id);
         if (!conv) continue;
         if (conv.folderId !== DELETED_FOLDER) {
           toTrash.push(id);
           continue;
         }
-        const list = byFolder.get(DELETED_FOLDER)!;
-        list.splice(list.indexOf(conv), 1);
+        gone.add(conv);
         byId.delete(id);
         bump(DELETED_FOLDER, -conv.unread);
-        changed.push(DELETED_FOLDER);
+        changed.add(DELETED_FOLDER);
       }
-      return touched(...changed, ...store.moveTo(toTrash, DELETED_FOLDER));
+      if (gone.size > 0) byFolder.set(DELETED_FOLDER, byFolder.get(DELETED_FOLDER)!.filter((c) => !gone.has(c)));
+      for (const f of store.moveTo(toTrash, DELETED_FOLDER)) changed.add(f);
+      return [...changed];
     },
   };
   return store;

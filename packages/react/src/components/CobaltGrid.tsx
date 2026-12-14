@@ -2660,6 +2660,8 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
     fillAlive.current = true;
     return () => {
       fillAlive.current = false;
+      // The latest pending press is the one to end, so the ref is read as the grid goes
+      // eslint-disable-next-line react-hooks/exhaustive-deps
       pendingPress.current?.();
     };
   }, []);
