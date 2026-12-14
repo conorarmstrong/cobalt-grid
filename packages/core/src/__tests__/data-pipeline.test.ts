@@ -1,14 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import {
-  applyFilters,
-  compileColumnFilter,
-  evaluateCompoundFilter,
-  filterRows,
-  formatCellValue,
-  getCellValue,
-  paginateRows,
-  sortRows,
-} from '../data-pipeline.js';
+import { formatCellValue, getCellValue, paginateRows } from '../data-pipeline.js';
+import { applyFilters, compileColumnFilter, evaluateCompoundFilter, filterRows } from '../filter-apply.js';
+import { sortRows } from '../sort-rows.js';
 import type {
   ColumnDef,
   ColumnFilter,

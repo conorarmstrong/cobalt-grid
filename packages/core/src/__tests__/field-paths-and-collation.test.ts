@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { filterRows, getCellValue, naturalCollator, sortRows } from '../data-pipeline.js';
+import { getCellValue, naturalCollator } from '../data-pipeline.js';
+import { filterRows } from '../filter-apply.js';
+import { sortRows } from '../sort-rows.js';
 import { fieldPathsOverlap, getFieldValue, parseFieldPath, setFieldValue } from '../field-path.js';
 import { GridEngine } from '../grid-engine.js';
 import { resolveColumns } from '../column-defaults.js';

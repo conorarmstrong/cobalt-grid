@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest';
 import { coercePastedValue, dataColumns, exportToCSV, exportToJSON, exportToXlsxBytes, filterRows, formatBigInt, formatCellValue, isCellEditable, isUnreadableEntry, objectText, readBigInt, readDateTime, readTime, sortRows } from '../index.js';
-import { compileColumnFilter } from '../internal.js';
+import { compileColumnFilter } from '../filter-apply.js';
 import type { ColumnDef, GridRow } from '../types.js';
 
 type Rec = Record<string, unknown>;

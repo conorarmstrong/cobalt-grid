@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { filterRows } from '../data-pipeline.js';
+import { filterRows } from '../filter-apply.js';
 import {
   FILTER_MODEL_VERSION,
   FILTER_SQL_OPERATORS,

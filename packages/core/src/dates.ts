@@ -76,17 +76,6 @@ export function plainText(v: unknown, dayOnly = false): string {
   return dayOnly ? (toISODate(v) ?? '') : dateToText(v);
 }
 
-/** Numeric dates are read day first in this locale. */
-export function isDayFirst(locale: string | undefined): boolean {
-  if (!locale) return false;
-  try {
-    const parts = new Intl.DateTimeFormat(locale, { year: 'numeric', month: 'numeric', day: 'numeric' }).formatToParts(0);
-    return parts.findIndex((p) => p.type === 'day') < parts.findIndex((p) => p.type === 'month');
-  } catch {
-    return false;
-  }
-}
-
 /** The calendar day a value shows, as `yyyy-mm-dd`. Null when the value is not a date. */
 export function toISODate(value: unknown): string | null {
   const t = toWallClockMs(value);

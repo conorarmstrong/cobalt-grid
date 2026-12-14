@@ -1,4 +1,5 @@
-import { applyFilters, sortRows } from '../data-pipeline.js';
+import { applyFilters } from '../filter-apply.js';
+import { sortRows } from '../sort-rows.js';
 import type { FilterRowsOptions } from '../data-pipeline.js';
 import type { ColumnDef, ColumnFilter, ColumnKey, CompoundFilter, GridRow, SortCollationOptions, SortModelItem } from '../types.js';
 import { planGroups, type GroupNode } from './worker-group.js';

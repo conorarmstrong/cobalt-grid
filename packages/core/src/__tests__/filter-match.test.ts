@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { GridEngine } from '../grid-engine.js';
-import { applyFilters, filterRows, validateFilter } from '../data-pipeline.js';
+import { applyFilters, filterRows, validateFilter } from '../filter-apply.js';
 import { foldAccents, parseSearchTerms, relativeDateRange } from '../filter-match.js';
 import type { ColumnDef, ColumnFilter } from '../types.js';
 

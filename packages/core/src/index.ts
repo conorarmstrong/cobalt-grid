@@ -14,6 +14,7 @@ export * from './public-export-extras.js';
 export * from './public-enterprise.js';
 export * from './public-pdf.js';
 export * from './public-pipeline.js';
+export * from './public-filter.js';
 export * from './public-pivot.js';
 export * from './public-server-groups.js';
 export * from './public-text-io.js';

@@ -1,12 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import {
-  compileColumnFilter,
-  evaluateColumnFilter,
-  evaluateCompoundFilter,
-  filterRows,
-  sortRows,
-  validateFilter,
-} from '../data-pipeline.js';
+import { compileColumnFilter, evaluateColumnFilter, evaluateCompoundFilter, filterRows, validateFilter } from '../filter-apply.js';
+import { sortRows } from '../sort-rows.js';
 import { computeFacets } from '../filter-facets.js';
 import {
   compareBigIntToNumber,

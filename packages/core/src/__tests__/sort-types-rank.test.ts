@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { GridEngine } from '../grid-engine.js';
 import { createEnterprisePipelineHook } from '../enterprise-engine.js';
-import { sortRows } from '../data-pipeline.js';
+import { sortRows } from '../sort-rows.js';
 import { resolveSortType } from '../internal/sort-types.js';
 import type { ColumnDef, GridRow } from '../types.js';
 

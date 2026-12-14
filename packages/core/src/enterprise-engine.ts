@@ -1,6 +1,8 @@
 import { createTreeOps } from './tree-lazy.js';
 import { plainText } from './dates.js';
-import { applyFilters, compileColumnFilter, getCellValue, sortRows, type RowPredicate } from './data-pipeline.js';
+import { getCellValue, type RowPredicate } from './data-pipeline.js';
+import { applyFilters, compileColumnFilter } from './filter-apply.js';
+import { sortRows } from './sort-rows.js';
 import {
   type PivotAggregate,
   buildOutline,

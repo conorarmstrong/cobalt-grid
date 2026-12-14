@@ -11,7 +11,8 @@
  * 1900-02-29 quirk). ISO date strings and JS Date objects are accepted as
  * inputs wherever a date is expected. Date objects are read as the calendar day they show.
  */
-import { isDayFirst, toWallClockMs } from './dates.js';
+import { toWallClockMs } from './dates.js';
+import { isDayFirst } from './day-first.js';
 import { colLetterToIndex } from './formula-refs.js';
 import { parseCellRef, formatCellRef, cellKey, type CellCoord } from './formula-cells.js';
 import { FormulaError, isFormulaError, type FormulaErrorCode } from './formula-error.js';

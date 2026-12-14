@@ -85,6 +85,9 @@ export const exportPart = createLazyPart('export', () => import('../export-part.
 /** Grouping, tree data, pivot, master-detail, server-side rows and fuzzy quick search. */
 export const enterprisePart = createLazyPart('enterprise', () => import('../enterprise-part.js'));
 
+/** Filtering, quick search and sorting. A grid with none of them never loads it. */
+export const pipelinePart = createLazyPart('pipeline', () => import('../pipeline-part.js'));
+
 /** The CSV, JSON and Markdown writers. */
 export const textPart = createLazyPart('text', () => import('../text-part.js'));
 

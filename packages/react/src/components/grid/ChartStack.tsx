@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { applyFilters } from '@cobalt-grid/core/internal';
+import { applyFilters } from '@cobalt-grid/core/internal/lazy';
 import { buildChartData, chartModel, type ChartData } from '@cobalt-grid/core/internal/charts';
 import { getCellValue, type ColumnDef, type ColumnFilter, type GridEngine, type GridRow, type GridState } from '@cobalt-grid/core';
 import { IntegratedChart, type ChartAggregation, type ChartModel, type ChartType } from '../IntegratedChart.js';

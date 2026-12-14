@@ -1,5 +1,5 @@
 import type { CompoundFilter, ServerBlockRequest } from '@cobalt-grid/core';
-import { relativeDateRange } from '@cobalt-grid/core/internal';
+import { relativeDateRange } from '@cobalt-grid/core/internal/lazy';
 import { TransportError } from './errors.js';
 import type { WireFilter } from './protocol.js';
 

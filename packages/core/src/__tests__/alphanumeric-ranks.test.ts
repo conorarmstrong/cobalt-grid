@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { sortRows } from '../data-pipeline.js';
+import { sortRows } from '../sort-rows.js';
 import { resolveSortType } from '../internal/sort-types.js';
 import type { LazyPart } from '../internal/lazy-parts.js';
 import type { ColumnDef, GridRow } from '../types.js';

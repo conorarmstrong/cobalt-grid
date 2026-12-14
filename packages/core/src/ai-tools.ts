@@ -1,7 +1,8 @@
 import { generateAISchema, type AIGridSchema } from './ai-and-formatting.js';
 import type { AuditGovernanceManager } from './audit-governance.js';
 import { computeAggregation } from './aggregation.js';
-import { applyFilters, getCellValue, validateFilter } from './data-pipeline.js';
+import { getCellValue } from './data-pipeline.js';
+import { applyFilters, validateFilter } from './filter-apply.js';
 import type { GridEngine } from './grid-engine.js';
 import { canGroupColumn } from './internal/column-locks.js';
 import type { AggregationFnName, ColumnDef, ColumnFilter, ColumnKey, FilterCondition, GridRow, RowId, SortModelItem } from './types.js';

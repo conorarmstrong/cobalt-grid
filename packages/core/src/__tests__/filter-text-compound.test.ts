@@ -1,7 +1,7 @@
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { filterToText, parseFloatingFilter } from '../internal/floating-text.js';
 import { installCompoundText } from '../internal/filter-compound.js';
-import { filterRows } from '../data-pipeline.js';
+import { filterRows } from '../filter-apply.js';
 import type { ColumnDef, GridRow } from '../types.js';
 
 type R = Record<string, unknown>;

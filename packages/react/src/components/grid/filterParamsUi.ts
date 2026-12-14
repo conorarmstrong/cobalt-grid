@@ -1,4 +1,4 @@
-import { RELATIVE_DATES } from '@cobalt-grid/core/internal';
+import { RELATIVE_DATES } from '@cobalt-grid/core/internal/lazy';
 import type { FilterParams, RelativeDate } from '@cobalt-grid/core';
 import type { LocaleKey } from './locale.js';
 
