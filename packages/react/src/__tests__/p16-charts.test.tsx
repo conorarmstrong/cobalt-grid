@@ -4,8 +4,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
 import type { ColumnDef } from '@cobalt-grid/core';
 import { CobaltGrid, IntegratedChart, Sparkline, type ChartModel, type CobaltGridApi } from '../index.js';
-import { bubbleRadius, histogramBins, radarPoint, timeTicks, treemapCells, waterfallBars, waterfallExtent, buildDomain } from '../components/chartMath.js';
-import { buildChartData } from '../components/grid/chartData.js';
+import { bubbleRadius, histogramBins, radarPoint, timeTicks, treemapCells, waterfallBars, waterfallExtent, buildDomain } from '@cobalt-grid/core/internal';
+import { buildChartData } from '@cobalt-grid/core/internal';
 
 (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 

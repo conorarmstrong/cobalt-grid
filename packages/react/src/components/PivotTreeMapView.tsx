@@ -2,9 +2,9 @@
 
 import React, { useEffect, useMemo, useState } from 'react';
 import { pivotTreeMapLeaves, type GridEngine } from '@cobalt-grid/core';
+import { layoutTreeMap } from '@cobalt-grid/core/internal';
 import { themeClassFor, type CobaltGridThemeSetting } from './autoTheme.js';
 import { createTranslator, useLocaleText, type LocalePack, type LocaleCode } from './grid/locale.js';
-import { layoutTreeMap } from './pivotTreeMapLayout.js';
 
 export interface PivotTreeMapProps<T = Record<string, unknown>> {
   /** The engine of the grid. Its pivot must be on, with a row group column and a value. */

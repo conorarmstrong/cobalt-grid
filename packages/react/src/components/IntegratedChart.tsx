@@ -6,88 +6,13 @@ import { addLocaleText, createTranslator, type LocalePack, type LocaleCode, useL
 import { LAZY_LOCALE_TEXT } from './grid/localeLazy.js';
 import {
   areaPath, barRects, baselineY, bubbleRadius, buildDomain, histogramBins, linePoints, pieShares, radarPoint, scaleY, stackedRects, stackExtent,
-  timeTicks, treemapCells, waterfallBars, waterfallExtent, type ChartDomain, type PlotBox,
-} from './chartMath.js';
+  timeTicks, treemapCells, waterfallBars, waterfallExtent, type ChartAggregation, type ChartDatum, type ChartDomain, type ChartModel, type ChartSeries, type ChartTheme, type ChartType, type PlotBox,
+} from '@cobalt-grid/core/internal';
+
+export type { ChartAggregation, ChartDatum, ChartModel, ChartSeries, ChartTheme, ChartType };
 
 // These components show strings the grid itself does not, so they bring them
 addLocaleText(LAZY_LOCALE_TEXT);
-
-export type ChartType = 'bar' | 'line' | 'area' | 'pie' | 'scatter' | 'stacked' | 'donut' | 'histogram' | 'bubble' | 'radar' | 'waterfall' | 'treemap';
-
-/**
- * The look of a chart. Each field sets one of the `--cg-chart-*` variables on the chart, so a theme can also
- * set them in CSS. Fields you leave out keep the grid theme's value.
- */
-export interface ChartTheme {
-  /** Series and slice colours, in order. The first 8 are used. Any CSS colour. */
-  colors?: string[];
-  fontFamily?: string;
-  /** Size of the axis and label text, in px. Default 10. */
-  fontSize?: number;
-  /** Colour of labels and the legend */
-  textColor?: string;
-  /** Colour of axis labels */
-  mutedColor?: string;
-  gridColor?: string;
-  /** Colour of the zero line */
-  axisColor?: string;
-  background?: string;
-  /** Rising bars of a waterfall */
-  positiveColor?: string;
-  /** Falling bars of a waterfall */
-  negativeColor?: string;
-}
-
-/** How rows with the same category are combined into one point. */
-export type ChartAggregation = 'none' | 'sum' | 'avg' | 'count' | 'min' | 'max';
-
-/**
- * A chart the grid draws from its own rows. Create one with `api.createChart`. Everything in it is plain data, so
- * a list of models can be saved as JSON and restored.
- */
-export interface ChartModel {
-  /** Names the chart. Made up when `createChart` is given none. */
-  id?: string;
-  type: ChartType;
-  title?: string;
-  /**
-   * Where the rows come from. `'rows'` (default) is the grid's rows after filters. `'pivot'` is the result of the
-   * pivot, with its first column as the category and its value columns as the series. Without an active pivot
-   * the chart is empty.
-   */
-  source?: 'rows' | 'pivot';
-  /** Column key of the category. Default: the first text column. A pivot chart uses the pivot's row column. */
-  category?: string;
-  /** Column keys of the series, at most 8. Default: the first number column. A pivot chart uses the pivot's value columns. */
-  series?: string[];
-  /** Default `'none'`: one point for each row. */
-  aggregation?: ChartAggregation;
-  /** Place points by the date in the category column, with ticks on round dates. Rows are sorted by date. */
-  timeAxis?: boolean;
-  /** Histogram bins. Default: the square root of the number of values. */
-  bins?: number;
-  /** A click on a bar, slice or point filters the grid to that category. Clicking it again clears the filter. */
-  crossFilter?: boolean;
-  theme?: ChartTheme;
-  height?: number;
-}
-
-export interface ChartDatum {
-  label: string;
-  value: number;
-  /** A position for a bubble chart, or the time in milliseconds for a time axis */
-  x?: number;
-  /** The size of a bubble */
-  size?: number;
-  /** What the point stands for, such as the category value a click filters by */
-  key?: unknown;
-}
-
-/** One numeric series. `values[i]` lines up with `data[i]`. */
-export interface ChartSeries {
-  name: string;
-  values: number[];
-}
 
 export interface IntegratedChartProps {
   data: ChartDatum[];

@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useEffect, useId, useMemo, useRef, useState } from 'react';
+import { pivotRecordText, readPivotRecordCell } from '@cobalt-grid/core/internal';
 import { getCellValue, isCellEditable, type ColumnDef, type GridEngine, type GridRow } from '@cobalt-grid/core';
 import { themeClassFor, type CobaltGridThemeSetting } from './autoTheme.js';
 import { createTranslator, useLocaleText, type LocalePack, type LocaleCode } from './grid/locale.js';
@@ -21,23 +22,8 @@ export interface PivotRecordsDialogProps<T = Record<string, unknown>> {
   style?: React.CSSProperties;
 }
 
-const NUMERIC = new Set(['number', 'currency', 'percent', 'progress', 'rating']);
-
-function show(value: unknown): string {
-  if (value === null || value === undefined) return '';
-  if (value instanceof Date) return value.toISOString().slice(0, 10);
-  return String(value);
-}
-
-/** The value an edit gives: null when the text is empty, a number for a number column, else the text. Undefined when it cannot be read. */
-function read<T>(col: ColumnDef<T>, text: string): unknown {
-  if (text.trim() === '') return null;
-  if (col.dataType && NUMERIC.has(col.dataType)) {
-    const n = Number(text);
-    return Number.isFinite(n) ? n : undefined;
-  }
-  return text;
-}
+const show = pivotRecordText;
+const read = readPivotRecordCell;
 
 /**
  * The records behind a pivot cell in a table. A cell of an editable column can be changed, and the

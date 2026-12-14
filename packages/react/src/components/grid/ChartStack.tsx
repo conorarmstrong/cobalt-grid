@@ -1,10 +1,8 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { applyFilters } from '@cobalt-grid/core/internal';
+import { applyFilters, buildChartData, chartModel, type ChartData } from '@cobalt-grid/core/internal';
 import { getCellValue, type ColumnDef, type ColumnFilter, type GridEngine, type GridRow, type GridState } from '@cobalt-grid/core';
 import { IntegratedChart, type ChartAggregation, type ChartModel, type ChartType } from '../IntegratedChart.js';
 import type { ChartModelsHook } from '../../hooks/useChartModels.js';
-import { buildChartData, type ChartData } from './chartData.js';
-import { chartModel } from './chartModel.js';
 import { isNumericColumn } from './layout.js';
 import type { Translate } from './locale.js';
 import type { LocaleText } from './locale.js';

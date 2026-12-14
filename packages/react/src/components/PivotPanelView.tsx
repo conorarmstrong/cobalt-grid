@@ -1,7 +1,8 @@
 'use client';
 
 import React, { useEffect, useId, useMemo, useRef, useState } from 'react';
-import { PIVOT_DATE_PARTS, pivotDateKey, type AggregationFnName, type ColumnDef, type GridEngine, type PivotConfig, type PivotDatePart } from '@cobalt-grid/core';
+import type { AggregationFnName, GridEngine } from '@cobalt-grid/core';
+import { movePivotField, pivotAreaKeys, pivotAreaOf, pivotFields, setPivotAgg, PIVOT_AGGS, PIVOT_AREAS, type PivotArea } from '@cobalt-grid/core/internal';
 import { themeClassFor, type CobaltGridThemeSetting } from './autoTheme.js';
 import { Icon } from './grid/icons.js';
 import { createTranslator, type LocaleKey, type LocalePack, type LocaleCode, useLocaleText } from './grid/locale.js';
@@ -23,31 +24,11 @@ export interface PivotPanelProps<T = Record<string, unknown>> {
   style?: React.CSSProperties;
 }
 
-type Area = 'rows' | 'columns' | 'values' | 'filters';
-const AREAS: Area[] = ['rows', 'columns', 'values', 'filters'];
+type Area = PivotArea;
+const AREAS = PIVOT_AREAS;
 const AREA_TITLE: Record<Area, LocaleKey> = { rows: 'pivotRowGroups', columns: 'pivotColumnLabels', values: 'pivotValues', filters: 'pivotFilters' };
-const DATE_TYPES = new Set(['date', 'datetime']);
-const partTitle = (part: PivotDatePart): string => part[0].toUpperCase() + part.slice(1);
-const AGGS: Array<[AggregationFnName, LocaleKey]> = [
-  ['sum', 'sum'],
-  ['avg', 'avg'],
-  ['min', 'min'],
-  ['max', 'max'],
-  ['count', 'count'],
-  ['first', 'pivotAggFirst'],
-  ['last', 'pivotAggLast'],
-  ['distinctCount', 'pivotAggDistinct'],
-];
-const NUMERIC = new Set(['number', 'currency', 'percent', 'progress', 'rating']);
+const AGGS = PIVOT_AGGS as Array<[AggregationFnName, LocaleKey]>;
 const DRAG_TYPE = 'application/x-cobalt-pivot-field';
-
-function areaOf(pivot: PivotConfig, key: string): Area | null {
-  if (pivot.rowGroupColumns.includes(key)) return 'rows';
-  if (pivot.pivotColumns.includes(key)) return 'columns';
-  if (pivot.valueColumns.some((v) => v.colKey === key)) return 'values';
-  if (pivot.filterColumns?.includes(key)) return 'filters';
-  return null;
-}
 
 /**
  * Chooses which fields make a pivot: a switch for the pivot view, a list of every field with an
@@ -76,51 +57,16 @@ export function PivotPanelView<T = Record<string, unknown>>({
 
   const pivot = state.pivot;
   // The fields: every column that may be pivoted, and the parts of each date column
-  const columns = useMemo(() => {
-    const out: ColumnDef<T>[] = [];
-    for (const c of state.columns) {
-      if (c.pivotable === false) continue;
-      out.push(c);
-      if (DATE_TYPES.has(c.dataType ?? '')) {
-        for (const part of PIVOT_DATE_PARTS) out.push({ key: pivotDateKey(c.key, part), title: `${c.title} (${partTitle(part)})` });
-      }
-    }
-    return out;
-  }, [state.columns]);
+  const columns = useMemo(() => pivotFields(state.columns), [state.columns]);
   const byKey = useMemo(() => new Map(columns.map((c) => [c.key, c] as const)), [columns]);
   const titleOf = (key: string): string => byKey.get(key)?.title ?? key;
   const areaName = (area: Area): string => t(AREA_TITLE[area]);
 
-  const keysOf = (area: Area): string[] =>
-    area === 'rows'
-      ? pivot.rowGroupColumns
-      : area === 'columns'
-        ? pivot.pivotColumns
-        : area === 'filters'
-          ? (pivot.filterColumns ?? [])
-          : pivot.valueColumns.map((v) => v.colKey);
-
-  const defaultAgg = (col: ColumnDef<T> | undefined): AggregationFnName =>
-    col?.dataType && NUMERIC.has(col.dataType) ? 'sum' : 'count';
+  const keysOf = (area: Area): string[] => pivotAreaKeys(pivot, area);
 
   /** Put a field in an area, at `index` or last, leaving every other area. Null takes it out. */
   const move = (key: string, to: Area | null, index?: number): void => {
-    const current = engine.getState().pivot;
-    const rowGroupColumns = current.rowGroupColumns.filter((k) => k !== key);
-    const pivotColumns = current.pivotColumns.filter((k) => k !== key);
-    const kept = current.valueColumns.find((v) => v.colKey === key);
-    const valueColumns = current.valueColumns.filter((v) => v.colKey !== key);
-    const insert = <V,>(list: V[], item: V): void => {
-      list.splice(index === undefined ? list.length : Math.max(0, Math.min(index, list.length)), 0, item);
-    };
-    const filterColumns = (current.filterColumns ?? []).filter((k) => k !== key);
-    if (to === 'rows') insert(rowGroupColumns, key);
-    else if (to === 'columns') insert(pivotColumns, key);
-    else if (to === 'values') insert(valueColumns, kept ?? { colKey: key, aggFunc: defaultAgg(byKey.get(key)) });
-    else if (to === 'filters') insert(filterColumns, key);
-    // A filter on a field that is not used any more would only confuse a later pivot
-    const filters = to === null && current.filters ? current.filters.filter((f) => f.colKey !== key) : current.filters;
-    engine.setPivot({ rowGroupColumns, pivotColumns, valueColumns, filterColumns: filterColumns.length > 0 ? filterColumns : undefined, filters });
+    movePivotField(engine, key, to, byKey.get(key), index);
     setAnnouncement(to ? t('announcePivotMoved', { field: titleOf(key), area: areaName(to) }) : '');
   };
 
@@ -133,10 +79,7 @@ export function PivotPanelView<T = Record<string, unknown>>({
     requestAnimationFrame(() => document.getElementById(`${uid}-${area}-${key}-${by === -1 ? 'up' : 'down'}`)?.focus());
   };
 
-  const setAgg = (key: string, aggFunc: AggregationFnName): void => {
-    const current = engine.getState().pivot;
-    engine.setPivot({ valueColumns: current.valueColumns.map((v) => (v.colKey === key ? { ...v, aggFunc } : v)) });
-  };
+  const setAgg = (key: string, aggFunc: AggregationFnName): void => setPivotAgg(engine, key, aggFunc);
 
   const onDrop = (area: Area, index?: number) => (e: React.DragEvent) => {
     const key = dragKey.current ?? e.dataTransfer.getData(DRAG_TYPE);
@@ -195,7 +138,7 @@ export function PivotPanelView<T = Record<string, unknown>>({
             <select
               className="cg-pivot-select"
               aria-label={t('pivotAreaFor', { field: col.title })}
-              value={areaOf(pivot, col.key) ?? ''}
+              value={pivotAreaOf(pivot, col.key) ?? ''}
               onChange={(e) => move(col.key, (e.target.value || null) as Area | null)}
             >
               <option value="">{t('pivotAreaNone')}</option>

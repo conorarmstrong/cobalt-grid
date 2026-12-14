@@ -11,7 +11,7 @@ import {
   niceStep,
   pieShares,
   scaleY,
-} from '../components/chartMath';
+} from '@cobalt-grid/core/internal';
 import React, { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import type { GridRow } from '@cobalt-grid/core';
