@@ -238,7 +238,10 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
         set(this: CobaltGridElement, v: never) {
           this.#pv[k] = v;
           if (k === 'swipeActions' || k === 'onRefresh') this.#touchAsk();
-          else if (v || this.#ph) void this.#ask(k);
+          else {
+            if (k === 'chat' && v && this.#shellMounted) this.#syncEditing();
+            if (v || this.#ph) void this.#ask(k);
+          }
         },
       });
     }
@@ -1732,6 +1735,7 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
     const wanted =
       this.#anyEditable() ||
       this.#contextMenuOn() ||
+      Boolean(this.#pv.chat) ||
       ['row-selection', 'undo-buttons', 'export-menu', 'formula-bar'].some((name) => this.hasAttribute(name));
     if (!wanted) return;
     const attach = (mod: NonNullable<ReturnType<typeof editingPart.get>>) => {

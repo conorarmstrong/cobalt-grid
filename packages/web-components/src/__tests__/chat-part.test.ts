@@ -47,6 +47,24 @@ async function ask(el: El, text: string): Promise<void> {
 const log = (el: El) => q(el, '.cg-chat-log')!.textContent;
 
 describe('chat', () => {
+  it('logs a step taken before the editing code has loaded', async () => {
+    const el = document.createElement('cobalt-grid') as El;
+    document.body.appendChild(el);
+    el.columns = COLUMNS;
+    el.rows = ROWS;
+    const onAsk = vi
+      .fn()
+      .mockResolvedValueOnce({ toolCalls: [{ id: 'c1', name: 'updateCells', args: { updates: [{ rowId: 1, columnKey: 'name', value: 'early' }] } }] })
+      .mockResolvedValueOnce({ text: 'done' });
+    el.chat = { onAsk };
+    await until(() => expect(q(el, '.cg-chat-btn')).not.toBeNull());
+    q(el, '.cg-chat-btn')!.click();
+    await until(() => expect(q(el, '.cg-chat-panel')).not.toBeNull());
+    await ask(el, 'rename');
+    expect(el.audit).not.toBeNull();
+    expect(el.audit.getLog().filter((e: { action: string }) => e.action === 'ai-tool')).toHaveLength(1);
+  });
+
   it('loads nothing and draws no button until the property is set', async () => {
     const el = document.createElement('cobalt-grid') as El;
     document.body.appendChild(el);
