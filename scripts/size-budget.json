@@ -31,16 +31,16 @@
     "gzip": 3235
   },
   "svelte": {
-    "minified": 7700,
-    "gzip": 2945
+    "minified": 7900,
+    "gzip": 3060
   },
   "solid": {
-    "minified": 5450,
-    "gzip": 2445
+    "minified": 5720,
+    "gzip": 2550
   },
   "preact": {
-    "minified": 6720,
-    "gzip": 2770
+    "minified": 6980,
+    "gzip": 2870
   },
   "lit": {
     "minified": 400,

@@ -211,7 +211,10 @@ const part: ElementPart = {
         tab(was.key)?.removeAttribute('aria-controls');
         if (was.key === 'filters' && !quiet) cx.emit('cobalt-filter-closed', { ui: 'sideBar' });
       }
-      if (!quiet) key === null ? sideOpen.delete(cx.el) : sideOpen.set(cx.el, key);
+      if (!quiet) {
+        if (key === null) sideOpen.delete(cx.el);
+        else sideOpen.set(cx.el, key);
+      }
       const p = key === null ? undefined : resolve().find((r) => r.key === key);
       if (!p) return;
       const mine = ++token;
