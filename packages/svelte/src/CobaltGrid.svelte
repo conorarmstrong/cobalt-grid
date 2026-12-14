@@ -101,11 +101,6 @@
 
   $effect(() => {
     const grid = el;
-    if (ready && grid && (rowOptions || grid.rowOptions)) grid.rowOptions = rowOptions;
-  });
-
-  $effect(() => {
-    const grid = el;
     if (!ready || !grid) return;
     // Only what differs is set: a source set again loads again, and a prop taken away is undone
     if (autoMergeColumns !== setSources.merge) grid.autoMergeColumns = autoMergeColumns ?? [];
@@ -140,9 +135,16 @@
     el.onAfterExport = onAfterExport;
   });
 
+  // Parts write some of these back, so only the ones that changed are set
+  const partSet: Record<string, unknown> = {};
   $effect(() => {
     if (!ready || !el) return;
-    for (const name of PART_PROPS) (el as unknown as Record<string, unknown>)[name] = (rest as Record<string, unknown>)[name];
+    for (const name of PART_PROPS) {
+      const value = (rest as Record<string, unknown>)[name];
+      if (value === partSet[name]) continue;
+      partSet[name] = value;
+      (el as unknown as Record<string, unknown>)[name] = value;
+    }
   });
 
   $effect(() => {

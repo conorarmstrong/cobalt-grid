@@ -486,4 +486,17 @@ describe('@cobalt-grid/vue v-model, props and events', () => {
     w.unmount();
   });
 
+  it('sets only the part properties that changed, so what a part wrote back stays', async () => {
+    const cellNotes = [{ rowId: 1, colKey: 'name', text: 'mine' }];
+    const w = mount(CobaltGrid, { props: { columns, rows, cellNotes }, attachTo: document.body });
+    await ready();
+    const el = w.element as GridEl & { cellNotes: unknown };
+    const added = [...cellNotes, { rowId: 2, colKey: 'name', text: 'added by the user' }];
+    el.cellNotes = added;
+    await w.setProps({ pinnedMaxWidth: 300 });
+    await ready();
+    expect(el.cellNotes).toBe(added);
+    w.unmount();
+  });
+
 });

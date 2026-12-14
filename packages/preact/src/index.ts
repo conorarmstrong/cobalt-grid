@@ -207,9 +207,15 @@ function CobaltGridImpl(props: CobaltGridProps, ref: Ref<CobaltGridHandle>): VNo
     el.current.onAfterExport = props.onAfterExport;
   }, [ready, props.fileImport, props.onBeforeExport, props.onAfterExport]);
 
+  // Parts write some of these back, so only the ones that changed are set
+  const partSet = useRef<Record<string, unknown>>({});
   useEffect(() => {
     if (!ready || !el.current) return;
-    for (const name of PART_PROPS) (el.current as unknown as Record<string, unknown>)[name] = props[name];
+    for (const name of PART_PROPS) {
+      if (props[name] === partSet.current[name]) continue;
+      partSet.current[name] = props[name];
+      (el.current as unknown as Record<string, unknown>)[name] = props[name];
+    }
   }, [ready, ...PART_PROPS.map((name) => props[name])]);
 
   useEffect(() => {

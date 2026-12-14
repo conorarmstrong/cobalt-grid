@@ -350,4 +350,16 @@ describe('@cobalt-grid/preact', () => {
     await handle.clearRangeHighlights();
   });
 
+  it('sets only the part properties that changed, so what a part wrote back stays', async () => {
+    const cellNotes = [{ rowId: 1, colKey: 'name', text: 'mine' }];
+    const t = put({ columns, rows, cellNotes });
+    await ready();
+    const e = el(t) as GridEl & { cellNotes: unknown };
+    const added = [...cellNotes, { rowId: 2, colKey: 'name', text: 'added by the user' }];
+    e.cellNotes = added;
+    await act(() => render(h(CobaltGrid, { columns, rows, cellNotes, pinnedMaxWidth: 300 }), t));
+    await ready();
+    expect(e.cellNotes).toBe(added);
+  });
+
 });

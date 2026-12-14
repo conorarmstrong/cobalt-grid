@@ -353,4 +353,18 @@ describe('@cobalt-grid/svelte', () => {
     await vi.waitFor(() => expect(el.shadowRoot!.querySelectorAll('.cg-mark-h').length).toBe(2));
   });
 
+  it('sets only the part properties that changed, so what a part wrote back stays', async () => {
+    const cellNotes = [{ rowId: 1, colKey: 'name', text: 'mine' }];
+    const props = reactive<CobaltGridProps>({ columns, rows, cellNotes });
+    const { el } = put(CobaltGrid, props);
+    await ready();
+    const e = el() as GridEl & { cellNotes: unknown };
+    const added = [...cellNotes, { rowId: 2, colKey: 'name', text: 'added by the user' }];
+    e.cellNotes = added;
+    props.pinnedMaxWidth = 300;
+    flushSync();
+    await ready();
+    expect(e.cellNotes).toBe(added);
+  });
+
 });

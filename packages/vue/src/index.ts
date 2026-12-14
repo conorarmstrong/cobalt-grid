@@ -652,11 +652,17 @@ export const CobaltGrid = defineComponent({
       { flush: 'post' },
     );
 
+    // Parts write some of these back (notes, merges, chart models), so only the ones that changed are set
+    const partSet: Record<string, unknown> = {};
     watch(
       [ready, ...PART_PROPS.map((name) => () => props[name])],
       () => {
         if (!ready.value || !el.value) return;
-        for (const name of PART_PROPS) (el.value as unknown as Record<string, unknown>)[name] = props[name];
+        for (const name of PART_PROPS) {
+          if (props[name] === partSet[name]) continue;
+          partSet[name] = props[name];
+          (el.value as unknown as Record<string, unknown>)[name] = props[name];
+        }
       },
       { flush: 'post' },
     );
