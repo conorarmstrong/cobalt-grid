@@ -1685,7 +1685,7 @@ A page pays for a feature when it uses it. The large features (formulas, the exp
 | --- | --- | --- |
 | `import { GridEngine } from '@cobalt-grid/core'` | about 28 KB gzipped | the export writers, the row features and the other parts, when used |
 | the same, plus `exportToCSV` | about 28 KB (30 bytes more) | the same |
-| `import { CobaltGrid } from '@cobalt-grid/react'` | about 147 KB, with React left out | formulas, export, row features, menus, filters, charts and the rest, when used |
+| `import { CobaltGrid } from '@cobalt-grid/react'` | about 140 KB, with React left out | formulas, export, row features, filtering and sorting, menus, filters, charts and the rest, when used |
 
 So an app that never uses formulas, export, pivot or charts does not download them, and no extra import is needed for that. What an import cannot drop: the engine still holds the state of those features (for example `pivot` in `GridState`), and a bundler that cannot split files, such as one that builds a single script, puts the on-demand parts into the one file. Both parts and the first-load size are checked by `scripts/size.mjs`. The open question of separate public entry points for each feature is item 6.2 of the roadmap. `@cobalt-grid/core/legacy-excel`, `@cobalt-grid/core/link`, `@cobalt-grid/react/parts`, `@cobalt-grid/react/ui`, `@cobalt-grid/react/devtools`, `@cobalt-grid/react/theme` and `@cobalt-grid/react/designer` already are.
 
