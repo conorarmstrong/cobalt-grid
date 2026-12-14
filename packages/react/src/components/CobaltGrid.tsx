@@ -95,7 +95,6 @@ import { SheetDialogHost } from './grid/sheetDialogHost.js';
 import { FormulaRefsHost, LazyFormulaPreview, createFormulaDraft, type FormulaAssistContext, type FormulaPointHost } from './grid/formulaPoint.js';
 import { useClipboardKeys } from './grid/clipboardKeys.js';
 import { selectedRowsText } from './grid/copyRows.js';
-import { writeClipboardText } from '@cobalt-grid/core/internal';
 import type {
   CopyBeforeParams,
   DeleteBeforeParams,
@@ -2973,7 +2972,13 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
 
   /** Copies text, with a textarea fallback for pages without the async clipboard. Says so when both fail. */
   const copyText = async (text: string): Promise<boolean> => {
-    const ok = await writeClipboardText(text);
+    // The writer loads with the input part. With it here, the write starts in the click, as the browser asks.
+    let ok = false;
+    try {
+      ok = await (inputPart.get() ?? (await inputPart.load())).writeClipboardText(text);
+    } catch {
+      // The part could not load
+    }
     if (!ok) showNotice(t('clipboardFailed'));
     return ok;
   };

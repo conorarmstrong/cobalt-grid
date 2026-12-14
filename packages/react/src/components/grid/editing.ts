@@ -1,14 +1,14 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { CellMutation, ColumnDef, GridEngine, GridRow, GridState, RowId } from '@cobalt-grid/core';
 import { getCellValue, isColumnFormulaEnabled } from '@cobalt-grid/core';
-import { RowEditSession } from '@cobalt-grid/core/internal';
+import type { RowEdit, RowEditSession } from '@cobalt-grid/core/internal';
 import type { BeforeCellChangeParams, BeforeCellChangeResult, InvalidEdits } from '../../hooks/cellEditGate.js';
 import type { EditChange } from '../../hooks/editFlow.js';
 import type { PasteResult, UseCobaltGridResult, ValidateFormulaParams } from '../../hooks/useCobaltGrid.js';
 import type { CellEditorParams, EditMove } from './GridRow.js';
 import { parseEntryText } from '../../hooks/cellEditGate.js';
 import type { Translate } from './locale.js';
-import { editorsPart } from '../lazyParts.js';
+import { editorsPart, inputPart } from '../lazyParts.js';
 import { unreadableKey } from './richColumns.js';
 import { canSpreadGroup, limitColumnNumber, type EditBlur, type EditEnterMoves, type EditTrigger } from './editOptions.js';
 
@@ -109,6 +109,32 @@ interface OpenCell<T> {
   colIndex: number;
 }
 
+/**
+ * The state of a row edit, kept by core's `RowEditSession`, which loads with the input part. A row edit starts with a key or a press, which
+ * come through that part, so it has loaded by then. A row that is not open has nothing to draft.
+ */
+function rowSessionHolder() {
+  let session: RowEditSession | null = null;
+  return {
+    get current(): RowEdit | null {
+      return session?.current ?? null;
+    },
+    /** Only read while a row is open */
+    get drafts(): RowEditSession['drafts'] {
+      return session!.drafts;
+    },
+    /** Needs the part, which `ready` says is there */
+    ready: () => inputPart.get() !== undefined,
+    begin<T>(state: Pick<GridState<T>, 'visibleColumns' | 'treeData' | 'readOnly'>, row: GridRow<T>, rowIndex: number, focusKey: string, initialText: string | null): RowEdit {
+      session ??= new (inputPart.get()!.RowEditSession)();
+      return session.begin(state, row, rowIndex, focusKey, initialText);
+    },
+    draft: (colKey: string, value: unknown, held: unknown) => session?.draft(colKey, value, held),
+    nextKey: (from: string, move: 'right' | 'left') => session?.nextKey(from, move),
+    cancel: (): RowEdit | null => session?.cancel() ?? null,
+  };
+}
+
 export interface CellEditingArgs<T> {
   props: CobaltGridEditingProps<T>;
   engine: GridEngine<T>;
@@ -160,7 +186,7 @@ export function useCellEditing<T>(args: CellEditingArgs<T>): CellEditing<T> {
   const a = useRef(args);
   a.current = args;
   const [tick, setTick] = useState(0);
-  const [rowSession] = useState(() => new RowEditSession());
+  const [rowSession] = useState(rowSessionHolder);
   const open = useRef<OpenCell<T> | null>(null);
   const cellError = useRef<{ rowId: RowId; colKey: string; message: string; n: number } | null>(null);
   const errorCount = useRef(0);
@@ -316,6 +342,11 @@ export function useCellEditing<T>(args: CellEditingArgs<T>): CellEditing<T> {
         const open = rowSession.current;
         if (open && open.rowId !== row.id && !saveRow()) return 'refused';
         if (open && open.rowId === row.id) return 'go';
+        if (!rowSession.ready()) {
+          // The part that keeps the row edit is not here yet. The next try finds it.
+          void inputPart.load().catch(() => undefined);
+          return 'refused';
+        }
         if (props.onRowEditStart?.({ row, rowIndex }) === false) return 'refused';
         rowSession.begin(s, row, rowIndex, col.key, initialText ?? null);
         return 'go';

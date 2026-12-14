@@ -767,6 +767,70 @@ describe('keys', () => {
     expect(prevented).toBe(false);
   });
 
+  it('the first key typed into a cell before the part has loaded starts an edit with that character once it has', async () => {
+    const { React, parts, host, api } = await setup();
+    await React.act(async () => {
+      press(host, { key: '7' });
+      expect(api.current!.engine.getState().editingCell).toBeNull();
+      await parts.inputPart.load();
+    });
+    expect(api.current!.engine.getState().editingCell).toMatchObject({ rowIndex: 0, colIndex: 0 });
+    await vi.waitFor(() => expect((host.querySelector('.cg-cell-editor') as HTMLInputElement | null)?.value).toBe('7'), { timeout: 8000 });
+  });
+
+  it('a paste before the part has loaded is taken at once and writes the cell', async () => {
+    const { React, parts, host, api } = await setup();
+    let prevented = false;
+    await React.act(async () => {
+      const paste = new Event('paste', { bubbles: true, cancelable: true });
+      Object.defineProperty(paste, 'clipboardData', { value: { getData: () => '42' } });
+      prevented = !host.querySelector('.cg-viewport')!.dispatchEvent(paste);
+    });
+    expect(parts.inputPart.get()).toBeUndefined();
+    expect(prevented).toBe(true);
+    expect(api.current!.engine.getRowById(1)).toMatchObject({ data: { a: 42 } });
+  });
+
+  it('a copy chord with no clipboard event, pressed before the part has loaded, copies once it has', async () => {
+    const { React, parts, host, api } = await setup();
+    const writeText = vi.fn(async () => undefined);
+    Object.defineProperty(navigator, 'clipboard', { value: { readText: vi.fn(async () => ''), writeText }, configurable: true });
+    await React.act(async () => {
+      api.current!.engine.setSelectionRanges([{ start: { rowIndex: 1, colIndex: 0 }, end: { rowIndex: 1, colIndex: 0 } }]);
+      press(host, { key: 'c', ctrlKey: true });
+      await parts.inputPart.load();
+    });
+    await vi.waitFor(() => expect(writeText).toHaveBeenCalledWith('2'), { timeout: 8000 });
+  });
+
+  it('the arrow keys move into the header, and on along it, though they were pressed before the part had loaded', async () => {
+    const { React, parts, host, api } = await setup();
+    const viewport = () => host.querySelector('.cg-viewport')!;
+    await React.act(async () => {
+      press(host, { key: 'ArrowUp' });
+      expect(viewport().getAttribute('aria-activedescendant')).not.toMatch(/-hdr-/);
+      await parts.inputPart.load();
+    });
+    // The row the cell was on is the first, so the key took focus to the header
+    expect(viewport().getAttribute('aria-activedescendant')).toMatch(/-hdr-header-0$/);
+    await React.act(async () => {
+      press(host, { key: 'ArrowDown' });
+    });
+    expect(viewport().getAttribute('aria-activedescendant')).not.toMatch(/-hdr-/);
+    expect(api.current!.engine.getState().activeCell).toMatchObject({ rowIndex: 0, colIndex: 0 });
+  });
+
+  it('F2 in row edit mode before the part has loaded opens the row once it has', async () => {
+    const two = [{ key: 'a', title: 'A', dataType: 'number' as const, editable: true }, { key: 'b', title: 'B', dataType: 'number' as const, editable: true }];
+    const { React, parts, host } = await setup({ editMode: 'row', columns: two });
+    await React.act(async () => {
+      press(host, { key: 'F2' });
+      expect(host.querySelectorAll('.cg-cell-editor').length).toBe(0);
+      await parts.inputPart.load();
+    });
+    await vi.waitFor(() => expect(host.querySelectorAll('.cg-cell-editor').length).toBe(2), { timeout: 8000 });
+  });
+
   it('says so when the part cannot load, and the key does nothing', async () => {
     const { React, parts, host, api } = await setup();
     vi.spyOn(parts.inputPart, 'load').mockRejectedValue(new Error('offline'));

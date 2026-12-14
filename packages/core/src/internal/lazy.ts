@@ -23,3 +23,8 @@ export { runKeyChain, toKeyDesc } from '../controller/keys.js';
 // imports would come into it whole, so they are not in `internal`.
 export * from './floating-text.js';
 export * from './filter-ops.js';
+// The controllers that only keys, presses and the clipboard events of the React grid reach, which load with its input part
+export { bandLevelOf, headerLevels, HeaderNav, RESIZE_STEP } from '../controller/header-nav.js';
+export { RowEditSession } from '../controller/row-edit.js';
+export { ClipboardKeys } from '../controller/clipboard.js';
+export { writeClipboardText } from './clipboard-text.js';
