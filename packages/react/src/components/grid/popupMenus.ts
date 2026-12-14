@@ -152,6 +152,15 @@ export function contextItems<T>(host: PopupHost<T>, rowIndex: number, colIndex: 
     const pins = pinMenuItems({ engine, props, t }, menuRow, s.selectedRowIds);
     if (pins.length > 0) items.push({ kind: 'separator', key: 'separatorPins' }, ...pins);
   }
+  // The buttons a swipe shows, for a keyboard or screen reader user who cannot swipe
+  const swipe = props.swipeActions;
+  if (swipe && menuRow && menuRow.kind !== 'group' && menuRow.kind !== 'detail' && !menuRow.total) {
+    const sp = { row: menuRow, rowIndex };
+    const group = (list: typeof swipe.left) =>
+      (list ?? []).filter((a) => a.visible?.(sp) !== false).map((a) => ({ key: `swipe-${a.key}`, label: a.label, danger: a.tone === 'danger', onSelect: () => a.onAction?.(sp) }));
+    const acts = [...group(swipe.left), ...group(swipe.right)];
+    if (acts.length > 0) items.push({ kind: 'separator', key: 'separatorSwipe' }, { key: 'swipeActions', label: t('swipeActionsLabel'), items: acts });
+  }
   const pivotColumn = s.visibleColumns[colIndex];
   const { onPivotDrillDown, contextMenuItems } = host;
   if (onPivotDrillDown && s.pivot.enabled && menuRow && pivotColumn) {

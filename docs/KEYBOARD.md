@@ -398,6 +398,12 @@ The first enabled item takes focus when a menu opens. In the columns panel and t
 
 When a popover closes, focus returns to where it came from. The export menu and the columns panel return it to their toolbar button. The column menu and the cell menu return it to the grid, so a header cell that was focused stays focused.
 
+### Swipe actions from the keyboard
+
+Swipe actions open by touch, so the cell menu lists them too. Focus a cell in the row and press Shift + F10 or the Menu key, or right click the row. When `swipeActions` is set, the menu has a Row actions entry (the `swipeActionsLabel` text) holding the buttons of both sides, `left` first. Arrow Right, or Enter, opens the group, and Enter on a button runs it. The element lists them as a group of entries in the same menu. A button with the `danger` tone is drawn in the danger colour. Choosing one runs the action's `onAction` and, in the element, fires `cobalt-swipe-action`, exactly as a press on the swiped button does. A button whose `visible` returns `false` for the row is left out. Group, detail and total rows have none. The element needs the `context-menu` attribute for the menu to open.
+
+There is no key that reveals the buttons under the row. Alt + Shift + Up and Down already move a row, and a second set of Alt + Shift keys would crowd it, so the menu is the route.
+
 ## What the keyboard cannot do
 
 These actions are pointer only. Use the API from your own controls when keyboard users need them.

@@ -185,6 +185,16 @@ for (const [label, query] of [
       await expect(page.locator('cobalt-grid .cg-swipe-actions.cg-swipe-right')).toBeVisible();
     });
 
+    test('the cell menu lists the swipe actions, and choosing one fires cobalt-swipe-action', async ({ page }) => {
+      await page.locator(cellSel(2, 1)).click();
+      await page.keyboard.press('Shift+F10');
+      const group = page.locator('cobalt-grid .popover .mgrp', { hasText: 'Row actions' });
+      await expect(group).toBeVisible();
+      await expect(page.locator('cobalt-grid .popover .mi', { hasText: 'Star' })).toBeVisible();
+      await page.locator('cobalt-grid .popover .mi.danger', { hasText: 'Delete' }).click();
+      await expect.poll(() => page.evaluate(() => (window as unknown as { seen: unknown[] }).seen)).toEqual([['swipe', 'del', 3]]);
+    });
+
     test('dragging a handle to the end edge scrolls the sheet', async ({ page, browserName }) => {
       const f = await makeFinger(page, browserName);
       await page.locator(cellSel(1, 0)).click();

@@ -3,6 +3,7 @@ import type { GridContext } from './context.js';
 import type { EditController } from './edit.js';
 import type { MenuController } from './menu.js';
 import type { SelectionController } from './selection.js';
+import type { SwipeActions } from '@cobalt-grid/dom/touch';
 
 /** One entry of the context menu or the export menu. */
 export type MenuEntry =
@@ -13,6 +14,8 @@ export type MenuEntry =
       shortcut?: string;
       checked?: boolean;
       disabled?: boolean;
+      /** Drawn in the danger colour */
+      danger?: boolean;
       /** Entries that open as a group under this one. Then `onSelect` is not used. */
       items?: MenuEntry[];
       onSelect?: () => void;
@@ -56,4 +59,6 @@ export interface ExtrasHost<T extends Record<string, unknown>> {
   rawAt(rowIndex: number, colIndex: number): unknown;
   isEditable(col: ColumnDef<T>, row: GridRow<T>): boolean;
   focusGrid(): void;
+  /** The `swipeActions` property, whose buttons the cell menu lists */
+  swipeActions(): SwipeActions<T> | undefined;
 }

@@ -1875,6 +1875,7 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
       rawAt: (r, c) => this.#rawAt(r, c),
       isEditable: (col, row) => this.#isEditable(col, row),
       focusGrid: () => this.#focusGrid(),
+      swipeActions: () => this.#pv.swipeActions,
     };
   }
 

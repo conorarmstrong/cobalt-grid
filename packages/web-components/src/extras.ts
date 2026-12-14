@@ -12,6 +12,7 @@ const EXTRAS_CSS = `
 .mi[aria-disabled=true]{opacity:.45;cursor:default}
 .mi[aria-disabled=true]:hover{background:none}
 .mi .sc{margin-inline-start:auto;padding-inline-start:16px;color:var(--cg-text-muted)}
+.mi.danger{color:var(--cg-danger)}
 .mgrp{padding:4px 10px 2px;color:var(--cg-text-muted);font-size:11px}
 .mgrp+.mi,.mi.ind{padding-inline-start:22px}
 .fbar{display:flex;align-items:center;gap:8px;padding:5px 10px;background:var(--cg-surface);border-bottom:1px solid var(--cg-border);font-family:var(--cg-font-mono);font-size:12px;flex:none}
@@ -57,7 +58,7 @@ export class Extras<T extends Record<string, unknown>> {
           add(entry.items, true);
           continue;
         }
-        const b = el('button', nested ? 'mi ind' : 'mi', { type: 'button', role: entry.checked !== undefined ? 'menuitemcheckbox' : 'menuitem' });
+        const b = el('button', (nested ? 'mi ind' : 'mi') + (entry.danger ? ' danger' : ''), { type: 'button', role: entry.checked !== undefined ? 'menuitemcheckbox' : 'menuitem' });
         if (entry.checked !== undefined) b.setAttribute('aria-checked', String(entry.checked));
         const mark = el('span', 'chk');
         mark.textContent = entry.checked ? '✓' : '';
@@ -129,6 +130,22 @@ export class Extras<T extends Record<string, unknown>> {
         { label: t('insertRowBelow'), onSelect: () => edit.insertRow(rawAt + 1) },
         { label: t('deleteRows'), onSelect: () => edit.deleteRows(doomed) }
       );
+    }
+    // The buttons a swipe shows, for a keyboard or screen reader user who cannot swipe
+    const swipe = this.#h.swipeActions();
+    if (swipe && row && row.kind !== 'group' && row.kind !== 'detail' && !row.total) {
+      const sp = { row, rowIndex };
+      const list = (a?: NonNullable<typeof swipe.left>) =>
+        (a ?? []).filter((x) => x.visible?.(sp) !== false).map((x): MenuEntry => ({
+          label: x.label,
+          danger: x.tone === 'danger',
+          onSelect: () => {
+            x.onAction?.(sp);
+            ctx.emit('cobalt-swipe-action', { key: x.key, rowId: row.id, row: row.data, rowIndex });
+          },
+        }));
+      const acts = [...list(swipe.left), ...list(swipe.right)];
+      if (acts.length > 0) items.push({ kind: 'separator' }, { label: t('swipeActionsLabel'), items: acts });
     }
     items.push(
       { kind: 'separator' },
