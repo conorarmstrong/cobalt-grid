@@ -12,7 +12,7 @@ afterEach(() => {
   document.body.innerHTML = '';
 });
 
-function drag(escape: boolean) {
+function drag(escape: boolean, steps: Array<[string, Record<string, unknown>?]> = []) {
   const engine = new GridEngine<Rec>({
     columns: [
       { key: 'a', title: 'A' },
@@ -32,6 +32,7 @@ function drag(escape: boolean) {
     target.dispatchEvent(e);
   };
   fire(head, 'dragstart');
+  for (const [type, init] of steps) fire(type === 'drop' || type === 'dragover' ? document.body : head, type, init);
   if (escape) document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
   fire(head, 'dragend');
   return engine.getState().hiddenColumns.has('b');
@@ -44,6 +45,44 @@ describe('dragging a header out of the grid', () => {
 
   it('keeps the column when the drag was cancelled with Escape', () => {
     expect(drag(true)).toBe(false);
+  });
+});
+
+describe('a drag that no key event reaches', () => {
+  const over: [string, Record<string, unknown>] = ['dragover', { dataTransfer: { dropEffect: 'none' } }];
+  it('keeps the column when the page took it and no drop came', () => {
+    expect(drag(false, [over])).toBe(false);
+  });
+
+  it('hides the column when the page took it and it was dropped', () => {
+    expect(drag(false, [over, ['drop', {}]])).toBe(true);
+  });
+
+  it('hides the column when the drag left the window, where a cancel cannot be told from a drop', () => {
+    expect(drag(false, [over, ['dragleave', { relatedTarget: null, clientX: 0, clientY: 50 }]])).toBe(true);
+  });
+
+  it('leaves a drag that the app already accepted to the app', () => {
+    const engine = new GridEngine<Rec>({ columns: [{ key: 'a', title: 'A' }, { key: 'b', title: 'B' }], rows: [{ id: 1, a: 1, b: 2 }] });
+    const root = document.createElement('div');
+    root.innerHTML = '<div class="cg-viewport"><div class="cg-header-cell" data-col-key="b"></div></div>';
+    document.body.appendChild(root);
+    root.getBoundingClientRect = () => new DOMRect(0, 0, 400, 300);
+    stops.push(attachColumnDragActions({ root, engine, dragToPin: false, dragToHide: true, rtl: false }));
+    const zone = document.createElement('div');
+    document.body.appendChild(zone);
+    zone.addEventListener('dragover', (e) => e.preventDefault());
+    const head = root.querySelector('.cg-header-cell')!;
+    const fire = (t: EventTarget, type: string) => {
+      const e = new Event(type, { bubbles: true, cancelable: true });
+      Object.assign(e, { dataTransfer: { dropEffect: type === 'dragend' ? 'move' : 'none' }, clientX: 900, clientY: 900 });
+      t.dispatchEvent(e);
+    };
+    fire(head, 'dragstart');
+    fire(zone, 'dragover');
+    fire(zone, 'drop');
+    fire(head, 'dragend');
+    expect(engine.getState().hiddenColumns.has('b')).toBe(false);
   });
 });
 

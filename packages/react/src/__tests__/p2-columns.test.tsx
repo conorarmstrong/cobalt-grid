@@ -423,7 +423,13 @@ describe('dragToPin and dragToHide', () => {
     expect(state(m).hiddenColumns.has('n')).toBe(false);
     dragEvent('dragstart', header(m, 'n'));
     dragEvent('dragover', document.body, { clientX: 900, clientY: 20 });
+    // No drop after the page took the drag is an Escape cancel
     dragEvent('dragend', header(m, 'n'), { dataTransfer: { dropEffect: 'none' } });
+    expect(state(m).hiddenColumns.has('n')).toBe(false);
+    dragEvent('dragstart', header(m, 'n'));
+    dragEvent('dragover', document.body, { clientX: 900, clientY: 20 });
+    dragEvent('drop', document.body, { clientX: 900, clientY: 20 });
+    dragEvent('dragend', header(m, 'n'), { dataTransfer: { dropEffect: 'move' } });
     expect(state(m).hiddenColumns.has('n')).toBe(true);
   });
 
@@ -431,7 +437,8 @@ describe('dragToPin and dragToHide', () => {
     const { m } = await setup({ dragToHide: true, columns: [{ key: 'a', title: 'A', width: 100, lockVisible: true }, COLS[1]] });
     dragEvent('dragstart', header(m, 'a'));
     dragEvent('dragover', document.body, { clientX: 900, clientY: 20 });
-    dragEvent('dragend', header(m, 'a'), { dataTransfer: { dropEffect: 'none' } });
+    dragEvent('drop', document.body, { clientX: 900, clientY: 20 });
+    dragEvent('dragend', header(m, 'a'), { dataTransfer: { dropEffect: 'move' } });
     expect(state(m).hiddenColumns.has('a')).toBe(false);
   });
 });

@@ -1,6 +1,7 @@
 import { createGridTools, type AuditGovernanceManager } from '@cobalt-grid/core';
 import { askChat, chatStoreOf, undoChat, type ChatEntry, type ChatOptions } from '@cobalt-grid/core/internal/lazy';
 import '../locale-late.js';
+import { editingPart } from '../parts.js';
 import type { ElementPart } from './host.js';
 
 // The chat: a button in the toolbar opens a panel over the end side of the grid. Your model asks, the grid's own tools answer, and every
@@ -38,7 +39,7 @@ const part: ElementPart = {
     const t = cx.ctx.t;
     const store = chatStoreOf(cx.engine);
     const chat = () => cx.prop<ChatOptions>('chat');
-    // The log of the grid's editing, which is there once the editing code has loaded
+    // The log of the grid's editing, which is there once the editing code has loaded. A chat step waits for it, so none goes unlogged.
     const audit = () => (cx.el as unknown as { audit: AuditGovernanceManager | null }).audit;
 
     // The button, in the toolbar
@@ -92,6 +93,10 @@ const part: ElementPart = {
       const text = input!.value.trim();
       if (!options || text === '' || store.busy) return;
       input!.value = '';
+      if (!audit()) {
+        await editingPart.load().catch(() => null);
+        await Promise.resolve();
+      }
       const tools = createGridTools(cx.engine, {
         actorLabel: options.actorLabel,
         audit: audit() ?? undefined,

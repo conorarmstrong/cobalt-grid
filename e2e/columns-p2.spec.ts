@@ -50,6 +50,40 @@ test.describe('dragging a header to pin or hide', () => {
     await header(page, 'note').dragTo(page.locator('#outside'));
     await expect(page.locator('.cg-header-cell[data-col-key="note"]')).toHaveCount(0);
   });
+
+  // No browser gives a key event during a native drag, and Playwright cannot press Escape in one: a drag that is let go is a drop.
+  // What every browser does give is a drop event when the page has taken the drag, and none when Escape ended it.
+  test('the page takes a header held outside the grid, and a drop is told from a cancel', async ({ page }) => {
+    await open(page);
+    await page.evaluate(() => {
+      (window as unknown as { __drops: number }).__drops = 0;
+      document.addEventListener('drop', () => (window as unknown as { __drops: number }).__drops++);
+    });
+    await header(page, 'note').dragTo(page.locator('#outside'));
+    await expect(page.locator('.cg-header-cell[data-col-key="note"]')).toHaveCount(0);
+    expect(await page.evaluate(() => (window as unknown as { __drops: number }).__drops)).toBe(1);
+  });
+
+  test('a drag that ends with no drop after the page took it does not hide the column', async ({ page }) => {
+    await open(page);
+    const taken = await page.evaluate(() => {
+      const head = document.querySelector('.cg-header-cell[data-col-key="note"]')!;
+      const out = document.querySelector('#outside')!;
+      const fire = (t: Element, type: string, x: number, y: number) => {
+        const e = new DragEvent(type, { bubbles: true, cancelable: true, clientX: x, clientY: y, dataTransfer: new DataTransfer() });
+        t.dispatchEvent(e);
+        return e.defaultPrevented;
+      };
+      const h = head.getBoundingClientRect();
+      const o = out.getBoundingClientRect();
+      fire(head, 'dragstart', h.x + 5, h.y + 5);
+      const over = fire(out, 'dragover', o.x + 20, o.y + 10);
+      fire(head, 'dragend', o.x + 20, o.y + 10);
+      return over;
+    });
+    expect(taken).toBe(true);
+    await expect(header(page, 'note')).toHaveCount(1);
+  });
 });
 
 test.describe('selecting a column from its header', () => {
