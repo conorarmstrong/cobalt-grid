@@ -1,5 +1,5 @@
 import React from 'react';
-import { attachViewModes as attachShared, cardModel, cardRange, cardScrollTop, CARD_BREAKPOINT, CARD_GAP, CARD_HEIGHT, type ViewModesHandle, type ViewModesInput } from '@cobalt-grid/dom/view-modes';
+import { attachViewModes as attachShared, cardModel, cardRange, cardScrollTop, CARD_BREAKPOINT, CARD_GAP, CARD_HEIGHT, type ViewModesInput } from '@cobalt-grid/dom/view-modes';
 import type { ColumnDef, GridEngine, GridRow, GridState, RowId } from '@cobalt-grid/core';
 import type { CobaltGridApi } from '../CobaltGrid.js';
 import type { Translate } from './locale.js';
@@ -44,7 +44,12 @@ export interface ViewModesOptions {
   alignedGrids?: ReadonlyArray<AlignedGrid | null | undefined>;
 }
 
-export type { ViewModesHandle, ViewModesInput };
+export type { ViewModesInput };
+
+export interface ViewModesHandle {
+  update: (options: ViewModesOptions) => void;
+  dispose: () => void;
+}
 
 /** Runs the page scroll, the card breakpoint and the aligned grids, which the dom package holds. */
 export function attachViewModes(input: ViewModesInput, first: ViewModesOptions): ViewModesHandle {

@@ -52,7 +52,7 @@ import type { ServerEdits, ServerEditHost } from './server-edits.js';
 import { withGrandTotal } from './totals.js';
 import { TransactionQueue } from './transaction-queue.js';
 import { isDevelopment } from './internal/dev.js';
-import { trackData } from './row-tracking.js';
+import { trackData, untrackData } from './row-tracking.js';
 import type { DevCheckInput } from './dev-warnings.js';
 
 import { extractRangeValues } from './range-values.js';
@@ -763,6 +763,28 @@ export class GridEngine<T = Record<string, unknown>> {
       const kids = treeConfig ? getNestedChildren(data as T, treeConfig) : undefined;
       if (kids) stack.push(...kids);
     }
+  }
+
+  /**
+   * Turns `trackDataMutations` on or off after the engine was made, for the rows it holds now and for the rows it gets later. The custom
+   * element calls it for its `track-data-mutations` attribute, which is read when the element is in the page and not when it is made.
+   */
+  public setTrackDataMutations(on: boolean): void {
+    if (this.#trackData === on) return;
+    this.#trackData = on;
+    const s = this.#state;
+    const held = s.rawRows.length + s.pinnedTopRows.length + s.pinnedBottomRows.length;
+    if (held === 0) return;
+    const swap = (list: GridRow<T>[]) => list.map((r) => (on ? this.#tracked(r) : { ...r, data: untrackData(r.data) }));
+    s.rawRows = swap(s.rawRows);
+    s.pinnedTopRows = swap(s.pinnedTopRows);
+    s.pinnedBottomRows = swap(s.pinnedBottomRows);
+    this.#rowIndexMap = null;
+    this.#cacheEpoch++;
+    this.#stageCache = {};
+    this.#searchCache = new WeakMap();
+    this.#touchData();
+    this.recompute(true, 'rows');
   }
 
   /** `#normalizeRowsPlain`, then each row's data wrapped to report writes when `trackDataMutations` is on */
