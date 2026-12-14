@@ -1,5 +1,5 @@
 import React, { useState, useSyncExternalStore } from 'react';
-import type { ColumnDef } from '@cobalt-grid/core';
+import type { ColumnDef, ColumnFilter } from '@cobalt-grid/core';
 import { buildHeaderModel, headerCellId, utilities, zoneOf, type FilterCellModel, type HeaderCell, type HeaderColumn, type HeaderModelInput, type HeaderRowModel, type HeaderTranslate } from '@cobalt-grid/dom/header-model';
 import { Icon } from './icons.js';
 import { checkTally, type HeaderProps } from './Header.js';
@@ -68,13 +68,26 @@ export function modelInput<T>(p: HeaderProps<T>, store: HeaderSlotStore<T>) {
   };
 }
 
-/** The static header's row of floating filters: a box where each filterable column has one, and nothing in it. The values come with the live header. */
+const BOX_PREFIX: Record<string, string> = { equals: '=', notEquals: '!=', notContains: '!', startsWith: '^', gt: '>', gte: '>=', lt: '<', lte: '<=' };
+/** The filter as the floating box writes it, for the plain operators. The live header writes the rest, and the text of a percent column. */
+function boxText(f: ColumnFilter | undefined): string {
+  const v = f?.value == null ? '' : String(f.value);
+  return !f ? '' : f.operator === 'between' ? `${v}..${f.valueTo ?? ''}` : f.operator === 'endsWith' ? `${v}$` : f.operator === 'contains' ? v : BOX_PREFIX[f.operator] ? BOX_PREFIX[f.operator] + v : '';
+}
+
+/** The static header's row of floating filters: the box each filterable column has, with the filter it holds. The slots and the box's own editing come with the live header. */
 function placeholderFilterRow<T>(input: HeaderModelInput<T>): HeaderRowModel<T> {
   const { layout, gridId } = input;
   const cell = (ci: number): FilterCellModel<T> => {
     const col = layout.columns[ci] as HeaderColumn<T>;
     const { style, cls } = zoneOf(layout, ci);
     const filterable = col.filterable !== false && col.dataType !== 'sparkline';
+    const filters = input.state.filters.filter((f) => f.colKey === col.key);
+    const filter = filters[0];
+    // The same box the live header picks. Several conditions are a read-only box, as there.
+    const locked = filters.length > 1 || Boolean(filter?.extraConditions?.length);
+    const mode = !filterable ? 'none' : locked ? 'locked' : col.options && (col.dataType === 'badge' || col.dataType === 'select') ? 'select' : 'input';
+    const word = ` ${input.t('and')} `;
     return {
       type: 'filter',
       key: col.key,
@@ -84,10 +97,10 @@ function placeholderFilterRow<T>(input: HeaderModelInput<T>): HeaderRowModel<T> 
       col,
       ci,
       filterable,
-      mode: filterable ? 'input' : 'none',
-      filter: undefined,
-      filters: [],
-      lockedText: null,
+      mode,
+      filter,
+      filters,
+      lockedText: locked ? filters.map((f) => boxText(f) || String(f.operator)).join(word) : null,
       slotted: false,
     };
   };
@@ -133,8 +146,19 @@ function NativeCell<T>({ m, p }: { m: HeaderCell<T>; p: HeaderProps<T> }) {
       <div {...props}>
         {m.mode === 'input' && (
           <span className="cg-clearable">
-            <input className="cg-floating-filter-input" readOnly tabIndex={-1} spellCheck={false} aria-label={`${ctx.t('filter')} ${m.col.title}`} />
+            <input className="cg-floating-filter-input" readOnly tabIndex={-1} spellCheck={false} aria-label={`${ctx.t('filter')} ${m.col.title}`} value={boxText(m.filter)} />
           </span>
+        )}
+        {m.mode === 'locked' && <input className="cg-floating-filter-input" readOnly tabIndex={-1} aria-label={`${ctx.t('filter')} ${m.col.title}`} title={ctx.t('filterEditInMenu')} value={m.lockedText ?? ''} />}
+        {m.mode === 'select' && (
+          <select className="cg-floating-filter-input" tabIndex={-1} aria-label={`${ctx.t('filter')} ${m.col.title}`} value={m.filter?.operator === 'in' && Array.isArray(m.filter.value) && m.filter.value.length === 1 ? String(m.filter.value[0]) : ''} onChange={() => undefined}>
+            <option value="" />
+            {m.col.options?.map((o) => (
+              <option key={String(o.value)} value={String(o.value)}>
+                {o.label}
+              </option>
+            ))}
+          </select>
         )}
       </div>
     );

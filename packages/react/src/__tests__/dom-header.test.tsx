@@ -169,6 +169,32 @@ describe('server render and hydration of the header', () => {
       .replace(/<!-- -->/g, '');
   const headerOf = (html: string) => /<div class="cg-header"[\s\S]*?<div class="cg-body"/.exec(html)![0];
 
+  it('writes floating filters that match the filter state, so the live header takes over without a shift', () => {
+    const cols: CobaltGridColumn<Rec>[] = [
+      ...COLUMNS,
+      { key: 'tag', title: 'Tag', width: 100, dataType: 'select', options: [{ value: 'a', label: 'Alpha' }, { value: 'b', label: 'Beta' }] },
+    ];
+    const html = renderToString(<CobaltGrid<Rec> {...props} columns={cols} filters={[{ colKey: 'name', operator: 'contains', value: 'al' }, { colKey: 'qty', operator: 'gt', value: 5 }, { colKey: 'tag', operator: 'in', value: ['b'] }]} />);
+    const box = document.createElement('div');
+    box.innerHTML = headerOf(html);
+    const cell = (k: string) => box.querySelector(`[data-filter-col="${k}"]`)!;
+    expect(cell('name').querySelector('input')!.getAttribute('value')).toBe('al');
+    expect(cell('qty').querySelector('input')!.getAttribute('value')).toBe('>5');
+    const select = cell('tag').querySelector('select')!;
+    expect(select).not.toBeNull();
+    expect(cell('tag').querySelector('input')).toBeNull();
+    expect(select.querySelector('option[selected]')?.getAttribute('value') ?? select.value).toBe('b');
+  });
+
+  it('writes a read-only box for a filter the box cannot edit', () => {
+    const html = renderToString(<CobaltGrid<Rec> {...props} filters={[{ colKey: 'qty', operator: 'gt', value: 5 }, { colKey: 'qty', operator: 'lt', value: 50 }]} />);
+    const box = document.createElement('div');
+    box.innerHTML = headerOf(html);
+    const input = box.querySelector('[data-filter-col="qty"] input')!;
+    expect(input.hasAttribute('readonly')).toBe(true);
+    expect(input.getAttribute('value')).toBe('>5 and <50');
+  });
+
   it('writes the header as static markup, and the live view draws the same markup after hydration', async () => {
     const html = renderToString(<CobaltGrid<Rec> {...props} />);
     expect(html).toContain('data-cg-header-host');

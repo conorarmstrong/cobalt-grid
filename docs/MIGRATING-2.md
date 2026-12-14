@@ -52,7 +52,7 @@ The first render of the React grid, and a server render, write static markup fro
 - A test that queries rows right after mount sees the static rows. They take no input. Wait for `.cg-viewport[data-cg-live]` before you click or read live state.
 - A jsdom test that calls `preload()` sees the live rows one frame later. Wait a frame before you read them.
 - `preload()` with no names loads the live view ahead of time, so a client render draws it at once.
-- The static header draws an empty box for each floating filter, and leaves out the style from `headerStyle`. The filter text, the select of a column with options and the style arrive with the live header. A server render therefore has no filter text in its floating filters.
+- The static header draws the floating filters from the filter state, and leaves out the style from `headerStyle`. A server render shows the text of a plain filter, a select for a column with options and a read-only box for several conditions. The clear button, the text of the rarer operators and the style arrive with the live header.
 - Do not keep a reference to a node from the first render.
 
 ## What does not change
