@@ -77,6 +77,10 @@ Every `cobalt-*` event the element fires is typed. The detail types are exported
 | `cobalt-load-error` | `LoadErrorDetail` | `url`, `error`, `message` |
 | `cobalt-menu-open` | `MenuOpenDetail` | `menu`, then `rowIndex` and `colIndex` or `colKey` |
 | `cobalt-menu-close` | none | an empty object |
+| `cobalt-filter-opened`, `cobalt-filter-closed` | `FilterBoxDetail` | `colKey` |
+| `cobalt-rows-moved` | `RowsMovedDetail` | `rowIds`, `targetRowId`, `position` |
+| `cobalt-rows-drag-end` | `RowsDragEndDetail` | `rows`, `dropEffect` |
+| `cobalt-saved-filters-change` | `SavedFiltersChangeDetail` | `list` |
 
 
 The element's own attributes, properties and methods are listed under [the custom element](../../docs/API.md#the-custom-element).

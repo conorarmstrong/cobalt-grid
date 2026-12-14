@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>cobalt-grid row options</title>
+    <style>
+      body { margin: 0; padding: 16px; font-family: system-ui, sans-serif; background: #fff; }
+      cobalt-grid { display: block; }
+    </style>
+  </head>
+  <body>
+    <cobalt-grid id="grid" height="420px" editable></cobalt-grid>
+
+    <script type="module">
+      import './cobalt-grid.bundle.js';
+
+      const grid = document.getElementById('grid');
+      grid.columns = [
+        { key: 'name', title: 'Name', width: 160 },
+        { key: 'team', title: 'Team', width: 100 },
+        { key: 'qty', title: 'Qty', dataType: 'number', width: 100 },
+      ];
+      const letters = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
+      const make = (from, to) => {
+        const rows = [];
+        for (let i = from; i < to; i++) rows.push({ id: i + 1, name: `${letters[Math.floor(i / 8) % 26]}name ${i}`, team: i < 120 ? 'North' : 'South', qty: i });
+        return rows;
+      };
+      grid.rows = make(0, 208);
+      const params = new URLSearchParams(location.search);
+      const mode = params.get('mode');
+      window.moreCalls = 0;
+      const options = {
+        frozen: { frozenRows: 2 },
+        sticky: { stickyGroupRows: true },
+        index: { indexBar: true },
+        drag: { enableRowDrag: true },
+        more: {
+          onLoadMore: async () => {
+            window.moreCalls++;
+            grid.rows = make(0, 208 + window.moreCalls * 50);
+          },
+        },
+        pills: { filterPills: true, filterExpression: true },
+      };
+      if (mode === 'sticky') grid.gridEngine.setGrouping({ columns: ['team'], defaultExpanded: true });
+      grid.rowOptions = options[mode] ?? {};
+      window.grid = grid;
+      window.__ready = true;
+    </script>
+  </body>
+</html>

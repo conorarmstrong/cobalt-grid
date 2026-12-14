@@ -839,7 +839,7 @@ The height of a panel is the grid's `masterDetail.detailHeight` (default 220), o
 />
 ```
 
-The code of the detail grid loads when the first panel opens. It is React only, and is listed in [Not in the element](#not-in-the-element).
+The code of the detail grid loads when the first panel opens. The element takes `detailGrid` in `rowOptions`, with a `<cobalt-grid>` in each panel. See [Row options](#row-options).
 
 ### Pinning rows
 
@@ -855,13 +855,13 @@ Pinned rows from `pinnedTopRows` and `pinnedBottomRows` are set in code. These p
 
 `stickyGroupRows` keeps the group rows you are inside at the top of a grouped grid. Scroll through the children of a group and its row stays under the header, with the rows of the groups it sits in above it, outermost first. They stack under any frozen rows. A group row that is next in view is not copied. `stickyGroupTotals` does the same at the foot for the totals rows of `groupTotals: 'bottom'`, innermost above outermost, and a totals row leaves the foot when its own row comes into view.
 
-The held rows are copies drawn for the eye. They are hidden from assistive tech, and open and close their group when clicked. Keyboard moves and `api.scrollToRow` leave a row clear of them. The stack changes at group edges without the next group pushing the old one out. Only client-side grouping is covered, not tree data, pivots or server-side groups. React only, and listed in [Not in the element](#not-in-the-element). The code loads with the first grid that sets one of the props.
+The held rows are copies drawn for the eye. They are hidden from assistive tech, and open and close their group when clicked. Keyboard moves and `api.scrollToRow` leave a row clear of them. The stack changes at group edges without the next group pushing the old one out. Only client-side grouping is covered, not tree data, pivots or server-side groups. The element takes both in `rowOptions`. The code loads with the first grid that sets one of the props.
 
 #### Animated moves
 
 `animateRows` slides rows to their new place after a change of order: a sort, a filter, a group opening or closing, a row move or a live update. `animateColumns` does the same for columns that are moved, shown or hidden. Each is a short animation from the old place to the new, run with the Web Animations API on the rows and cells in view, so it works on the same elements the grid already draws. `animationDuration` sets the length, default 200 ms, and 0 turns the moves off.
 
-Scrolling does no work for it, and only drawn rows and cells move: a row that comes into view from outside is not animated, and at most 800 elements move at once. Nothing moves for a user who prefers reduced motion (`prefers-reduced-motion: reduce`), or in a browser without `Element.animate`. Changing a column's width does not animate, and pinned columns stay put. React only, and listed in [Not in the element](#not-in-the-element). The code loads with the first grid that sets one of the props.
+Scrolling does no work for it, and only drawn rows and cells move: a row that comes into view from outside is not animated, and at most 800 elements move at once. Nothing moves for a user who prefers reduced motion (`prefers-reduced-motion: reduce`), or in a browser without `Element.animate`. Changing a column's width does not animate, and pinned columns stay put. The element takes them in `rowOptions`. The code loads with the first grid that sets one of the props.
 
 #### Dragging cells out and dropping data on cells
 
@@ -869,7 +869,7 @@ Scrolling does no work for it, and only drawn rows and cells move: a row that co
 
 `enableCellDrop` pastes what is dropped on a cell, starting at that cell, by the same code as a paste. `onBeforePaste`, `processPasteValue`, column types and validation, `onPasteResult`, the paste notice and undo all apply, and a read-only grid refuses. The text is the dropped `text/plain`. Without it, it is the first table in the dropped `text/html`, and without that, the text of the first dropped file when it is `text/*` or ends in `.csv`, `.tsv` or `.txt` and is under 5 MB. The cell under the pointer has the class `cg-drop-cell`. A drag of rows from `enableRowDrag` is left alone, and a file goes to `fileImport` when that is set.
 
-Both are React only and are listed in [Not in the element](#not-in-the-element). Their code loads with the first grid that sets one.
+The element takes both in `rowOptions`. Their code loads with the first grid that sets one.
 
 `CobaltGridRowExtrasProps<T>` holds `frozenRows`, `animateRows`, `animateColumns`, `animationDuration`, `enableCellDragOut`, `enableCellDrop`, `stickyGroupRows`, `stickyGroupTotals`, `rowCaption`, `rowCaptionPosition`, `rowCaptionHeight` and the props of the next two sections.
 
@@ -4554,6 +4554,7 @@ What it does not have is listed in [Not in the element](#not-in-the-element). Se
 | `renderDetailRow` | `(row: GridRow<T>, el: HTMLElement) => string \| Node \| null \| void \| (() => void)` | Get or set. Draws the panel of an expanded master-detail row into `el`. It may return text or a node to place there, or a function that cleans up when the panel is recycled. Setting it turns master-detail on, and a toggle appears in the first column. Without it, `masterDetail` alone shows the row as JSON. |
 | `masterDetail` | `Partial<MasterDetailConfig<T>>` | Get or set. `enabled`, `detailHeight` (default 220) and `isRowMaster`, as the React grid's `masterDetail`. |
 | `autoMergeColumns` | `string[]` | Get or set. Column keys whose equal, vertically neighbouring cells draw as one tall cell. Empty cells and group rows never merge. |
+| `rowOptions` | `RowOptions<T> \| null` | Get or set. The row, group and filter options of the element, with the names of the React grid's props. See [Row options](#row-options). Setting any of them loads their code once. |
 | `gridEngine` | `GridEngine<T>` | Read-only access to the engine, for anything the element does not expose. |
 | `selectedRowIds` | `Set<RowId>` | Get or set the keys of the rows ticked with `row-selection`. Set it from any iterable of keys. |
 | `contextMenuItems` | `(params: ContextMenuParams, defaults: MenuEntry[]) => MenuEntry[]` | Replaces the cell context menu. It gets the cell (`row`, `column`, `rowIndex`, `colIndex` and the `element`) and the default entries, and returns the whole list. An entry is `{ label, onSelect, shortcut?, checked?, disabled?, items? }` or `{ kind: 'separator' }`. Entries with `items` show those as an indented group under the label. |
@@ -4610,11 +4611,63 @@ All events bubble and are composed, so they cross the shadow boundary. Events th
 | `cobalt-group-close` | `{ groupKey, level }` | A group is closed. |
 | `cobalt-menu-open` | `{ menu, colKey? }` | The column menu (`menu: 'column'`), the columns panel (`'columns'`), the cell context menu (`'context'`, with `rowIndex` and `colIndex`) or the export menu (`'export'`) opens. |
 | `cobalt-menu-close` | `{}` | A menu closes. |
+| `cobalt-filter-opened` | `{ colKey }` | The filter box of a column opens. It is part of the column menu, so this comes with `cobalt-menu-open`. It is the element's `onFilterOpened`. |
+| `cobalt-filter-closed` | `{ colKey }` | The filter box closes, with its menu. It is the element's `onFilterClosed`. |
+| `cobalt-rows-moved` | `{ rowIds, targetRowId, position }` | Rows are moved inside the grid by a drag or the keyboard (`rowOptions.enableRowDrag`, `enableRowActions`). `position` is `'before'`, `'after'` or `'inside'`. |
+| `cobalt-rows-drag-end` | `{ rows, dropEffect }` | A drag of rows ends and no grid took them. `dropEffect` is `'none'`, `'copy'`, `'move'` or `'link'`. |
+| `cobalt-saved-filters-change` | `{ list }` | A saved filter is saved or deleted in the bar of `rowOptions.savedFilters`. |
 | `cobalt-rows-changed` | `{ source, added, removed, moved, replaced }` | Rows are added, removed, moved or re-keyed through the engine, for example `el.gridEngine.addRow(...)`. The detail has the shape of `RowsChangedEvent`. See [Row keys and row events](#row-keys-and-row-events). |
 | `cobalt-export` | `{ format, content }` for CSV and JSON, `{ format, byteLength }` for XLSX and PDF | An export button or an entry of the export menu is used. |
 | `cobalt-load` | `{ url, rowCount }` | Rows from `src` or `loadFromUrl` are in the grid. |
 | `cobalt-zoom-change` | `{ zoom }` | The zoom changes, from the user or the `zoom` property. Setting the `zoom` attribute does not raise it. |
 | `cobalt-load-error` | `{ url, error, message }` | A load failed, or inline JSON did not parse (`url` is `null`). Rows already shown stay. The error is also on `el.loadError`. |
+
+### Row options
+
+`rowOptions` takes one object that holds the row, group and filter options. Each has the name and meaning of the React prop of the same name, so [Frozen rows and row captions](#frozen-rows-and-row-captions), [Load more, draft rows and the ends of the grid](#load-more-draft-rows-and-the-ends-of-the-grid), [Dragging rows](#dragging-rows) and the other sections of this page describe them. Where a React prop takes a React node, the option takes a function that draws into an element. It gets the params and the element, and may return text or a node to place there, or a function that cleans up. The code of these features loads the first time `rowOptions` has a key, so a grid that sets none does not download it.
+
+```js
+grid.rowOptions = {
+  frozenRows: 1,
+  stickyGroupRows: true,
+  rowCaption: (row) => row.data.note,
+  onLoadMore: () => fetchMore(),
+  draftRow: 'bottom',
+  enableRowDrag: true,
+  renderGroupRow: ({ title, value, count }, el) => (el.textContent = `${title}: ${value} (${count})`),
+  filterPills: true,
+  savedFilters: { storageKey: 'orders-filters' },
+};
+```
+
+| Option | Type | Behaviour |
+| --- | --- | --- |
+| `frozenRows` | `number` | Keeps the first rows in view while the rest scroll under them. |
+| `stickyGroupRows`, `stickyGroupTotals` | `boolean` | Hold the group rows you are inside at the top, and the totals rows at the foot. |
+| `animateRows`, `animateColumns`, `animationDuration` | `boolean`, `boolean`, `number` | Slide rows and columns to their new place. |
+| `rowCaption`, `rowCaptionPosition`, `rowCaptionHeight` | `(row) => string \| Node \| null`, `'above' \| 'below'`, `number` | A line above or below a row. The function may return a node. |
+| `enableCellDragOut`, `enableCellDrop` | `boolean` | Drag the selected range out of the grid, and paste text, a table or a text file dropped on a cell. |
+| `onLoadMore`, `loadMoreThreshold`, `hasMoreRows`, `loadMoreButton` | as React | Load more rows when the rows run low, or from a button. Return a promise to show the loading state. |
+| `draftRow`, `draftRowDefaults`, `onDraftRowCommit` | as React | The inline row for a new record. `{ position, commit: 'onLeave' }` adds the row when focus leaves it. |
+| `indexBar` | `boolean \| string` | The A to Z bar. |
+| `onAddColumn` | `() => void` | A `+` button at the end of the header. |
+| `endPanel`, `endPanelWidth` | `(el) => DrawResult`, `number` | A panel past the last column. The function draws into `el`. |
+| `overscrollX`, `overscrollY` | `number` | Space in pixels to scroll past the last column and row. |
+| `enableRowDrag`, `rowDragEntireRow`, `rowDragMultiple`, `rowDragGroup`, `rowDragMode`, `rowDragInto`, `canRowDrop`, `isRowLocked`, `onRowsMoved`, `onRowsReceived`, `onRowsDragEnd` | as React | Drag rows by a handle in the first column, inside the grid and between grids with the same `rowDragGroup`. See [Dragging rows](#dragging-rows). The moves also fire `cobalt-rows-moved`, and a drag no grid took fires `cobalt-rows-drag-end`. |
+| `enableRowActions` | `boolean` | Cut rows, Paste rows above and below, and Move row up and down in the cell menu (with `context-menu`), and Alt + Shift + Up and Down. |
+| `renderGroupRow` | `(params, el) => DrawResult` | Draws the whole group row across the grid. The params are `row`, `rowIndex`, `value`, `field`, `title`, `count`, `depth`, `expanded`, `toggle` and `aggregates`. |
+| `renderExpandIcon` | `(params, el) => DrawResult` | Draws the mark that opens a group, tree node or detail row. The params are `row`, `rowIndex`, `kind`, `expanded`, `loading` and `failed`. |
+| `renderLoadingCell` | `(params, el) => DrawResult` | Draws a cell of a row a server has not sent, in place of the grey bar. The params are `rowIndex`, `colIndex` and `column`. |
+| `detailGrid` | `DetailGridConfig` | A grid in the detail panel of every master row: `{ columns, getRows, detailGrid?, attributes?, height? }`. The panel is a `<cobalt-grid>` element, and `detailGrid` nests it as deep as you write. `height` is in pixels, default 240. `renderDetailRow` wins when both are set. |
+| `groupPanelShow` | `'always' \| 'onlyWhenGrouping' \| 'never'` | When the group panel shows. It takes the place of the `group-panel` attribute when set. |
+| `groupPanelPosition` | `'top' \| 'bottom'` | Above or below the grid. Default `'top'`. The element has no side bar, so there is no `'sideBar'`. |
+| `filterPills` | `boolean \| Array<'filters' \| 'groups' \| 'columns'>` | A bar above the grid with a pill for each filter, group and shown column. The label of a filter or column pill opens its column menu, and the x removes the filter or the group, or hides the column. Group pills move by drag, or by Alt and the arrow keys. A select adds a group. Column pills do not move. |
+| `filterExpression` | `boolean` | A box for the compound filter typed as one line, such as `[Price] > 100 AND [Region] = "EMEA"`. A line that reads is applied after a short pause. A line that does not is explained and leaves the filter as it was. The element does not suggest columns as you type. |
+| `savedFilters` | `boolean \| { storageKey?, storage?, onChange? }` | Names the current filters, and lists, applies and deletes them. With `storageKey` the list is kept in `storage`, default `localStorage`. A change fires `cobalt-saved-filters-change` and `onChange`. A saved filter cannot be renamed. |
+
+The types are `RowOptions`, `GroupRowParams`, `ExpandIconParams`, `LoadingCellParams` and `DetailGridConfig`, exported from `@cobalt-grid/web-components`.
+
+The column option `filterParams.valuesFollowFilters` lists in the filter menu's value list only the values that a row passing the other filters still holds. `filterParams.valueTree` shows the list as a tree: `true` for a date column's year, month and day, or a function that gives the path of a value, such as `['Europe', 'Ireland']`. A floating filter box takes `>10 AND <20` and `red OR blue`. `treeData.guideLines` works through the engine: `el.gridEngine.setTreeData({ enabled: true, guideLines: true })`.
 
 ### Cell renderers
 
@@ -4710,17 +4763,14 @@ The element does not have these React grid features:
 - Touch swipe actions and pull to refresh (`swipeActions`, `onRefresh`), `tabBehavior`, `hideFocusOutline`, `renderFocusOutline`, `stateMarks`, voice input (`enableVoiceInput`), the plain-language filter box (`naturalLanguageFilter`) and the chat panel (`chat`, `aiSampleRows`). The core functions behind the last two work with its engine: `applyNaturalLanguageFilter`, `validateFilterModel` and `createGridTools`.
 
 - Renaming from the header or menu (`renameable`, `onColumnRenamed`), `headerStyle`, `headerSummary`, `headerTooltipRenderer`, `columnDragImage`, `onColumnDragOutside` and `undoColumnChanges`. The engine side works: `setColumnTitle`, `headerValueGetter`, `headerClass` and `headerTooltip` as functions, `valueLabels` and `trackColumnHistory`.
-- `filterPills`, the filter expression box, saved filters and `sideBar.savedFilters`. The engine side works: `setCompoundFilter`, `serializeState` and `restoreState`.
-- `groupPanelShow` and `groupPanelPosition`, `renderGroupRow`, `renderExpandIcon`, `renderFindBar` and `renderFloatingFilter`, and `treeData.guideLines`. The grouping, tree and `getChildren` options work in the element, since they are engine settings.
+- `sideBar.savedFilters`, since the element has no side bar. `rowOptions.savedFilters` draws the same list above the grid, and `rowOptions.filterPills` and `filterExpression` have the pills and the expression box.
+- `renderFindBar`, because the element has no find bar, and `renderFloatingFilter`, which needs the element's header to take framework content for a floating filter box. `groupPanelPosition` has no `'sideBar'` value, since the element has no side bar. The grouping, tree and `getChildren` options work in the element, since they are engine settings.
 
 - Adding, duplicating and removing columns from the menu and `api` (`userColumns`, `onColumnsEdited`), responsive columns (`responsive`), and pinned areas that scroll, resize and collapse (`pinnedMaxWidth`, `resizablePinnedAreas`, `onPinnedAreaChange`, `api.setPinnedArea`). The engine side of the first works: `addColumn`, `duplicateColumn`, `removeColumn` and `columnEdits` in `serializeState`.
 - The headless parts (`@cobalt-grid/react/parts`) and the developer tools panel. `linkGrids` and `engine.refreshRows` work on its engine. Its option `trackDataMutations` is not read from an attribute.
-- Row drag (`enableRowDrag`).
-- Detail grids (`detailGrid`). Use `renderDetailRow` to draw a grid in the panel.
 - The column options `editInPlace` and `editorPlacement`.
 - Importing a file: `api.importFile`, `fileImport` and `onImport`. The element has no `xml2003` export either. The core writers take the `table`, `pageSetup`, `protect` and `detailRows` options.
 - The selection tools: `rangeHandle`, `rangeHighlights`, `copyOutline`, `pasteMode`, `pasteKey`, `bulkActions` and `previewChanges`, and the highlight methods of the API. See [Selection tools](#selection-tools).
-- Frozen rows, animated row and column moves, sticky group rows and totals, `enableCellDragOut`, `enableCellDrop`, row captions, `onLoadMore`, the draft row, `indexBar`, `onAddColumn`, `endPanel`, `overscrollX`, `overscrollY` and `enableRowActions`.
 - Export options that pick what is written: `rows`, `columns`, `onBeforeExport`, `onAfterExport` and print. The element writes the processed rows and visible columns. `skipRow` and `processCell` shape the file, and the writer options of each format are passed through.
 - Methods for JSON Lines, Arrow, Parquet and background export. Call the core functions. `exportPDF` takes every PDF option, so the layout, colour and right-to-left options work, and `rtl` is not set from the page direction.
 - A `readOnly` attribute. Call `engine.setReadOnly(true)` on the element's engine: the element's edit commit reads it from the engine and refuses every edit. `editable: false` on the columns still works for single columns.
@@ -4735,14 +4785,13 @@ The element does not have these React grid features:
 - `PivotPanel`, `PivotRecordsDialog`, `PivotTreeMap`, `enablePivotSwitch` and `onPivotDrillDown`. Pivot settings, layouts, date parts, the heat map, saved layouts (`savePivotLayout` and the rest), `onPivotChanged`, `exportPivotToXlsx`, subtotals, filters and `getPivotRecords` work, and subtotal rows open and close in the element as grouped rows do.
 - `PropertyGrid`, `pageScroll`, `cardView` and `alignedGrids`. The engine side works in the element: `alignGrids` and `createTransposedView` take its engine.
 - Formula help, formula previews and checks (`validateFormula`), cell notes, merging cells by hand, `namedRanges`, conditional formatting rules, colour scales, `overlays`, and the `cellClassRules` and `editableWhen` column settings. See [Sheet tools](#sheet-tools).
-- The column option `floatingFilterComponent`, the filter settings `valuesFollowFilters` and `valueTree`, and `AND` and `OR` typed in a floating filter box. The element's filter menu has no such value lists, and its floating filter box reads one condition. The element has no `searchOptions`, so no fuzzy search; call `engine.setFilterOptions` on its engine.
-- `onFilterOpened` and `onFilterClosed`. The filter box is part of the column menu, so use `cobalt-menu-open` with `menu: 'column'` and `cobalt-menu-close`. The element has no side bar.
+- The column option `floatingFilterComponent`, for the same reason as `renderFloatingFilter`. The element has no `searchOptions`, so no fuzzy search; call `engine.setFilterOptions` on its engine.
+- `onFilterOpened` and `onFilterClosed` have no `ui: 'sideBar'` form, since the element has no side bar. Its events are `cobalt-filter-opened` and `cobalt-filter-closed`.
 - `getCellAtPoint` and `getCellRect`.
-- The aggregate row of the status bar beyond count, sum, average, minimum and maximum.
 - `cellRenderer` and `renderCell` as React nodes. The element takes DOM nodes, `mountCell` or the framework slots instead. There is no grid-level `renderCell` for every column, and no `headerRenderer`.
 - Pinned rows and detail rows cannot be selected or edited, and detail rows cannot be reached with the keyboard.
 - Automatic row height, for client and server-side rows alike. The element measures no rows.
-- Skeleton rows draw for server-side blocks that have not arrived, but there is no `renderLoadingCell`. The first load and a failed block show a loading message and an error with a Retry button.
+- The first load of a server-side grid and a failed block show a loading message and an error with a Retry button.
 
 ### Exports
 

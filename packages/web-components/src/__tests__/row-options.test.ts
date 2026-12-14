@@ -399,6 +399,45 @@ describe('row drag', () => {
     expect(moved).toHaveBeenCalledWith({ rowIds: [1], targetRowId: 3, position: 'after' });
   });
 
+  it('fires cobalt-rows-moved for a move, and keeps the cells under the pointer while a row is dragged over', () => {
+    const el = mount({ enableRowDrag: true });
+    const events: unknown[] = [];
+    el.addEventListener('cobalt-rows-moved', (e) => events.push((e as CustomEvent).detail));
+    const handle = q(el, `${S.row}[data-ri="0"] .cg-drag-handle`);
+    const dt = { setData: vi.fn(), effectAllowed: '', dropEffect: 'none', types: [] as string[] };
+    const start = new Event('dragstart', { bubbles: true, cancelable: true });
+    Object.assign(start, { dataTransfer: dt });
+    handle.dispatchEvent(start);
+    const cell = q(el, `${S.row}[data-ri="2"] ${S.cell}[data-ci="0"]`);
+    row(el, 2).getBoundingClientRect = () => ({ top: 0, height: 36, left: 0, right: 100, bottom: 36, width: 100, x: 0, y: 0, toJSON: () => ({}) }) as DOMRect;
+    const over = new Event('dragover', { bubbles: true, cancelable: true });
+    Object.assign(over, { dataTransfer: dt, clientY: 30 });
+    cell.dispatchEvent(over);
+    // The browser ends a drag whose drop target was drawn again, so the cell is the same one
+    expect(q(el, `${S.row}[data-ri="2"] ${S.cell}[data-ci="0"]`)).toBe(cell);
+    const drop = new Event('drop', { bubbles: true, cancelable: true });
+    Object.assign(drop, { dataTransfer: dt, clientY: 30 });
+    cell.dispatchEvent(drop);
+    expect(events).toEqual([{ rowIds: [1], targetRowId: 3, position: 'after' }]);
+  });
+
+  it('fires cobalt-rows-drag-end when a drag ends and no grid took the rows', () => {
+    const el = mount({ enableRowDrag: true });
+    const ended = vi.fn();
+    el.addEventListener('cobalt-rows-drag-end', (e) => ended((e as CustomEvent).detail));
+    const handle = q(el, `${S.row}[data-ri="0"] .cg-drag-handle`);
+    const dt = { setData: vi.fn(), effectAllowed: '', dropEffect: 'none', types: [] as string[] };
+    const start = new Event('dragstart', { bubbles: true, cancelable: true });
+    Object.assign(start, { dataTransfer: dt });
+    handle.dispatchEvent(start);
+    const end = new Event('dragend', { bubbles: true });
+    Object.assign(end, { dataTransfer: dt, clientX: 0, clientY: 0 });
+    document.dispatchEvent(end);
+    expect(ended).toHaveBeenCalledTimes(1);
+    expect(ended.mock.calls[0][0]).toMatchObject({ dropEffect: 'none' });
+    expect((ended.mock.calls[0][0] as { rows: Array<{ id: number }> }).rows.map((r) => r.id)).toEqual([1]);
+  });
+
   it('gives no handle to a row isRowLocked names', () => {
     const el = mount({ enableRowDrag: true, isRowLocked: (r) => r.id === 1 });
     expect(q(el, `${S.row}[data-ri="0"] .cg-drag-handle`)).toBeNull();

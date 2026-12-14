@@ -1,7 +1,7 @@
 import type { CellAddress, CellChangeSource, CellRange, CsvExportOptions, ExportShape, JsonExportOptions, PdfExportOptions, XlsxExportOptions, ColumnFilter, RowId, RowsChangedEvent, SortModelItem } from '@cobalt-grid/core';
-import type { CellRendererParams, CobaltGridElement, ContextMenuParams, LocaleText, MenuEntry, PasteResult, WebComponentTheme } from '@cobalt-grid/web-components';
+import type { CellRendererParams, CobaltGridElement, ContextMenuParams, LocaleText, MenuEntry, PasteResult, RowOptions, WebComponentTheme } from '@cobalt-grid/web-components';
 
-export type { CellRendererParams, CobaltGridElement, ContextMenuParams, LocaleText, MenuEntry, PasteResult, WebComponentTheme };
+export type { CellRendererParams, CobaltGridElement, ContextMenuParams, LocaleText, MenuEntry, PasteResult, RowOptions, WebComponentTheme };
 
 export type Data = Record<string, unknown>;
 
@@ -108,6 +108,25 @@ export interface LoadErrorDetail {
   error: Error;
   message: string;
 }
+/** Detail of `cobalt-filter-opened` and `cobalt-filter-closed`. */
+export interface FilterBoxDetail {
+  colKey: string;
+}
+/** Detail of `cobalt-rows-moved`. */
+export interface RowsMovedDetail {
+  rowIds: RowId[];
+  targetRowId: RowId;
+  position: 'before' | 'after' | 'inside';
+}
+/** Detail of `cobalt-rows-drag-end`. */
+export interface RowsDragEndDetail {
+  rows: unknown[];
+  dropEffect: 'none' | 'copy' | 'move' | 'link';
+}
+/** Detail of `cobalt-saved-filters-change`. */
+export interface SavedFiltersChangeDetail {
+  list: unknown[];
+}
 /** Detail of `cobalt-menu-open`. `cobalt-menu-close` carries an empty object. */
 export interface MenuOpenDetail {
   menu: 'context' | 'export' | 'column' | 'columns';
@@ -164,4 +183,9 @@ export interface EventDetails {
   'cobalt-load-error': LoadErrorDetail;
   'cobalt-menu-open': MenuOpenDetail;
   'cobalt-menu-close': Record<string, never>;
+  'cobalt-filter-opened': FilterBoxDetail;
+  'cobalt-filter-closed': FilterBoxDetail;
+  'cobalt-rows-moved': RowsMovedDetail;
+  'cobalt-rows-drag-end': RowsDragEndDetail;
+  'cobalt-saved-filters-change': SavedFiltersChangeDetail;
 }

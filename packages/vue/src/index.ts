@@ -12,9 +12,9 @@ import {
   type PropType,
 } from 'vue';
 import type { CellAddress, CellChangeSource, CellRange, ColumnDef, CsvExportOptions, ExportShape, JsonExportOptions, PdfExportOptions, XlsxExportOptions, ColumnFilter, GridRow, MasterDetailConfig, RowId, RowsChangedEvent, ServerDataSource, SortModelItem } from '@cobalt-grid/core';
-import type { CellRendererParams, CobaltGridElement, ContextMenuParams, LocaleText, MenuEntry, PasteResult, WebComponentTheme } from '@cobalt-grid/web-components';
+import type { CellRendererParams, CobaltGridElement, ContextMenuParams, LocaleText, MenuEntry, PasteResult, RowOptions, WebComponentTheme } from '@cobalt-grid/web-components';
 
-export type { CellRendererParams, ContextMenuParams, LocaleText, MenuEntry, PasteResult, WebComponentTheme };
+export type { CellRendererParams, ContextMenuParams, LocaleText, MenuEntry, PasteResult, RowOptions, WebComponentTheme };
 
 type Data = Record<string, unknown>;
 
@@ -121,6 +121,25 @@ export interface LoadErrorDetail {
   error: Error;
   message: string;
 }
+/** Detail of `cobalt-filter-opened` and `cobalt-filter-closed`. */
+export interface FilterBoxDetail {
+  colKey: string;
+}
+/** Detail of `cobalt-rows-moved`. */
+export interface RowsMovedDetail {
+  rowIds: RowId[];
+  targetRowId: RowId;
+  position: 'before' | 'after' | 'inside';
+}
+/** Detail of `cobalt-rows-drag-end`. */
+export interface RowsDragEndDetail {
+  rows: unknown[];
+  dropEffect: 'none' | 'copy' | 'move' | 'link';
+}
+/** Detail of `cobalt-saved-filters-change`. */
+export interface SavedFiltersChangeDetail {
+  list: unknown[];
+}
 /** Detail of `cobalt-menu-open`. `cobalt-menu-close` carries an empty object. */
 export interface MenuOpenDetail {
   menu: 'context' | 'export' | 'column' | 'columns';
@@ -177,6 +196,11 @@ interface EventDetails {
   'cobalt-load-error': LoadErrorDetail;
   'cobalt-menu-open': MenuOpenDetail;
   'cobalt-menu-close': Record<string, never>;
+  'cobalt-filter-opened': FilterBoxDetail;
+  'cobalt-filter-closed': FilterBoxDetail;
+  'cobalt-rows-moved': RowsMovedDetail;
+  'cobalt-rows-drag-end': RowsDragEndDetail;
+  'cobalt-saved-filters-change': SavedFiltersChangeDetail;
 }
 
 const EVENTS = [
@@ -205,6 +229,11 @@ const EVENTS = [
   'load-error',
   'menu-open',
   'menu-close',
+  'filter-opened',
+  'filter-closed',
+  'rows-moved',
+  'rows-drag-end',
+  'saved-filters-change',
 ] as const;
 
 /** The event names without their `cobalt-` prefix. `cobalt-cell-edit` is listened to as `onCobaltCellEdit`. */
@@ -270,6 +299,8 @@ export const CobaltGrid = defineComponent({
     serverSide: { type: Object as PropType<ServerDataSource<Data>>, default: undefined },
     /** Master-detail settings. The `detail` slot turns it on. */
     masterDetail: { type: Object as PropType<Partial<MasterDetailConfig<Data>>>, default: undefined },
+    /** Row, group and filter options: frozen and sticky rows, captions, row drag, load more, the draft row, filter pills and more. */
+    rowOptions: { type: Object as PropType<RowOptions<Data>>, default: undefined },
   },
   emits: {
     'update:rows': (_rows: GridRow<Data>[]) => true,
@@ -332,6 +363,14 @@ export const CobaltGrid = defineComponent({
             return () => void hosts.delete(host);
           };
         }
+      },
+      { flush: 'post' },
+    );
+    watch(
+      [ready, () => props.rowOptions],
+      () => {
+        const grid = el.value;
+        if (ready.value && grid && (props.rowOptions || grid.rowOptions)) grid.rowOptions = props.rowOptions;
       },
       { flush: 'post' },
     );

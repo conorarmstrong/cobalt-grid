@@ -92,7 +92,7 @@ describe('@cobalt-grid/svelte', () => {
     const names = [
       'CellEdit', 'SortChange', 'RowClick', 'FilterChange', 'RowsChanged', 'Export', 'ZoomChange', 'Paste', 'CellsChanged',
       'RowSelectionChange', 'SelectionChange', 'PageChange', 'ColumnChange', 'ColumnFilterChange', 'GroupOpen', 'GroupClose',
-      'CellClick', 'RowDblclick', 'Copy', 'Cut', 'Scroll', 'Load', 'LoadError', 'MenuOpen', 'MenuClose',
+      'CellClick', 'RowDblclick', 'Copy', 'Cut', 'Scroll', 'Load', 'LoadError', 'MenuOpen', 'MenuClose', 'FilterOpened', 'FilterClosed', 'RowsMoved', 'RowsDragEnd', 'SavedFiltersChange',
     ];
     const spies = Object.fromEntries(names.map((n) => ['onCobalt' + n, vi.fn()]));
     const { el } = put(CobaltGrid, { columns, rows, ...spies });
@@ -187,6 +187,12 @@ describe('@cobalt-grid/svelte', () => {
     await ready();
     expect((el() as GridEl & { autoMergeColumns: string[] }).autoMergeColumns).toEqual(['name']);
     expect(el().hasAttribute('group-panel')).toBe(true);
+  });
+
+  it('passes rowOptions to the element and takes them away again', async () => {
+    const { el } = put(CobaltGrid, { columns, rows, rowOptions: { frozenRows: 1 } });
+    await ready();
+    expect((el() as GridEl & { rowOptions: unknown }).rowOptions).toEqual({ frozenRows: 1 });
   });
 
   it('throws from a method before the element exists', () => {

@@ -3,10 +3,10 @@ import { forwardRef } from 'preact/compat';
 import { useEffect, useImperativeHandle, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import type { ColumnDef, GridRow, MasterDetailConfig, ServerDataSource } from '@cobalt-grid/core';
 import { EVENTS, FLAG_ATTRS, TAG, VALUE_ATTRS, handlerName, kebab } from './events.js';
-import type { CellRendererParams, CobaltGridElement, CobaltGridHandle, ContextMenuParams, Data, EventDetails, LocaleText, MenuEntry, WebComponentTheme } from './events.js';
+import type { CellRendererParams, CobaltGridElement, CobaltGridHandle, ContextMenuParams, Data, EventDetails, LocaleText, MenuEntry, RowOptions, WebComponentTheme } from './events.js';
 
-export type { CellRendererParams, ContextMenuParams, LocaleText, MenuEntry, PasteResult, WebComponentTheme } from './events.js';
-export type { CellEditDetail, SortChangeDetail, RowClickDetail, FilterChangeDetail, ZoomChangeDetail, CellsChangedDetail, RowSelectionChangeDetail, ExportDetail, CellClickDetail, RowDblClickDetail, SelectionChangeDetail, PageChangeDetail, ColumnChangeDetail, ColumnFilterChangeDetail, GroupToggleDetail, ClipboardDetail, ScrollDetail, LoadDetail, LoadErrorDetail, MenuOpenDetail, CobaltGridHandle } from './events.js';
+export type { CellRendererParams, ContextMenuParams, LocaleText, MenuEntry, PasteResult, RowOptions, WebComponentTheme } from './events.js';
+export type { CellEditDetail, SortChangeDetail, RowClickDetail, FilterChangeDetail, ZoomChangeDetail, CellsChangedDetail, RowSelectionChangeDetail, ExportDetail, CellClickDetail, RowDblClickDetail, SelectionChangeDetail, PageChangeDetail, ColumnChangeDetail, ColumnFilterChangeDetail, GroupToggleDetail, ClipboardDetail, ScrollDetail, LoadDetail, LoadErrorDetail, MenuOpenDetail, FilterBoxDetail, RowsMovedDetail, RowsDragEndDetail, SavedFiltersChangeDetail, CobaltGridHandle } from './events.js';
 
 type Camel<S extends string> = S extends `${infer A}-${infer B}` ? `${A}${Camel<Capitalize<B>>}` : S;
 /** `cobalt-cell-edit` becomes the callback prop `onCobaltCellEdit`. */
@@ -56,6 +56,8 @@ export interface CobaltGridProps extends Handlers {
   localeText?: Partial<LocaleText>;
   serverSide?: ServerDataSource<Data>;
   masterDetail?: Partial<MasterDetailConfig<Data>>;
+  /** Row, group and filter options: frozen and sticky rows, captions, row drag, load more, the draft row, filter pills and more. */
+  rowOptions?: RowOptions<Data>;
   /** A component per column key. It draws that column's cells. */
   cells?: Record<string, CellComponent>;
   /** Draws the panel of an expanded master-detail row. It turns master-detail on. */
@@ -132,6 +134,11 @@ function CobaltGridImpl(props: CobaltGridProps, ref: Ref<CobaltGridHandle>): VNo
         : c,
     ) as ColumnDef<Data>[];
   }, [ready, props.columns, props.cells]);
+
+  useEffect(() => {
+    const grid = el.current;
+    if (ready && grid && (props.rowOptions || grid.rowOptions)) grid.rowOptions = props.rowOptions;
+  }, [ready, props.rowOptions]);
 
   useEffect(() => {
     const grid = el.current;
@@ -217,7 +224,7 @@ function CobaltGridImpl(props: CobaltGridProps, ref: Ref<CobaltGridHandle>): VNo
   );
 
   // Anything that is not a grid prop, such as `id`, `style` or `data-*`, falls through to the element
-  const ownProps = new Set<string>([...VALUE_ATTRS, ...FLAG_ATTRS, 'rows', 'columns', 'autoMergeColumns', 'serverSide', 'masterDetail', 'contextMenuItems', 'localeText', 'cells', 'detail', 'onRowsChange']);
+  const ownProps = new Set<string>([...VALUE_ATTRS, ...FLAG_ATTRS, 'rows', 'columns', 'autoMergeColumns', 'serverSide', 'masterDetail', 'rowOptions', 'contextMenuItems', 'localeText', 'cells', 'detail', 'onRowsChange']);
   const attrs: Record<string, unknown> = { ref: el };
   for (const [key, value] of Object.entries(props)) {
     if (!ownProps.has(key) && !key.startsWith('onCobalt')) attrs[key] = value;

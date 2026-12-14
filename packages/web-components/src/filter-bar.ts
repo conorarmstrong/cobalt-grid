@@ -1,7 +1,7 @@
 // The bar above the grid for the filter tools: pills for the filters, groups and columns, the box for a filter typed as an expression, and
 // the saved filters. It loads the first time a grid sets one of `filterPills`, `filterExpression` or `savedFilters`.
 import './locale-late.js';
-import type { ColumnDef, ColumnFilter, CompoundFilter, GridEngine, GridState } from '@cobalt-grid/core';
+import type { ColumnDef, ColumnFilter, GridEngine, GridState } from '@cobalt-grid/core';
 import { canGroupColumn } from './column-rules.js';
 import { filterToText } from '@cobalt-grid/core/internal';
 import { filterExpressionText, parseFilterExpression } from '@cobalt-grid/core/internal/filter-expression';
@@ -59,9 +59,7 @@ export class FilterBar<T extends Record<string, unknown>> {
   readonly #announce: (text: string) => void;
   #key = '';
   #input: HTMLInputElement | null = null;
-  #note: HTMLElement | null = null;
   #timer: ReturnType<typeof setTimeout> | null = null;
-  #applied: CompoundFilter | null = null;
   #dirty = false;
   #saved: SavedFilter[] | null = null;
   #dragFrom: number | null = null;
@@ -256,7 +254,6 @@ export class FilterBar<T extends Record<string, unknown>> {
     const printed = filterExpressionText(state.compoundFilter, state.columns);
     // A filter set from elsewhere shows here as text, unless the user is typing
     if (!this.#dirty) {
-      this.#applied = state.compoundFilter;
       input.value = printed ?? '';
       note.textContent = printed === null ? t('expressionUnsupported') : '';
     } else input.value = this.#input?.value ?? '';
@@ -269,7 +266,6 @@ export class FilterBar<T extends Record<string, unknown>> {
       note.classList.toggle('xerr', Boolean(error));
       if (error) return;
       this.#dirty = false;
-      this.#applied = parsed.filter;
       engine.setCompoundFilter(parsed.filter);
     };
     input.addEventListener('input', () => {
@@ -285,7 +281,6 @@ export class FilterBar<T extends Record<string, unknown>> {
       run();
     });
     this.#input = input;
-    this.#note = note;
     const label = el('label');
     label.textContent = t('expressionLabel');
     row.append(label, input, note);

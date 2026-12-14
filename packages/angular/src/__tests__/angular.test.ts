@@ -46,6 +46,8 @@ afterEach(() => TestBed.resetTestingModule());
       (cobaltSortChange)="sorts.push($event)"
       (cobaltRowClick)="clicks.push($event)"
       (cobaltMenuClose)="menuCloses.push($event)"
+      (cobaltRowsMoved)="moves.push($event)"
+      [rowOptions]="{ animationDuration: 100 }"
     />
     <ng-template #nameCell let-value><b class="pill">{{ value }}</b></ng-template>
     <ng-template #detail let-row><i class="more">{{ row.name }}</i></ng-template>
@@ -59,6 +61,7 @@ class HostComponent {
   rowHeight = signal<number | undefined>(undefined);
   hideHeader = signal(false);
   menuCloses: unknown[] = [];
+  moves: unknown[] = [];
   sorts: Array<{ sortModel: unknown[] }> = [];
   clicks: Array<{ rowId: unknown }> = [];
   @ViewChild(CobaltGridComponent) grid!: CobaltGridComponent;
@@ -111,6 +114,13 @@ describe('@cobalt-grid/angular', () => {
     const { el, host } = await mountHost();
     el.dispatchEvent(new CustomEvent('cobalt-menu-close', { detail: {} }));
     expect(host.menuCloses).toEqual([{}]);
+  });
+
+  it('emits cobaltRowsMoved and passes rowOptions to the element', async () => {
+    const { el, host } = await mountHost();
+    expect((el as unknown as { rowOptions: unknown }).rowOptions).toEqual({ animationDuration: 100 });
+    el.dispatchEvent(new CustomEvent('cobalt-rows-moved', { detail: { rowIds: [1], targetRowId: 2, position: 'after' } }));
+    expect(host.moves).toEqual([{ rowIds: [1], targetRowId: 2, position: 'after' }]);
   });
 
   it('updates the element when inputs change', async () => {

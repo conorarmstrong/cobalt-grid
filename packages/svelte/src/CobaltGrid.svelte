@@ -12,6 +12,7 @@
     autoMergeColumns,
     serverSide,
     masterDetail,
+    rowOptions,
     contextMenuItems,
     localeText,
     cells,
@@ -85,6 +86,11 @@
     el.columns = columns.map((c) =>
       cells?.[c.key] ? { ...c, mountCell: own(`cell-${c.key}`, () => cells?.[c.key]), unmountCell: disown } : c,
     ) as ColumnDef<Data>[];
+  });
+
+  $effect(() => {
+    const grid = el;
+    if (ready && grid && (rowOptions || grid.rowOptions)) grid.rowOptions = rowOptions;
   });
 
   $effect(() => {

@@ -2,10 +2,10 @@ import { createEffect, createSignal, on, onCleanup, onMount, untrack, type JSX }
 import { isServer, render } from 'solid-js/web';
 import type { ColumnDef, GridRow, MasterDetailConfig, RowId, ServerDataSource } from '@cobalt-grid/core';
 import { EVENTS, FLAG_ATTRS, TAG, VALUE_ATTRS, handlerName, kebab } from './events.js';
-import type { CellRendererParams, CobaltGridElement, CobaltGridHandle, ContextMenuParams, Data, EventDetails, LocaleText, MenuEntry, WebComponentTheme } from './events.js';
+import type { CellRendererParams, CobaltGridElement, CobaltGridHandle, ContextMenuParams, Data, EventDetails, LocaleText, MenuEntry, RowOptions, WebComponentTheme } from './events.js';
 
-export type { CellRendererParams, ContextMenuParams, LocaleText, MenuEntry, PasteResult, WebComponentTheme } from './events.js';
-export type { CellEditDetail, SortChangeDetail, RowClickDetail, FilterChangeDetail, ZoomChangeDetail, CellsChangedDetail, RowSelectionChangeDetail, ExportDetail, CellClickDetail, RowDblClickDetail, SelectionChangeDetail, PageChangeDetail, ColumnChangeDetail, ColumnFilterChangeDetail, GroupToggleDetail, ClipboardDetail, ScrollDetail, LoadDetail, LoadErrorDetail, MenuOpenDetail, CobaltGridHandle } from './events.js';
+export type { CellRendererParams, ContextMenuParams, LocaleText, MenuEntry, PasteResult, RowOptions, WebComponentTheme } from './events.js';
+export type { CellEditDetail, SortChangeDetail, RowClickDetail, FilterChangeDetail, ZoomChangeDetail, CellsChangedDetail, RowSelectionChangeDetail, ExportDetail, CellClickDetail, RowDblClickDetail, SelectionChangeDetail, PageChangeDetail, ColumnChangeDetail, ColumnFilterChangeDetail, GroupToggleDetail, ClipboardDetail, ScrollDetail, LoadDetail, LoadErrorDetail, MenuOpenDetail, FilterBoxDetail, RowsMovedDetail, RowsDragEndDetail, SavedFiltersChangeDetail, CobaltGridHandle } from './events.js';
 
 type Camel<S extends string> = S extends `${infer A}-${infer B}` ? `${A}${Camel<Capitalize<B>>}` : S;
 /** `cobalt-cell-edit` becomes the callback prop `onCobaltCellEdit`. */
@@ -55,6 +55,8 @@ export interface CobaltGridProps extends Handlers {
   localeText?: Partial<LocaleText>;
   serverSide?: ServerDataSource<Data>;
   masterDetail?: Partial<MasterDetailConfig<Data>>;
+  /** Row, group and filter options: frozen and sticky rows, captions, row drag, load more, the draft row, filter pills and more. */
+  rowOptions?: RowOptions<Data>;
   /** A component per column key. It draws that column's cells. */
   cells?: Record<string, CellComponent>;
   /** Draws the panel of an expanded master-detail row. It turns master-detail on. */
@@ -136,6 +138,11 @@ export function CobaltGrid(props: CobaltGridProps): JSX.Element {
         ? { ...c, mountCell: own('cell-' + c.key, ((arg: () => never) => props.cells?.[c.key]?.(arg)) as never), unmountCell: disown }
         : c,
     ) as ColumnDef<Data>[];
+  });
+
+  createEffect(() => {
+    const options = props.rowOptions;
+    if (ready() && (options || grid.rowOptions)) grid.rowOptions = options;
   });
 
   createEffect(() => {

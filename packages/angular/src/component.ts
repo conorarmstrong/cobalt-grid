@@ -30,6 +30,7 @@ import type {
   EventDetails,
   LocaleText,
   MenuEntry,
+  RowOptions,
   WebComponentTheme,
 } from './events.js';
 
@@ -78,6 +79,11 @@ const OUTPUTS: ReadonlyArray<readonly [string, string]> = [
   ['cobalt-load-error', 'cobaltLoadError'],
   ['cobalt-menu-open', 'cobaltMenuOpen'],
   ['cobalt-menu-close', 'cobaltMenuClose'],
+  ['cobalt-filter-opened', 'cobaltFilterOpened'],
+  ['cobalt-filter-closed', 'cobaltFilterClosed'],
+  ['cobalt-rows-moved', 'cobaltRowsMoved'],
+  ['cobalt-rows-drag-end', 'cobaltRowsDragEnd'],
+  ['cobalt-saved-filters-change', 'cobaltSavedFiltersChange'],
 ];
 
 @Component({
@@ -125,6 +131,8 @@ export class CobaltGridComponent implements AfterViewInit, OnChanges, OnDestroy 
   @Input() localeText: Partial<LocaleText> | undefined;
   @Input() serverSide: ServerDataSource<Data> | undefined;
   @Input() masterDetail: Partial<MasterDetailConfig<Data>> | undefined;
+  /** Row, group and filter options: frozen and sticky rows, captions, row drag, load more, the draft row, filter pills and more. */
+  @Input() rowOptions: RowOptions<Data> | undefined;
   /** Angular templates for cells, by column key. A column with a template draws it in every cell. */
   @Input() cellTemplates: Record<string, TemplateRef<CellContext>> = {};
   /** Template for the panel of an expanded master-detail row. It turns master-detail on. */
@@ -157,6 +165,11 @@ export class CobaltGridComponent implements AfterViewInit, OnChanges, OnDestroy 
   @Output() cobaltLoadError = new EventEmitter<EventDetails['cobalt-load-error']>();
   @Output() cobaltMenuOpen = new EventEmitter<EventDetails['cobalt-menu-open']>();
   @Output() cobaltMenuClose = new EventEmitter<EventDetails['cobalt-menu-close']>();
+  @Output() cobaltFilterOpened = new EventEmitter<EventDetails['cobalt-filter-opened']>();
+  @Output() cobaltFilterClosed = new EventEmitter<EventDetails['cobalt-filter-closed']>();
+  @Output() cobaltRowsMoved = new EventEmitter<EventDetails['cobalt-rows-moved']>();
+  @Output() cobaltRowsDragEnd = new EventEmitter<EventDetails['cobalt-rows-drag-end']>();
+  @Output() cobaltSavedFiltersChange = new EventEmitter<EventDetails['cobalt-saved-filters-change']>();
 
   @ViewChild('grid', { static: true }) private gridRef!: ElementRef<CobaltGridElement<Data>>;
 
@@ -293,6 +306,7 @@ export class CobaltGridComponent implements AfterViewInit, OnChanges, OnDestroy 
     if (this.serverSide !== was.server) el.serverSide = this.serverSide ?? null;
     if (this.masterDetail !== was.detail) el.masterDetail = this.masterDetail;
     this.setSources = { merge: this.autoMergeColumns, server: this.serverSide, detail: this.masterDetail };
+    if (changed('rowOptions') && (this.rowOptions || el.rowOptions)) el.rowOptions = this.rowOptions;
     if (changed('contextMenuItems')) el.contextMenuItems = this.contextMenuItems as never;
     if (changed('localeText')) el.localeText = this.localeText;
     if (changed('detailTemplate')) this.applyDetail(el);

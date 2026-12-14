@@ -1,7 +1,7 @@
 import type { CellAddress, CellChangeSource, CellRange, CsvExportOptions, ExportShape, JsonExportOptions, PdfExportOptions, XlsxExportOptions, ColumnFilter, RowId, RowsChangedEvent, SortModelItem } from '@cobalt-grid/core';
-import type { CellRendererParams, CobaltGridElement, ContextMenuParams, LocaleText, MenuEntry, PasteResult, WebComponentTheme } from '@cobalt-grid/web-components';
+import type { CellRendererParams, CobaltGridElement, ContextMenuParams, LocaleText, MenuEntry, PasteResult, RowOptions, WebComponentTheme } from '@cobalt-grid/web-components';
 
-export type { CellRendererParams, CobaltGridElement, ContextMenuParams, LocaleText, MenuEntry, PasteResult, WebComponentTheme };
+export type { CellRendererParams, CobaltGridElement, ContextMenuParams, LocaleText, MenuEntry, PasteResult, RowOptions, WebComponentTheme };
 
 export type Data = Record<string, unknown>;
 
@@ -108,6 +108,25 @@ export interface LoadErrorDetail {
   error: Error;
   message: string;
 }
+/** Detail of `cobalt-filter-opened` and `cobalt-filter-closed`. */
+export interface FilterBoxDetail {
+  colKey: string;
+}
+/** Detail of `cobalt-rows-moved`. */
+export interface RowsMovedDetail {
+  rowIds: RowId[];
+  targetRowId: RowId;
+  position: 'before' | 'after' | 'inside';
+}
+/** Detail of `cobalt-rows-drag-end`. */
+export interface RowsDragEndDetail {
+  rows: unknown[];
+  dropEffect: 'none' | 'copy' | 'move' | 'link';
+}
+/** Detail of `cobalt-saved-filters-change`. */
+export interface SavedFiltersChangeDetail {
+  list: unknown[];
+}
 /** Detail of `cobalt-menu-open`. `cobalt-menu-close` carries an empty object. */
 export interface MenuOpenDetail {
   menu: 'context' | 'export' | 'column' | 'columns';
@@ -164,6 +183,11 @@ export interface EventDetails {
   'cobalt-load-error': LoadErrorDetail;
   'cobalt-menu-open': MenuOpenDetail;
   'cobalt-menu-close': Record<string, never>;
+  'cobalt-filter-opened': FilterBoxDetail;
+  'cobalt-filter-closed': FilterBoxDetail;
+  'cobalt-rows-moved': RowsMovedDetail;
+  'cobalt-rows-drag-end': RowsDragEndDetail;
+  'cobalt-saved-filters-change': SavedFiltersChangeDetail;
 }
 
 export const EVENTS = [
@@ -192,6 +216,11 @@ export const EVENTS = [
   'load-error',
   'menu-open',
   'menu-close',
+  'filter-opened',
+  'filter-closed',
+  'rows-moved',
+  'rows-drag-end',
+  'saved-filters-change',
 ] as const;
 
 /** The event names without their `cobalt-` prefix. `cobalt-cell-edit` is listened to as `onCobaltCellEdit`. */
@@ -203,7 +232,7 @@ export const VALUE_ATTRS = ['theme', 'height', 'quickSearch', 'pageSize', 'src',
 /** Attributes the element reads as flags. Each is present when the prop is true. */
 export const FLAG_ATTRS = ['pagination', 'editable', 'zoomControl', 'rowSelection', 'contextMenu', 'formulaBar', 'exportMenu', 'undoButtons', 'noFillHandle', 'groupPanel', 'floatingFilters', 'hideHeader'] as const;
 /** Properties the element takes as values, not attributes. */
-export const VALUE_PROPS = ['columns', 'autoMergeColumns', 'serverSide', 'masterDetail', 'contextMenuItems', 'localeText'] as const;
+export const VALUE_PROPS = ['columns', 'autoMergeColumns', 'serverSide', 'masterDetail', 'rowOptions', 'contextMenuItems', 'localeText'] as const;
 /** `quickSearch` becomes `quick-search`. */
 export const kebab = (name: string) => name.replace(/[A-Z]/g, (c) => '-' + c.toLowerCase());
 /** The TAG the wrappers render. */

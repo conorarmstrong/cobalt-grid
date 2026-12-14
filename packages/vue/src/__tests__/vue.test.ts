@@ -212,6 +212,13 @@ describe('@cobalt-grid/vue slots', () => {
     w.unmount();
   });
 
+  it('passes rowOptions to the element', async () => {
+    const w = mount(CobaltGrid, { props: { columns, rows, rowOptions: { frozenRows: 1 } }, attachTo: document.body });
+    await ready();
+    expect((w.element as GridEl & { rowOptions: unknown }).rowOptions).toEqual({ frozenRows: 1 });
+    w.unmount();
+  });
+
   it('passes autoMergeColumns and groupPanel to the element', async () => {
     const w = mount(CobaltGrid, {
       props: { columns, rows: [{ id: 1, name: 'A', qty: 1 }, { id: 2, name: 'A', qty: 2 }], autoMergeColumns: ['name'], groupPanel: true },
@@ -307,6 +314,7 @@ describe('@cobalt-grid/vue v-model, props and events', () => {
       'cobalt-selection-change', 'cobalt-page-change', 'cobalt-column-change', 'cobalt-column-filter-change',
       'cobalt-group-open', 'cobalt-group-close', 'cobalt-cell-click', 'cobalt-row-dblclick', 'cobalt-copy',
       'cobalt-cut', 'cobalt-scroll', 'cobalt-load', 'cobalt-load-error', 'cobalt-menu-open', 'cobalt-menu-close',
+      'cobalt-filter-opened', 'cobalt-filter-closed', 'cobalt-rows-moved', 'cobalt-rows-drag-end', 'cobalt-saved-filters-change',
     ];
     for (const name of names) el.dispatchEvent(new CustomEvent(name, { detail: { name } }));
     for (const name of names) expect(w.emitted(name)!.at(-1), name).toEqual([{ name }]);

@@ -22,6 +22,9 @@ export { ROW_EXTRAS_CSS };
 /** The parts of the element this module uses */
 type ElementLike = HTMLElement & { openColumnMenu(colKey: string): void; rowOptions: unknown; renderDetailRow: unknown; scrollToRow(rowIndex: number): void; scrollToCell(rowIndex: number, colIndex: number): void };
 let nextId = 0;
+/** What `dragOverRowId` and `dropMark` hold while nothing is over: they are never null, which would change how rows are drawn */
+const NO_ROW: RowId = '\u0000';
+const NO_MARK = { id: NO_ROW, position: 'before' } as const;
 
 const plain = (row: GridRow<never> | undefined): boolean => !!row && row.kind !== 'group' && row.kind !== 'detail' && !row.total;
 
@@ -124,7 +127,6 @@ export class RowExtras<T extends Record<string, unknown>> {
     const o = this.#o;
     this.#sync();
     if (slots) this.slots.install(slots);
-    const host = this.#host;
     const out: Partial<ViewOptions<T>> = {
       frozenRows: o.frozenRows,
       groupRowFull: Boolean(o.renderGroupRow),
@@ -134,18 +136,16 @@ export class RowExtras<T extends Record<string, unknown>> {
     if ((o.stickyGroupRows || o.stickyGroupTotals) && state.grouping.columns.length > 0) {
       out.stickyOf = this.#sticky;
     }
-    if (o.rowCaption) {
-      const height = o.rowCaptionHeight ?? 20;
-      const cls = `cg-row-caption-${o.rowCaptionPosition ?? 'below'}`;
-      const style = { '--cg-caption-h': `${height}px` };
-      out.caption = (row) => (noCaption(host.options().rowCaption?.(row)) ? null : { cls, style });
-    }
+    // The functions keep their identity, since the view draws everything again for an option that changes
+    if (o.rowCaption) out.caption = this.#caption;
     if (o.enableRowDrag) {
       out.rowDrag = true;
-      out.rowDraggable = (row) => this.#canDrag(row);
+      out.rowDraggable = this.#canDrag;
       out.dragWholeRow = Boolean(o.rowDragEntireRow);
-      out.dragOverRowId = this.#dragOver;
-      out.dropMark = this.#dropMark;
+      // The view draws a row another way while a drag is over it. A mark that is always there keeps the cells the pointer is over from
+      // being drawn again, which would end the browser's drag.
+      out.dragOverRowId = this.#dragOver ?? NO_ROW;
+      out.dropMark = this.#dropMark ?? NO_MARK;
     }
     const draft = this.#draftAt(state);
     out.bottomExtras = draft === 'bottom' || undefined;
@@ -155,6 +155,12 @@ export class RowExtras<T extends Record<string, unknown>> {
     out.contentWidth = width === layout.totalWidth ? undefined : width;
     return out;
   }
+
+  /** The classes and style of a row with a caption, or null. The line itself is drawn by the slot content. */
+  readonly #caption: NonNullable<ViewOptions<T>['caption']> = (row) => {
+    const o = this.#o;
+    return noCaption(o.rowCaption?.(row)) ? null : { cls: `cg-row-caption-${o.rowCaptionPosition ?? 'below'}`, style: { '--cg-caption-h': `${o.rowCaptionHeight ?? 20}px` } };
+  };
 
   /** The sticky rows and totals, read when the view asks, so the function keeps its identity */
   readonly #sticky: NonNullable<ViewOptions<T>['stickyOf']> = (top, bodyHeight, frozenHeight) => {
@@ -425,9 +431,7 @@ export class RowExtras<T extends Record<string, unknown>> {
     this.#cellDnd = attachCellDnd(this.#root(), { current: live as never });
   }
 
-  #canDrag(row: GridRow<T>): boolean {
-    return plain(row as never) && this.#o.isRowLocked?.(row) !== true && !this.#engine.getState().readOnly;
-  }
+  readonly #canDrag = (row: GridRow<T>): boolean => plain(row as never) && this.#o.isRowLocked?.(row) !== true && !this.#engine.getState().readOnly;
 
   /** Dragging rows, and moving them by key */
   #rowDrag(o: RowOptions<T>, view: NonNullable<ReturnType<RowExtrasHost<T>['view']>>): void {
@@ -496,7 +500,7 @@ export class RowExtras<T extends Record<string, unknown>> {
           editDeps: () => ({}) as never,
           clipboard: () => ({}) as never,
           rowDrag: {
-            canDrag: (row: GridRow<T>) => this.#canDrag(row),
+            canDrag: this.#canDrag,
             start: (row: GridRow<T>, e: DragEvent) => drag.start(row, e),
             over: (e: DragEvent) => drag.over(e),
             drop: (e: DragEvent) => drag.drop(e),

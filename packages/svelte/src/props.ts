@@ -1,6 +1,6 @@
 import type { Snippet } from 'svelte';
 import type { ColumnDef, GridRow, MasterDetailConfig, ServerDataSource } from '@cobalt-grid/core';
-import type { CellRendererParams, ContextMenuParams, Data, EventDetails, LocaleText, MenuEntry, WebComponentTheme } from './events.js';
+import type { CellRendererParams, ContextMenuParams, Data, EventDetails, LocaleText, MenuEntry, RowOptions, WebComponentTheme } from './events.js';
 
 type Camel<S extends string> = S extends `${infer A}-${infer B}` ? `${A}${Camel<Capitalize<B>>}` : S;
 /** `cobalt-cell-edit` becomes the callback prop `onCobaltCellEdit`. */
@@ -48,6 +48,8 @@ export interface CobaltGridProps extends Handlers {
   localeText?: Partial<LocaleText>;
   serverSide?: ServerDataSource<Data>;
   masterDetail?: Partial<MasterDetailConfig<Data>>;
+  /** Row, group and filter options: frozen and sticky rows, captions, row drag, load more, the draft row, filter pills and more. */
+  rowOptions?: RowOptions<Data>;
   /** A snippet per column key. It draws that column's cells. */
   cells?: Record<string, CellSnippet>;
   /** Draws the panel of an expanded master-detail row. It turns master-detail on. */
