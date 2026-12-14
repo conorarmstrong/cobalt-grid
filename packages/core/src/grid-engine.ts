@@ -13,7 +13,6 @@ import {
 } from './data-pipeline.js';
 import { fieldPathsOverlap, setFieldValue } from './field-path.js';
 import { relativeFilterDay } from './relative-day.js';
-import { inferColumnsFromRows } from './infer-types.js';
 import { withContext } from './column-context.js';
 import { nextInSortCycle, resolveSortCycle } from './column-defaults.js';
 import { columnLayoutOf, COLUMN_RESET_PARTS } from './internal/column-reset.js';
@@ -41,7 +40,7 @@ import {
 import type { EnterpriseLabels, ServerSideRowModel } from './enterprise-engine.js';
 import type { ServerHost } from './server-engine.js';
 import { querySignature } from './server-total.js';
-import { columnEditsPart, enterprisePart, pipelinePart } from './internal/lazy-parts.js';
+import { columnEditsPart, enterprisePart, inferPart, pipelinePart } from './internal/lazy-parts.js';
 
 import type { ServerFetchOptions, ServerFetchResult } from './server-export.js';
 import { PIVOT_GROUP_PREFIX } from './pivot-prefix.js';
@@ -438,7 +437,7 @@ export class GridEngine<T = Record<string, unknown>> {
     const initialColumns = hasExplicitColumns
       ? options.columns!
       : rawRows.length > 0
-        ? inferColumnsFromRows<T>(rawRows)
+        ? (inferPart.get()?.inferColumnsFromRows<T>(rawRows) ?? this.#askInfer())
         : [];
     this.#baseColumns = initialColumns;
     this.#propColumns = initialColumns;
@@ -2404,7 +2403,7 @@ export class GridEngine<T = Record<string, unknown>> {
     const gone = [...this.#state.selectedRowIds].filter((id) => !keep.has(id) && !pinned.has(id));
     this.#unselect(gone);
     for (const id of this.#state.expandedMasterRows) if (!keep.has(id)) this.#state.expandedMasterRows.delete(id);
-    const colsUpdated = this.#autoColumns && normalized.length > 0 && this.#applyColumnsInternal(inferColumnsFromRows<T>(normalized));
+    const colsUpdated = this.#autoColumns && normalized.length > 0 && this.#applyInferred(normalized);
     this.#devCheck(['rows']);
     // Row data objects are shared with the caller, not copied. A caller that mutated
     // them in place and passed them again must not get stale cached search text.
@@ -2433,7 +2432,7 @@ export class GridEngine<T = Record<string, unknown>> {
       next.splice(index, 0, ...normalizedList);
     }
     this.#state.rawRows = next;
-    const colsUpdated = this.#autoColumns && this.#state.columns.length === 0 && next.length > 0 && this.#applyColumnsInternal(inferColumnsFromRows<T>(next));
+    const colsUpdated = this.#autoColumns && this.#state.columns.length === 0 && next.length > 0 && this.#applyInferred(next);
     this.#touchData();
     this.recompute(true, colsUpdated ? 'all' : 'rows');
     this.#emitRowsChanged({
@@ -2467,7 +2466,7 @@ export class GridEngine<T = Record<string, unknown>> {
     }
     this.#state.rawRows = next;
     if (this.#held && (source === 'undo' || source === 'redo')) for (const a of added) this.#returning.add(a.row.id);
-    const colsUpdated = this.#autoColumns && this.#state.columns.length === 0 && next.length > 0 && this.#applyColumnsInternal(inferColumnsFromRows<T>(next));
+    const colsUpdated = this.#autoColumns && this.#state.columns.length === 0 && next.length > 0 && this.#applyInferred(next);
     this.#touchData();
     this.recompute(true, colsUpdated ? 'all' : 'rows');
     this.#returning.clear();
@@ -2707,7 +2706,7 @@ export class GridEngine<T = Record<string, unknown>> {
         this.#rowIndexMapFor = null;
       }
       this.#state.rawRows = next;
-      const colsUpdated = this.#autoColumns && this.#state.columns.length === 0 && next.length > 0 && this.#applyColumnsInternal(inferColumnsFromRows<T>(next));
+      const colsUpdated = this.#autoColumns && this.#state.columns.length === 0 && next.length > 0 && this.#applyInferred(next);
       this.#touchData();
       this.recompute(true, colsUpdated ? 'all' : 'rows');
       this.#emitRowsChanged({
@@ -3426,6 +3425,37 @@ export class GridEngine<T = Record<string, unknown>> {
     this.recompute(true);
   }
 
+  #inferAsked = false;
+
+  /** Asks for the code that reads columns from rows, once. Gives no columns, which stand until it has loaded. */
+  #askInfer(): ColumnDef<T>[] {
+    if (this.#inferAsked) return [];
+    this.#inferAsked = true;
+    inferPart.load().then(
+      (mod) => {
+        // Rows that came while it loaded are read as they are now. Columns set in the meantime stand.
+        const rows = this.#state.rawRows;
+        if (!this.#autoColumns || this.#state.columns.length > 0 || rows.length === 0) return;
+        this.#applyColumnsInternal(mod.inferColumnsFromRows<T>(rows));
+        this.recompute(true, 'all');
+      },
+      () => {
+        this.#inferAsked = false;
+      }
+    );
+    return [];
+  }
+
+  /** Reads columns from rows and applies them, or waits for the code that does, which applies them when it has loaded. */
+  #applyInferred(rows: GridRow<T>[]): boolean {
+    const mod = inferPart.get();
+    if (!mod) {
+      this.#askInfer();
+      return false;
+    }
+    return this.#applyColumnsInternal(mod.inferColumnsFromRows<T>(rows));
+  }
+
   #applyColumnsInternal(given: ColumnDef<T>[], fromProps = true): boolean {
     const s = this.#state;
     if (fromProps) this.#propColumns = given;
@@ -3458,7 +3488,12 @@ export class GridEngine<T = Record<string, unknown>> {
     this.#autoColumns = columns.length === 0;
     this.#devCheck(['columns', 'grouping', 'sort']);
     const rows = this.#state.rawRows;
-    this.#applyColumnsInternal(columns.length === 0 && rows.length > 0 ? inferColumnsFromRows<T>(rows) : columns);
+    // Without the code that reads columns the grid has none until it has loaded
+    if (columns.length === 0 && rows.length > 0 && inferPart.get()) this.#applyInferred(rows);
+    else {
+      this.#applyColumnsInternal(columns);
+      if (columns.length === 0 && rows.length > 0) this.#askInfer();
+    }
     this.recompute(true);
   }
 

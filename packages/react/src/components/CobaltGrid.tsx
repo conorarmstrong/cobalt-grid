@@ -14,7 +14,6 @@ import {
   isRichType,
   formatCellValue,
   getCellValue,
-  inferColumnsFromRows,
   parseClipboardMatrix,
   isCellEditable,
   isColumnFormulaEnabled,
@@ -89,7 +88,7 @@ import { COLUMN_DRAG_MIME, type HeaderContext } from './grid/Header.js';
 import { internalFlags } from './grid/internalFlags.js';
 import type { GridView, ViewOptions, ViewportSnapshot } from '@cobalt-grid/dom/internal';
 import { useHeaderFocus } from './grid/headerFocus.js';
-import { escapeHtml, formulaBarText, formulasPart, textPart } from '@cobalt-grid/core/internal';
+import { escapeHtml, formulaBarText, formulasPart, inferPart as coreInferPart, textPart } from '@cobalt-grid/core/internal';
 import { useSheetTools, type SheetToolProps } from '../hooks/useSheetTools.js';
 import { SheetDialogHost } from './grid/sheetDialogHost.js';
 import { FormulaRefsHost, LazyFormulaPreview, createFormulaDraft, type FormulaAssistContext, type FormulaPointHost } from './grid/formulaPoint.js';
@@ -1144,6 +1143,8 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
   const { options: gridOptions, root: rootAttrs, grid: gridAttrs } = splitPassThrough(restProps);
   const rootProps = props.rootProps;
   const autoColsRef = useRef<CobaltGridColumn<T>[]>(EMPTY_COLUMNS as CobaltGridColumn<T>[]);
+  // The code that reads columns from rows loads when a grid has none, so the grid draws again when it has
+  const coreInferStatus = useSyncExternalStore(coreInferPart.subscribe, coreInferPart.status, loadStatus);
   const hasExplicitColumns = Array.isArray(gridOptions.columns) && gridOptions.columns.length > 0;
   const externalEngineWithoutColumns = Boolean(gridOptions.engine) && gridOptions.columns === undefined;
   const rawColumns = useMemo<CobaltGridColumn<T>[]>(() => {
@@ -1151,13 +1152,18 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
     if (externalEngineWithoutColumns) return EMPTY_COLUMNS as CobaltGridColumn<T>[];
     const rows = gridOptions.rows;
     if (!rows || rows.length === 0) return autoColsRef.current;
+    const infer = coreInferPart.get();
+    if (!infer) {
+      coreInferPart.request();
+      return autoColsRef.current;
+    }
     const inferOpts = typeof inferColumnTypes === 'object' ? inferColumnTypes : undefined;
-    const next = inferColumnsFromRows<T>(rows, inferOpts) as CobaltGridColumn<T>[];
+    const next = infer.inferColumnsFromRows<T>(rows, inferOpts) as CobaltGridColumn<T>[];
     if (!sameAutoColumns(autoColsRef.current, next)) {
       autoColsRef.current = next;
     }
     return autoColsRef.current;
-  }, [hasExplicitColumns, externalEngineWithoutColumns, gridOptions.columns, gridOptions.rows, inferColumnTypes]);
+  }, [hasExplicitColumns, externalEngineWithoutColumns, gridOptions.columns, gridOptions.rows, inferColumnTypes, coreInferStatus]);
   const inferredColumns = useInferredColumns(
     useFeatureColumns(useResolvedColumns(rawColumns, defaultColumn, columnTypes), features),
     gridOptions.rows,

@@ -88,6 +88,9 @@ export const enterprisePart = createLazyPart('enterprise', () => import('../ente
 /** Filtering, quick search and sorting. A grid with none of them never loads it. */
 export const pipelinePart = createLazyPart('pipeline', () => import('../pipeline-part.js'));
 
+/** Reading column types from the rows, for a grid that was given no columns. */
+export const inferPart = createLazyPart('infer', () => import('../infer-types.js'));
+
 /** The CSV, JSON and Markdown writers. */
 export const textPart = createLazyPart('text', () => import('../text-part.js'));
 
