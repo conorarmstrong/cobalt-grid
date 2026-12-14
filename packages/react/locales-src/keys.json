@@ -785,7 +785,18 @@
       "chatYou",
       "chatAssistant",
       "propertyName",
-      "propertyValue"
+      "propertyValue",
+      "findLabel",
+      "findPlaceholder",
+      "findNone",
+      "findSearching",
+      "findCapped",
+      "findCount",
+      "findPrev",
+      "findNext",
+      "findClose",
+      "findCappedNote",
+      "pinnedAreaSplitter"
     ],
     "overrides": {
       "exportCsv": "CSV",

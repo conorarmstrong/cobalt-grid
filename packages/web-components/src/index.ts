@@ -112,7 +112,8 @@ export type { CellRendererParams, ElementColumn, DetailRenderer } from './render
 import type { CellRendererParams, DetailRenderer, EditingState } from './renderers.js';
 export type { CorePart };
 export type { PartAttrs, PartMethods, PartProps } from './ext/types.js';
-export type { CellNotesChangeDetail, ElementAlignedGrid, ElementCardParams, ElementCardView, ElementEmptyAreaMenu, ElementFocusOutlineParams, ElementPopups, ElementPropertyGrid, ElementTitleBar, MergeChangeDetail, PopupContent, PropertyChangeDetail, PropertyOption, PropertySchema, PropertySpec, PropertyType } from './ext/types.js';
+export type { CellNotesChangeDetail, ElementAlignedGrid, ElementCardParams, ElementCardView, ElementEmptyAreaMenu, ElementFindBarParams, ElementFloatingFilterRenderParams, ElementFocusOutlineParams, ElementPopups, ElementPropertyGrid, ElementTitleBar, MergeChangeDetail, PinnedAreaChangeDetail, PopupContent, PropertyChangeDetail, PropertyOption, PropertySchema, PropertySpec, PropertyType, SlotFn } from './ext/types.js';
+export type { ElementFloatingFilterParams, ElementHeaderButton } from './renderers.js';
 export type { ChatMessage, ChatOptions, ChatReply, ChatToolCall } from '@cobalt-grid/core/internal/lazy';
 
 /** A part of the element: those of core, and the themes other than obsidian, alpine and auto. */
@@ -243,7 +244,7 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
     if (this.#ph) return this.#ph.ask(name, args);
     return hostPart.load().then((m) => {
       if (!m) return void this.#notify(this.#ctx.t('loadFailed'));
-      this.#ph ??= m.createPartHost(this as never, { ctx: this.#ctx, paint: () => this.#paint(), notify: (text) => this.#notify(text), css: (css) => this.#addCss(css), undo: (label, action) => !!this.edit && (this.edit.history.pushAction(label, action), this.#ui?.sync(), true), feat: (f) => { this.#features = [...this.#features, f as never]; this.#view?.update({ features: this.#features }); } });
+      this.#ph ??= m.createPartHost(this as never, { ctx: this.#ctx, paint: () => this.#paint(), layout: () => this.#colLayout as never, notify: (text) => this.#notify(text), css: (css) => this.#addCss(css), undo: (label, action) => !!this.edit && (this.edit.history.pushAction(label, action), this.#ui?.sync(), true), feat: (f) => { this.#features = [...this.#features, f as never]; this.#view?.update({ features: this.#features }); } });
       return this.#ph.ask(name, args);
     });
   }
@@ -922,6 +923,16 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
   declare public renderFocusOutline: PartProps<T>['renderFocusOutline'];
   declare public showPopup: PartMethods['showPopup'];
   declare public hidePopup: PartMethods['hidePopup'];
+  declare public renderFloatingFilter: PartProps<T>['renderFloatingFilter'];
+  declare public pinnedMaxWidth: PartProps<T>['pinnedMaxWidth'];
+  declare public renderFindBar: PartProps<T>['renderFindBar'];
+  declare public searchOptions: PartProps<T>['searchOptions'];
+  declare public setPinnedArea: PartMethods['setPinnedArea'];
+  declare public find: PartMethods['find'];
+  // Written out, since the name of a string of the language text may not be quoted in the first load
+  declare public findNext: () => Promise<void>;
+  declare public findPrevious: PartMethods['findPrevious'];
+  declare public closeFind: PartMethods['closeFind'];
   declare public cardView: PartProps<T>['cardView'];
   declare public alignedGrids: PartProps<T>['alignedGrids'];
   declare public chat: PartProps<T>['chat'];
@@ -1847,6 +1858,7 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
 
   #rendererCss = false;
   #renderersAsked = false;
+  #slotsAsked = false;
 
   /** The renderers module loaded: custom cells and sparklines can be drawn. The cells that showed their text draw again. */
   #onRenderers(): void {
@@ -1884,6 +1896,10 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
   #syncX(state: GridState<T>): void {
     if (this.#x) this.#x.sync();
     else if (state.quickSearch || headerPart.get()?.extrasNeeded(state, this)) this.#withX();
+    if (!this.#slotsAsked && headerPart.get()?.slotsNeeded(state)) {
+      this.#slotsAsked = true;
+      void this.#ask('@headerSlots');
+    }
   }
 
   /** Runs `fn` with the column extras, loading their module first when this is the first use. */
@@ -2012,10 +2028,11 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
 
   /** The columns as the header lays them out. Kept while the columns, their widths and pins stay the same. */
   #columnLayout(state: GridState<T>, lead: number): ColumnLayout<T> {
-    const key = [state.visibleColumns, state.resolvedWidths, state.columnWidths, state.pinnedColumns, lead, this.#rowOpts?.enableRowDrag];
+    const caps = this.#ph?.caps;
+    const key = [state.visibleColumns, state.resolvedWidths, state.columnWidths, state.pinnedColumns, lead, this.#rowOpts?.enableRowDrag, caps?.left, caps?.right];
     if (!this.#colLayout || key.some((v, i) => v !== this.#colLayoutKey[i])) {
       this.#colLayoutKey = key;
-      this.#colLayout = computeColumnLayout(state, 150, this.#rowOpts?.enableRowDrag === true, lead > 0);
+      this.#colLayout = computeColumnLayout(state, 150, this.#rowOpts?.enableRowDrag === true, lead > 0, 0, lead > 0, undefined, undefined, caps);
     }
     return this.#colLayout;
   }
@@ -2294,7 +2311,7 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
       engine: this.engine,
     };
     if (this.#header) {
-      this.#header.update({ ...input, rtl: this.#rtl, hooks: this.#headerHooks, features: headerPart.get()?.headerFeatures as never, text: headerPart.get() as never });
+      this.#header.update({ ...input, rtl: this.#rtl, hooks: this.#headerHooks, features: headerPart.get()?.headerFeatures as never, text: headerPart.get() as never, ...this.#ph?.header });
     } else {
       // The select-all box is drawn unticked. The interactive header counts the selection when it takes over.
       const select = layout.hasRowSelect ? { checked: false, indeterminate: false, single: this.engine.getSelectionMode() === 'single' } : null;

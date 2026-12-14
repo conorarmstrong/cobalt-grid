@@ -75,6 +75,11 @@ afterEach(() => TestBed.resetTestingModule());
       tabBehavior="leave"
       (cobaltCellNotesChange)="noteChanges.push($event)"
       (cobaltMergeChange)="mergeChanges.push($event)"
+      [pinnedMaxWidth]="cap"
+      [searchOptions]="search"
+      resizablePinnedAreas
+      enableFind
+      (cobaltPinnedAreaChange)="pinChanges.push($event)"
     />
     <ng-template #nameCell let-value><b class="pill">{{ value }}</b></ng-template>
     <ng-template #detail let-row><i class="more">{{ row.name }}</i></ng-template>
@@ -103,6 +108,9 @@ class HostComponent {
   bar = { title: 'Orders' };
   noteChanges: unknown[] = [];
   mergeChanges: unknown[] = [];
+  pinChanges: unknown[] = [];
+  cap = { left: 200 };
+  search = { match: 'any' as const };
   sorts: Array<{ sortModel: unknown[] }> = [];
   clicks: Array<{ rowId: unknown }> = [];
   @ViewChild(CobaltGridComponent) grid!: CobaltGridComponent;
@@ -175,6 +183,16 @@ describe('@cobalt-grid/angular', () => {
     expect(el.hasAttribute('row-resize')).toBe(true);
     el.dispatchEvent(new CustomEvent('cobalt-row-resized', { detail: { rowId: 1, height: 50 } }));
     expect(host.resized).toEqual([{ rowId: 1, height: 50 }]);
+  });
+
+  it('passes the pinned area, find and search options and emits the pinned area event', async () => {
+    const { el, host } = await mountHost();
+    const e = el as unknown as Record<string, unknown>;
+    expect(e.pinnedMaxWidth).toBe(host.cap);
+    expect(e.searchOptions).toBe(host.search);
+    for (const a of ['resizable-pinned-areas', 'enable-find']) expect(el.hasAttribute(a), a).toBe(true);
+    el.dispatchEvent(new CustomEvent('cobalt-pinned-area-change', { detail: { side: 'left', width: 100, collapsed: false } }));
+    expect(host.pinChanges).toEqual([{ side: 'left', width: 100, collapsed: false }]);
   });
 
   it('passes the properties and flags of the lazy parts and emits their events', async () => {

@@ -12,9 +12,9 @@ import {
   type PropType,
 } from 'vue';
 import type { CellAddress, CellChangeSource, CellRange, ColumnDef, CsvExportOptions, ExportShape, JsonExportOptions, PdfExportOptions, XlsxExportOptions, ColumnFilter, GridRow, MasterDetailConfig, RowId, RowsChangedEvent, ServerDataSource, SortModelItem } from '@cobalt-grid/core';
-import type { CellNotesChangeDetail, CellRendererParams, CobaltGridElement, ContextMenuParams, GridImportOptions, LocaleText, MenuEntry, MergeChangeDetail, PartProps, PasteResult, PropertyChangeDetail, WebComponentTheme, SwipeActions, RowOptions } from '@cobalt-grid/web-components';
+import type { CellNotesChangeDetail, CellRendererParams, CobaltGridElement, ContextMenuParams, GridImportOptions, LocaleText, MenuEntry, MergeChangeDetail, PartProps, PinnedAreaChangeDetail, PasteResult, PropertyChangeDetail, WebComponentTheme, SwipeActions, RowOptions } from '@cobalt-grid/web-components';
 
-export type { CellNotesChangeDetail, CellRendererParams, ContextMenuParams, GridImportOptions, LocaleText, MenuEntry, MergeChangeDetail, PasteResult, PropertyChangeDetail, WebComponentTheme, SwipeActions, RowOptions };
+export type { CellNotesChangeDetail, CellRendererParams, ContextMenuParams, GridImportOptions, LocaleText, MenuEntry, MergeChangeDetail, PinnedAreaChangeDetail, PasteResult, PropertyChangeDetail, WebComponentTheme, SwipeActions, RowOptions };
 
 
 
@@ -224,6 +224,11 @@ export interface CobaltGridHandle<T extends Data = Data> {
   importFile: CobaltGridElement<T>['importFile'];
   showPopup: CobaltGridElement<T>['showPopup'];
   hidePopup: CobaltGridElement<T>['hidePopup'];
+  setPinnedArea: CobaltGridElement<T>['setPinnedArea'];
+  find: CobaltGridElement<T>['find'];
+  findNext: CobaltGridElement<T>['findNext'];
+  findPrevious: CobaltGridElement<T>['findPrevious'];
+  closeFind: CobaltGridElement<T>['closeFind'];
   openChat: CobaltGridElement<T>['openChat'];
   closeChat: CobaltGridElement<T>['closeChat'];
   loadFromUrl(url: string): Promise<boolean>;
@@ -272,6 +277,7 @@ interface EventDetails {
   'cobalt-swipe-action': SwipeActionDetail;
   'cobalt-cell-notes-change': CellNotesChangeDetail;
   'cobalt-merge-change': MergeChangeDetail;
+  'cobalt-pinned-area-change': PinnedAreaChangeDetail;
   'cobalt-property-change': PropertyChangeDetail;
   'cobalt-row-resized': RowResizedDetail;
 }
@@ -315,6 +321,7 @@ const EVENTS = [
   'swipe-action',
   'cell-notes-change',
   'merge-change',
+  'pinned-area-change',
   'property-change',
   'row-resized',
 ] as const;
@@ -324,10 +331,10 @@ const handlerName = (name: string) => 'onCobalt' + name.replace(/(^|-)(\w)/g, (_
 const accept = () => true;
 
 /** The element methods of the extra exports and the file import, which the handle passes on. */
-const ELEMENT_METHODS = ['exportJSONL', 'exportArrow', 'exportParquet', 'exportXML2003', 'exportInBackground', 'exportAs', 'print', 'importFile', 'showPopup', 'hidePopup', 'openChat', 'closeChat'] as const;
+const ELEMENT_METHODS = ['exportJSONL', 'exportArrow', 'exportParquet', 'exportXML2003', 'exportInBackground', 'exportAs', 'print', 'importFile', 'showPopup', 'hidePopup', 'setPinnedArea', 'find', 'findNext', 'findPrevious', 'closeFind', 'openChat', 'closeChat'] as const;
 
 /** Properties of the element's lazy parts, passed on as they are. Each loads its part when it is first given a value. */
-const PART_PROPS = ['conditionalFormats', 'colourScales', 'cellNotes', 'cellMerges', 'titleBar', 'popups', 'emptyAreaMenu', 'sortTypes', 'postSort', 'sortWorker', 'naturalLanguageFilter', 'aiSampleRows', 'enableVoiceInput', 'renderFocusOutline', 'cardView', 'alignedGrids', 'chat', 'propertyGrid'] as const;
+const PART_PROPS = ['conditionalFormats', 'colourScales', 'cellNotes', 'cellMerges', 'titleBar', 'popups', 'emptyAreaMenu', 'sortTypes', 'postSort', 'sortWorker', 'naturalLanguageFilter', 'aiSampleRows', 'enableVoiceInput', 'renderFocusOutline', 'cardView', 'alignedGrids', 'chat', 'propertyGrid', 'renderFloatingFilter', 'pinnedMaxWidth', 'renderFindBar', 'searchOptions'] as const;
 /** The same props as Vue declares them: any type, no default */
 const partProp = <K extends (typeof PART_PROPS)[number]>() => ({ type: null as unknown as PropType<PartProps<Data>[K]>, default: undefined });
 
@@ -449,6 +456,14 @@ export const CobaltGrid = defineComponent({
     /** Draws the outline of the active cell yourself. */
     renderFocusOutline: partProp<'renderFocusOutline'>(),
     /** Shows each row as a card, in place of the table, when the grid is narrower than 600 pixels. `true` takes the defaults. */
+    /** Replaces the filter box of every column in the floating filter row. */
+    renderFloatingFilter: partProp<'renderFloatingFilter'>(),
+    /** Holds each pinned area to a width, in pixels. Its columns scroll inside it. */
+    pinnedMaxWidth: partProp<'pinnedMaxWidth'>(),
+    /** Replaces the find bar. */
+    renderFindBar: partProp<'renderFindBar'>(),
+    /** How quick search reads its text. */
+    searchOptions: partProp<'searchOptions'>(),
     cardView: partProp<'cardView'>(),
     /** Other grids that scroll sideways and change columns with this one. Give each grid the others. */
     alignedGrids: partProp<'alignedGrids'>(),
@@ -472,6 +487,10 @@ export const CobaltGrid = defineComponent({
     hideFocusOutline: Boolean,
     /** Shows state with patterns and shapes as well as colour. */
     stateMarks: Boolean,
+    /** Lets the user drag the inner edge of a pinned area to set its width, and double click it to collapse it. */
+    resizablePinnedAreas: Boolean,
+    /** Ctrl or Cmd+F opens a find bar over the grid, and `find` works. */
+    enableFind: Boolean,
     /** What Tab does in the body: `'cells'` (default) or `'leave'`. */
     tabBehavior: { type: String as PropType<'cells' | 'leave'>, default: undefined },
     /** Row, group and filter options: frozen and sticky rows, captions, row drag, load more, the draft row, filter pills and more. */
@@ -634,7 +653,7 @@ export const CobaltGrid = defineComponent({
       for (const name of ['theme', 'height', 'quickSearch', 'pageSize', 'src', 'rowHeight', 'locale', 'currency', 'dir', 'nonce', 'tabBehavior', 'columnResizeMode'] as const) {
         if (props[name] !== undefined) attrs[kebab(name)] = props[name];
       }
-      for (const name of ['pagination', 'editable', 'zoomControl', 'rowSelection', 'contextMenu', 'formulaBar', 'exportMenu', 'undoButtons', 'noFillHandle', 'groupPanel', 'floatingFilters', 'hideHeader', 'pullToRefresh', 'enableCellNotes', 'enableMergeCells', 'alwaysShowScrollbars', 'scrollAxisLock', 'hideFocusOutline', 'stateMarks', 'undoColumnChanges', 'highlightHoveredColumn', 'autoHeight', 'userColumns', 'columnEvents', 'readOnly', 'rowResize', 'pageScroll', 'trackDataMutations'] as const) {
+      for (const name of ['pagination', 'editable', 'zoomControl', 'rowSelection', 'contextMenu', 'formulaBar', 'exportMenu', 'undoButtons', 'noFillHandle', 'groupPanel', 'floatingFilters', 'hideHeader', 'pullToRefresh', 'enableCellNotes', 'enableMergeCells', 'alwaysShowScrollbars', 'scrollAxisLock', 'hideFocusOutline', 'stateMarks', 'undoColumnChanges', 'highlightHoveredColumn', 'autoHeight', 'userColumns', 'columnEvents', 'readOnly', 'rowResize', 'pageScroll', 'trackDataMutations', 'resizablePinnedAreas', 'enableFind'] as const) {
         if (props[name]) attrs[kebab(name)] = '';
       }
       // `^` keeps it an attribute: Vue would set the property, which the element's attribute then overrules
