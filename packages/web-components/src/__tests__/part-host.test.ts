@@ -127,6 +127,7 @@ describe('the part host', () => {
     expect(el.shadowRoot!.querySelector('.toolbar > .cg-toolbar-slot')).not.toBeNull();
     expect(el.shadowRoot!.querySelector('.cg-popups')?.parentNode).toBe(el.shadowRoot);
     el.remove();
+    await new Promise((r) => setTimeout(r, 5));
     expect(el.shadowRoot!.querySelectorAll('.mine').length).toBe(0);
     expect((handle as { dispose: ReturnType<typeof vi.fn> }).dispose).toHaveBeenCalledTimes(1);
     document.body.append(el);
@@ -164,4 +165,47 @@ describe('the part host', () => {
     const src = readFileSync(`${__dirname}/../index.ts`, 'utf8');
     expect(src).not.toMatch(/^import (?!type).*from '\.\/ext\/(?!triggers)/m);
   });
+
+  it('settles a method call when its part cannot load', async () => {
+    const { el } = await withProbe(() => undefined, { load: () => Promise.reject(new Error('offline')) });
+    const result = (el as unknown as { probeRun(): Promise<unknown> }).probeRun();
+    await expect(Promise.race([result, new Promise((r) => setTimeout(() => r('hung'), 500))])).resolves.toBeUndefined();
+  });
+
+
+  it('keeps the parts, and what they have open, when the element is moved in the page', async () => {
+    const dispose = vi.fn();
+    const { el } = await withProbe((cx) => {
+      cx.slot('footer').className += ' mine';
+      return { dispose };
+    });
+    el.probe = 1;
+    await vi.waitFor(() => expect(el.shadowRoot!.querySelectorAll('.mine').length).toBe(1));
+    const slot = el.shadowRoot!.querySelector('.mine');
+    const to = document.createElement('div');
+    document.body.append(to);
+    to.append(el);
+    await new Promise((r) => setTimeout(r, 20));
+    expect(dispose).not.toHaveBeenCalled();
+    expect(el.shadowRoot!.querySelector('.mine')).toBe(slot);
+    el.remove();
+    await vi.waitFor(() => expect(dispose).toHaveBeenCalledTimes(1));
+  });
+
+  it('adds the style sheet of a part once, however often the part installs', async () => {
+    const { el } = await withProbe((cx) => cx.css('.probe-css{color:red}'));
+    const count = () =>
+      ((el.shadowRoot as ShadowRoot).adoptedStyleSheets ?? []).filter((x) => [...x.cssRules].some((r) => r.cssText.includes('probe-css'))).length +
+      [...el.shadowRoot!.querySelectorAll('style')].filter((x) => x.textContent?.includes('probe-css')).length;
+    el.probe = 1;
+    await vi.waitFor(() => expect(count()).toBe(1));
+    for (let i = 0; i < 3; i++) {
+      el.remove();
+      await new Promise((r) => setTimeout(r, 5));
+      document.body.append(el);
+      await new Promise((r) => setTimeout(r, 30));
+    }
+    expect(count()).toBe(1);
+  });
+
 });

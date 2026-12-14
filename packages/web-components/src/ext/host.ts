@@ -99,7 +99,7 @@ export interface PartHost<T extends Record<string, unknown> = Record<string, unk
   options(base: ViewOptions<T>, state: GridState<T>): ViewOptions<T>;
   menu(params: ContextMenuParams<T>, defaults: MenuEntry[]): MenuEntry[];
   render(state: GridState<T>): void;
-  /** The element left the page. The parts go, and come back with the next render if their triggers are still set. */
+  /** The element left the page. The parts go after a macrotask, so a move in the page keeps them. They come back with the next render if their triggers are still set. */
   stop(): void;
 }
 
@@ -125,6 +125,10 @@ export function createPartHost<T extends Record<string, unknown>>(el: HTMLElemen
   const waiting = new Set<string>();
   // Calls of a method that came before its part could install: they run when it has, and are dropped if the element leaves first
   const queued = new Map<string, Array<(run: boolean) => void>>();
+  // Parts whose code could not load, so a method call that waited for one is settled rather than queued
+  const failed = new Set<string>();
+  // The style sheets a part added, which stay in the shadow root when the part goes
+  const styled = new Set<string>();
   const byName = new Map<string, { id: string; def: PartDef; attr: boolean; method: boolean }>();
   for (const id of Object.keys(PARTS)) {
     const def = PARTS[id];
@@ -160,7 +164,7 @@ export function createPartHost<T extends Record<string, unknown>>(el: HTMLElemen
       };
       if (lives.has(hit.id)) return Promise.resolve(run());
       if (!hit.method && !isOn(el, name, hit.attr)) return Promise.resolve(undefined);
-      return start(hit.id).then(() => (lives.has(hit.id) || !hit.method ? run() : new Promise((done) => (queued.get(hit.id) ?? queued.set(hit.id, []).get(hit.id)!).push((go) => done(go ? run() : undefined)))));
+      return start(hit.id).then(() => (lives.has(hit.id) || !hit.method ? run() : failed.has(hit.id) ? undefined : new Promise((done) => (queued.get(hit.id) ?? queued.set(hit.id, []).get(hit.id)!).push((go) => done(go ? run() : undefined)))));
     },
     options(base, state) {
       let out = base;
@@ -179,14 +183,18 @@ export function createPartHost<T extends Record<string, unknown>>(el: HTMLElemen
       for (const live of lives.values()) live.handle?.render?.(state);
     },
     stop() {
-      for (const [id, live] of lives) {
-        live.handle?.dispose?.();
-        for (const undo of live.undo.splice(0).reverse()) undo();
-        waiting.add(id);
-      }
-      lives.clear();
-      for (const list of queued.values()) for (const f of list.splice(0)) f(false);
-      host.cells = false;
+      // An element moved in the page leaves and comes back in one task, and keeps what its parts have open
+      setTimeout(() => {
+        if (el.isConnected) return;
+        for (const [id, live] of lives) {
+          live.handle?.dispose?.();
+          for (const undo of live.undo.splice(0).reverse()) undo();
+          waiting.add(id);
+        }
+        lives.clear();
+        for (const list of queued.values()) for (const f of list.splice(0)) f(false);
+        host.cells = false;
+      });
     },
   };
 
@@ -195,6 +203,7 @@ export function createPartHost<T extends Record<string, unknown>>(el: HTMLElemen
     if (lives.has(id) || loading.has(id)) return Promise.resolve();
     loading.add(id);
     waiting.delete(id);
+    failed.delete(id);
     return PARTS[id].load().then(
       (mod) => {
         loading.delete(id);
@@ -207,6 +216,7 @@ export function createPartHost<T extends Record<string, unknown>>(el: HTMLElemen
       },
       () => {
         loading.delete(id);
+        failed.add(id);
         bridge.notify(bridge.ctx.t('loadFailed'));
       }
     );
@@ -277,7 +287,12 @@ export function createPartHost<T extends Record<string, unknown>>(el: HTMLElemen
         live.caps = caps;
         bridge.paint();
       },
-      css: (css) => bridge.css(css),
+      css(css) {
+        // A part that installs again after the element came back must not add its style sheet twice
+        if (styled.has(css)) return;
+        styled.add(css);
+        bridge.css(css);
+      },
       undoable: (label, action) => void (bridge.undo(label, action) || el.gridEngine.pushUndoAction(label, action)),
       layout: () => bridge.layout(),
       redraw: () => bridge.paint(),
