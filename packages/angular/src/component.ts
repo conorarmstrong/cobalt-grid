@@ -554,7 +554,7 @@ export class CobaltGridComponent implements AfterViewInit, OnChanges, OnDestroy 
     if (changed('contextMenuItems')) el.contextMenuItems = this.contextMenuItems as never;
     if (changed('columnDragImage')) el.columnDragImage = this.columnDragImage as never;
     if (changed('localeText')) el.localeText = this.localeText;
-    if (changed('fileImport')) el.fileImport = this.fileImport;
+    if (changed('fileImport')) el.fileImport = this.fileImport ?? false;
     if (changed('onBeforeExport')) el.onBeforeExport = this.onBeforeExport;
     if (changed('onAfterExport')) el.onAfterExport = this.onAfterExport;
     if (changed('swipeActions')) el.swipeActions = this.swipeActions;
