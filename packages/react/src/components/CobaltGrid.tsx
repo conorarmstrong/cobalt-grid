@@ -2701,11 +2701,11 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
 
   // The pointer handling of the body is in the input part, which loads when the grid mounts. A press before it has arrived is replayed once it has.
   const mouseContext = (): MouseContext<T> => ({ assistCtx, cellEditing, cellFromEvent, clickEdits, dragMode, enableCellTextSelection, enableContextMenu, enableFillHandle, endDrag, engine, fillSource, focusGrid, hasCellTextSelection, isFormField, onRowClicked, onRowDoubleClicked, props, rangeHandle, rowCtx, rowNumbersApi, rowSelect, runFill, selectCell, selectRowOnClick, setPopover, startEditing, stateRef, whenFillLoaded });
-  /** Runs a handler of the input part now, or once the part has loaded unless the grid has gone. Says so if it cannot load. */
-  const whenInputLoaded = (e: React.MouseEvent, run: (part: NonNullable<ReturnType<typeof inputPart.get>>, e: React.MouseEvent) => void) => {
+  /** Runs a handler of the input part now, or once the part has loaded unless the grid has gone. Says so if it cannot load. `claimed` is whether the app took the event already. */
+  const whenInputLoaded = <E extends React.SyntheticEvent>(e: E, run: (part: NonNullable<ReturnType<typeof inputPart.get>>, e: E) => void, claimed?: boolean) => {
     const part = inputPart.get();
     if (part) return run(part, e);
-    const replayed = Object.create(e, { currentTarget: { value: e.currentTarget } }) as React.MouseEvent;
+    const replayed = Object.create(e, { currentTarget: { value: e.currentTarget }, appClaimed: { value: claimed } }) as E;
     inputPart.load().then(
       (loaded) => { if (fillAlive.current) run(loaded, replayed); },
       () => { if (fillAlive.current) showNotice(t('loadFailed')); }
@@ -2806,23 +2806,20 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
   const keyContextRef = useRef(keyContext);
   keyContextRef.current = keyContext;
   const onKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
-    const part = inputPart.get();
-    if (part) return part.handleKeyDown(keyContext(), e);
-    const inField = e.target !== e.currentTarget && isFormField(e.target);
-    // The browser sends its own copy, cut or paste event for these. Queued, the key would act a second time after it.
-    if ((e.metaKey || e.ctrlKey) && !e.shiftKey && !e.altKey && /^[cxv]$/i.test(e.key)) {
-      if (!inField && !stateRef.current.editingCell && !(/^c$/i.test(e.key) && hasCellTextSelection())) clipboardKeys.arm(e.key.toLowerCase() as 'c' | 'x' | 'v');
-      return;
-    }
-    // Whether the app claimed the key in onCellKeyDown, before the grid blocks the scroll itself
+    // Whether the app took the key in onCellKeyDown, before the grid blocks its scroll below
     const claimed = e.nativeEvent.defaultPrevented;
-    // The keys that move the cell would scroll the page while the part loads, and the replayed key is too late to stop that
-    if (!inField && /^(Arrow|Page|Home$|End$)/.test(e.key)) e.preventDefault();
-    const key = Object.create(e, { currentTarget: { value: e.currentTarget }, appClaimed: { value: claimed } }) as React.KeyboardEvent<HTMLDivElement>;
-    inputPart.load().then(
-      (loaded) => { if (fillAlive.current) loaded.handleKeyDown(keyContextRef.current(), key); },
-      () => { if (fillAlive.current) showNotice(t('loadFailed')); }
-    );
+    if (!inputPart.get()) {
+      const inField = isFormField(e.target);
+      // The browser sends its own copy, cut or paste event for these. Queued, the key would act a second time after it.
+      const chord = e.key.toLowerCase() as 'c' | 'x' | 'v';
+      if ((e.metaKey || e.ctrlKey) && !e.shiftKey && !e.altKey && 'cxv'.includes(chord)) {
+        if (!inField && !(chord === 'c' && hasCellTextSelection())) clipboardKeys.arm(chord);
+        return;
+      }
+      // The keys that move the cell would scroll the page while the part loads, and the replayed key is too late to stop that
+      if (!inField && /^(Arrow|Page|Home$|End$)/.test(e.key)) e.preventDefault();
+    }
+    whenInputLoaded(e, (part, key) => part.handleKeyDown(keyContextRef.current(), key), claimed);
   };
 
   const onCopy = (e: React.ClipboardEvent, cut = false) => {
