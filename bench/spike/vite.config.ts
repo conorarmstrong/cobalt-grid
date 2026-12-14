@@ -38,6 +38,7 @@ export default defineConfig({
       '@cobalt-grid/dom/row-extras': pkg('dom/src/row-extras/index.ts'),
       '@cobalt-grid/dom/column-drag-actions': pkg('dom/src/gestures/column-drag-actions.ts'),
       '@cobalt-grid/dom/selection-marks': pkg('dom/src/features/selection-marks.ts'),
+      '@cobalt-grid/dom/selection-tools': pkg('dom/src/selection-tools.ts'),
       '@cobalt-grid/dom/internal': pkg('dom/src/internal.ts'),
       '@cobalt-grid/dom/header-css': pkg('dom/src/header-css.ts'),
       '@cobalt-grid/dom/header': pkg('dom/src/header.ts'),
