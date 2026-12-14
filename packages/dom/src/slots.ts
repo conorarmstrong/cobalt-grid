@@ -1,5 +1,5 @@
 import type { ColumnDef } from '@cobalt-grid/core';
-import type { HeaderCell } from './model/header-model.js';
+import type { FilterCellModel, HeaderCell, HeaderCellModel } from './model/header-model.js';
 
 /**
  * Content a framework draws for the header. `wants` asks about one kind while the model is built:
@@ -33,6 +33,20 @@ export interface HeaderRowSlot<T = Record<string, unknown>> {
 }
 
 /**
+ * A host that draws DOM, not framework nodes. It does not own a cell: the renderer draws every cell, and this adds to it. A host
+ * with a `decorate` takes no portal targets, so `attach`, `update` and `detach` are never called.
+ */
+export interface HeaderDecorator<T = Record<string, unknown>> {
+  /**
+   * Nodes for a column name cell: an icon before the title, the title's content, and tool buttons after it. A node is placed where it
+   * is and kept, so return the same node while it has not changed. Null leaves the cell as the renderer drew it.
+   */
+  name(m: HeaderCellModel<T>, el: HTMLElement): { icon?: Node | null; label?: Node | null; buttons?: readonly Node[] } | null;
+  /** What a floating filter cell holds. `drawn` is the box the renderer made. Null keeps it. */
+  filter(m: FilterCellModel<T>, el: HTMLElement, drawn: readonly Node[]): readonly Node[] | null;
+}
+
+/**
  * Hands framework-owned content to a view. React draws portals into the hosts, and the element has no need of one.
  */
 export interface HeaderSlotHost<T = Record<string, unknown>> {
@@ -47,4 +61,6 @@ export interface HeaderSlotHost<T = Record<string, unknown>> {
   detach(slot: HeaderRowSlot<T>): void;
   /** The view finished drawing */
   flush(): void;
+  /** Draws content as DOM into the cells the renderer draws, in place of owning cells. See `HeaderDecorator`. */
+  decorate?: HeaderDecorator<T>;
 }

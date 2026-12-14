@@ -29,6 +29,8 @@
       "@cobalt-grid/dom/header-css": ["../../packages/dom/src/header-css.ts"],
       "@cobalt-grid/dom/header": ["../../packages/dom/src/header.ts"],
       "@cobalt-grid/dom/select-summary": ["../../packages/dom/src/select-summary.ts"],
+      "@cobalt-grid/dom/pinned-areas": ["../../packages/dom/src/pinned-areas.ts"],
+      "@cobalt-grid/dom/find-controller": ["../../packages/dom/src/find-controller.ts"],
       "@cobalt-grid/dom/editors/boolean": ["../../packages/dom/src/editors/boolean.ts"],
       "@cobalt-grid/dom/editors": ["../../packages/dom/src/editors/index.ts"],
       "@cobalt-grid/dom/layout": ["../../packages/dom/src/layout.ts"],
