@@ -53,6 +53,8 @@ describe('@cobalt-grid/lit', () => {
     expect((await grid.exportJSONL()).trim().split('\n')).toHaveLength(rows.length);
     await grid.importFile(new File(['Name\nSprockets'], 'in.csv'));
     expect(onImport.mock.results[0].value).toBe(1);
+  });
+
   it('types the swipe action and refresh events and the element properties', async () => {
     await defineCobaltGrid();
     const grid = document.createElement('cobalt-grid');
