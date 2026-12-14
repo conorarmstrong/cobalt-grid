@@ -57,6 +57,10 @@
       "types": "./dist/internal/pivot-panel.d.ts",
       "import": "./dist/internal/pivot-panel.js"
     },
+    "./internal/side-bar": {
+      "types": "./dist/internal/side-bar.d.ts",
+      "import": "./dist/internal/side-bar.js"
+    },
     "./internal/lazy": {
       "types": "./dist/internal/lazy.d.ts",
       "import": "./dist/internal/lazy.js"

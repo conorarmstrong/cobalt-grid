@@ -1,24 +1,14 @@
 import React, { useMemo, useRef, useState } from 'react';
 import type { AggregationFnName, ColumnKey } from '@cobalt-grid/core';
 import { canGroupColumn, canHideColumn } from '@cobalt-grid/core/internal';
+import { SIDE_BAR_AGGS, columnAreas, moveColumnStep } from '@cobalt-grid/core/internal/side-bar';
 import { COLUMN_DRAG_MIME } from './Header.js';
 import { Icon } from './icons.js';
 import type { LocaleKey } from './locale.js';
 import { SearchBox, ShowHideAll, useColumnSearch } from './columnPanelParts.js';
 import type { SideBarPanelParams } from './panelTypes.js';
 
-const AGG_NAMES: Array<[AggregationFnName, LocaleKey]> = [
-  ['sum', 'sum'],
-  ['avg', 'avg'],
-  ['min', 'min'],
-  ['max', 'max'],
-  ['count', 'count'],
-  ['first', 'panelAggFirst'],
-  ['last', 'panelAggLast'],
-  ['distinctCount', 'panelAggDistinctCount'],
-];
-
-const NUMERIC = new Set(['number', 'currency', 'percent', 'bigint']);
+const AGG_NAMES = SIDE_BAR_AGGS as Array<[AggregationFnName, LocaleKey]>;
 
 interface AreaProps {
   title: string;
@@ -87,34 +77,9 @@ export function ColumnsToolPanel<T>({ engine, state, t }: SideBarPanelParams<T>)
 
   const keys = shown.map((c) => c.key);
 
-  const groupKeys = pivotOn ? state.pivot.rowGroupColumns : state.grouping.columns;
-  const setGroupKeys = (next: ColumnKey[]) =>
-    pivotOn ? engine.setPivot({ rowGroupColumns: next }) : engine.setGrouping({ columns: next });
-  const addGroup = (key: ColumnKey) => {
-    const col = state.columns.find((c) => c.key === key);
-    if (col && canGroupColumn(col) && !groupKeys.includes(key)) setGroupKeys([...groupKeys, key]);
-  };
-  const labelKeys = state.pivot.pivotColumns;
-  const addLabel = (key: ColumnKey) => {
-    if (titles.has(key) && !labelKeys.includes(key)) engine.setPivot({ pivotColumns: [...labelKeys, key] });
-  };
-  const values = state.pivot.valueColumns;
-  const addValue = (key: ColumnKey) => {
-    const col = state.columns.find((c) => c.key === key);
-    if (!col || values.some((v) => v.colKey === key)) return;
-    const aggFunc: AggregationFnName = NUMERIC.has(col.dataType ?? '') ? 'sum' : 'count';
-    engine.setPivot({ valueColumns: [...values, { colKey: key, aggFunc }] });
-  };
+  const { groupKeys, labelKeys, values, addGroup, removeGroup, addLabel, removeLabel, addValue, removeValue } = columnAreas(engine, state);
   const toggle = (on: boolean, add: (k: ColumnKey) => void, remove: (k: ColumnKey) => void, key: ColumnKey) => (on ? remove(key) : add(key));
-  const removeGroup = (key: ColumnKey) => setGroupKeys(groupKeys.filter((k) => k !== key));
-  const removeLabel = (key: ColumnKey) => engine.setPivot({ pivotColumns: labelKeys.filter((k) => k !== key) });
-  const removeValue = (key: ColumnKey) => engine.setPivot({ valueColumns: values.filter((v) => v.colKey !== key) });
-
-  const move = (key: ColumnKey, step: -1 | 1) => {
-    const at = keys.indexOf(key);
-    const neighbour = keys[at + step];
-    if (neighbour && engine.canMoveColumn(key, neighbour, step < 0 ? 'before' : 'after')) engine.moveColumn(key, neighbour, step < 0 ? 'before' : 'after');
-  };
+  const move = (key: ColumnKey, step: -1 | 1) => moveColumnStep(engine, keys, key, step);
 
   return (
     <div className="cg-columns-tool">

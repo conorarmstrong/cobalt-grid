@@ -1,6 +1,4 @@
 import type { ColumnDef, ColumnFilter, FilterOperator } from '@cobalt-grid/core';
-import { filterConditions } from '@cobalt-grid/core/internal';
-import { filterToText } from '@cobalt-grid/core/internal/lazy';
 import type { LocaleKey, Translate } from './locale.js';
 
 /** One entry of the condition list in the filter menu. */
@@ -103,15 +101,4 @@ export function withMultiPart(filters: ColumnFilter[], colKey: string, part: 'se
   return next ? [...keep, next] : keep;
 }
 
-/** One line that says what a column's filter does. */
-export function filterSummary<T>(filters: ColumnFilter[], col: ColumnDef<T>): string {
-  return filters
-    .map((f) => {
-      if (f.operator === 'in' || f.operator === 'notIn') {
-        const n = Array.isArray(f.value) ? f.value.length : 1;
-        return `${f.operator === 'in' ? '' : '≠ '}${n}`;
-      }
-      return (filterConditions(f) ?? [f]).map((c) => filterToText({ ...c, colKey: f.colKey }, col) || String(c.operator)).join(f.extraLogic === 'OR' ? ' | ' : ' & ');
-    })
-    .join(' & ');
-}
+export { filterSummary } from '@cobalt-grid/core/internal/side-bar';
