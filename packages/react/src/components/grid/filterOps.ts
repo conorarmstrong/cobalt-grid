@@ -1,5 +1,6 @@
 import type { ColumnDef, ColumnFilter, FilterOperator } from '@cobalt-grid/core';
-import { filterConditions, filterToText } from '@cobalt-grid/core/internal';
+import { filterConditions } from '@cobalt-grid/core/internal';
+import { filterToText } from '@cobalt-grid/core/internal/lazy';
 import type { LocaleKey, Translate } from './locale.js';
 
 /** One entry of the condition list in the filter menu. */

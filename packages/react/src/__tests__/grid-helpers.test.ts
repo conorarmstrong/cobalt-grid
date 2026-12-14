@@ -11,7 +11,7 @@ import {
   resolveFilterType,
   type ColumnLayout,
 } from '../components/grid/layout.js';
-import { parseFloatingFilter } from '@cobalt-grid/core/internal';
+import { parseFloatingFilter } from '@cobalt-grid/core/internal/lazy';
 
 type Rec = Record<string, unknown>;
 const col = (key: string, extra: Partial<ColumnDef<Rec>> = {}): ColumnDef<Rec> => ({ key, title: key, ...extra });
