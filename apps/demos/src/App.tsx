@@ -139,6 +139,12 @@ const SECTIONS: DemoSection[] = [
         component: load(() => import('./demos/TreeMasterDetailDemo'), 'TreeMasterDetailDemo'),
       },
       {
+        id: 'mail',
+        label: 'Mail',
+        blurb: 'Folder tree, grouped list, reading pane',
+        component: load(() => import('./demos/MailDemo'), 'MailDemo'),
+      },
+      {
         id: 'multiview',
         label: 'Kanban, Gantt, calendar',
         blurb: 'One dataset, four synced views',
