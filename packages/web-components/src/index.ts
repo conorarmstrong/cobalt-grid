@@ -643,7 +643,7 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
   }
 
   /**
-   * The row options: `frozenRows`, `stickyGroupRows`, `rowCaption`, `onLoadMore`, `draftRow`, `indexBar`, `enableRowDrag`,
+   * The row options: `frozenRows`, `stickyGroupRows`, `rowCaption`, `onLoadMore`, `draftRow`, `enableRowDrag`,
    * `renderGroupRow` and the rest of the row features. They have the names of the React grid's props. Their code loads on first use.
    */
   public set rowOptions(options: RowOptions<T> | undefined) {

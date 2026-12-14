@@ -33,12 +33,6 @@ export const treeFeature = <T>(): RenderFeature<T> => ({
         m.wrap = { node: { tag: 'span', cls: 'cg-tree-cell', style: { '--cg-d': depth, 'padding-inline-start': px(depth * 18 + 22) } }, contentAt: [] };
         return `tree|${depth}|leaf`;
       },
-      afterPaint() {
-        // The rules of the guide lines hang off this class, which the React grid also puts on its root
-        const host = ctx.view.dom.viewport;
-        const on = ctx.engine.getState().treeData.guideLines === true;
-        if (host.classList.contains('cg-tree-guided') !== on) host.classList.toggle('cg-tree-guided', on);
-      },
       rowModel(m, row, ri) {
         if (m.kind === 'pinnedTop' || m.kind === 'pinnedBottom' || row.total !== undefined || row.kind === 'group' || !row.hasChildren || !ctx.wantsRow('expandIcon')) return '';
         m.icon = { params: { row, rowIndex: ri, kind: 'tree', expanded: row.isExpanded ?? true }, into: [0, 0], cell: 0 };

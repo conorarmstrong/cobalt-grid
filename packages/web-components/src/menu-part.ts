@@ -17,4 +17,9 @@ export const MENU_CSS = `
 .fp .list{display:flex;flex-direction:column;max-height:200px;overflow:auto}
 .fp label.ck{display:flex;gap:6px;align-items:center;padding:2px 0}
 .fp .note{color:var(--cg-text-muted);font-size:11px}
+.fp .vtree{list-style:none;margin:0;padding:0}
+.fp .vrow{display:flex;align-items:center;gap:2px;padding-block:1px}
+.fp .vtoggle{width:16px;background:none;border:0;padding:0;color:inherit;cursor:pointer}
+.fp .vtoggle:disabled{visibility:hidden}
+.fp [role=treeitem]:focus-visible>.vrow{outline:2px solid var(--cg-accent);outline-offset:-2px}
 `;

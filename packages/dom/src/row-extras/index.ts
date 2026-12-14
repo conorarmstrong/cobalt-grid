@@ -12,3 +12,4 @@ export {
   type RowsMovedParams,
   type RowsReceivedParams,
 } from './row-drag.js';
+export { buildValueTree, datePath, searchValueTree, treeCheck, type TreeCheck, type ValueTreeNode } from './value-tree.js';

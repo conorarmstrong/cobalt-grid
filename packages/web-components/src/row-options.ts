@@ -1,7 +1,38 @@
-import type { ColumnDef, GridRow } from '@cobalt-grid/core';
+import type { ColumnDef, ColumnFilter, CompoundFilter, GridRow } from '@cobalt-grid/core';
 import type { GridView } from '@cobalt-grid/dom/internal';
 import type { RowDragOptions } from '@cobalt-grid/dom/row-extras';
 import type { GridContext } from './context.js';
+
+/** The filters of a grid under a name the user chose */
+export interface SavedFilter {
+  name: string;
+  /** The column filters */
+  filters: ColumnFilter[];
+  /** The compound filter, or null for none */
+  compoundFilter: CompoundFilter | null;
+  /** The quick search text */
+  quickSearch: string;
+}
+
+/** Where the saved filters live. With none of these they are kept in memory for as long as the grid is on the page. */
+export interface SavedFiltersConfig {
+  /** A storage key. The list is read from it when the bar is first drawn, and written to it on every change. */
+  storageKey?: string;
+  /** Where `storageKey` is kept. Default `window.localStorage`. */
+  storage?: { getItem(key: string): string | null; setItem(key: string, value: string): void };
+  /** Called with the new list after a save or delete */
+  onChange?: (list: SavedFilter[]) => void;
+}
+
+/** The options of the filter bar above the grid */
+export interface FilterBarOptions {
+  /** Pills for the filters, the groups and the columns. `true` shows all three, or give the sections. */
+  filterPills?: boolean | Array<'filters' | 'groups' | 'columns'>;
+  /** A box for the compound filter typed as one line, such as `[Price] > 100 AND [Region] = "EMEA"` */
+  filterExpression?: boolean;
+  /** Names the current filters, and lists, applies and deletes them */
+  savedFilters?: boolean | SavedFiltersConfig;
+}
 
 /** What a function that draws into an element may return: text or a node to place there, or a function that cleans up. */
 export type DrawResult = string | Node | null | void | (() => void);
@@ -61,7 +92,11 @@ export interface DetailGridConfig {
  * The row options of the element. They are the props of the React grid with the same names. Functions that draw take the element to
  * draw into. Setting any of them loads the code for the row features once.
  */
-export interface RowOptions<T = Record<string, unknown>> extends RowDragOptions<T> {
+export interface RowOptions<T = Record<string, unknown>> extends RowDragOptions<T>, FilterBarOptions {
+  /** When the group panel shows. It takes the place of the `group-panel` attribute when set. Default as the attribute. */
+  groupPanelShow?: 'always' | 'onlyWhenGrouping' | 'never';
+  /** Above or below the grid. Default `'top'`. */
+  groupPanelPosition?: 'top' | 'bottom';
   /** Keeps the first rows of the grid in view while the rest scroll under them */
   frozenRows?: number;
   /** Keeps the group rows you are inside at the top of a grouped grid */

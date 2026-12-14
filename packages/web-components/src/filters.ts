@@ -1,4 +1,4 @@
-import { formatCellValue, type ColumnDef, type ColumnFilter, type FilterOperator, type GridRow } from '@cobalt-grid/core';
+import { formatCellValue, type ColumnDef, type ColumnFilter, type FilterOperator, type GridEngine, type GridRow } from '@cobalt-grid/core';
 import type { GridContext } from './context.js';
 import { el } from './dom.js';
 import { resolveFilterType } from './column-rules.js';
@@ -6,6 +6,19 @@ import { filterValueKey, percentBoxText, percentFilterValue, type FilterOperator
 
 const MAX_SET_VALUES = 400;
 const STUB_ROW = { id: '', data: {} } as unknown as GridRow<never>;
+
+/** The values of a list that a row passing the other filters still holds, and those the column's own filter names. */
+function followFilters<T extends Record<string, unknown>>(engine: GridEngine<T>, column: ColumnDef<T>, values: unknown[], own: ColumnFilter | undefined): unknown[] {
+  const facets = engine.getFilterFacets(column.key);
+  const named = new Set<unknown>();
+  if (own && (own.operator === 'in' || own.operator === 'notIn')) for (const v of Array.isArray(own.value) ? own.value : [own.value]) named.add(filterValueKey(v, column));
+  const customBlank = column.isBlank ?? column.filterParams?.isBlank ?? engine.getState().filterOptions?.isBlank;
+  return values.filter((v) => {
+    const blank = customBlank ? customBlank(v) : v === null || v === undefined || v === '';
+    const key = blank ? null : filterValueKey(v, column);
+    return (facets.counts.get(key) ?? 0) > 0 || named.has(key);
+  });
+}
 
 /** Values a set filter reads from the data. */
 const DISTINCT_LIMIT = 5000;
@@ -38,9 +51,12 @@ export function buildFilterPanel<T extends Record<string, unknown>>(ctx: GridCon
   const current = () => engine.getState().filters.find((f) => f.colKey === column.key);
   const existing = current();
   const serverSide = engine.getState().serverSide.enabled;
-  const distinct: unknown[] = serverSide
+  const params = column.filterParams;
+  const everyValue: unknown[] = serverSide
     ? column.options?.map((o) => o.value) ?? []
     : engine.getDistinctValues(column.key, DISTINCT_LIMIT);
+  // With `valuesFollowFilters`, only values that a row passing the other filters still holds are listed. The ones the column's own filter names stay, so they can be changed.
+  const distinct: unknown[] = params?.valuesFollowFilters === true && !serverSide ? followFilters(engine, column, everyValue, existing) : everyValue;
   const canUseValues = distinct.length > 0 && column.dataType !== 'sparkline';
   const existingIsSet = existing?.operator === 'in' || existing?.operator === 'notIn';
   let mode: 'values' | 'condition' =
@@ -144,11 +160,46 @@ export function buildFilterPanel<T extends Record<string, unknown>>(ctx: GridCon
     };
     const matching = () => {
       const needle = search.trim().toLowerCase();
-      return needle ? distinct.filter((v) => valueLabel(ctx, column, v).toLowerCase().includes(needle)) : distinct;
+      return needle && !(params?.valueTree && type === 'date') ? distinct.filter((v) => valueLabel(ctx, column, v).toLowerCase().includes(needle)) : distinct;
     };
 
+    const treeSpec = params?.valueTree;
+    const treeOpen = new Set<string>();
+    const treeOn = Boolean(treeSpec) && (typeof treeSpec === 'function' || type === 'date');
     const refresh = () => {
       const sel = selectedSet();
+      if (treeOn) {
+        // The tree draws as the list does, and is its own module so the list does not carry it
+        const m = matching();
+        allBox.checked = m.every((v) => (sel ? sel.has(v) : true));
+        allBox.indeterminate = !allBox.checked && !m.every((v) => !(sel ? sel.has(v) : true));
+        allText.textContent = `${t('selectAll')} (${ctx.num(m.length)})`;
+        void import('./value-tree.js').then((tree) => {
+          list.replaceChildren(
+            tree.drawValueTree({
+              values: distinct,
+              search: search.trim().toLowerCase(),
+              spec: treeSpec as boolean | ((value: unknown) => string[] | null),
+              locale: column.locale,
+              open: treeOpen,
+              label: (v) => valueLabel(ctx, column, v),
+              isChecked: (v) => (selectedSet() ? selectedSet()!.has(v) : true),
+              onToggle: (values, on) => {
+                const next = new Set(selectedSet() ?? distinct);
+                for (const v of values) {
+                  if (on) next.add(v);
+                  else next.delete(v);
+                }
+                apply(next);
+                refresh();
+              },
+              t: ctx.t,
+            })
+          );
+        });
+        note.textContent = '';
+        return;
+      }
       const checked = (v: unknown) => (sel ? sel.has(v) : true);
       const m = matching();
       const shown = m.length > MAX_SET_VALUES ? m.slice(0, MAX_SET_VALUES) : m;

@@ -20,7 +20,7 @@ import { createSlotExtra, type SlotExtra } from './slot-extra.js';
 export { ROW_EXTRAS_CSS };
 
 /** The parts of the element this module uses */
-type ElementLike = HTMLElement & { rowOptions: unknown; renderDetailRow: unknown; scrollToRow(rowIndex: number): void; scrollToCell(rowIndex: number, colIndex: number): void };
+type ElementLike = HTMLElement & { openColumnMenu(colKey: string): void; rowOptions: unknown; renderDetailRow: unknown; scrollToRow(rowIndex: number): void; scrollToCell(rowIndex: number, colIndex: number): void };
 let nextId = 0;
 
 const plain = (row: GridRow<never> | undefined): boolean => !!row && row.kind !== 'group' && row.kind !== 'detail' && !row.total;
@@ -101,6 +101,8 @@ export class RowExtras<T extends Record<string, unknown>> {
   #gesture = false;
   #keys: (() => void) | null = null;
   #flipOn = false;
+  #bar: InstanceType<typeof import('./filter-bar.js').FilterBar<T>> | null = null;
+  #barAsked = false;
 
   constructor(host: RowExtrasHost<T>, element: ElementLike) {
     this.#host = host;
@@ -228,6 +230,8 @@ export class RowExtras<T extends Record<string, unknown>> {
     this.#motion(state, layout, o);
     this.#dnd(o);
     this.#rowDrag(o, view);
+    this.#filterBar(state, o);
+    this.#groupPanel(state, o);
   }
 
   /** Draws again with the options the view reads: a drag moved a mark */
@@ -330,6 +334,59 @@ export class RowExtras<T extends Record<string, unknown>> {
     this.#panel?.done?.();
     this.#panel?.box.remove();
     this.#panel = null;
+  }
+
+  /** The bar of filter tools above the grid. Its code is fetched the first time a grid wants one. */
+  #filterBar(state: GridState<T>, o: RowOptions<T>): void {
+    const want = Boolean(o.filterPills || o.filterExpression || o.savedFilters);
+    if (!want) {
+      this.#bar?.el.remove();
+      return;
+    }
+    if (!this.#bar) {
+      if (this.#barAsked) return;
+      this.#barAsked = true;
+      void import('./filter-bar.js').then((m) => {
+        this.#host.addCss(m.FILTER_BAR_CSS);
+        this.#bar = new m.FilterBar<T>(
+          this.#host.ctx,
+          () => this.#o,
+          (key) => this.#element.openColumnMenu(key),
+          (text) => this.#announce(text)
+        );
+        this.#repaint();
+      });
+      return;
+    }
+    const grid = this.#grid();
+    if (grid) {
+      // The group panel sits against the grid when it is above it, and the bar goes before both
+      const panel = grid.previousElementSibling?.classList.contains('gpanel') ? grid.previousElementSibling : grid;
+      if (this.#bar.el.nextElementSibling !== panel) panel.before(this.#bar.el);
+    }
+    this.#bar.update(state);
+  }
+
+  /** The box that holds the grid, which the group panel and the filter bar sit beside */
+  #grid(): HTMLElement | null | undefined {
+    return this.#root().querySelector('.grid')?.parentElement;
+  }
+
+  /** `groupPanelShow` and `groupPanelPosition`, which act on the group panel the element already has */
+  #groupPanel(state: GridState<T>, o: RowOptions<T>): void {
+    const show = o.groupPanelShow;
+    const element = this.#element;
+    if (show) {
+      const on = show === 'always' || (show === 'onlyWhenGrouping' && state.grouping.columns.length > 0);
+      // The attribute is what the element reads to show the panel and to offer grouping in its menus
+      if (on !== element.hasAttribute('group-panel')) element.toggleAttribute('group-panel', on);
+    }
+    const panel = element.shadowRoot?.querySelector('.gpanel');
+    const grid = this.#grid();
+    if (!panel || !grid) return;
+    if (o.groupPanelPosition === 'bottom') {
+      if (panel.previousElementSibling !== grid) grid.after(panel);
+    } else if (panel.nextElementSibling !== grid && !panel.nextElementSibling?.classList.contains('fbar')) grid.before(panel);
   }
 
   /** The slide of rows and columns that moved */
@@ -537,6 +594,9 @@ export class RowExtras<T extends Record<string, unknown>> {
     this.#unsub?.();
     this.#unsub = null;
     this.#viewSeen = null;
+    this.#bar?.destroy();
+    this.#bar = null;
+    this.#barAsked = false;
     this.#dropPanel();
     this.slots.releaseAll();
     this.#keys?.();

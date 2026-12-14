@@ -17,6 +17,8 @@ export interface MenuActions {
  */
 export class MenuController<T extends Record<string, unknown>> {
   #pop: HTMLElement | null = null;
+  /** The column whose filter box is open */
+  #filterOpen: string | null = null;
   #teardown: (() => void) | null = null;
 
   #ctx: GridContext<T>;
@@ -92,6 +94,11 @@ export class MenuController<T extends Record<string, unknown>> {
     }
     this.show(body, `${t('columnMenu')}: ${col.title}`, anchor);
     this.#ctx.emit('cobalt-menu-open', { menu: 'column', colKey: col.key });
+    // The filter box is part of this menu, so it opens and closes with it
+    if (body.querySelector('.fp')) {
+      this.#filterOpen = col.key;
+      this.#ctx.emit('cobalt-filter-opened', { colKey: col.key });
+    }
   }
 
   public openColumnsPanel(anchor: { x: number; y: number }): void {
@@ -127,6 +134,8 @@ export class MenuController<T extends Record<string, unknown>> {
     this.#pop.remove();
     this.#pop = null;
     this.#ctx.emit('cobalt-menu-close', {});
+    if (this.#filterOpen !== null) this.#ctx.emit('cobalt-filter-closed', { colKey: this.#filterOpen });
+    this.#filterOpen = null;
     if (restoreFocus) this.#ctx.focusGrid();
   }
 

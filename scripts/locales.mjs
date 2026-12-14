@@ -33,7 +33,8 @@ export const ELEMENT_LATE = [
   'clipboardFailed', 'noticeDismiss', 'pasteNotice', 'undoDropped', 'ratingLabel', 'sparklineLabel',
   'groupPanelHint', 'groupBy', 'ungroup', 'announceColumnMoved', 'announceColumnResized', 'announceGroupCollapsed',
   'announceGroupExpanded',
-  'cutRows', 'pasteRowsAbove', 'pasteRowsBelow', 'moveRowUp', 'moveRowDown', 'loadMore', 'loadingMore', 'draftRowAdd', 'draftRowPlaceholder', 'draftRowUnreadable', 'indexBar', 'indexBarOther', 'addColumn', 'announceRowMoved', 'announceRowsMoved', 'announceRowsNotMoved'
+  'cutRows', 'pasteRowsAbove', 'pasteRowsBelow', 'moveRowUp', 'moveRowDown', 'loadMore', 'loadingMore', 'draftRowAdd', 'draftRowPlaceholder', 'draftRowUnreadable', 'indexBar', 'indexBarOther', 'addColumn', 'announceRowMoved', 'announceRowsMoved', 'announceRowsNotMoved',
+  'pillBarLabel', 'pillsFilters', 'pillsGroups', 'pillsColumns', 'pillEdit', 'pillRemove', 'pillHide', 'pillMoveHint', 'pillMoved', 'pillSearch', 'pillExpression', 'groupsAddColumn', 'filtersPanelNone', 'expressionLabel', 'expressionPlaceholder', 'expressionUnsupported', 'savedFilters', 'savedFilterName', 'savedFilterSave', 'savedFilterNone', 'savedFilterApply', 'savedFilterDelete'
 ];
 
 const q = (s) => `'${s.replace(/\\/g, '\\\\').replace(/'/g, "\\'").replace(/\n/g, '\\n')}'`;
