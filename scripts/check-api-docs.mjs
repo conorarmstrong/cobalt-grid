@@ -61,15 +61,17 @@ function entryPoints(name) {
   const pkgDir = path.join(root, 'packages', name);
   const pkg = JSON.parse(readFileSync(path.join(pkgDir, 'package.json'), 'utf8'));
   const entries = new Set([path.join(pkgDir, 'src/index.ts')]);
+  // Shared types the public API is made of, so their members count as known when the docs name them
+  const shared = new Set();
   for (const [subpath, value] of Object.entries(pkg.exports ?? {})) {
     // Shared between the packages, and not public
-    if (subpath === './internal' || subpath.startsWith('./internal/')) continue;
+    const internal = subpath === './internal' || subpath.startsWith('./internal/');
     const target = typeof value === 'string' ? value : value?.import;
     if (typeof target !== 'string' || !/^\.\/dist\/.+\.js$/.test(target)) continue;
     const file = path.join(pkgDir, target.replace('./dist/', './src/').replace(/\.js$/, '.ts'));
-    if (existsSync(file)) entries.add(file);
+    if (existsSync(file)) (internal ? shared : entries).add(file);
   }
-  return { pkgDir, entries: [...entries] };
+  return { pkgDir, entries: [...entries], shared: [...shared] };
 }
 
 function lineOf(node) {
@@ -118,8 +120,8 @@ function collectMembers(sf) {
 }
 
 for (const name of PACKAGES) {
-  const { pkgDir, entries } = entryPoints(name);
-  const program = ts.createProgram(entries, parseConfig(pkgDir));
+  const { pkgDir, entries, shared } = entryPoints(name);
+  const program = ts.createProgram([...entries, ...shared], parseConfig(pkgDir));
   const checker = program.getTypeChecker();
   const exported = new Map(); // name -> { symbol, where }
   for (const entry of entries) {
