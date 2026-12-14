@@ -1,0 +1,146 @@
+/* eslint-disable @typescript-eslint/no-explicit-any -- the element is driven through properties its type does not carry in these tests */
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { CobaltGridElement, defineCobaltGridElement } from '../index';
+
+defineCobaltGridElement();
+
+type Row = Record<string, unknown>;
+type El = CobaltGridElement<Row> & Record<string, any>;
+
+const ROWS = Array.from({ length: 12 }, (_, i) => ({ id: i + 1, name: `n${i + 1}`, team: i % 2 ? 'a' : 'b', qty: i * 3 }));
+const COLUMNS = [
+  { key: 'name', title: 'Name', width: 120 },
+  { key: 'team', title: 'Team', width: 90 },
+  { key: 'qty', title: 'Qty', width: 90, dataType: 'number' as const },
+];
+const q = (el: Element, sel: string) => el.shadowRoot!.querySelector(sel) as HTMLElement | null;
+const all = (el: Element, sel: string) => [...el.shadowRoot!.querySelectorAll<HTMLElement>(sel)];
+const flush = (ms = 30) => new Promise<void>((r) => setTimeout(r, ms));
+afterEach(() => document.body.replaceChildren());
+
+async function open(onAsk: (...a: never[]) => unknown, extra: Row = {}): Promise<El> {
+  const el = document.createElement('cobalt-grid') as El;
+  el.setAttribute('editable', '');
+  document.body.appendChild(el);
+  el.columns = COLUMNS;
+  el.rows = ROWS;
+  el.chat = { onAsk, ...extra };
+  await vi.waitFor(() => expect(q(el, '.cg-chat-btn')).not.toBeNull());
+  q(el, '.cg-chat-btn')!.click();
+  await vi.waitFor(() => expect(q(el, '.cg-chat-panel')).not.toBeNull());
+  return el;
+}
+async function ask(el: El, text: string): Promise<void> {
+  const input = q(el, '.cg-chat-input') as HTMLInputElement;
+  input.value = text;
+  input.dispatchEvent(new Event('input'));
+  (q(el, '.cg-chat-form button[type="submit"]') as HTMLButtonElement).click();
+  await vi.waitFor(() => expect(q(el, '.cg-chat-pending')).toBeNull());
+  await flush(10);
+}
+const log = (el: El) => q(el, '.cg-chat-log')!.textContent;
+
+describe('chat', () => {
+  it('loads nothing and draws no button until the property is set', async () => {
+    const el = document.createElement('cobalt-grid') as El;
+    document.body.appendChild(el);
+    el.columns = COLUMNS;
+    el.rows = ROWS;
+    await flush();
+    expect(q(el, '.cg-chat-btn')).toBeNull();
+  });
+
+  it('runs the tool calls the model asks for through the grid\'s tools, loops until it answers, and logs them', async () => {
+    const onAsk = vi
+      .fn()
+      .mockResolvedValueOnce({ toolCalls: [{ name: 'filter', arguments: { filters: [{ colKey: 'team', operator: 'equals', value: 'a' }] } }, { name: 'sort', arguments: { sort: [{ colKey: 'qty', direction: 'desc' }] } }] })
+      .mockResolvedValueOnce({ content: 'Done.' });
+    const el = await open(onAsk);
+    await ask(el, 'show team a by qty');
+    expect(onAsk).toHaveBeenCalledTimes(2);
+    const [first, tools] = onAsk.mock.calls[0]!;
+    expect(first[0].role).toBe('system');
+    expect(first[0].content).toContain('"columns"');
+    expect(first.at(-1)).toEqual({ role: 'user', content: 'show team a by qty' });
+    // The element draws no charts, so the model is not offered that tool
+    expect(tools.map((t: { name: string }) => t.name)).toEqual(['filter', 'sort', 'group', 'select', 'summarise']);
+    expect(onAsk.mock.calls[1]![0].filter((m: { role: string }) => m.role === 'tool')).toHaveLength(2);
+    const s = el.gridEngine.getState();
+    expect(s.filters).toHaveLength(1);
+    expect(s.sortModel).toEqual([{ colKey: 'qty', direction: 'desc' }]);
+    expect(log(el)).toContain('Done.');
+    expect(el.audit.getLog().filter((e: { action: string }) => e.action === 'ai-tool')).toHaveLength(2);
+  });
+
+  it('undoes a step from the list and logs the undo', async () => {
+    const onAsk = vi.fn().mockResolvedValueOnce({ toolCalls: [{ name: 'sort', arguments: { sort: [{ colKey: 'qty', direction: 'asc' }] } }] }).mockResolvedValueOnce({ content: 'ok' });
+    const el = await open(onAsk);
+    await ask(el, 'sort');
+    expect(el.gridEngine.getState().sortModel).toHaveLength(1);
+    all(el, '.cg-chat-msg button').find((b) => b.textContent === 'Undo')!.click();
+    expect(el.gridEngine.getState().sortModel).toEqual([]);
+    expect(el.audit.getLog().at(-1)).toMatchObject({ action: 'undo', actor: 'user' });
+    expect(all(el, '.cg-chat-msg button').some((b) => b.textContent === 'Undo')).toBe(false);
+  });
+
+  it('shows a refusal without changing the grid, and a model failure as an alert', async () => {
+    const onAsk = vi.fn().mockResolvedValueOnce({ toolCalls: [{ name: 'sort', arguments: { sort: [{ colKey: 'ghost', direction: 'asc' }] } }] }).mockRejectedValueOnce(new Error('offline'));
+    const el = await open(onAsk);
+    await ask(el, 'sort ghost');
+    expect(q(el, '.cg-chat-refused')!.textContent).toContain('Refused');
+    expect(el.gridEngine.getState().sortModel).toEqual([]);
+    expect(q(el, '[role="alert"]')!.textContent).toContain('offline');
+  });
+
+  it('stops after maxToolRounds', async () => {
+    const onAsk = vi.fn().mockResolvedValue({ toolCalls: [{ name: 'group', arguments: { columns: [] } }] });
+    const el = await open(onAsk, { maxToolRounds: 2 });
+    await ask(el, 'loop');
+    expect(onAsk).toHaveBeenCalledTimes(2);
+  });
+
+  it('never sends a history that starts on a tool message', async () => {
+    const seen: string[] = [];
+    const calls = Array.from({ length: 8 }, () => ({ name: 'group', arguments: { columns: [] } }));
+    const onAsk = vi.fn(async (messages: Array<{ role: string }>) => {
+      seen.push(messages[1]!.role);
+      return { toolCalls: calls };
+    });
+    const el = await open(onAsk as never, { maxToolRounds: 8 });
+    await ask(el, 'loop');
+    await ask(el, 'again');
+    expect(onAsk).toHaveBeenCalledTimes(16);
+    expect(seen.every((r) => r === 'user')).toBe(true);
+  });
+
+  it('keeps the conversation when the panel is closed and opened again, and when the element is moved', async () => {
+    const onAsk = vi.fn().mockResolvedValue({ content: 'Hello back.' });
+    const el = await open(onAsk);
+    await ask(el, 'hi');
+    expect(log(el)).toContain('Hello back.');
+    q(el, '.cg-chat-btn')!.click();
+    expect(q(el, '.cg-chat-panel')).toBeNull();
+    expect(q(el, '.cg-chat-btn')!.getAttribute('aria-expanded')).toBe('false');
+    q(el, '.cg-chat-btn')!.click();
+    expect(log(el)).toContain('Hello back.');
+    el.remove();
+    document.body.append(el);
+    await vi.waitFor(() => expect(q(el, '.cg-chat-btn')).not.toBeNull());
+    await el.openChat();
+    expect(log(el)).toContain('Hello back.');
+    await ask(el, 'again');
+    expect(onAsk.mock.calls.at(-1)![0].filter((m: { role: string }) => m.role === 'assistant')).toHaveLength(1);
+  });
+
+  it('opens and closes by method and by Escape, and goes with the option', async () => {
+    const el = await open(vi.fn().mockResolvedValue({}));
+    await el.closeChat();
+    expect(q(el, '.cg-chat-panel')).toBeNull();
+    await el.openChat();
+    expect(q(el, '.cg-chat-panel')).not.toBeNull();
+    (q(el, '.cg-chat-input') as HTMLInputElement).dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    expect(q(el, '.cg-chat-panel')).toBeNull();
+    el.chat = undefined;
+    await vi.waitFor(() => expect(q(el, '.cg-chat-btn')!.hidden).toBe(true));
+  });
+});

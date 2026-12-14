@@ -113,6 +113,7 @@ const isOn = (el: Element, name: string, attr: boolean): boolean => (attr ? el.h
 export function createPartHost<T extends Record<string, unknown>>(el: HTMLElement & { gridEngine: GridEngine<T> }, bridge: PartBridge<T>): PartHost<T> {
   const lives = new Map<string, Live<T>>();
   const loading = new Set<string>();
+  const added = new Set<RenderFeature<T>>();
   // Parts that want to start but have no grid to start in yet, or that the element took away and may need again
   const waiting = new Set<string>();
   // Calls of a method that came before its part could install: they run when it has, and are dropped if the element leaves first
@@ -218,7 +219,8 @@ export function createPartHost<T extends Record<string, unknown>>(el: HTMLElemen
         bridge.paint();
       },
       features(...features) {
-        for (const f of features) bridge.feat(f);
+        // A part that installs again after the element came back must not add its features twice
+        for (const f of features) if (!added.has(f)) bridge.feat(f), added.add(f);
       },
       cells() {
         host.cells = true;

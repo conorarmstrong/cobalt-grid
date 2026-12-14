@@ -1,7 +1,7 @@
 import type { CellAddress, CellChangeSource, CellRange, CsvExportOptions, ExportShape, JsonExportOptions, PdfExportOptions, XlsxExportOptions, ColumnFilter, RowId, RowsChangedEvent, SortModelItem } from '@cobalt-grid/core';
-import type { CellRendererParams, CobaltGridElement, ContextMenuParams, GridImportOptions, LocaleText, MenuEntry, PasteResult, WebComponentTheme, SwipeActions, CellNotesChangeDetail, MergeChangeDetail, PinnedAreaChangeDetail, PartAttrs, PartProps, PartMethods, RowOptions } from '@cobalt-grid/web-components';
+import type { CellRendererParams, CobaltGridElement, ContextMenuParams, GridImportOptions, LocaleText, MenuEntry, PasteResult, WebComponentTheme, SwipeActions, CellNotesChangeDetail, MergeChangeDetail, PinnedAreaChangeDetail, PropertyChangeDetail, PartAttrs, PartProps, PartMethods, RowOptions } from '@cobalt-grid/web-components';
 
-export type { CellRendererParams, CobaltGridElement, ContextMenuParams, GridImportOptions, LocaleText, MenuEntry, PasteResult, WebComponentTheme, SwipeActions, CellNotesChangeDetail, MergeChangeDetail, PinnedAreaChangeDetail, PartAttrs, PartProps, PartMethods, RowOptions };
+export type { CellRendererParams, CobaltGridElement, ContextMenuParams, GridImportOptions, LocaleText, MenuEntry, PasteResult, WebComponentTheme, SwipeActions, CellNotesChangeDetail, MergeChangeDetail, PinnedAreaChangeDetail, PropertyChangeDetail, PartAttrs, PartProps, PartMethods, RowOptions };
 
 
 
@@ -216,6 +216,8 @@ export interface CobaltGridHandle<T extends Data = Data> {
   findNext: CobaltGridElement<T>['findNext'];
   findPrevious: CobaltGridElement<T>['findPrevious'];
   closeFind: CobaltGridElement<T>['closeFind'];
+  openChat: CobaltGridElement<T>['openChat'];
+  closeChat: CobaltGridElement<T>['closeChat'];
   loadFromUrl(url: string): Promise<boolean>;
   hydrateFromHtmlTable(table: HTMLTableElement): void;
   undo(): void;
@@ -263,5 +265,6 @@ export interface EventDetails {
   'cobalt-cell-notes-change': CellNotesChangeDetail;
   'cobalt-merge-change': MergeChangeDetail;
   'cobalt-pinned-area-change': PinnedAreaChangeDetail;
+  'cobalt-property-change': PropertyChangeDetail;
   'cobalt-row-resized': RowResizedDetail;
 }

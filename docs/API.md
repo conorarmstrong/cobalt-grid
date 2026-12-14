@@ -285,7 +285,7 @@ Formulas, Excel and PDF export, menus, charts and the searchable drop-down edito
 | `stateMarks` | `boolean` | `false` | Shows selection, errors, warnings, pending changes, live-data flashes, sort and filter state with patterns, lines, arrows and shapes as well as colour, so none depends on colour alone (WCAG 1.4.1). It works with every theme. See [State without colour alone](#state-without-colour-alone). React only. |
 | `enableVoiceInput` | `boolean \| { lang?: string }` | `false` | Adds a microphone to the search box and to the editor of a text cell, for dictation with the browser's speech recognition. The button is disabled, with a reason, in a browser that has none. The grid makes no request itself, but the browser may send the audio to its own speech service, so tell your users. `lang` is a BCP 47 tag, default the page's language. See [Voice, plain-language filters and chat](#voice-plain-language-filters-and-chat). React only. |
 | `naturalLanguageFilter` | `NaturalLanguageFilterHook \| true` | none | Adds a box to the end of the toolbar for filters written in plain words. Your own model turns the words into filters, the grid checks them against the columns, and the built-in English parser answers when the model fails. `true` uses the parser alone. See [Voice, plain-language filters and chat](#voice-plain-language-filters-and-chat). React only. |
-| `chat` | `ChatOptions` | none | Adds a Chat panel to the side bar, in which your own model drives the grid with tools. The side bar opens with just the chat when `sideBar` is not set. See [Voice, plain-language filters and chat](#voice-plain-language-filters-and-chat). React only. |
+| `chat` | `ChatOptions` | none | Adds a Chat panel to the side bar, in which your own model drives the grid with tools. The side bar opens with just the chat when `sideBar` is not set. See [Voice, plain-language filters and chat](#voice-plain-language-filters-and-chat). The element has the property `chat` too, with a panel the toolbar opens: see [Chat in the element](#chat-in-the-element). |
 | `aiSampleRows` | `number` | `5` | How many rows of sample values go to your model in the schema, 0 to 5. Use `0` to send no data values. |
 | `swipeActions` | `SwipeActions<T>` | none | Buttons a row shows when a finger or pen swipes it sideways. `left` shows at the right edge after a swipe to the left, and `right` at the left edge after a swipe to the right. Touch and pen only. See [Swipe actions and pull to refresh](#swipe-actions-and-pull-to-refresh). The element has the same property. |
 | `onRefresh` | `() => void \| Promise<unknown>` | none | Called when a finger pulls the grid down at the top and lets go past a short distance. A busy mark shows until the promise settles. Touch only. See [Swipe actions and pull to refresh](#swipe-actions-and-pull-to-refresh). The element has the same property and a `cobalt-refresh` event. |
@@ -520,7 +520,9 @@ The tools work without React:
 | `GridToolsOptions` | `actorLabel`, `audit` (an `AuditGovernanceManager`), `allow`, `createChart` (a function that draws a `GridChartSpec` and may return a function that removes it, without which the tool is not offered), `maxSelect` and `sampleRows`. |
 | `GridToolName`, `GridChartSpec`, `GridChartType` | Types. |
 
-What a later version could add: streaming replies, a tool for editing cells (cell edits would go through the existing proposal and approval flow), and saved conversations. These are all React only and are listed in [Not in the element](#not-in-the-element).
+What a later version could add: streaming replies, a tool for editing cells (cell edits would go through the existing proposal and approval flow), and saved conversations. The grid does not have them in React or in the element.
+
+The element has the chat too, as the `chat` property. It uses the same conversation code, the same tools and the same safety rules: see [Chat in the element](#chat-in-the-element).
 
 ### Right-to-left layout
 
@@ -595,7 +597,7 @@ interface RemoteCursor {
 | `formulaReferences` | `FormulaReferenceMode` | `'stable'` | Read each render. `'stable'` binds a reference such as `A1` to a row key and a column key when the formula is entered, so it follows its record through sorting, filtering, paging, inserts and column changes. `'positional'` reads `A1` as the first visible row and column each time. See [Formula edits in onCellValueChanged](#formula-edits-in-oncellvaluechanged). |
 | `getRowId` | `(data: T, index: number) => RowId` | `data.id`, else `row-<index>` | Read once at creation. Used by both row models. |
 | `strictRowKeys` | `boolean` | `false` | Read once at creation. Throws `RowKeyError` for a row with no real key and for a repeated key. See [Row keys and row events](#row-keys-and-row-events). |
-| `trackDataMutations` | `boolean` | `false` | Read once at creation. Hands out each row's `data` as a Proxy, so a write to it refreshes the row. See [Changing data in place](#changing-data-in-place). |
+| `trackDataMutations` | `boolean` | `false` | Read once at creation, or change it with `engine.setTrackDataMutations`. Hands out each row's `data` as a Proxy, so a write to it refreshes the row. In the element it is the `track-data-mutations` attribute. See [Changing data in place](#changing-data-in-place). |
 | `defaultColumnWidth` | `number` | `150` | Read once at creation. |
 | `sortCycle` | `Array<SortDirection \| null>` | `['asc', 'desc', null]` | Live. The order a header click, Enter on a header and `engine.toggleSort` go through, where `null` is unsorted. `['desc', 'asc', null]` starts with descending. A cycle without `null` never returns to unsorted from the header, and the column menu still has Clear sort. A column's own `sortCycle` wins. The column menu lists only the directions the cycle holds, in its order. |
 | `multiSortKey` | `'any' \| 'shift' \| 'ctrl' \| 'always' \| 'never'` | `'any'` | Live. Which gesture adds a column to a multi-column sort, for a header click and for Enter or Space on a header. `'any'` takes Shift, Ctrl or Cmd. `'shift'` takes Shift only. `'ctrl'` takes Ctrl or Cmd. `'always'` makes every plain click add to the sort. `'never'` keeps one sorted column, and `engine.toggleSort(key, true)` then sorts by that column alone. |
@@ -968,6 +970,7 @@ Without a number of pixels in `maxHeight`, the grid stops growing at the height 
 - The sheet is its full height, which a browser limits to about 30 million pixels. That is about a million rows at 30 pixels each, so a grid of more rows needs a fixed height.
 - The grid works out the rows in the window from the window's size and scroll. Put it in the page, not in a box of its own that scrolls.
 - The code loads as the part `'viewModes'`, the first time a grid sets `pageScroll`, `cardView` or `alignedGrids`.
+- The element has it as the `page-scroll` attribute: see [Page scroll, cards and aligned grids in the element](#page-scroll-cards-and-aligned-grids-in-the-element).
 
 ### Card view
 
@@ -992,7 +995,7 @@ The cards are the grid's own rows, so the toolbar search, column filters, sort a
 | `pageSize` | Not used any more. The list draws only the cards in view, with space for the rest, so there is no page of cards and no Load more button. |
 | `renderCard` | `(params: CardRenderParams<T>) => ReactNode`. Draws the inside of a card. The card keeps its box, its key handling and its selection. |
 
-`CardRenderParams<T>` is `{ row, rowIndex, title, fields, selected }`, where `fields` lists `{ column, text }` for each field. The button text uses the `sortBy` and `loadMore` keys of `localeText`. The card view is React only.
+`CardRenderParams<T>` is `{ row, rowIndex, title, fields, selected }`, where `fields` lists `{ column, text }` for each field. The button text uses the `sortBy` and `loadMore` keys of `localeText`. The element has the card view too, with `renderCard` drawing into a node: see [Page scroll, cards and aligned grids in the element](#page-scroll-cards-and-aligned-grids-in-the-element).
 
 ### Aligned grids
 
@@ -1008,6 +1011,7 @@ const [totals, setTotals] = useState<CobaltGridApi<Total> | null>(null);
 
 - Give each grid the others. The columns follow a change made in any grid that is in the link, but the scroll of a grid is passed on only by the grid that lists the others.
 - `AlignedGrid` is what an entry needs: the `engine`, `getScrollPosition` and `scrollTo` of a grid, so its `api` is one.
+- The element takes other elements in its `alignedGrids` property.
 - The entries are the `api` of each grid from `onGridReady`. An entry that is `null` or `undefined` is skipped, so state that is still empty is fine.
 - A grid scrolls the others only when it has moved them by a pixel or more, so they do not echo each other.
 - Row numbers, the checkbox column and a vertical scroll bar change where columns start. Hide the bar of the lower grid, or give the grids the same utility columns, so the columns line up.
@@ -2561,7 +2565,7 @@ A click on a value opens its editor. Enter saves and moves down, Escape leaves, 
 | `format` | `(value) => string`. The text shown for the value. |
 | `validate` | `(value) => string \| null \| undefined`. Called before a value is saved. A message refuses it, shows on the editor and keeps it open. |
 
-`PropertyType`, `PropertyOption`, `PropertySchema`, `PropertyChange` and `PropertyGridProps` are the types. A date edit keeps a `Date` as a `Date` and a string as a string. The property grid is React only.
+`PropertyType`, `PropertyOption`, `PropertySchema`, `PropertyChange` and `PropertyGridProps` are the types. A date edit keeps a `Date` as a `Date` and a string as a string. The element has the property grid as the `propertyGrid` property: see [Property grid in the element](#property-grid-in-the-element).
 
 #### Tree aggregation
 
@@ -2792,6 +2796,7 @@ console.log(engine.getState().visibleRows.length); // 4: two group rows and thei
 | `getRowById` | `(rowId: RowId) => GridRow<T> \| undefined` | Constant-time lookup in the stored rows. |
 | `forEachRow`, `forEachFilteredRow`, `forEachVisibleRow` | `(fn: (row: GridRow<T>, index: number) => boolean \| void) => void` | Calls `fn` for each row of `rawRows`, `processedRows` or `visibleRows`, in order. Return `false` to stop. The server-side holes in the last two are skipped. `index` is the place in that list. |
 | `setReadOnly` | `(readOnly: boolean) => void` | Turns the grid's `readOnly` switch on or off. |
+| `setTrackDataMutations` | `(on: boolean) => void` | Turns `trackDataMutations` on or off after the engine was made, for the rows it holds and for the rows it gets later. The element calls it for its `track-data-mutations` attribute. |
 | `getColumn` | `(colKey: ColumnKey) => ColumnDef<T> \| undefined` | Finds a definition. |
 | `getCellValue` | `(row: GridRow<T>, colKey: ColumnKey) => unknown` | Raw value through `valueGetter`, `field` or `key`. Not the computed value of a formula. |
 | `formatCellValue` | `(row: GridRow<T>, colKey: ColumnKey) => string` | Display text. |
@@ -3090,6 +3095,21 @@ Tick a customer and the orders grid shows that customer's orders. Tick two and i
 | `GridChannel` | `publish(topic, payload)` and `subscribe(topic, listener)`, which returns an unsubscribe function. Topics are strings. Nothing is kept, so a subscriber hears only what is published after it joins. |
 
 A change is passed on only when the selected keys change. Editing a cell of a selected row does not run the link again. One source can have many links, and a target can have links from several sources if each uses its own column in `match`.
+
+### Linking grids in the element
+
+The link takes engines, and each element holds one as `gridEngine`, so `linkGrids` works on elements as it is, with no attribute or property. Link when both elements are in the page, and call the function it returns when either leaves.
+
+```js
+import { linkGrids } from '@cobalt-grid/core/link';
+
+const customers = document.querySelector('#customers');
+const orders = document.querySelector('#orders');
+customers.setAttribute('row-selection', '');
+const unlink = linkGrids(customers.gridEngine, orders.gridEngine, { match: { from: 'id', to: 'customerId' } });
+```
+
+Every option and the rules above are the same. `alignedGrids` keeps the columns and the sideways scroll of elements in step: see [Page scroll, cards and aligned grids in the element](#page-scroll-cards-and-aligned-grids-in-the-element).
 
 ### A live sideways grid
 
@@ -4570,6 +4590,7 @@ What it does not have is listed in [Not in the element](#not-in-the-element). Se
 | `src` | URL | Fetches JSON and loads it. Either an array of objects or `{ columns, rows }`. For an array, columns are created from the first object's keys with capitalised titles. A failure raises `cobalt-load-error` and shows a message. |
 | `hide-header` | boolean attribute | Omits the header row (and floating filter row) while keeping layout height, ARIA row counts and keyboard navigation accurate. |
 | `read-only` | boolean attribute | No cell can be changed. It sets the engine's read-only switch: no editor opens, and typing, paste, cut, clear, fill and the in-place edits do nothing. Removing the attribute allows editing again. |
+| `track-data-mutations` | boolean attribute | Hands out each row's `data` as a Proxy, so a write to it, such as `row.data.price = 5`, refreshes the row. It applies to the rows the grid holds and to later ones, and removing the attribute stops it. See [Changing data in place](#changing-data-in-place). |
 | `row-resize` | boolean attribute | Users drag the bottom edge of a row to set its height, between 16 and 800 px. Two clicks on the edge set the height back. The element raises `cobalt-row-resized`. |
 
 ### Properties
@@ -4903,6 +4924,13 @@ These properties, attributes and methods of the element each belong to a part th
 | `closeFind()` | method | Closes the find bar and clears the marks. Returns a promise. |
 | `searchOptions` | `QuickSearchOptions` | How quick search reads its text: `match`, `phrases`, `exclude`, `columns`, `rank` and `mode: 'fuzzy'` with `typos`, as the grid option of the same name. The element's other filter settings are kept. Clearing the property goes back to the defaults. |
 | `enableVoiceInput`, `enable-voice-input` | `boolean \| { lang }`, flag | Adds a microphone to the search box, the filter box and the editor of a cell, using the browser's speech recognition. The button is disabled with a reason in a browser that has none. The browser may send audio to its speech service. |
+| `page-scroll` | flag | The page scrolls the grid, under a header that stays at the top of the window. See [Page scroll, cards and aligned grids in the element](#page-scroll-cards-and-aligned-grids-in-the-element). |
+| `cardView`, `card-view` | `boolean \| ElementCardView`, attribute | Shows each row as a card when the grid is narrow. The attribute may hold the breakpoint in pixels, as `card-view="480"`. |
+| `alignedGrids` | `ElementAlignedGrid[]` | Other grids that scroll sideways and change columns with this one. |
+| `chat` | `ChatOptions` | A chat that drives the grid through your own model, in a panel a toolbar button opens. See [Chat in the element](#chat-in-the-element). |
+| `openChat()` | method | Opens the chat panel. Returns a promise. |
+| `closeChat()` | method | Closes the chat panel. Returns a promise. |
+| `propertyGrid` | `ElementPropertyGrid` | Shows one object as rows of names and values, with an editor for each value. See [Property grid in the element](#property-grid-in-the-element). |
 
 Events: `cobalt-cell-notes-change` (`{ notes, change }`, where `change.text` is `null` for a removed note), `cobalt-merge-change` (`{ merges }`) and `cobalt-pinned-area-change` (`{ side, width, collapsed }`, where `width` is `null` while the width is left to `pinnedMaxWidth`). The types are `ElementTitleBar`, `ElementPopups`, `ElementEmptyAreaMenu`, `ElementFocusOutlineParams`, `PopupContent`, `CellNotesChangeDetail`, `MergeChangeDetail`, `PartProps` (the properties above), `PartAttrs` (the flags, as the wrappers take them), `PartMethods` (`showPopup`, `hidePopup`, `setPinnedArea`, `find`, `findNext`, `findPrevious` and `closeFind`), `SlotFn`, `ElementFloatingFilterRenderParams`, `ElementFindBarParams`, `ElementFloatingFilterParams`, `ElementHeaderButton` and `PinnedAreaChangeDetail`. The Vue, Svelte, Solid, Preact, Lit and Angular wrappers take every property and flag, re-emit the events, and pass the methods through their handle.
 
@@ -4930,8 +4958,74 @@ With `pinnedMaxWidth` a pinned area takes at most that width. Columns of the are
 `enable-find` turns on the find bar. It has a box, a count such as `2 of 14`, Previous, Next and Close. Enter goes to the next match and Shift+Enter to the previous one. Escape closes the bar and clears the marks. A search that matches more than 10,000 cells stops there, and the count says so. A change to the rows, the columns or the page runs the search again and keeps the current match. The search is the React grid's own and runs in slices, so a large grid is not held up.
 
 `renderFindBar(params, el)` replaces the bar. `params` is `{ query, onQuery, count, index, done, capped, cap, onNext, onPrev, onClose, focusTick, api, defaultNode }`. It runs each time the find changes while the bar is open, so update the nodes you have in place, or the box loses focus while the user types. `focusTick` goes up each time Ctrl+F is pressed, so you can put the cursor back in your box.
+Events: `cobalt-cell-notes-change` (`{ notes, change }`, where `change.text` is `null` for a removed note), `cobalt-merge-change` (`{ merges }`) and `cobalt-property-change` (`{ object, key, value, previous }`). The types are `ElementTitleBar`, `ElementPopups`, `ElementEmptyAreaMenu`, `ElementFocusOutlineParams`, `ElementCardView`, `ElementCardParams`, `ElementAlignedGrid`, `ElementPropertyGrid`, `PopupContent`, `CellNotesChangeDetail`, `MergeChangeDetail`, `PropertyChangeDetail`, `PartProps` (the properties above), `PartAttrs` (the flags, as the wrappers take them) and `PartMethods` (`showPopup`, `hidePopup`, `openChat` and `closeChat`). The Vue, Svelte, Solid, Preact and Angular wrappers take every property and flag, re-emit the events, and pass the methods through their handle. The Lit types cover the same names.
 
 `STATE_MARKS_CSS` in `@cobalt-grid/dom/feature-css` holds the rules of `state-marks`.
+
+### Page scroll, cards and aligned grids in the element
+
+One part, `viewModes`, runs the three modes. It loads the first time `page-scroll`, `cardView`, `card-view` or `alignedGrids` is set. The logic is the React grid's, from `@cobalt-grid/dom/view-modes`, so [Page scroll](#page-scroll), [Card view](#card-view) and [Aligned grids](#aligned-grids) describe how each behaves.
+
+```html
+<cobalt-grid page-scroll></cobalt-grid>
+<cobalt-grid card-view="480"></cobalt-grid>
+```
+
+- `page-scroll`: the grid is as tall as its rows and the page scrolls it. The header stays under the top of the window and only the rows in the window are drawn. `height` is ignored. Put the element in the page, not in a box that scrolls.
+- `cardView`: `true`, or `ElementCardView`. The attribute `card-view` is the same with the default breakpoint, or the breakpoint in pixels. Under the breakpoint the table is hidden, not removed, and a sort box and a list of cards take its place. The cards are the grid's own rows, so search, filters, sort and selection are the grid's. Selection needs `row-selection`. The list is one tab stop. Up Arrow and Down Arrow, Home and End move between cards, and Enter and Space select. Only the cards in view are drawn.
+- `ElementCardView` is `{ breakpoint?, titleColumn?, fields?, renderCard? }`. `renderCard(params, host)` fills `host` with the inside of a card, or returns text or a node. Return a function to clean up. `params` is an `ElementCardParams`: `{ row, rowIndex, title, fields, selected }`. The card keeps its own box, keys and selection.
+- `alignedGrids`: an array of other `<cobalt-grid>` elements, or of objects with `engine`, `getScrollPosition()` and `scrollTo({ left })`. Give each grid the others. Widths, order, visibility and pinning are shared by column key, and the sideways scroll follows. `null` and `undefined` entries are skipped, so a grid that is not there yet can be listed. `ElementAlignedGrid` is the type of an entry.
+
+The sort box and the card list use the `sortBy`, `ascending`, `descending`, `rows` and `noRows` keys of `localeText`.
+
+### Chat in the element
+
+`chat` takes the same `ChatOptions` as the React grid: `onAsk`, `systemPrompt`, `actorLabel`, `allow`, `maxToolRounds` and `maxSelect`. Setting it adds an Ask the grid button to the toolbar. The button opens a panel over the end side of the grid, with the log of the conversation, a box for the question and a Send button. Escape or the close button shuts it. `openChat()` and `closeChat()` do the same from code.
+
+```js
+grid.chat = {
+  onAsk: async (messages, tools) => {
+    const res = await fetch('/api/ask', { method: 'POST', body: JSON.stringify({ messages, tools }) });
+    return res.json(); // { content?, toolCalls? }
+  },
+};
+```
+
+The rules are the React grid's, and the code is shared:
+
+- Every tool call goes through `createGridTools`. It is checked against the columns before anything is applied, and a refusal changes nothing and says why.
+- The history sent to the model holds the last 40 messages and starts at a user message, so it never opens on a tool result whose call was cut off. At most 8 calls from one reply run, and the loop stops after `maxToolRounds` rounds.
+- Every call, applied or refused, is logged in `audit` once the editing code has loaded. A step that changes the grid has an Undo button, and the undo is logged.
+- The conversation is kept with the engine, so closing and opening the panel, or moving the element in the page, keeps it.
+- The element draws no charts, so the model is not offered `createChart`. The panel has no microphone.
+
+The panel's text uses the `chatTitle`, `chatPlaceholder`, `chatSend`, `chatThinking`, `chatUndo`, `chatEmpty`, `chatError`, `chatYou` and `chatAssistant` keys of `localeText`. `ChatOptions`, `ChatMessage`, `ChatReply` and `ChatToolCall` are exported by the element package.
+
+### Property grid in the element
+
+`propertyGrid` shows one object as rows of names and values, with an editor for each value by its type, under headings that open and close. It is a part of `<cobalt-grid>` and not a separate tag. The element already has the theme, direction, language, height, `hide-header` and `read-only`, and a second tag would copy all of that and need a component in every wrapper. While it is set, the part draws the object in place of the rows and columns, and the toolbar, pager and status bar are hidden. Set it to `undefined` to get the rows back.
+
+```js
+grid.propertyGrid = {
+  object: { title: 'Report', pages: 12, public: false, size: { width: 4 } },
+  schema: {
+    title: { category: 'General', description: 'Shown in the header' },
+    pages: { category: 'General', min: 1, max: 99 },
+    public: { category: 'Access' },
+    'size.width': { label: 'Width', category: 'Look' },
+  },
+};
+grid.addEventListener('cobalt-property-change', (e) => console.log(e.detail.object, e.detail.key));
+```
+
+`ElementPropertyGrid` is `{ object, schema?, readOnly?, nameTitle?, valueTitle?, collapsedCategories?, nameWidth? }`. The schema is the React `PropertyGrid`'s: a `PropertySpec` has `label`, `type`, `category`, `description`, `options`, `min`, `max`, `step`, `readOnly`, `format` and `validate`. `PropertyType` is `'text' | 'number' | 'boolean' | 'select' | 'date' | 'color' | 'longText'`. See [Property grid](#property-grid) for what each type does. The rules of the editors are the same code.
+
+- The object is not changed. An edit makes a copy, shows it, and raises `cobalt-property-change` with `{ object, key, value, previous }`, where `object` is the copy. Set `propertyGrid` again with a new `object` to replace what is shown.
+- A click, Enter or F2 starts an edit. A flag toggles at once, and Space toggles it from the keyboard. Enter saves and moves down, a click away saves, and Escape leaves. A value the schema refuses keeps the editor open with `aria-invalid` and the message as its title. A `select` saves on Enter or when focus leaves.
+- Up Arrow, Down Arrow, Home and End move between properties and headings. The grid has `role="grid"`, and a heading is a button with `aria-expanded`.
+- A heading is a row of its own with a button, not a full-width row as in React.
+- `readOnly`, or the `read-only` attribute, stops all edits. `hide-header` hides the row of heads. The heads use the `propertyName` and `propertyValue` keys of `localeText`.
+
 
 New parts are added through one registry. See the [README of the element package](../packages/web-components/README.md#adding-a-part).
 
@@ -4940,12 +5034,12 @@ New parts are added through one registry. See the [README of the element package
 The element does not have these React grid features:
 
 - `createTheme`, the icon sets, the design token files and `ThemeDesigner`, from `@cobalt-grid/react/theme` and `@cobalt-grid/react/designer`. A theme's `css()` text styles the element too, because the element reads the same `--cg-` variables.
-- The chat panel (`chat`). The core functions behind it work with the element's engine: `createGridTools`. The plain-language filter box is in the element as `naturalLanguageFilter`.
 
 - `sideBar.savedFilters`, since the element has no side bar. `rowOptions.savedFilters` draws the same list above the grid, and `rowOptions.filterPills` and `filterExpression` have the pills and the expression box.
 
 - `groupPanelPosition` has no `'sideBar'` value, since the element has no side bar. The grouping, tree and `getChildren` options work in the element, since they are engine settings.
-- The headless parts (`@cobalt-grid/react/parts`) and the developer tools panel. `linkGrids` and `engine.refreshRows` work on its engine. Its option `trackDataMutations` is not read from an attribute.
+- The headless parts (`@cobalt-grid/react/parts`). They are React hooks and components that hold the state of a grid you draw yourself, and the element is the grid, so there is nothing for it to draw. Use `gridEngine` for your own layout.
+- The developer tools panel (`CobaltGridDevtools`). It is a React component that reads the grid through React hooks. `engine.getState()` and `engine.subscribe` give the same data from the element's `gridEngine`.
 - The XLSX options `table`, `pageSetup`, `protect` and `detailRows`, and the other writer options of the React `exportAs`, apply to the element only through the writer options passed to `exportXLSX` and `exportXML2003`.
 - The selection tools: `rangeHandle`, `rangeHighlights`, `copyOutline`, `pasteMode`, `pasteKey`, `bulkActions` and `previewChanges`, and the highlight methods of the API. See [Selection tools](#selection-tools).
 - The server-side options of an export (`allFromServer`, `maxRows`, `onProgress`, `signal`) and the `pdf` object of the React `exportAs`. The element writes the rows it holds. `exportPDF` takes every PDF option, so the layout, colour and right-to-left options work, and `rtl` is not set from the page direction. `exportAs('pdf')` sets it from the page direction.
@@ -4957,7 +5051,6 @@ The element does not have these React grid features:
 - Charts (`enableCharts`) and the multi views.
 - Undo and redo in a grid that shows a transposed view acting on the source's history. In the element, call `undo` and `redo` of the source engine.
 - `PivotPanel`, `PivotRecordsDialog`, `PivotTreeMap`, `enablePivotSwitch` and `onPivotDrillDown`. Pivot settings, layouts, date parts, the heat map, saved layouts (`savePivotLayout` and the rest), `onPivotChanged`, `exportPivotToXlsx`, subtotals, filters and `getPivotRecords` work, and subtotal rows open and close in the element as grouped rows do.
-- `PropertyGrid`, `pageScroll`, `cardView` and `alignedGrids`. The engine side works in the element: `alignGrids` and `createTransposedView` take its engine.
 - Formula help, formula previews and checks (`validateFormula`), `namedRanges`, `overlays`, and the `cellClassRules` and `editableWhen` column settings. Cell notes, merging by hand, conditional formats and colour scales are in the element, without the panel that adds conditional formats: see [Features that load on demand](#features-that-load-on-demand).
 - `onFilterOpened` and `onFilterClosed` have no `ui: 'sideBar'` form, since the element has no side bar. Its events are `cobalt-filter-opened` and `cobalt-filter-closed`.
 - `cellRenderer` and `renderCell` as React nodes. The element takes DOM nodes, `mountCell` or the framework slots instead. Its `cellRenderer` property draws every cell, as the React grid's `renderCell` does. Its `headerRenderer` takes a DOM function, as `floatingFilterComponent` does: see [Your own content in the header](#your-own-content-in-the-header).

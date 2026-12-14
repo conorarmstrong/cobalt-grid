@@ -97,6 +97,10 @@
       "types": "./dist/late-all.d.ts",
       "import": "./dist/late-all.js"
     },
+    "./view-modes": {
+      "types": "./dist/view-modes.d.ts",
+      "import": "./dist/view-modes.js"
+    },
     "./view": {
       "types": "./dist/view.d.ts",
       "import": "./dist/view.js"

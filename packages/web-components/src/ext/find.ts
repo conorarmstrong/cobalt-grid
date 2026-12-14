@@ -24,8 +24,6 @@ const CSS = `${FIND_CSS}
 .cg-find-custom{position:absolute;inset-block-start:8px;inset-inline-end:16px;z-index:30;pointer-events:auto}
 `;
 
-const added = new WeakSet<object>();
-
 const part: ElementPart<Data> = {
   install(cx: PartCx<Data>) {
     cx.css(CSS + POP_CSS);
@@ -162,10 +160,7 @@ const part: ElementPart<Data> = {
       if (memo?.from !== h) memo = { from: h, value: { re: h.re, current: h.current } };
       return memo.value;
     };
-    if (!added.has(cx.el)) {
-      added.add(cx.el);
-      cx.features(findHighlight as never);
-    }
+    cx.features(findHighlight as never);
     cx.options(() => ({ find: find() }));
 
     cx.key((e) => (cx.el.hasAttribute('enable-find') ? snap.onKeyDown(e) : false));

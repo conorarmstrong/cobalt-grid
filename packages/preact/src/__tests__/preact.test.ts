@@ -139,6 +139,22 @@ describe('@cobalt-grid/preact', () => {
     expect(onNotes).toHaveBeenCalledWith({ n: 1 });
   });
 
+  it('passes the view modes, the chat and the property grid to the element', async () => {
+    const cardView = { breakpoint: 500 };
+    const chat = { onAsk: async () => ({}) };
+    const propertyGrid = { object: { a: 1 } };
+    const onProp = vi.fn();
+    const t = put({ columns, rows, cardView, chat, propertyGrid, pageScroll: true, trackDataMutations: true, onCobaltPropertyChange: onProp });
+    await ready();
+    const e = el(t) as unknown as HTMLElement & Record<string, unknown>;
+    expect(e.cardView).toBe(cardView);
+    expect(e.chat).toBe(chat);
+    expect(e.propertyGrid).toBe(propertyGrid);
+    for (const a of ['page-scroll', 'track-data-mutations']) expect(e.hasAttribute(a), a).toBe(true);
+    e.dispatchEvent(new CustomEvent('cobalt-property-change', { detail: { key: 'a' } }));
+    expect(onProp).toHaveBeenCalledWith({ key: 'a' });
+  });
+
   it('reports rows through onRowsChange without resetting the grid', async () => {
     let publish: (rows: unknown[]) => void = () => {};
     const App = () => {

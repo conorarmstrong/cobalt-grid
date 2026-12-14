@@ -116,6 +116,21 @@ class HostComponent {
   @ViewChild(CobaltGridComponent) grid!: CobaltGridComponent;
 }
 
+@Component({
+  standalone: true,
+  imports: [CobaltGridComponent],
+  template: `<cobalt-grid-ng [columns]="columns" [rows]="rows" [cardView]="cards" [chat]="chatOptions" [propertyGrid]="props" pageScroll trackDataMutations (cobaltPropertyChange)="propChanges.push($event)" />`,
+})
+class ModesHost {
+  columns = [{ key: 'name', title: 'Name', width: 120 }];
+  rows = [{ id: 1, name: 'Widgets' }];
+  cards = { breakpoint: 500 };
+  chatOptions = { onAsk: async () => ({}) };
+  props = { object: { a: 1 } };
+  propChanges: unknown[] = [];
+  @ViewChild(CobaltGridComponent) grid!: CobaltGridComponent;
+}
+
 async function mountHost() {
   TestBed.configureTestingModule({ providers: [provideZonelessChangeDetection()] });
   const fixture = TestBed.createComponent(HostComponent);
@@ -191,6 +206,26 @@ describe('@cobalt-grid/angular', () => {
     el.dispatchEvent(new CustomEvent('cobalt-merge-change', { detail: { merges: [] } }));
     expect(host.noteChanges).toHaveLength(1);
     expect(host.mergeChanges).toHaveLength(1);
+  });
+
+  it('passes the view modes, the chat and the property grid, and emits the property event', async () => {
+    TestBed.configureTestingModule({ providers: [provideZonelessChangeDetection()] });
+    const fixture = TestBed.createComponent(ModesHost);
+    document.body.append(fixture.nativeElement);
+    fixture.detectChanges();
+    await customElements.whenDefined('cobalt-grid');
+    await new Promise((r) => setTimeout(r, 40));
+    fixture.detectChanges();
+    const host = fixture.componentInstance;
+    const el = fixture.nativeElement.querySelector('cobalt-grid') as GridEl;
+    const e = el as unknown as Record<string, unknown>;
+    expect(e.cardView).toBe(host.cards);
+    expect(e.chat).toBe(host.chatOptions);
+    expect(e.propertyGrid).toBe(host.props);
+    for (const a of ['page-scroll', 'track-data-mutations']) expect(el.hasAttribute(a), a).toBe(true);
+    expect(typeof host.grid.openChat).toBe('function');
+    el.dispatchEvent(new CustomEvent('cobalt-property-change', { detail: { key: 'a' } }));
+    expect(host.propChanges).toHaveLength(1);
   });
 
   it('passes the column options and the rename event', async () => {

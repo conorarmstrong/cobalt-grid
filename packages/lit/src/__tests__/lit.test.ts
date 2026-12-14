@@ -116,6 +116,23 @@ describe('@cobalt-grid/lit', () => {
     expect(seen).toEqual(['left:100']);
   });
 
+  it('types the view modes, the chat, the property grid and their method and event on the element', async () => {
+    await defineCobaltGrid();
+    const grid = document.createElement('cobalt-grid');
+    document.body.append(grid);
+    const seen: string[] = [];
+    grid.addEventListener('cobalt-property-change', (e) => seen.push(`${e.detail.key}=${String(e.detail.value)}`));
+    grid.cardView = { breakpoint: 500 };
+    grid.alignedGrids = [];
+    grid.chat = { onAsk: async () => ({}) };
+    grid.propertyGrid = { object: { a: 1 } };
+    expect(grid.cardView).toEqual({ breakpoint: 500 });
+    expect(typeof grid.openChat).toBe('function');
+    expect(typeof grid.closeChat).toBe('function');
+    grid.dispatchEvent(new CustomEvent('cobalt-property-change', { detail: { object: { a: 2 }, key: 'a', value: 2, previous: 1 } }));
+    expect(seen).toEqual(['a=2']);
+  });
+
   it('types hideHeader and nonce on the element', async () => {
     await defineCobaltGrid();
     const target = document.createElement('div');

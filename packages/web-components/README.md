@@ -31,6 +31,15 @@ Fingers and pens work as well as the mouse, with the same code as the React grid
 
 See [Touch and pen in the element](../../docs/API.md#touch-and-pen-in-the-element).
 
+## View modes, chat and the property grid
+
+- `page-scroll` lets the page scroll the grid under a header that stays at the top of the window. `cardView` (or `card-view="480"`) shows each row as a card when the grid is narrower than the breakpoint. `grid.alignedGrids = [other]` keeps the column widths and the sideways scroll of grids in step. See [Page scroll, cards and aligned grids in the element](../../docs/API.md#page-scroll-cards-and-aligned-grids-in-the-element).
+- `grid.chat = { onAsk }` adds an Ask the grid button that opens a panel. Your model asks, the grid's tools answer, and every step can be undone. The conversation is kept when the panel is closed. See [Chat in the element](../../docs/API.md#chat-in-the-element).
+- `grid.propertyGrid = { object, schema }` shows one object as rows of names and values with an editor for each, and raises `cobalt-property-change`. See [Property grid in the element](../../docs/API.md#property-grid-in-the-element).
+- `track-data-mutations` refreshes a row when its data is written to in place. `linkGrids(a.gridEngine, b.gridEngine)` links two elements. See [Linking grids in the element](../../docs/API.md#linking-grids-in-the-element).
+
+The headless parts and the developer tools panel stay in the React package: they are built on React hooks, and the element is itself the grid.
+
 ## Adding a part
 
 Features that few grids use load as parts, on demand, through a small part host. The first load holds only the names that switch a part on. To add a feature:
@@ -45,3 +54,4 @@ What `cx` gives a part, and takes back when the element leaves the page: `option
 A part that a column option switches on, such as `headerIcon`, has no property to name. The grid asks for it by id: add the option to `slotsNeeded` in `src/extras-needs.ts`, which the header part answers once the grid has drawn, and the element calls `ask('@<id>')`. A method called before its part can install waits for it and runs then.
 
 The parts so far: `fileImport`, the sheet tools (`conditionalFormats`, `colourScales`, `cellNotes`, `cellMerges`), the title bar, pop-ups and the empty area menu, sort options, voice input and the plain-language filter box, the display options, the header slot host (`headerIcon`, `headerButtons`, `headerRenderer`, `floatingFilterComponent` and `renderFloatingFilter`), pinned areas that scroll, resize and collapse (`pinnedMaxWidth`, `resizable-pinned-areas`, `setPinnedArea`), the find bar (`enable-find`, `renderFindBar`, `find`) and `searchOptions`. See [Features that load on demand](../../docs/API.md#features-that-load-on-demand).
+The parts so far: `fileImport`, the sheet tools (`conditionalFormats`, `colourScales`, `cellNotes`, `cellMerges`), the title bar, pop-ups and the empty area menu, sort options, voice input and the plain-language filter box, the display options, the view modes (`page-scroll`, `cardView`, `alignedGrids`), the chat (`chat`, `openChat()`, `closeChat()`) and the property grid (`propertyGrid`). See [Features that load on demand](../../docs/API.md#features-that-load-on-demand).
