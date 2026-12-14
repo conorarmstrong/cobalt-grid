@@ -1,5 +1,4 @@
-import type { CellRange, ColumnDef, GridRow, GridState } from '@cobalt-grid/core';
-import { setFieldValue } from '@cobalt-grid/core/internal';
+import type { CellRange, ColumnDef, GridRow } from '@cobalt-grid/core';
 
 /** What `processCopyValue` is given for each copied cell. */
 export interface ProcessCopyParams<T = Record<string, unknown>> {
@@ -46,18 +45,4 @@ export interface DeleteBeforeParams {
   ranges: CellRange[];
 }
 
-/** True when a paste may add rows to this view. */
-export function canPasteAddRows<T>(s: GridState<T>): boolean {
-  if (s.serverSide.enabled || s.treeData.enabled || s.pivot.enabled) return false;
-  if (s.grouping.columns.length > 0) return false;
-  // Only the last page can run off the end of the rows
-  if (s.pagination.enabled && s.pagination.pageIndex < s.pageCount - 1) return false;
-  return true;
-}
-
-/** Sets a column's field on a draft row's data, as the engine does for a cell edit. */
-export function writeDraftCell<T>(draft: GridRow<T>, col: ColumnDef<T>, value: unknown): GridRow<T> {
-  if (col.valueSetter) return { ...draft, data: col.valueSetter(draft, value) };
-  const field: string = col.field ?? col.key;
-  return { ...draft, data: setFieldValue(draft.data, field, value) };
-}
+export { canPasteAddRows, writeDraftCell } from '@cobalt-grid/core/internal';

@@ -1,6 +1,7 @@
 import type { GridEngine, GridState } from '@cobalt-grid/core';
 import type { RenderFeature, ViewOptions } from '@cobalt-grid/dom/internal';
 import type { GridContext } from '../context.js';
+import type { EditController } from '../edit.js';
 import type { ContextMenuParams, MenuEntry } from '../extras-types.js';
 import { PARTS, type PartDef } from './registry.js';
 
@@ -20,6 +21,8 @@ export interface PartBridge<T extends Record<string, unknown>> {
   notify(text: string): void;
   /** Puts a step on the undo history of the element's editing, which Undo and Redo and Ctrl+Z reach. False while the editing code has not loaded. */
   undo(label: string, action: { undo(): void; redo(): void }): boolean;
+  /** The editing code of the element, or null while it has not loaded */
+  edit(): EditController<T> | null;
 }
 
 /** The places a part may put an element of its own. */
@@ -43,6 +46,8 @@ export interface PartCx<T extends Record<string, unknown> = Record<string, unkno
   menu(fn: (params: ContextMenuParams<T>, defaults: MenuEntry[]) => MenuEntry[]): void;
   /** A box in the grid's own markup: above the toolbar, in it, under the status bar, or a layer over the whole grid (`popups`, in the shadow root) */
   slot(name: PartSlot): HTMLElement;
+  /** The editing code, which paste, fill and undo go through. Null until it has loaded, which is just after the grid is drawn. */
+  edit(): EditController<T> | null;
   /** Takes keys in the grid before the grid does. Return true to say the key was used. Return 'skip' to keep the key from the grid and leave it to the browser. */
   key(fn: (event: KeyboardEvent) => boolean | 'skip' | void): void;
   css(css: string): void;
@@ -209,6 +214,7 @@ export function createPartHost<T extends Record<string, unknown>>(el: HTMLElemen
         live.undo.push(() => box.remove());
         return box;
       },
+      edit: () => bridge.edit(),
       key(fn) {
         const on = (e: Event) => {
           const used = fn(e as KeyboardEvent);

@@ -29,6 +29,22 @@ const TEXT = {
   askApplied: 'Applied: {summary}',
   askFailed: 'Could not apply that: {message}',
   chatUndo: 'Undo',
+  rangeHandle: 'Drag to change the selection',
+  announcePreviewCancelled: 'Change cancelled',
+  previewTitle: '{count} cells will change',
+  previewHint: 'Enter to apply, Escape to cancel',
+  previewRow: 'Row',
+  previewColumn: 'Column',
+  previewFrom: 'Now',
+  previewTo: 'New',
+  previewMore: 'and {count} more',
+  previewApply: 'Apply',
+  previewCancel: 'Cancel',
+  bulkSelected: '{count} selected',
+  bulkDelete: 'Delete',
+  bulkExport: 'Export',
+  bulkClear: 'Clear selection',
+  bulkLabel: 'Actions for the selected rows',
 } as const;
 
 addDefaultLocale(TEXT as unknown as Partial<Record<LocaleKey, string>>);

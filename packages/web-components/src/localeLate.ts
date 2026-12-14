@@ -130,4 +130,5 @@ export const LATE_LOCALE = {
   cannotReadTime: 'Could not read this as a time. The text was kept.',
   cannotReadBigInt: 'Could not read this as a whole number. The text was kept.',
   cannotReadObject: 'Could not read this as JSON. The text was kept.',
+  pasteRowsRefused: 'Nothing was pasted. The new rows could not be made: {reason}',
 } as const;

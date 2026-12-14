@@ -1,4 +1,4 @@
-import type { ColumnDef, GridEngine, GridRow } from '@cobalt-grid/core';
+import type { CellRange, ColumnDef, GridEngine, GridRow } from '@cobalt-grid/core';
 import type { Translate } from './locale.js';
 
 /** What the renderer modules need from the element. Keeps them free of the element class. */
@@ -15,4 +15,6 @@ export interface GridContext<T extends Record<string, unknown> = Record<string, 
   focusGrid(): void;
   /** True while the grid draws right to left */
   isRtl(): boolean;
+  /** Set by a part that changes what a copy puts on the clipboard: gets the range and the text, returns the text to use */
+  clip?: { copy(range: CellRange, text: string): string };
 }

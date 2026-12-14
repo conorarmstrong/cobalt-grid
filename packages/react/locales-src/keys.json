@@ -773,7 +773,8 @@
       "cannotReadDateTime",
       "cannotReadTime",
       "cannotReadBigInt",
-      "cannotReadObject"
+      "cannotReadObject",
+      "pasteRowsRefused"
     ],
     "overrides": {
       "exportCsv": "CSV",

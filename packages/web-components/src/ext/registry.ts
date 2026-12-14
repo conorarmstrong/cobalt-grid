@@ -39,4 +39,10 @@ export const PARTS: Record<string, PartDef> = {
     attrs: ['always-show-scrollbars', 'scroll-axis-lock', 'hide-focus-outline', 'state-marks', 'tab-behavior'],
     load: () => import('./display.js'),
   },
+  selection: {
+    props: ['rangeHighlights', 'rangeHandle', 'copyOutline', 'pasteMode', 'pasteKey', 'pasteSkipBlanks', 'bulkActions', 'previewChanges', 'clipboardJson'],
+    attrs: ['range-handle', 'copy-outline', 'preview-changes', 'clipboard-json', 'paste-skip-blanks', 'bulk-actions', 'paste-mode'],
+    methods: ['addRangeHighlight', 'removeRangeHighlight', 'clearRangeHighlights'],
+    load: () => import('./selection.js'),
+  },
 };

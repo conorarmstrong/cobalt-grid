@@ -1,4 +1,5 @@
 import type { CellMerge, CellNote, ColourScale, ColumnDef, ConditionalFormat, GridEngine, GridOptions, GridRow, NaturalLanguageFilterHook } from '@cobalt-grid/core';
+import type { PasteMode, RangeHighlight } from '@cobalt-grid/dom/selection-tools';
 import type { MenuEntry } from '../extras-types.js';
 
 // The types of the properties the lazy parts add to the element. Types only, so none of this is in any bundle.
@@ -65,6 +66,17 @@ export interface MergeChangeDetail {
   merges: CellMerge[];
 }
 
+/** A button of the bulk bar. */
+export interface ElementBulkAction<T extends Record<string, unknown> = Record<string, unknown>> {
+  key: string;
+  label: string;
+  onSelect(params: { rows: GridRow<T>[]; rowIds: Array<GridRow<T>['id']>; api: PartApi<T> }): void;
+  danger?: boolean;
+}
+
+/** The built-in buttons of the bulk bar. */
+export type ElementBulkActionName = 'export' | 'delete';
+
 /** The properties the lazy parts of the element add. */
 export interface PartProps<T extends Record<string, unknown> = Record<string, unknown>> {
   /** Imports a file dropped on the element. `true`, or the options of `importFile`. */
@@ -91,6 +103,24 @@ export interface PartProps<T extends Record<string, unknown> = Record<string, un
   enableVoiceInput: boolean | { lang?: string } | undefined;
   /** Draws the outline of the active cell yourself. The result goes in the cell, over its content. */
   renderFocusOutline: ((params: ElementFocusOutlineParams<T>) => Node | string | null | undefined) | undefined;
+  /** Ranges drawn in a colour, like the selection. `addRangeHighlight` adds more. */
+  rangeHighlights: RangeHighlight[] | undefined;
+  /** Puts a handle at the corner of the selection that grows it when dragged, in place of the fill handle. */
+  rangeHandle: boolean | undefined;
+  /** Draws a moving outline round the cells of the last copy or cut. */
+  copyOutline: boolean | undefined;
+  /** How a paste places its rows: over cells, into rows with the same key, or as new rows. */
+  pasteMode: PasteMode | undefined;
+  /** The key of the column `pasteMode: 'update'` matches rows on. Default: the column the paste starts in. */
+  pasteKey: string | undefined;
+  /** A blank pasted cell leaves the cell under it as it is. */
+  pasteSkipBlanks: boolean | undefined;
+  /** A bar for the selected rows. `true` for Export and Delete, or a list of names and your own buttons. */
+  bulkActions: boolean | readonly (ElementBulkActionName | ElementBulkAction<T>)[] | undefined;
+  /** Holds a paste or fill in a list of the cells it would change, until the user confirms. */
+  previewChanges: boolean | undefined;
+  /** Copy and cut put a JSON array of records on the clipboard, and paste reads one. */
+  clipboardJson: boolean | undefined;
 }
 
 /** The methods the lazy parts of the element add. Each loads its part first, so each returns a promise. */
@@ -99,6 +129,12 @@ export interface PartMethods {
   showPopup(target: Element | { x: number; y: number }, content: PopupContent, options?: { label?: string }): Promise<void>;
   /** Closes the pop-up that `showPopup` or `popups` opened. */
   hidePopup(): Promise<void>;
+  /** Draws a range in a colour. A highlight with the same `id` is replaced. */
+  addRangeHighlight(highlight: RangeHighlight): Promise<void>;
+  /** Removes a highlight made with `addRangeHighlight`. Highlights of `rangeHighlights` are not touched. */
+  removeRangeHighlight(id: string): Promise<void>;
+  /** Removes every highlight made with `addRangeHighlight`. */
+  clearRangeHighlights(): Promise<void>;
 }
 
 /** The properties of the lazy parts that are attributes of the element, as the wrappers take them: a flag is on when true. */

@@ -26,7 +26,8 @@ export function copyText<T extends Record<string, unknown>>(ctx: GridContext<T>,
     // In the form the column's locale reads back, so a paste gives the same number
     return typeof v === 'number' ? numberToEditText(v, cols[c]?.locale) : v;
   };
-  return serializeRangeToTSV(range, value, headers);
+  const text = serializeRangeToTSV(range, value, headers);
+  return guard && ctx.clip ? ctx.clip.copy(range, text) : text;
 }
 
 export function copyHtml<T extends Record<string, unknown>>(ctx: GridContext<T>, range: CellRange, withHeaders: boolean): string {

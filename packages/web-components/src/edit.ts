@@ -1,9 +1,12 @@
 import {
   applyChangeGate,
+  canPasteAddRows,
   commitCellEdit,
   commitCellEdits,
+  writeDraftCell,
   type EditSessionDeps,
 } from '@cobalt-grid/core/internal';
+import type { PasteOptions, PreviewChange } from '@cobalt-grid/dom/selection-tools';
 import {
   AuditGovernanceManager,
   HistoryManager,
@@ -59,6 +62,18 @@ export interface PasteResult {
   applied: number;
   skipped: number;
   unparsed: number;
+  /** Rows the paste added. Absent when it added none. */
+  rowsAdded?: number;
+  /** Why a paste that needed new rows was refused. Nothing was pasted. */
+  refused?: string;
+}
+
+/** What a part of the element may hook into: a paste it takes over, and a fill it holds for the user to confirm. */
+export interface EditHooks {
+  /** Gets the pasted text and where it lands. Returns true when the part pasted it. */
+  paste?: (text: string, rect: { r0: number; c0: number; r1: number; c1: number }) => boolean;
+  /** Gets the cells a fill would change and a function that writes them. Returns true when it keeps the fill. */
+  fill?: (changes: PreviewChange[], apply: () => void) => boolean;
 }
 
 /** What the controller needs from the element. */
@@ -95,6 +110,9 @@ export class EditController<T extends Record<string, unknown>> {
   readonly #unreadable = new Map<string, { rowId: RowId; colKey: string }>();
 
   #host: EditHost<T>;
+
+  /** Set by the parts that change how a paste or a fill is done */
+  public readonly hooks: EditHooks = {};
 
   /** The edit commit path in core, with the element's own write steps */
   #session: EditSessionDeps<T>;
@@ -205,19 +223,36 @@ export class EditController<T extends Record<string, unknown>> {
 
   /** Pastes tab-separated text with its top left cell at a visible position. */
   public pasteAt(startRowIndex: number, startColIndex: number, text: string): PasteResult {
+    return this.pasteMatrix(startRowIndex, startColIndex, parseClipboardMatrix(text));
+  }
+
+  /**
+   * Pastes text already read into rows and cells. `rowIndexes` puts each pasted row on a row on show (-1 skips it), `addRows` adds rows
+   * for the pasted rows past the last one, `skipBlanks` leaves a cell alone for a blank pasted cell, and `preview` is given the cells that
+   * would change, with nothing written.
+   */
+  public pasteMatrix(startRowIndex: number, startColIndex: number, matrix: string[][], paste: PasteOptions = {}): PasteResult {
     const { engine } = this.#host;
-    const matrix = parseClipboardMatrix(text);
     const s = engine.getState();
     const mutations: CellMutation[] = [];
     const updates: CellUpdate[] = [];
+    const previews: PreviewChange[] = [];
     const result: PasteResult = { applied: 0, skipped: 0, unparsed: 0 };
+    const mayAdd = !!paste.addRows && !s.readOnly && canPasteAddRows(s);
+    // Rows the paste adds, as drafts that fill up cell by cell
+    const drafts: GridRow<T>[] = [];
     matrix.forEach((cells, dr) => {
-      const row = s.visibleRows[startRowIndex + dr];
-      if (!row || row.kind === 'group' || row.kind === 'detail') {
+      const at = paste.rowIndexes ? paste.rowIndexes[dr] : startRowIndex + dr;
+      let row: GridRow<T> | undefined = s.visibleRows[at];
+      const newIndex = at - s.visibleRows.length;
+      if (!row && mayAdd && newIndex >= 0) row = drafts[newIndex] ??= { id: '', data: {} as T, kind: 'data' };
+      if (!row || row.kind === 'group' || row.kind === 'detail' || row.kind === 'loading') {
         result.skipped += cells.length;
         return;
       }
+      const draft = drafts[newIndex] === row ? newIndex : undefined;
       cells.forEach((pasted, dc) => {
+        if (paste.skipBlanks && pasted === '') return;
         const col = s.visibleColumns[startColIndex + dc];
         if (!this.#editable(col, row)) {
           result.skipped++;
@@ -227,12 +262,33 @@ export class EditController<T extends Record<string, unknown>> {
         const coerced = this.#host.bind(coercePastedValue(plain, col));
         result.applied++;
         if (isUnreadableEntry(coerced, col)) result.unparsed++;
+        if (draft !== undefined) {
+          drafts[draft] = writeDraftCell(drafts[draft], col, coerced);
+          previews.push({ rowIndex: at, colIndex: startColIndex + dc, colKey: col.key, before: undefined, after: coerced });
+          return;
+        }
         const before = row.formulas?.[col.key] ?? getCellValue(row, col);
         if (before === coerced) return;
+        previews.push({ rowIndex: at, colIndex: startColIndex + dc, colKey: col.key, before, after: coerced });
         updates.push({ rowId: row.id, colKey: col.key, value: coerced });
         mutations.push({ rowId: row.id, colKey: col.key, before, after: coerced });
       });
     });
+    if (paste.preview) {
+      paste.preview(previews);
+      return result;
+    }
+    // A row that took no cell is not added
+    const added = drafts.filter((d) => d && d.data && Object.keys(d.data).length > 0);
+    if (added.length > 0) {
+      try {
+        const done = engine.applyTransaction({ add: added.map((d) => d.data), source: 'paste' });
+        result.rowsAdded = done.added.length;
+      } catch (err) {
+        const total = matrix.reduce((n, cells) => n + cells.length, 0);
+        return { applied: 0, skipped: total, unparsed: 0, refused: err instanceof Error ? err.message : String(err) };
+      }
+    }
     engine.updateCells(updates);
     if (mutations.length > 0) {
       this.#record('Paste', mutations);
@@ -248,6 +304,7 @@ export class EditController<T extends Record<string, unknown>> {
     const target = s.selectionRanges.at(-1);
     if (!text || !target) return null;
     const rect = normalizeRect(target);
+    if (this.hooks.paste?.(text, rect)) return null;
     const matrix = parseClipboardMatrix(text);
     let result: PasteResult;
     if (matrix.length === 1 && matrix[0].length === 1 && (rect.r1 > rect.r0 || rect.c1 > rect.c0)) {
@@ -256,11 +313,17 @@ export class EditController<T extends Record<string, unknown>> {
     } else {
       result = this.pasteAt(rect.r0, rect.c0, text);
     }
+    this.report(result);
+    return result;
+  }
+
+  /** Raises `cobalt-paste` for a paste and tells the user about cells that were skipped or kept as text */
+  public report(result: PasteResult): void {
     this.#host.emit('cobalt-paste', { ...result });
-    if (result.skipped > 0 || result.unparsed > 0) {
+    if (result.refused) this.#host.notify(this.#host.t('pasteRowsRefused', { reason: result.refused }));
+    else if (result.skipped > 0 || result.unparsed > 0) {
       this.#host.notify(this.#host.t('pasteNotice', { ...result }));
     }
-    return result;
   }
 
   #single(value: string): string {
@@ -320,12 +383,17 @@ export class EditController<T extends Record<string, unknown>> {
       updates.push({ rowId: row.id, colKey: col.key, value });
       mutations.push({ rowId: row.id, colKey: col.key, before, after: value });
     }
-    engine.updateCells(updates);
-    if (mutations.length > 0) {
-      this.#record('Smart Fill', mutations);
-      this.#log('fill', `Smart filled ${mutations.length} cells`, mutations);
-      this.#changed(mutations, 'fill');
-    }
+    const apply = () => {
+      engine.updateCells(updates);
+      if (mutations.length > 0) {
+        this.#record('Smart Fill', mutations);
+        this.#log('fill', `Smart filled ${mutations.length} cells`, mutations);
+        this.#changed(mutations, 'fill');
+      }
+    };
+    const shown = (): PreviewChange[] => mutations.map((m) => ({ rowIndex: s.visibleRows.findIndex((r) => r.id === m.rowId), colIndex: s.visibleColumns.findIndex((c) => c.key === m.colKey), colKey: m.colKey, before: m.before, after: m.after }));
+    if (mutations.length > 0 && this.hooks.fill?.(shown(), apply)) return;
+    apply();
   }
 
   /** Ctrl+D: the first row of the range goes down it. Returns false when the range is one row. */
