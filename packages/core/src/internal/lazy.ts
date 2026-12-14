@@ -7,6 +7,8 @@ export * from './column-group-show.js';
 export * from './floating-operator.js';
 export * from './row-id.js';
 export * from './align-grids.js';
+export * from './chat-session.js';
+export * from './property-grid.js';
 export { columnEditEvents } from '../user-columns.js';
 // The rules of the pointer gestures: fill, row drag and row resize. Only the gestures, which load lazily, use them.
 export * from '../controller/fill.js';

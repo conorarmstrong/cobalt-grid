@@ -98,6 +98,7 @@ const OUTPUTS: ReadonlyArray<readonly [string, string]> = [
   ['cobalt-chart-change', 'cobaltChartChange'],
   ['cobalt-pivot-drill-down', 'cobaltPivotDrillDown'],
   ['cobalt-pivot-tree-map-click', 'cobaltPivotTreeMapClick'],
+  ['cobalt-property-change', 'cobaltPropertyChange'],
   ['cobalt-row-resized', 'cobaltRowResized'],
 ];
 
@@ -204,6 +205,18 @@ export class CobaltGridComponent implements AfterViewInit, OnChanges, OnDestroy 
   @Input() renderFocusOutline: PartProps<Data>['renderFocusOutline'];
   /** The charts made from models. The charts users make come through `cobaltChartChange`. */
   @Input() chartModels: PartProps<Data>['chartModels'];
+  /** Shows each row as a card, in place of the table, when the grid is narrower than 600 pixels. `true` takes the defaults, or give the breakpoint, the fields and the look. */
+  @Input() cardView: PartProps<Data>['cardView'];
+  /** Other grids that scroll sideways and change columns with this one. Give each grid the others. */
+  @Input() alignedGrids: PartProps<Data>['alignedGrids'];
+  /** A chat that drives the grid through your own model, in a panel the toolbar opens. */
+  @Input() chat: PartProps<Data>['chat'];
+  /** One object as rows of names and values, with an editor for each value by its type. The edits come through `cobaltPropertyChange`. */
+  @Input() propertyGrid: PartProps<Data>['propertyGrid'];
+  /** The page scrolls the grid, not the grid itself. */
+  @Input({ transform: booleanAttribute }) pageScroll = false;
+  /** A write to a row's data refreshes the row. */
+  @Input({ transform: booleanAttribute }) trackDataMutations = false;
   /** Offers Add note, Edit note and Delete note in the cell menu, and Shift+F2 on the active cell. */
   @Input({ transform: booleanAttribute }) enableCellNotes = false;
   /** Offers Merge cells and Unmerge cells in the cell menu. */
@@ -280,6 +293,7 @@ export class CobaltGridComponent implements AfterViewInit, OnChanges, OnDestroy 
   @Output() cobaltChartChange = new EventEmitter<EventDetails['cobalt-chart-change']>();
   @Output() cobaltPivotDrillDown = new EventEmitter<EventDetails['cobalt-pivot-drill-down']>();
   @Output() cobaltPivotTreeMapClick = new EventEmitter<EventDetails['cobalt-pivot-tree-map-click']>();
+  @Output() cobaltPropertyChange = new EventEmitter<EventDetails['cobalt-property-change']>();
   @Output() cobaltRowResized = new EventEmitter<EventDetails['cobalt-row-resized']>();
 
   @ViewChild('grid', { static: true }) private gridRef!: ElementRef<CobaltGridElement<Data>>;
@@ -385,6 +399,13 @@ export class CobaltGridComponent implements AfterViewInit, OnChanges, OnDestroy 
   }
   showPivotRecords(records: Parameters<CobaltGridElement<Data>['showPivotRecords']>[0], title?: string): Promise<void> {
     return this.need().showPivotRecords(records, title);
+  /** Opens the chat panel. */
+  openChat(): Promise<void> {
+    return this.need().openChat();
+  }
+  /** Closes the chat panel. */
+  closeChat(): Promise<void> {
+    return this.need().closeChat();
   }
   loadFromUrl(url: string): Promise<boolean> {
     return this.need().loadFromUrl(url);

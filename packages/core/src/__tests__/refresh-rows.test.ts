@@ -132,3 +132,41 @@ describe('trackDataMutations', () => {
     expect(e.getState().pinnedTopRows[0]).not.toBe(before);
   });
 });
+
+describe('setTrackDataMutations', () => {
+  it('turns tracking on for the rows the engine holds and for rows it gets later', async () => {
+    const e = new GridEngine<Rec>({ columns: cols, rows: rows() });
+    e.setSortModel([{ colKey: 'name', direction: 'asc' }]);
+    e.setTrackDataMutations(true);
+    e.getRowById(1)!.data.name = 'z';
+    await tick();
+    expect(names(e)).toEqual(['a', 'c', 'z']);
+    e.setRows(rows());
+    e.getRowById(1)!.data.name = 'y';
+    await tick();
+    expect(names(e)).toEqual(['a', 'c', 'y']);
+  });
+
+  it('turns it off again, so a write is not seen', async () => {
+    const e = new GridEngine<Rec>({ columns: cols, rows: rows(), trackDataMutations: true });
+    e.setSortModel([{ colKey: 'name', direction: 'asc' }]);
+    e.setTrackDataMutations(false);
+    e.getRowById(1)!.data.name = 'z';
+    await tick();
+    // The write reached the data, and nothing re-ran the sort
+    expect(order(e)).toEqual([2, 1, 3]);
+  });
+
+  it('does nothing when the setting is the same, and takes the setting before there are rows', async () => {
+    const e = new GridEngine<Rec>({ columns: cols, rows: [] });
+    const seen: number[] = [];
+    e.subscribe(() => seen.push(1));
+    e.setTrackDataMutations(false);
+    e.setTrackDataMutations(true);
+    expect(seen).toHaveLength(0);
+    e.setRows(rows());
+    e.getRowById(2)!.data.name = 'q';
+    await tick();
+    expect(names(e)).toContain('q');
+  });
+});

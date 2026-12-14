@@ -27,6 +27,7 @@ export default defineConfig({
       '@cobalt-grid/dom/feature-css': path.resolve(__dirname, '../../packages/dom/src/feature-css.ts'),
       '@cobalt-grid/dom/late': path.resolve(__dirname, '../../packages/dom/src/late.ts'),
       '@cobalt-grid/dom/late-all': path.resolve(__dirname, '../../packages/dom/src/late-all.ts'),
+      '@cobalt-grid/dom/view-modes': path.resolve(__dirname, '../../packages/dom/src/view-modes.ts'),
       '@cobalt-grid/dom/view': path.resolve(__dirname, '../../packages/dom/src/view.ts'),
       '@cobalt-grid/dom/models': path.resolve(__dirname, '../../packages/dom/src/models.ts'),
       '@cobalt-grid/dom/body-models': path.resolve(__dirname, '../../packages/dom/src/body-models.ts'),

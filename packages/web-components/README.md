@@ -31,6 +31,15 @@ Fingers and pens work as well as the mouse, with the same code as the React grid
 
 See [Touch and pen in the element](../../docs/API.md#touch-and-pen-in-the-element).
 
+## View modes, chat and the property grid
+
+- `page-scroll` lets the page scroll the grid under a header that stays at the top of the window. `cardView` (or `card-view="480"`) shows each row as a card when the grid is narrower than the breakpoint. `grid.alignedGrids = [other]` keeps the column widths and the sideways scroll of grids in step. See [Page scroll, cards and aligned grids in the element](../../docs/API.md#page-scroll-cards-and-aligned-grids-in-the-element).
+- `grid.chat = { onAsk }` adds an Ask the grid button that opens a panel. Your model asks, the grid's tools answer, and every step can be undone. The conversation is kept when the panel is closed. See [Chat in the element](../../docs/API.md#chat-in-the-element).
+- `grid.propertyGrid = { object, schema }` shows one object as rows of names and values with an editor for each, and raises `cobalt-property-change`. See [Property grid in the element](../../docs/API.md#property-grid-in-the-element).
+- `track-data-mutations` refreshes a row when its data is written to in place. `linkGrids(a.gridEngine, b.gridEngine)` links two elements. See [Linking grids in the element](../../docs/API.md#linking-grids-in-the-element).
+
+The headless parts and the developer tools panel stay in the React package: they are built on React hooks, and the element is itself the grid.
+
 ## Adding a part
 
 Features that few grids use load as parts, on demand, through a small part host. The first load holds only the names that switch a part on. To add a feature:

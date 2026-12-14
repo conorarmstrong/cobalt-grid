@@ -52,4 +52,11 @@ export const PARTS: Record<string, PartDef> = {
     events: ['cobalt-pivot-drill-down', 'cobalt-pivot-tree-map-click'],
     load: () => import('./pivot.js'),
   },
+  viewModes: {
+    props: ['cardView', 'alignedGrids'],
+    attrs: ['page-scroll', 'card-view'],
+    load: () => import('./view-modes.js'),
+  },
+  chat: { props: ['chat'], methods: ['openChat', 'closeChat'], load: () => import('./chat.js') },
+  propertyGrid: { props: ['propertyGrid'], events: ['cobalt-property-change'], load: () => import('./property-grid.js') },
 };

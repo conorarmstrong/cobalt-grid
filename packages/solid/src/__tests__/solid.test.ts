@@ -142,6 +142,20 @@ describe('@cobalt-grid/solid', () => {
     e.dispatchEvent(new CustomEvent('cobalt-pivot-drill-down', { detail: { n: 2 } }));
     expect(onChart).toHaveBeenCalledWith({ n: 1 });
     expect(onDrill).toHaveBeenCalledWith({ n: 2 });
+  it('passes the view modes, the chat and the property grid to the element', async () => {
+    const cardView = { breakpoint: 500 };
+    const chat = { onAsk: async () => ({}) };
+    const propertyGrid = { object: { a: 1 } };
+    const onProp = vi.fn();
+    const { el: get } = put({ columns, rows, cardView, chat, propertyGrid, pageScroll: true, trackDataMutations: true, onCobaltPropertyChange: onProp });
+    await ready();
+    const el = get() as unknown as HTMLElement & Record<string, unknown>;
+    expect(el.cardView).toBe(cardView);
+    expect(el.chat).toBe(chat);
+    expect(el.propertyGrid).toBe(propertyGrid);
+    for (const a of ['page-scroll', 'track-data-mutations']) expect(el.hasAttribute(a), a).toBe(true);
+    el.dispatchEvent(new CustomEvent('cobalt-property-change', { detail: { key: 'a' } }));
+    expect(onProp).toHaveBeenCalledWith({ key: 'a' });
   });
 
   it('reports rows through onRowsChange without resetting the grid', async () => {
