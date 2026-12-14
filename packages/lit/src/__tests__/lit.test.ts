@@ -84,6 +84,22 @@ describe('@cobalt-grid/lit', () => {
     expect(seen).toEqual(['del', 'function']);
   });
 
+  it('types the lazy part properties, methods and events on the element', async () => {
+    await defineCobaltGrid();
+    const grid = document.createElement('cobalt-grid');
+    document.body.append(grid);
+    const seen: string[] = [];
+    grid.addEventListener('cobalt-cell-notes-change', (e) => seen.push(String(e.detail.change.text)));
+    grid.addEventListener('cobalt-merge-change', (e) => seen.push(String(e.detail.merges.length)));
+    grid.cellNotes = [{ rowId: 1, colKey: 'name', text: 'x' }];
+    grid.titleBar = { title: 'T' };
+    expect(grid.cellNotes[0]?.text).toBe('x');
+    expect(typeof grid.showPopup).toBe('function');
+    grid.dispatchEvent(new CustomEvent('cobalt-cell-notes-change', { detail: { notes: [], change: { rowId: 1, colKey: 'name', text: null } } }));
+    grid.dispatchEvent(new CustomEvent('cobalt-merge-change', { detail: { merges: [] } }));
+    expect(seen).toEqual(['null', '0']);
+  });
+
   it('types hideHeader and nonce on the element', async () => {
     await defineCobaltGrid();
     const target = document.createElement('div');

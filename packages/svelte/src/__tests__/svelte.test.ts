@@ -117,6 +117,21 @@ describe('@cobalt-grid/svelte', () => {
     expect(el().hasAttribute('pull-to-refresh')).toBe(true);
   });
 
+  it('passes the properties and flags of the lazy parts to the element, and calls their event props', async () => {
+    const cellNotes = [{ rowId: 1, colKey: 'name', text: 'check' }];
+    const titleBar = { title: 'Orders' };
+    const onNotes = vi.fn();
+    const { el: get } = put(CobaltGrid, { columns, rows, cellNotes, titleBar, enableCellNotes: true, alwaysShowScrollbars: true, stateMarks: true, tabBehavior: 'leave', onCobaltCellNotesChange: onNotes });
+    await ready();
+    const el = get() as unknown as HTMLElement & { cellNotes: unknown; titleBar: unknown };
+    expect(el.cellNotes).toBe(cellNotes);
+    expect(el.titleBar).toBe(titleBar);
+    for (const a of ['enable-cell-notes', 'always-show-scrollbars', 'state-marks']) expect(el.hasAttribute(a), a).toBe(true);
+    expect(el.getAttribute('tab-behavior')).toBe('leave');
+    el.dispatchEvent(new CustomEvent('cobalt-cell-notes-change', { detail: { n: 1 } }));
+    expect(onNotes).toHaveBeenCalledWith({ n: 1 });
+  });
+
   it('binds rows after a cell edit without resetting the grid', async () => {
     let bound: unknown[] = rows;
     const { el } = put(Harness, {

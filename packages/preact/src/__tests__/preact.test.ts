@@ -108,6 +108,21 @@ describe('@cobalt-grid/preact', () => {
     expect(el(t).hasAttribute('pull-to-refresh')).toBe(true);
   });
 
+  it('passes the properties and flags of the lazy parts to the element, and calls their event props', async () => {
+    const cellNotes = [{ rowId: 1, colKey: 'name', text: 'check' }];
+    const titleBar = { title: 'Orders' };
+    const onNotes = vi.fn();
+    const t = put({ columns, rows, cellNotes, titleBar, enableCellNotes: true, alwaysShowScrollbars: true, stateMarks: true, tabBehavior: 'leave', onCobaltCellNotesChange: onNotes });
+    await ready();
+    const e = el(t) as unknown as HTMLElement & { cellNotes: unknown; titleBar: unknown };
+    expect(e.cellNotes).toBe(cellNotes);
+    expect(e.titleBar).toBe(titleBar);
+    for (const a of ['enable-cell-notes', 'always-show-scrollbars', 'state-marks']) expect(e.hasAttribute(a), a).toBe(true);
+    expect(e.getAttribute('tab-behavior')).toBe('leave');
+    e.dispatchEvent(new CustomEvent('cobalt-cell-notes-change', { detail: { n: 1 } }));
+    expect(onNotes).toHaveBeenCalledWith({ n: 1 });
+  });
+
   it('reports rows through onRowsChange without resetting the grid', async () => {
     let publish: (rows: unknown[]) => void = () => {};
     const App = () => {

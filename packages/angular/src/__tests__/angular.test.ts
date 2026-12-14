@@ -67,6 +67,14 @@ afterEach(() => TestBed.resetTestingModule());
       pullToRefresh
       (cobaltSwipeAction)="swipes.push($event)"
       (cobaltRefresh)="refreshes.push($event)"
+      [cellNotes]="notes"
+      [titleBar]="bar"
+      enableCellNotes
+      alwaysShowScrollbars
+      stateMarks
+      tabBehavior="leave"
+      (cobaltCellNotesChange)="noteChanges.push($event)"
+      (cobaltMergeChange)="mergeChanges.push($event)"
     />
     <ng-template #nameCell let-value><b class="pill">{{ value }}</b></ng-template>
     <ng-template #detail let-row><i class="more">{{ row.name }}</i></ng-template>
@@ -91,6 +99,10 @@ class HostComponent {
   refresh = () => undefined;
   swipes: unknown[] = [];
   refreshes: unknown[] = [];
+  notes = [{ rowId: 1, colKey: 'name', text: 'check' }];
+  bar = { title: 'Orders' };
+  noteChanges: unknown[] = [];
+  mergeChanges: unknown[] = [];
   sorts: Array<{ sortModel: unknown[] }> = [];
   clicks: Array<{ rowId: unknown }> = [];
   @ViewChild(CobaltGridComponent) grid!: CobaltGridComponent;
@@ -148,6 +160,19 @@ describe('@cobalt-grid/angular', () => {
     expect(el.hasAttribute('row-resize')).toBe(true);
     el.dispatchEvent(new CustomEvent('cobalt-row-resized', { detail: { rowId: 1, height: 50 } }));
     expect(host.resized).toEqual([{ rowId: 1, height: 50 }]);
+  });
+
+  it('passes the properties and flags of the lazy parts and emits their events', async () => {
+    const { el, host } = await mountHost();
+    const e = el as unknown as { cellNotes: unknown; titleBar: unknown };
+    expect(e.cellNotes).toBe(host.notes);
+    expect(e.titleBar).toBe(host.bar);
+    for (const a of ['enable-cell-notes', 'always-show-scrollbars', 'state-marks']) expect(el.hasAttribute(a), a).toBe(true);
+    expect(el.getAttribute('tab-behavior')).toBe('leave');
+    el.dispatchEvent(new CustomEvent('cobalt-cell-notes-change', { detail: { notes: [], change: { rowId: 1, colKey: 'name', text: null } } }));
+    el.dispatchEvent(new CustomEvent('cobalt-merge-change', { detail: { merges: [] } }));
+    expect(host.noteChanges).toHaveLength(1);
+    expect(host.mergeChanges).toHaveLength(1);
   });
 
   it('passes the column options and the rename event', async () => {

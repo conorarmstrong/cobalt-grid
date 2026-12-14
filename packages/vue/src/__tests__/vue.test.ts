@@ -364,6 +364,24 @@ describe('@cobalt-grid/vue v-model, props and events', () => {
     w.unmount();
   });
 
+  it('passes the properties and flags of the lazy parts to the element, and re-emits their events', async () => {
+    const cellNotes = [{ rowId: 1, colKey: 'name', text: 'check' }];
+    const titleBar = { title: 'Orders' };
+    const w = mount(CobaltGrid, { props: { columns, rows, cellNotes, titleBar, enableCellNotes: true, alwaysShowScrollbars: true, stateMarks: true, tabBehavior: 'leave' }, attachTo: document.body });
+    await ready();
+    const el = w.element as GridEl & { cellNotes: unknown; titleBar: unknown };
+    expect(el.cellNotes).toBe(cellNotes);
+    expect(el.titleBar).toBe(titleBar);
+    for (const a of ['enable-cell-notes', 'always-show-scrollbars', 'state-marks']) expect(el.hasAttribute(a), a).toBe(true);
+    expect(el.getAttribute('tab-behavior')).toBe('leave');
+    expect(typeof (w.vm as unknown as CobaltGridHandle).showPopup).toBe('function');
+    el.dispatchEvent(new CustomEvent('cobalt-cell-notes-change', { detail: { notes: [], change: { rowId: 1, colKey: 'name', text: null } } }));
+    el.dispatchEvent(new CustomEvent('cobalt-merge-change', { detail: { merges: [] } }));
+    expect(w.emitted('cobalt-cell-notes-change')).toHaveLength(1);
+    expect(w.emitted('cobalt-merge-change')).toHaveLength(1);
+    w.unmount();
+  });
+
   it('re-emits every event the element fires', async () => {
     const w = mount(CobaltGrid, { props: { columns, rows }, attachTo: document.body });
     await ready();
