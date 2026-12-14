@@ -41,3 +41,4 @@ website/
 
 # Data written by the example servers when run from the repo root
 /data/
+packages/codemod/.typecheck-*/
