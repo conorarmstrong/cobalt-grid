@@ -253,11 +253,11 @@ Each table has Cobalt Grid first. A Paid cell names the edition where a page doe
 | Feature | Cobalt Grid | AG Grid | MUI X | Handsontable | Syncfusion | DevExtreme | Kendo | TanStack Table | Tabulator |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | React | Yes | Yes | Yes | Yes | Yes | Yes | Yes | Yes | Yes |
-| Angular | Partial, no Kanban, Gantt and calendar views | Yes | No, React only | Yes | Yes | Yes | Not checked | Yes | Yes |
-| Vue | Partial, no Kanban, Gantt and calendar views | Yes | No, React only | Yes | Yes | Yes | Not checked | Yes | Yes |
-| Svelte | Partial, no Kanban, Gantt and calendar views | Partial | No, React only | No | No | No | Not checked | Yes | Not checked |
-| Solid | Partial, no Kanban, Gantt and calendar views | Partial | No, React only | No | No | No | Not checked | Yes | Not checked |
-| Plain JavaScript or a custom element | Partial, no Kanban, Gantt and calendar views | Yes | No, React only | Yes | Yes | Yes, jQuery | Partial | Yes | Yes |
+| Angular | Partial, no Kanban, Gantt and calendar views, theme designer or developer tools panel | Yes | No, React only | Yes | Yes | Yes | Not checked | Yes | Yes |
+| Vue | Partial, no Kanban, Gantt and calendar views, theme designer or developer tools panel | Yes | No, React only | Yes | Yes | Yes | Not checked | Yes | Yes |
+| Svelte | Partial, no Kanban, Gantt and calendar views, theme designer or developer tools panel | Partial | No, React only | No | No | No | Not checked | Yes | Not checked |
+| Solid | Partial, no Kanban, Gantt and calendar views, theme designer or developer tools panel | Partial | No, React only | No | No | No | Not checked | Yes | Not checked |
+| Plain JavaScript or a custom element | Partial, no Kanban, Gantt and calendar views, theme designer or developer tools panel | Yes | No, React only | Yes | Yes | Yes, jQuery | Partial | Yes | Yes |
 
 - React: Yes here means supported, whatever the licence.
 - Angular, Cobalt Grid: Partial. Through the element.
