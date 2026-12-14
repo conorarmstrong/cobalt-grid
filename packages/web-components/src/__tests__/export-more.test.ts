@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { CobaltGridElement, defineCobaltGridElement } from '../index';
+import { editingPart } from '../parts';
 
 defineCobaltGridElement();
 afterEach(() => {
@@ -212,7 +213,8 @@ describe('importFile', () => {
   it('is one undo step', async () => {
     const el = mount();
     el.setAttribute('editable', '');
-    await vi.waitFor(() => expect(el.canUndo).toBe(false));
+    // The editing code loads just after the grid is drawn, and only it records steps
+    await editingPart.load();
     await new Promise((r) => setTimeout(r, 50));
     await el.importFile(csv('Name,Qty\nDee,4\nEd,5'));
     expect(el.canUndo).toBe(true);

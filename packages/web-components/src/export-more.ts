@@ -58,6 +58,7 @@ export interface ExportMoreHost<T extends Record<string, unknown>> {
 }
 
 type Options<T> = ElementExportShape<T>;
+type Data = Record<string, unknown>;
 
 const rtl = (host: { el: HTMLElement }): boolean => getComputedStyle(host.el).direction === 'rtl';
 
@@ -223,14 +224,14 @@ export function watchDrops<T extends Record<string, unknown>>(host: ExportMoreHo
 
 /** The methods of the element, by name. Each takes the host first. */
 export const api = {
-  exportJSONL: (h: ExportMoreHost<any>, o: Options<any>) => write(h, 'jsonl', o),
-  exportArrow: (h: ExportMoreHost<any>, o: Options<any>) => write(h, 'arrow', o),
-  exportParquet: (h: ExportMoreHost<any>, o: Options<any>) => write(h, 'parquet', o),
-  exportXML2003: (h: ExportMoreHost<any>, o: Options<any>) => write(h, 'xml2003', o),
-  exportXLSX: (h: ExportMoreHost<any>, o: Options<any>) => write(h, 'xlsx', o),
-  exportPDF: (h: ExportMoreHost<any>, o: Options<any>) => write(h, 'pdf', o),
+  exportJSONL: (h: ExportMoreHost<Data>, o: Options<Data>) => write(h, 'jsonl', o),
+  exportArrow: (h: ExportMoreHost<Data>, o: Options<Data>) => write(h, 'arrow', o),
+  exportParquet: (h: ExportMoreHost<Data>, o: Options<Data>) => write(h, 'parquet', o),
+  exportXML2003: (h: ExportMoreHost<Data>, o: Options<Data>) => write(h, 'xml2003', o),
+  exportXLSX: (h: ExportMoreHost<Data>, o: Options<Data>) => write(h, 'xlsx', o),
+  exportPDF: (h: ExportMoreHost<Data>, o: Options<Data>) => write(h, 'pdf', o),
   exportInBackground: inBackground,
   exportAs,
   print,
-  importFile: (h: ExportMoreHost<any>, file: Blob, o?: GridImportOptions<any>) => importFile(h, file, { ...importOptions(h), ...o }),
+  importFile: (h: ExportMoreHost<Data>, file: Blob, o?: GridImportOptions<Data>) => importFile(h, file, { ...importOptions(h), ...o }),
 };
