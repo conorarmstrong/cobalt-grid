@@ -831,6 +831,82 @@ describe('keys', () => {
     await vi.waitFor(() => expect(host.querySelectorAll('.cg-cell-editor').length).toBe(2), { timeout: 8000 });
   });
 
+  it('a copy chord pressed before the part has loaded copies the range it was pressed on, though keys follow it', async () => {
+    const { React, parts, host, api } = await setup();
+    const writeText = vi.fn(async () => undefined);
+    Object.defineProperty(navigator, 'clipboard', { value: { readText: vi.fn(async () => ''), writeText }, configurable: true });
+    await React.act(async () => {
+      api.current!.engine.setSelectionRanges([{ start: { rowIndex: 0, colIndex: 0 }, end: { rowIndex: 0, colIndex: 0 } }]);
+      press(host, { key: 'c', ctrlKey: true });
+      press(host, { key: 'ArrowDown' });
+      await parts.inputPart.load();
+    });
+    expect(api.current!.engine.getState().activeCell).toMatchObject({ rowIndex: 1, colIndex: 0 });
+    await vi.waitFor(() => expect(writeText).toHaveBeenCalledWith('1'), { timeout: 8000 });
+  });
+
+  it('a copy chord the app claimed in onCellKeyDown, or pressed with a cell open, copies nothing once the part has loaded', async () => {
+    const claim = vi.fn((p: { event: KeyboardEvent }) => p.event.preventDefault());
+    const { React, parts, host, api } = await setup({ onCellKeyDown: claim });
+    const writeText = vi.fn(async () => undefined);
+    Object.defineProperty(navigator, 'clipboard', { value: { readText: vi.fn(async () => ''), writeText }, configurable: true });
+    await React.act(async () => {
+      press(host, { key: 'c', ctrlKey: true });
+      await parts.inputPart.load();
+    });
+    await React.act(async () => new Promise((r) => setTimeout(r, 60)));
+    expect(claim).toHaveBeenCalled();
+    expect(writeText).not.toHaveBeenCalled();
+    expect(api.current).not.toBeNull();
+  });
+
+  it('a copy chord pressed with a cell open copies nothing once the part has loaded', async () => {
+    const { React, parts, host, api } = await setup();
+    const writeText = vi.fn(async () => undefined);
+    Object.defineProperty(navigator, 'clipboard', { value: { readText: vi.fn(async () => ''), writeText }, configurable: true });
+    await React.act(async () => {
+      api.current!.engine.setEditingCell({ rowIndex: 0, colIndex: 0, rowId: 1, colKey: 'a' });
+      press(host, { key: 'c', ctrlKey: true });
+      await parts.inputPart.load();
+    });
+    await React.act(async () => new Promise((r) => setTimeout(r, 60)));
+    expect(writeText).not.toHaveBeenCalled();
+  });
+
+  it('says so when the part cannot load for a copy chord', async () => {
+    const { React, parts, host } = await setup();
+    vi.spyOn(parts.inputPart, 'load').mockRejectedValue(new Error('offline'));
+    await React.act(async () => {
+      press(host, { key: 'c', ctrlKey: true });
+    });
+    await vi.waitFor(() => expect(host.textContent).toContain('clipboard is not available'));
+  });
+
+  it('the copy button starts the clipboard write in the click, before the part has loaded', async () => {
+    const { React, parts, host } = await setup({ columns: [{ key: 'a', title: 'A', dataType: 'number' as const, copyButton: true }] });
+    const writeText = vi.fn(async () => undefined);
+    Object.defineProperty(navigator, 'clipboard', { value: { readText: vi.fn(async () => ''), writeText }, configurable: true });
+    const btn = host.querySelector('.cg-body [data-ri="0"] .cg-copy-btn') as HTMLButtonElement;
+    expect(btn).not.toBeNull();
+    await React.act(async () => {
+      btn.click();
+      expect(writeText).toHaveBeenCalledWith('1');
+    });
+    expect(parts.inputPart.get()).toBeUndefined();
+  });
+
+  it('startEditing opens a row edit at once, before the part has loaded', async () => {
+    const two = [{ key: 'a', title: 'A', dataType: 'number' as const, editable: true }, { key: 'b', title: 'B', dataType: 'number' as const, editable: true }];
+    const { React, parts, host, api } = await setup({ editMode: 'row', columns: two });
+    let started = false;
+    await React.act(async () => {
+      started = api.current!.startEditing(0, 0);
+    });
+    expect(parts.inputPart.get()).toBeUndefined();
+    expect(started).toBe(true);
+    expect(host.querySelectorAll('.cg-cell-editor').length).toBe(2);
+  });
+
   it('says so when the part cannot load, and the key does nothing', async () => {
     const { React, parts, host, api } = await setup();
     vi.spyOn(parts.inputPart, 'load').mockRejectedValue(new Error('offline'));

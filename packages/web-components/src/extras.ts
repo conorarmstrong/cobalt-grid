@@ -2,7 +2,7 @@
 // shows neither does not pay for it.
 import './locale-late.js';
 import { colIndexToLetter, type ColumnDef, type GridRow, type GridState } from '@cobalt-grid/core';
-import { writeClipboardText } from '@cobalt-grid/core/internal/lazy';
+import { writeClipboardText } from '@cobalt-grid/core/internal';
 import { coerceEditValue } from './editor.js';
 import { el } from './dom.js';
 import type { ContextMenuParams, ExportFormat, ExtrasHost, MenuEntry } from './extras-types.js';
