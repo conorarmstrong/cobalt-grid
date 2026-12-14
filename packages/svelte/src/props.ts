@@ -1,6 +1,6 @@
 import type { Snippet } from 'svelte';
 import type { ColumnDef, GridRow, MasterDetailConfig, ServerDataSource } from '@cobalt-grid/core';
-import type { CellRendererParams, CobaltGridElement, ContextMenuParams, Data, EventDetails, GridImportOptions, LocaleText, MenuEntry, PartAttrs, PartProps, WebComponentTheme, SwipeActions, RowOptions } from './events.js';
+import type { CellRendererParams, CobaltGridElement, ContextMenuParams, ControlProps, Data, EventDetails, GridImportOptions, LocaleText, MenuEntry, PartAttrs, PartProps, WebComponentTheme, SwipeActions, RowOptions } from './events.js';
 
 type Camel<S extends string> = S extends `${infer A}-${infer B}` ? `${A}${Camel<Capitalize<B>>}` : S;
 /** `cobalt-cell-edit` becomes the callback prop `onCobaltCellEdit`. */
@@ -11,7 +11,7 @@ export type CellSnippet = Snippet<[CellRendererParams]>;
 /** What the `detail` snippet receives. */
 export type DetailSnippet = Snippet<[{ row: GridRow<Data> }]>;
 
-export interface CobaltGridProps extends Handlers, PartAttrs, Partial<Omit<PartProps<Data>, 'fileImport'>> {
+export interface CobaltGridProps extends Handlers, ControlProps, PartAttrs, Partial<Omit<PartProps<Data>, 'fileImport'>> {
   /** Rows. Use `bind:rows` to receive edits and row changes. */
   rows?: Array<Data | GridRow<Data>>;
   columns?: ColumnDef<Data>[];

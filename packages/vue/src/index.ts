@@ -742,10 +742,11 @@ export const CobaltGrid = defineComponent({
       for (const name of ['pagination', 'editable', 'zoomControl', 'rowSelection', 'contextMenu', 'formulaBar', 'exportMenu', 'undoButtons', 'noFillHandle', 'groupPanel', 'floatingFilters', 'hideHeader', 'pullToRefresh', 'enableCellNotes', 'enableMergeCells', 'alwaysShowScrollbars', 'scrollAxisLock', 'hideFocusOutline', 'stateMarks', 'undoColumnChanges', 'highlightHoveredColumn', 'autoHeight', 'userColumns', 'columnEvents', 'readOnly', 'rowResize', 'enableCharts', 'enablePivotSwitch', 'pivotPanel', 'pivotTreeMap', 'pivotDrillDown', 'pageScroll', 'trackDataMutations', 'resizablePinnedAreas', 'enableFind'] as const) {
         if (props[name]) attrs[kebab(name)] = '';
       }
-      // A value with `v-model` or an event listener is controlled: the element proposes a change and the parent applies it
+      // A value with `v-model:name` (an `update:name` listener) is controlled: the element proposes a change and the parent applies it.
+      // A plain `@cobalt-cell-notes-change` listener only reports. The listeners are read at each render, which the parent's re-render triggers when they change.
       const given = (instance?.vnode.props ?? {}) as Record<string, unknown>;
-      for (const [name, event, , attr] of CONTROLLED) {
-        if (props[name] !== undefined && (given[`onUpdate:${name}`] || given[handlerName(event)])) attrs[attr] = '';
+      for (const [name, , , attr] of CONTROLLED) {
+        if (props[name] !== undefined && given[`onUpdate:${name}`]) attrs[attr] = '';
       }
       // `^` keeps it an attribute: Vue would set the property, which the element's attribute then overrules
       if (props.zoom !== undefined) attrs['^zoom'] = props.zoom;

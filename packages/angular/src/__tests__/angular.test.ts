@@ -467,10 +467,11 @@ describe('@cobalt-grid/angular', () => {
   standalone: true,
   imports: [CobaltGridComponent],
   template: `
-    <cobalt-grid-ng [columns]="columns" [rows]="data" enableCharts [chartModels]="charts()" (cobaltChartChange)="proposals.push($event)" />
+    <cobalt-grid-ng [columns]="columns" [rows]="data" enableCharts [chartModels]="charts()" (chartModelsChange)="proposals.push({ models: $event })" />
     <cobalt-grid-ng [columns]="columns" [rows]="data" enableCharts [(chartModels)]="twoWay" />
     <cobalt-grid-ng [columns]="columns" [rows]="data" enableCharts [chartModels]="plain" />
-    <cobalt-grid-ng [columns]="columns" [rows]="data" [cellNotes]="notes" [cellMerges]="merges" (cobaltCellNotesChange)="proposals.push($event)" (cobaltMergeChange)="proposals.push($event)" />
+    <cobalt-grid-ng [columns]="columns" [rows]="data" [cellNotes]="notes" [cellMerges]="merges" (cellNotesChange)="proposals.push({ models: $event })" (cellMergesChange)="proposals.push({ models: $event })" />
+    <cobalt-grid-ng [columns]="columns" [rows]="data" enableCharts [chartModels]="logged" [cellNotes]="notes" (cobaltChartChange)="proposals.push($event)" (cobaltCellNotesChange)="proposals.push($event)" />
   `,
 })
 class ControlledHost {
@@ -479,6 +480,7 @@ class ControlledHost {
   charts = signal<unknown[]>([]);
   twoWay = signal<unknown[]>([]);
   plain: unknown[] = [];
+  logged: unknown[] = [];
   notes: unknown[] = [];
   merges: unknown[] = [];
   proposals: Array<{ models: unknown[] }> = [];
@@ -500,15 +502,23 @@ describe('controlled notes, merges and chart models', () => {
     return { fixture, host: fixture.componentInstance, els };
   };
 
-  it('sets the controlled attributes for a value with an output listener, and not for a value alone', async () => {
+  it('sets the controlled attributes for a value with its two-way output subscribed, and not for a value alone or with the plain event output', async () => {
     const { els } = await mountControlled();
-    const [listener, twoWay, plain, sheet] = els;
+    const [listener, twoWay, plain, sheet, logger] = els;
     expect(listener.hasAttribute('controlled-chart-models')).toBe(true);
     expect(twoWay.hasAttribute('controlled-chart-models')).toBe(true);
     expect(plain.hasAttribute('controlled-chart-models')).toBe(false);
     expect(sheet.hasAttribute('controlled-cell-notes')).toBe(true);
     expect(sheet.hasAttribute('controlled-cell-merges')).toBe(true);
     expect(sheet.hasAttribute('controlled-chart-models')).toBe(false);
+    for (const a of ['controlled-chart-models', 'controlled-cell-notes']) expect(logger.hasAttribute(a), a).toBe(false);
+  });
+
+  it('keeps a logging cobalt output with a value uncontrolled: the grid applies the change and the output fires', async () => {
+    const { host, els } = await mountControlled();
+    const made = await els[4].createChart(spec);
+    expect(host.proposals).toHaveLength(1);
+    expect(els[4].chartModels).toEqual([expect.objectContaining({ id: made.id })]);
   });
 
   it('applies a change itself when only the value is given', async () => {

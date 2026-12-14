@@ -520,7 +520,7 @@ describe('controlled notes, merges and chart models', () => {
   const drawer = (e: HTMLElement) => e.shadowRoot!.querySelector('.cg-chart-drawer');
   const attrs = ['controlled-cell-notes', 'controlled-cell-merges', 'controlled-chart-models'];
 
-  it('sets the controlled attributes for a value with v-model or its event listener, and not for a value alone', async () => {
+  it('sets the controlled attributes for a value with v-model only, not for a value alone or with the plain event listener', async () => {
     const on = vi.fn();
     const model = mount(CobaltGrid, { props: { columns, rows, cellNotes: [], cellMerges: [], chartModels: [], 'onUpdate:cellNotes': on, 'onUpdate:cellMerges': on, 'onUpdate:chartModels': on }, attachTo: document.body });
     const listener = mount(CobaltGrid, { props: { columns, rows, cellNotes: [], cellMerges: [], chartModels: [], onCobaltCellNotesChange: on, onCobaltMergeChange: on, onCobaltChartChange: on }, attachTo: document.body });
@@ -529,11 +529,22 @@ describe('controlled notes, merges and chart models', () => {
     await ready();
     for (const a of attrs) {
       expect((model.element as GridEl).hasAttribute(a), a).toBe(true);
-      expect((listener.element as GridEl).hasAttribute(a), a).toBe(true);
+      expect((listener.element as GridEl).hasAttribute(a), a).toBe(false);
       expect((alone.element as GridEl).hasAttribute(a), a).toBe(false);
       expect((handlerOnly.element as GridEl).hasAttribute(a), a).toBe(false);
     }
     for (const w of [model, listener, alone, handlerOnly]) w.unmount();
+  });
+
+  it('keeps a logging event listener with a value uncontrolled: the grid applies the change and the listener hears it', async () => {
+    const log = vi.fn();
+    const w = mount(CobaltGrid, { props: { columns, rows, enableCharts: true, chartModels: [], onCobaltChartChange: log }, attachTo: document.body });
+    await ready();
+    const e = w.element as Chart;
+    const made = await e.createChart(spec);
+    expect(log).toHaveBeenCalledTimes(1);
+    expect(e.chartModels).toEqual([expect.objectContaining({ id: made.id })]);
+    w.unmount();
   });
 
   it('applies a change itself when only the value is given', async () => {

@@ -2,7 +2,7 @@
   import { mount, onMount, unmount } from 'svelte';
   import type { ColumnDef, GridRow, RowId } from '@cobalt-grid/core';
   import Slot from './Slot.svelte';
-  import { CONTROLLED, EVENTS, FLAG_ATTRS, PART_PROPS, TAG, VALUE_ATTRS, handlerName, kebab } from './events.js';
+  import { CONTROLLED, CONTROL_PROPS, EVENTS, FLAG_ATTRS, PART_PROPS, TAG, VALUE_ATTRS, handlerName, kebab } from './events.js';
   import type { CobaltGridElement, Data } from './events.js';
   import type { CobaltGridProps } from './props.js';
 
@@ -47,7 +47,7 @@
     };
   });
 
-  const isHandler = (key: string) => key.startsWith('onCobalt');
+  const isHandler = (key: string) => key.startsWith('onCobalt') || CONTROL_PROPS.includes(key);
   const attrNames = new Set<string>([...VALUE_ATTRS, ...FLAG_ATTRS, ...PART_PROPS]);
   const passthrough = $derived(Object.fromEntries(Object.entries(rest).filter(([k]) => !attrNames.has(k) && !isHandler(k))));
 
@@ -175,6 +175,11 @@
       const listener = (event: Event) => {
         const handler = rest[handlerName(name)];
         if (typeof handler === 'function') handler((event as CustomEvent).detail);
+        // The prop that controls a part property is called with the value the grid proposes
+        for (const [, prop, , on, key] of CONTROLLED) {
+          const propose = rest[prop];
+          if (name === on && typeof propose === 'function') propose((event as CustomEvent).detail[key], (event as CustomEvent).detail.change);
+        }
         if (name === 'cell-edit' || name === 'rows-changed' || name === 'cells-changed') publishRows();
       };
       grid.addEventListener('cobalt-' + name, listener);
