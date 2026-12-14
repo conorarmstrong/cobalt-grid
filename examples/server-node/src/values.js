@@ -81,3 +81,17 @@ export function charLength(s) {
   for (const _ of s) n += 1;
   return n;
 }
+
+/** Order two strings by Unicode code point, as UTF-8 bytes in SQL do. A plain `<` compares UTF-16 code units. */
+export function cmpCodePoints(a, b) {
+  if (a === b) return 0;
+  const n = Math.min(a.length, b.length);
+  // A surrogate (a character above U+FFFF) sorts after U+E000 to U+FFFF
+  const fix = (c) => (c >= 0xd800 && c <= 0xdfff ? c + 0x2000 : c >= 0xe000 ? c - 0x800 : c);
+  for (let i = 0; i < n; i += 1) {
+    const x = a.charCodeAt(i);
+    const y = b.charCodeAt(i);
+    if (x !== y) return fix(x) < fix(y) ? -1 : 1;
+  }
+  return a.length < b.length ? -1 : 1;
+}

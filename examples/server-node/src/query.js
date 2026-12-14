@@ -5,7 +5,7 @@
 import { sqliteDialect } from './db/dialects.js';
 import { badRequest, tooLarge } from './errors.js';
 import { tables } from './tables-json.js';
-import { charLength, foldAscii, isProtocolInt, matchesType } from './values.js';
+import { charLength, cmpCodePoints, foldAscii, isProtocolInt, matchesType } from './values.js';
 
 // The allowed operators and aggregates per column type live in protocol-tables.json, shared with the other servers.
 export const { operators: OPERATORS, aggregates: AGGREGATES } = tables;
@@ -175,7 +175,7 @@ export function groupRows(rows, { column, aggregates }, sortModel) {
   const item = sortModel.find((s) => s.colKey === column.key);
   const dir = item && item.direction === 'desc' ? -1 : 1;
   const nullSide = item && item.nullsPosition === 'first' ? -1 : 1;
-  const cmp = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
+  const cmp = (a, b) => (typeof a === 'string' && typeof b === 'string' ? cmpCodePoints(a, b) : a < b ? -1 : a > b ? 1 : 0);
   const fold = (v) => (typeof v === 'string' ? foldAscii(v) : v);
   const keys = [...byKey.keys()].sort((a, b) => {
     if (a === null || b === null) return a === b ? 0 : a === null ? nullSide : -nullSide;

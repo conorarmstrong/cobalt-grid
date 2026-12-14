@@ -1,11 +1,16 @@
 import './locale-late.js';
 import type { CellAddress, CellRange, GridState } from '@cobalt-grid/core';
-import { editStartFor, isImeKey } from '@cobalt-grid/core/internal';
+import { isImeKey } from '@cobalt-grid/core/internal';
+import { editStartFor } from '@cobalt-grid/core/internal/lazy';
 import type { GridContext } from './context.js';
 import { columnStepForKey } from './column-rules.js';
 import type { Rect } from './layout.js';
 import { copyHtml, copyText } from './selection-copy.js';
 import { normalizeRect } from './selection-util.js';
+import { createTouchGate } from './touch-gate.js';
+
+// The element's own editor loads with the selection, which is what starts an edit from the keyboard
+export { makeLegacyEditor } from './legacy-editor.js';
 
 export interface SelectionHooks {
   scrollToCell(rowIndex: number, colIndex: number): void;
@@ -24,7 +29,8 @@ const MAX_STATS_CELLS = 10_000;
 
 /** Range selection, keyboard navigation and copy for the body. */
 export class SelectionController<T extends Record<string, unknown>> {
-  #dragging = false;
+  /** Starts the touch code when it is wanted */
+  public readonly touch = createTouchGate<T>();
 
   #ctx: GridContext<T>;
   #hooks: SelectionHooks;
@@ -71,26 +77,6 @@ export class SelectionController<T extends Record<string, unknown>> {
       if (!s.activeCell) engine.setActiveCell({ rowIndex: 0, colIndex: 0 });
       engine.setSelectionRanges([{ start: { rowIndex: 0, colIndex: 0 }, end: { rowIndex: rCount - 1, colIndex: cCount - 1 } }]);
     });
-  }
-
-  // ---------- Mouse ----------
-
-  public onMouseDown(e: MouseEvent, hit: { ri: number; ci: number }): void {
-    if (e.button !== 0) return;
-    this.select(hit.ri, hit.ci, e.shiftKey ? 'extend' : e.metaKey || e.ctrlKey ? 'add' : 'replace');
-    this.#dragging = true;
-    const end = () => {
-      this.#dragging = false;
-      document.removeEventListener('mouseup', end, true);
-    };
-    document.addEventListener('mouseup', end, true);
-  }
-
-  public onMouseOver(hit: { ri: number; ci: number }): void {
-    if (!this.#dragging) return;
-    const last = this.#ctx.engine.getState().selectionRanges.at(-1);
-    if (last && last.end.rowIndex === hit.ri && last.end.colIndex === hit.ci) return;
-    this.select(hit.ri, hit.ci, 'extend');
   }
 
   // ---------- Keyboard ----------

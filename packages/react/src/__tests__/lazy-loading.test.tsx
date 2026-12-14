@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 // Each test starts with nothing loaded. `vitest.setup.ts` loads everything for the other files.
-async function fresh(liveViews = true) {
+async function fresh(liveViews = true, keys = liveViews) {
   vi.resetModules();
   const React = await import('react');
   const { createRoot } = await import('react-dom/client');
@@ -15,6 +15,8 @@ async function fresh(liveViews = true) {
     await parts.domLivePart.load();
     await parts.domHeaderLivePart.load();
   }
+  // The keys come with the live views, so a key in a test reaches the grid in the same turn
+  if (keys) await parts.inputPart.load();
   const host = document.createElement('div');
   document.body.appendChild(host);
   const root = createRoot(host);
@@ -72,6 +74,33 @@ describe('the live views of the body and the header', () => {
       cell().dispatchEvent(new MouseEvent('mousedown', { bubbles: true, button: 0 }));
     });
     expect(cell().classList.contains('cg-cell-active')).toBe(true);
+  });
+});
+
+describe('the static header', () => {
+  it('draws a box for each floating filter and no header style, and the live header adds the filter text and the style', async () => {
+    const { React, lib, parts, host, root } = await fresh(false);
+    const cols = [
+      { key: 'a', title: 'A', dataType: 'number' as const, headerStyle: { color: 'rgb(1, 2, 3)' } },
+      { key: 'b', title: 'B', dataType: 'number' as const, filterable: false },
+    ];
+    const api = { current: null as import('../index').CobaltGridApi | null };
+    await React.act(async () =>
+      root.render(<lib.CobaltGrid rows={rows} columns={cols} getRowId={(r: { id: number }) => r.id} showFloatingFilters apiRef={api as never} />)
+    );
+    await React.act(async () => api.current!.engine.setColumnFilter({ colKey: 'a', operator: 'equals', value: 7 }));
+    const box = () => host.querySelector<HTMLInputElement>('[data-filter-col="a"] .cg-floating-filter-input');
+    const cell = () => host.querySelector<HTMLElement>('.cg-header-cell[data-col-key="a"]')!;
+    // Static: the box is there, with nothing in it, the second column has none, and the style an app gave the header is not drawn yet
+    expect(box()).not.toBeNull();
+    expect(box()!.value).toBe('');
+    expect(host.querySelector('[data-filter-col="b"] input')).toBeNull();
+    expect(cell().style.color).toBe('');
+    await React.act(async () => {
+      await parts.domHeaderLivePart.load();
+    });
+    expect(box()!.value).not.toBe('');
+    expect(cell().style.color).toBe('rgb(1, 2, 3)');
   });
 });
 
@@ -616,5 +645,119 @@ describe('cell notes', () => {
     });
     expect(document.querySelector('textarea.cg-note-text')).toBeTruthy();
     expect(host.querySelector('.cg-cell-editor')).toBeNull();
+  });
+});
+
+describe('keys', () => {
+  const keyRows = [{ id: 1, a: 1 }, { id: 2, a: 2 }, { id: 3, a: 3 }];
+  const keyColumns = [{ key: 'a', title: 'A', dataType: 'number' as const, editable: true }];
+  async function setup() {
+    const f = await fresh(true, false);
+    // Hold the part back until a key has been pressed
+    vi.spyOn(f.parts.inputPart, 'request').mockImplementation(() => undefined);
+    const api = { current: null as import('../index').CobaltGridApi | null };
+    await f.React.act(async () =>
+      f.root.render(<f.lib.CobaltGrid rows={keyRows} columns={keyColumns} getRowId={(d: { id: number }) => d.id} apiRef={api as never} />)
+    );
+    await f.React.act(async () => api.current!.engine.setActiveCell({ rowIndex: 0, colIndex: 0 }));
+    return { ...f, api };
+  }
+  const press = (host: HTMLElement, init: KeyboardEventInit) =>
+    host.querySelector('.cg-viewport')!.dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, cancelable: true, ...init }));
+
+  it('is requested when a grid mounts', async () => {
+    const f = await fresh(true, false);
+    await f.React.act(async () => f.root.render(<f.lib.CobaltGrid rows={keyRows} columns={keyColumns} getRowId={(d: { id: number }) => d.id} />));
+    await f.React.act(async () => {
+      await new Promise((r) => setTimeout(r, 20));
+    });
+    expect(f.parts.inputPart.status()).toBe('ready');
+  });
+
+  it('a key pressed before the part has loaded is replayed once it has, and the page does not scroll meanwhile', async () => {
+    const { React, parts, host, api } = await setup();
+    expect(parts.inputPart.get()).toBeUndefined();
+    let prevented = false;
+    await React.act(async () => {
+      prevented = !press(host, { key: 'ArrowDown' });
+      expect(api.current!.engine.getState().activeCell).toMatchObject({ rowIndex: 0, colIndex: 0 });
+    });
+    expect(prevented).toBe(true);
+    await React.act(async () => {
+      await parts.inputPart.load();
+    });
+    expect(api.current!.engine.getState().activeCell).toMatchObject({ rowIndex: 1, colIndex: 0 });
+  });
+
+  it('keys pressed before the part has loaded are replayed in order', async () => {
+    const { React, parts, host, api } = await setup();
+    await React.act(async () => {
+      press(host, { key: 'ArrowDown' });
+      press(host, { key: 'ArrowDown' });
+      await parts.inputPart.load();
+    });
+    expect(api.current!.engine.getState().activeCell).toMatchObject({ rowIndex: 2, colIndex: 0 });
+  });
+
+  it('says so when the part cannot load, and the key does nothing', async () => {
+    const { React, parts, host, api } = await setup();
+    vi.spyOn(parts.inputPart, 'load').mockRejectedValue(new Error('offline'));
+    await React.act(async () => {
+      press(host, { key: 'ArrowDown' });
+    });
+    expect(api.current!.engine.getState().activeCell).toMatchObject({ rowIndex: 0, colIndex: 0 });
+    expect(host.textContent).toContain('could not be loaded');
+  });
+
+  it('does not act on a grid that has gone before the part arrives', async () => {
+    const { React, parts, host, api, root } = await setup();
+    const engine = api.current!.engine;
+    await React.act(async () => {
+      press(host, { key: 'ArrowDown' });
+      root.unmount();
+      await parts.inputPart.load();
+    });
+    expect(engine.getState().activeCell).toMatchObject({ rowIndex: 0, colIndex: 0 });
+  });
+  const cellAt = (host: HTMLElement, ri: number) => host.querySelector<HTMLElement>(`.cg-body [data-ri="${ri}"] [data-ci="0"]`)!;
+  const mouse = (el: Element, type: string, init: MouseEventInit = {}) => el.dispatchEvent(new MouseEvent(type, { bubbles: true, cancelable: true, button: 0, ...init }));
+
+  it('a press before the part has loaded selects the cell once it has, and a button let go meanwhile ends the drag', async () => {
+    const { React, parts, host, api } = await setup();
+    await React.act(async () => {
+      mouse(cellAt(host, 2), 'mousedown');
+      mouse(cellAt(host, 2), 'mouseup');
+      window.dispatchEvent(new MouseEvent('mouseup', { bubbles: true }));
+      expect(api.current!.engine.getState().activeCell).toMatchObject({ rowIndex: 0 });
+      await parts.inputPart.load();
+    });
+    expect(api.current!.engine.getState().activeCell).toMatchObject({ rowIndex: 2, colIndex: 0 });
+    // The drag has ended: moving over another cell does not extend the selection
+    await React.act(async () => {
+      mouse(cellAt(host, 1), 'mouseover');
+    });
+    expect(api.current!.engine.getState().selectionRanges.at(-1)).toMatchObject({ end: { rowIndex: 2 } });
+  });
+
+  it('a double click before the part has loaded opens the editor once it has', async () => {
+    const { React, parts, host, api } = await setup();
+    await React.act(async () => {
+      mouse(cellAt(host, 1), 'dblclick');
+      await parts.inputPart.load();
+    });
+    expect(api.current!.engine.getState().editingCell).toMatchObject({ rowIndex: 1 });
+  });
+
+  it('the browser menu does not open on a right click before the part has loaded, and the grid menu opens once it has', async () => {
+    const { React, parts, host } = await setup();
+    let prevented = false;
+    await React.act(async () => {
+      prevented = !mouse(cellAt(host, 1), 'contextmenu', { button: 2 });
+      await parts.inputPart.load();
+      await parts.menusPart.load();
+      await new Promise((r) => setTimeout(r, 20));
+    });
+    expect(prevented).toBe(true);
+    expect(document.querySelector('.cg-popover')).not.toBeNull();
   });
 });

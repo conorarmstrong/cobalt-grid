@@ -3,10 +3,9 @@ import type { GridRow } from '@cobalt-grid/core';
 import type { ElementColumn } from '@cobalt-grid/web-components';
 import type { CellRendererParams, CobaltGridElement, Data, EventDetails } from './events.js';
 
-export type { CellRendererParams, ContextMenuParams, LocaleText, MenuEntry, PasteResult, RowOptions, WebComponentTheme, CobaltGridElement } from './events.js';
+export type { CellRendererParams, ContextMenuParams, GridImportOptions, LocaleText, MenuEntry, PasteResult, RowOptions, WebComponentTheme, CobaltGridElement, CellEditDetail, SortChangeDetail, RowClickDetail, RowResizedDetail, FilterChangeDetail, ZoomChangeDetail, CellsChangedDetail, RowSelectionChangeDetail, ExportDetail, ImportDetail, CellClickDetail, RowDblClickDetail, SelectionChangeDetail, PageChangeDetail, ColumnChangeDetail, ColumnFilterChangeDetail, GroupToggleDetail, ClipboardDetail, ScrollDetail, LoadDetail, LoadErrorDetail, MenuOpenDetail, FilterBoxDetail, RowsMovedDetail, RowsDragEndDetail, SavedFiltersChangeDetail, SwipeActions, RefreshDetail, SwipeActionDetail, EventDetails as CobaltGridEventDetails, ColumnRenamedDetail, ColumnsEditedDetail, ColumnDragOutsideDetail } from './events.js';
 export type { ElementColumn } from '@cobalt-grid/web-components';
-export type { CellEditDetail, SortChangeDetail, RowClickDetail, FilterChangeDetail, ZoomChangeDetail, CellsChangedDetail, RowSelectionChangeDetail, ExportDetail, CellClickDetail, RowDblClickDetail, SelectionChangeDetail, PageChangeDetail, ColumnChangeDetail, ColumnFilterChangeDetail, GroupToggleDetail, ClipboardDetail, ScrollDetail, LoadDetail, LoadErrorDetail, MenuOpenDetail, FilterBoxDetail, RowsMovedDetail, RowsDragEndDetail, SavedFiltersChangeDetail } from './events.js';
-export type { EventDetails as CobaltGridEventDetails } from './events.js';
+
 
 /** What a Lit `@cobalt-*` listener gets: `@cobalt-cell-edit=${(e: CobaltGridEvent<'cobalt-cell-edit'>) => ...}`. */
 export type CobaltGridEvent<K extends keyof EventDetails> = CustomEvent<EventDetails[K]>;
@@ -22,6 +21,7 @@ declare global {
     'cobalt-filter-change': CobaltGridEvent<'cobalt-filter-change'>;
     'cobalt-rows-changed': CobaltGridEvent<'cobalt-rows-changed'>;
     'cobalt-export': CobaltGridEvent<'cobalt-export'>;
+    'cobalt-import': CobaltGridEvent<'cobalt-import'>;
     'cobalt-zoom-change': CobaltGridEvent<'cobalt-zoom-change'>;
     'cobalt-paste': CobaltGridEvent<'cobalt-paste'>;
     'cobalt-cells-changed': CobaltGridEvent<'cobalt-cells-changed'>;
@@ -46,6 +46,12 @@ declare global {
     'cobalt-rows-moved': CobaltGridEvent<'cobalt-rows-moved'>;
     'cobalt-rows-drag-end': CobaltGridEvent<'cobalt-rows-drag-end'>;
     'cobalt-saved-filters-change': CobaltGridEvent<'cobalt-saved-filters-change'>;
+    'cobalt-column-renamed': CobaltGridEvent<'cobalt-column-renamed'>;
+    'cobalt-columns-edited': CobaltGridEvent<'cobalt-columns-edited'>;
+    'cobalt-column-drag-outside': CobaltGridEvent<'cobalt-column-drag-outside'>;
+    'cobalt-row-resized': CobaltGridEvent<'cobalt-row-resized'>;
+    'cobalt-refresh': CobaltGridEvent<'cobalt-refresh'>;
+    'cobalt-swipe-action': CobaltGridEvent<'cobalt-swipe-action'>;
   }
 }
 

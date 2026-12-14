@@ -8,6 +8,8 @@ export interface MenuActions {
   autosize(colKeys?: string[]): void;
   /** True when the grid has a group panel, so the menu offers to group by a column */
   canGroup?(): boolean;
+  /** Runs a function with the column extras, which load on first use. Renaming, and adding or removing columns, are theirs. */
+  withExtras?(fn: (x: { startRename(key: string): void; userColumn(kind: 'add' | 'duplicate' | 'remove', key: string): void }) => void): void;
 }
 
 /**
@@ -73,6 +75,12 @@ export class MenuController<T extends Record<string, unknown>> {
     }
     item(t('autosizeColumn'), () => this.#actions.autosize([col.key]));
     item(t('autosizeAll'), () => this.#actions.autosize());
+    const extras = this.#actions.withExtras;
+    if (col.renameable && extras) item(t('renameColumn'), () => extras((x) => x.startRename(col.key)));
+    if (extras && this.#host.hasAttribute('user-columns')) {
+      sep();
+      for (const [kind, key] of [['add', 'addColumn'], ['duplicate', 'duplicateColumn'], ['remove', 'removeColumn']] as const) item(t(key), () => extras((x) => x.userColumn(kind, col.key)));
+    }
     if (this.#actions.canGroup?.() && canGroupColumn(col)) {
       sep();
       const grouped = state.grouping.columns.includes(col.key);
@@ -99,6 +107,24 @@ export class MenuController<T extends Record<string, unknown>> {
       this.#filterOpen = col.key;
       this.#ctx.emit('cobalt-filter-opened', { colKey: col.key });
     }
+  }
+
+  /** Opens a list of actions, such as the `inMenu` actions of a row. Picking one closes the menu and runs it. */
+  public openActionMenu(items: ReadonlyArray<{ label: string; disabled?: boolean; onSelect(): void }>, anchor: { x: number; y: number }): void {
+    const menu = el('div', 'menu', { role: 'menu' });
+    for (const it of items) {
+      const b = el('button', 'mi', { type: 'button', role: 'menuitem' });
+      b.disabled = it.disabled === true;
+      const text = el('span');
+      text.textContent = it.label;
+      b.append(el('span', 'chk'), text);
+      b.addEventListener('click', () => {
+        this.close();
+        it.onSelect();
+      });
+      menu.appendChild(b);
+    }
+    this.show(menu, this.#ctx.t('rowActionsMore'), anchor);
   }
 
   public openColumnsPanel(anchor: { x: number; y: number }): void {

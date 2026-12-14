@@ -5,9 +5,9 @@ import { FakeTransport } from './harness.js';
 import { ReferenceServer } from './reference-server.js';
 import { Sim } from './sim.js';
 
-async function setup(opts: { viewport?: boolean; serverViewport?: boolean; pivot?: boolean; push?: boolean } = {}) {
+async function setup(opts: { viewport?: boolean; serverViewport?: boolean; pivot?: boolean; push?: boolean; maxBlockSize?: number } = {}) {
   const sim = new Sim();
-  const server = new ReferenceServer({ rows: 12, viewport: opts.serverViewport ?? true, ...(opts.pivot ? { pivot: true } : {}) });
+  const server = new ReferenceServer({ rows: 12, viewport: opts.serverViewport ?? true, ...(opts.maxBlockSize ? { maxBlockSize: opts.maxBlockSize } : {}), ...(opts.pivot ? { pivot: true } : {}) });
   const transport = new FakeTransport(server);
   const client = new SyncClient({ transport, table: 'items', mode: 'blocks', clientId: 'me', timers: sim.timers, random: () => 0.5, pollIntervalMs: 1000 });
   if (opts.push) transport.enablePush();
@@ -116,6 +116,20 @@ describe('viewport', () => {
     engine.ensureRowsLoaded(9, 11);
     await sim.runFor(200);
     expect(engine.getServerSideInfo().staleBlocks).toBeGreaterThan(before);
+    engine.destroy();
+  });
+
+  it('marks fetched blocks stale that a trimmed first window leaves out, and reads them again', async () => {
+    const { sim, server, transport, engine, name } = await setup({ maxBlockSize: 6 });
+    engine.ensureRowsLoaded(0, 11);
+    await sim.runFor(200);
+    const w = transport.viewportMessages[0].window as { startRow: number };
+    expect(w.startRow).toBeGreaterThan(0);
+    server.external((api) => api.set('r001', 'name', 'edited'));
+    await sim.runFor(1100);
+    engine.ensureRowsLoaded(0, 2);
+    await sim.runFor(200);
+    expect(name(0)).toBe('edited');
     engine.destroy();
   });
 

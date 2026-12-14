@@ -1,5 +1,6 @@
 import { formatCellValue, type ColumnDef, type ColumnFilter, type FilterOperator, type GridEngine, type GridRow } from '@cobalt-grid/core';
 import type { GridContext } from './context.js';
+import { clearable } from './clearable.js';
 import { el } from './dom.js';
 import { resolveFilterType } from './column-rules.js';
 import { filterValueKey, percentBoxText, percentFilterValue, type FilterOperatorKey } from '@cobalt-grid/core/internal';
@@ -23,7 +24,7 @@ function followFilters<T extends Record<string, unknown>>(engine: GridEngine<T>,
 /** Values a set filter reads from the data. */
 const DISTINCT_LIMIT = 5000;
 
-export { filterToText, parseFloatingFilter } from '@cobalt-grid/core/internal';
+export { filterToText, parseFloatingFilter } from '@cobalt-grid/core/internal/lazy';
 
 function valueLabel<T extends Record<string, unknown>>(ctx: GridContext<T>, col: ColumnDef<T>, value: unknown): string {
   if (value === null || value === undefined || value === '') return ctx.t('blanks');
@@ -102,13 +103,18 @@ export function buildFilterPanel<T extends Record<string, unknown>>(ctx: GridCon
     select.value = op;
     const first = el('input', undefined, { type: inputType, placeholder: t('filterPlaceholder'), 'aria-label': t('filterPlaceholder') });
     first.value = v1;
+    const firstBox = clearable(first, t('clearInput'), () => {
+      first.value = '';
+      first.dispatchEvent(new Event('input'));
+      first.focus();
+    });
     const andLabel = el('span', 'note');
     andLabel.textContent = t('and');
     const second = el('input', undefined, { type: inputType, 'aria-label': t('opBetween') });
     second.value = v2;
     const sync = () => {
       const valueless = op === 'isEmpty' || op === 'isNotEmpty';
-      first.hidden = valueless;
+      firstBox.hidden = valueless;
       andLabel.hidden = second.hidden = op !== 'between';
     };
     select.addEventListener('change', () => {
@@ -125,7 +131,7 @@ export function buildFilterPanel<T extends Record<string, unknown>>(ctx: GridCon
       applyCondition();
     });
     sync();
-    content.replaceChildren(select, first, andLabel, second);
+    content.replaceChildren(select, firstBox, andLabel, second);
     return first;
   };
 
@@ -243,7 +249,12 @@ export function buildFilterPanel<T extends Record<string, unknown>>(ctx: GridCon
       refresh();
     });
     refresh();
-    content.replaceChildren(searchBox, allLabel, list, note);
+    const empty = () => {
+      searchBox.value = '';
+      searchBox.dispatchEvent(new Event('input'));
+      searchBox.focus();
+    };
+    content.replaceChildren(clearable(searchBox, t('clearInput'), empty), allLabel, list, note);
     return searchBox;
   };
 

@@ -155,11 +155,11 @@ export interface RowExtrasHost<T extends Record<string, unknown>> {
   /** The view, or null before the first draw */
   view(): GridView<T> | null;
   options(): RowOptions<T>;
+  /** Opens or closes a group, a tree node or a detail row */
+  toggle(row: GridRow<T>): void;
   addCss(css: string): void;
   /** Pastes text at the selected range, as a paste does */
   paste(text: string): void;
   /** The gestures the view installs */
   gestures: unknown[];
-  /** Opens or closes a group, a tree node or a detail row */
-  toggle(row: GridRow<T>): void;
 }

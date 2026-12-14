@@ -1255,3 +1255,18 @@ describe('formula review fixes', () => {
     });
   });
 });
+
+describe('percent is exact in decimal', () => {
+  it('the % operator moves the decimal point', () => {
+    expect(ev('=1.1%')).toBe(0.011);
+    expect(ev('=0.07%')).toBe(0.0007);
+    expect(ev('=50%')).toBe(0.5);
+    expect(ev('=1E-7%')).toBe(1e-9);
+  });
+  it('NUMBERVALUE and text with a percent sign move the decimal point', () => {
+    expect(ev('=NUMBERVALUE("1.1%")')).toBe(0.011);
+    expect(ev('=NUMBERVALUE("0.07%")')).toBe(0.0007);
+    expect(ev('=NUMBERVALUE("1.1%%")')).toBe(0.00011);
+    expect(ev('="1.1%"+0')).toBe(0.011);
+  });
+});

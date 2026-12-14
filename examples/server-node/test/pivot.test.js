@@ -1,6 +1,7 @@
 import { after, before, beforeEach, describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { start, set } from './helpers.js';
+import { groupRows } from '../src/query.js';
 
 let s;
 before(async () => {
@@ -271,5 +272,28 @@ describe('pivot under row and column rules', () => {
   test('a column the caller may not read cannot be pivoted', async () => {
     assert.equal((await ask('bob', { valueColumns: [{ colKey: 'amount', fn: 'sum' }] })).status, 400);
     assert.equal((await ask('alice', { valueColumns: [{ colKey: 'amount', fn: 'sum' }] })).status, 200);
+  });
+
+  test('a pivot with no row or pivot columns has no row and no grand total when no row passes', async () => {
+    const none = await pivot({ rowColumns: [], pivotColumns: [], grandTotal: true, valueColumns: [{ colKey: 'qty', fn: 'count' }] }, { filters: [{ colKey: 'qty', operator: 'gt', value: 100000 }] });
+    assert.equal(none.status, 200);
+    assert.equal(none.body.totalRows, 0);
+    assert.deepEqual(none.body.pivotRows, []);
+    assert.equal(none.body.pivotGrandTotal, undefined);
+    const some = await pivot({ rowColumns: [], pivotColumns: [], grandTotal: true, valueColumns: [{ colKey: 'qty', fn: 'count' }] });
+    assert.equal(some.body.totalRows, 1);
+    assert.ok(some.body.pivotGrandTotal);
+  });
+
+  test('text sorts by code point, so U+FFFF comes before a character above it', async () => {
+    await s.mutate([set('r001', 'name', '\u{1F600}', 'Row 001'), set('r002', 'name', '\uFFFF', 'Row 002')].map((o) => o));
+    const r = await pivot({ rowColumns: ['name'], pivotColumns: [] }, { filters: [{ colKey: 'qty', operator: 'lte', value: 2 }] });
+    assert.deepEqual(r.body.pivotRows.map((x) => x.name), ['\uFFFF', '\u{1F600}']);
+  });
+
+  test('groupRows orders text by code point', () => {
+    const rows = [{ name: '\u{1F600}' }, { name: '\uFFFF' }];
+    const groups = groupRows(rows, { column: { key: 'name' }, aggregates: [] }, []);
+    assert.deepEqual(groups.map((g) => g.key), ['\uFFFF', '\u{1F600}']);
   });
 });

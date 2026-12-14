@@ -1,5 +1,6 @@
 import type { ColumnKey, GridEngine, RowId } from '@cobalt-grid/core';
-import { runKeyChain, toKeyDesc, type KeyDesc, type KeyStage } from '@cobalt-grid/core/internal';
+import type { KeyDesc, KeyStage } from '@cobalt-grid/core/internal';
+import { runKeyChain, toKeyDesc } from '@cobalt-grid/core/internal/lazy';
 import type { FeatureHooks } from './contracts/feature.js';
 import type { CellEventParams, CellHit, DomEventType, GridView, GridViewCallbacks, HitPart, KeyHandler } from './contracts/view.js';
 

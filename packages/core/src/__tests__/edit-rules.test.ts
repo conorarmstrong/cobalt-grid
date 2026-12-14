@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { GridEngine } from '../grid-engine.js';
 import type { ColumnDef, GridRow } from '../types.js';
-import { cellAfterCommit, DEFAULT_EDIT_RULES, editStartFor, pointerStartsEdit, remapEditMove } from '../controller/edit-rules.js';
+import { cellAfterCommit, DEFAULT_EDIT_RULES, pointerStartsEdit, remapEditMove } from '../controller/edit-rules.js';
+import { editStartFor } from '../controller/edit-start.js';
 import { RowEditDrafts, RowEditSession } from '../controller/row-edit.js';
 import { toKeyDesc, type KeyDesc } from '../controller/keys.js';
 

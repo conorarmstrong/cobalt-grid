@@ -2,3 +2,4 @@
 import './locale-late.js';
 export { EditController } from './edit.js';
 export { EDIT_CSS, EditUi } from './edit-ui.js';
+export { EditorSetup } from './editor-setup.js';

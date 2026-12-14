@@ -1,6 +1,7 @@
 import React, { createContext, memo, useContext, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { createPortal } from 'react-dom';
 import { headerFeatures } from '@cobalt-grid/dom/header-features';
+import { filterToText, parseFloatingFilter } from '@cobalt-grid/core/internal/lazy';
 import { createHeaderView, type BandCellModel, type HeaderHooks, type HeaderView } from '@cobalt-grid/dom/header';
 import { useIsomorphicLayoutEffect } from '../../hooks/useIsomorphicLayoutEffect.js';
 import type { HeaderProps } from './Header.js';
@@ -8,6 +9,7 @@ import { BridgeContext, HeaderSlotStore, SlottedCell, type HeaderBridge } from '
 import { IconOverridesContext } from './icons.js';
 import { columnsPart } from '../lazyParts.js';
 import { configure, hostStyle, modelInput } from './DomHeader.js';
+import { FilterBody } from './FloatingFilter.js';
 
 // The live part of the header drawn by the shared renderer: the view that draws the header cells, and the layer that draws what the app
 // brings into them. It loads after the first render, which `DomHeader` draws as static markup.
@@ -96,6 +98,7 @@ export function LiveHeader<T>(p: HeaderProps<T>) {
       rtl: p.ctx.rtl,
       hooks,
       features: headerFeatures as never,
+      text: { filterToText, parseFloatingFilter },
     });
   });
 
@@ -108,6 +111,7 @@ export function LiveHeader<T>(p: HeaderProps<T>) {
     renamingGroup,
     setRenamingGroup,
     rev: 0,
+    FilterBody: FilterBody as unknown as HeaderBridge<T>['FilterBody'],
   };
   const fwd = (type: Parameters<HeaderView<T>['dispatch']>[0]) => (e: React.SyntheticEvent) => {
     lastEvent.current = e;

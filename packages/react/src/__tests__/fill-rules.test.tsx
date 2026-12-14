@@ -2,7 +2,8 @@ import React, { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { CobaltGrid, type CobaltGridApi, type CobaltGridProps } from '../components/CobaltGrid.js';
-import { fillDownExtent, fillFromEdge } from '../components/grid/fillRules.js';
+import { fillDownExtent } from '../components/grid/fillRules.js';
+import { fillFromEdge } from '../components/grid/fillEdge.js';
 
 type Rec = Record<string, unknown>;
 

@@ -45,6 +45,7 @@ The body renderer is in `@cobalt-grid/dom/view`. It draws the header container, 
 | `BODY_CSS` | The rules the shared body draws plain rows with, in `@cobalt-grid/dom/body-css`. The element adopts them next to `HEADER_CSS`. `keepRows: false` in the view options turns off holding the active and the edited row outside the window, which the element does.
 | `ROW_FEATURES_CSS` | The rules of group, totals, tree, detail and loading rows, in `@cobalt-grid/dom/feature-css`. The element adopts them when a grid has one of those rows. |
 | `CELL_FEATURES_CSS` | The rules of the rich cell types, flash, spans and wrapped text, in `@cobalt-grid/dom/feature-css`. The element adopts them when a grid uses one. |
+| `TOUCH_CSS` | The rules of the touch handles, the long press marks, swipe actions and the pull bar, in `@cobalt-grid/dom/feature-css`. The element adopts them when its touch code loads. |
 
 The view keeps the active row and the editing row drawn when they leave the window. Plain text cells are written without a model, which is what makes scrolling cheap. A framework cell, a validation mark or a pending change sends the row through its model. So does a hook of a feature, except one that says with `columns` which columns it touches and has no hook on the row: the cells of the other columns stay on the quick path.
 
@@ -76,6 +77,23 @@ The view keeps the active row and the editing row drawn when they leave the wind
 | `rowDragGesture` | The browser's drag and drop of rows, so rows can go to another grid. The adapter's rules arrive as `callbacks.rowDrag`. |
 | `createGestureHost`, `GestureHost`, `GestureHostDeps` | What the view uses to run the gestures. |
 | `edgeDepth`, `edgeSpeed`, `signedSpeed`, `scrollStep`, `EDGE_ZONE`, `MAX_SPEED`, `ScrollArea` | The auto-scroll maths: how far into an edge zone the pointer is, how fast to scroll for it, and how far one frame goes. |
+| `createAutoScroller`, `scrollArea`, `Insets`, `AutoScroller`, `AutoScrollOptions` | Scrolls an element while a pointer is at or past one of its edges, faster the further it is, and calls back each frame with the pointer held inside. The touch gestures and the React grid's drags use it. `scrollArea` is the area the pointer stays in, without the bars and the pinned parts. |
+
+`@cobalt-grid/dom/touch` holds the touch and pen gestures that the React grid and the element share. They do not belong to the view: an adapter loads them as a part and gives them its viewport, its root and what they need to ask of the grid.
+
+| Export | What it is |
+| --- | --- |
+| `attachTouchInput`, `TouchInputOptions`, `TouchTextKey` | Starts the gestures on a viewport and returns a function that detaches them. They are pointer events with `pointerType` of `touch` or `pen`: press and hold on a cell for its menu, the swipe of a row for `swipeActions`, resizing and moving a column by its header, the fill handle, the corner handles, edge scrolling for every drag, and the pull down for `onRefresh`. Where the grid already has a mouse path, the gestures send the same mouse event, so the two cannot differ. `locks` is how an adapter lets a header drag pin, hide or group a column. `TouchTextKey` names the four strings they show. |
+| `LONG_PRESS_MS` | How long a finger rests before it is a long press, 450 milliseconds. |
+| `mountTouchHandles`, `placeTouchHandles` | The two round handles at the corners of the selection. `mountTouchHandles` draws and updates them in a body, for an adapter with no framework. `placeTouchHandles` puts them by their cells, for one that draws them itself. |
+
+`@cobalt-grid/dom/column-drag-actions` holds the header drags that go beyond moving a column. It works on the browser's own drag of a header, so it needs nothing of the header view, and both the React grid and the element use it.
+
+| Export | What it is |
+| --- | --- |
+| `attachColumnDragActions` | Listens for header drags and returns the function that stops it. It shows the picture `hooks.columnDragImage` gives, tells `hooks.onColumnDragOutside` when a header is dropped outside the root, and with `dragToPin` or `dragToHide` pins or hides the column. `listen` says where the events are heard, which is the document by default and the shadow root for a grid in one. |
+| `DragHooks` | The two hooks: `columnDragImage` and `onColumnDragOutside`. |
+| `PIN_EDGE_ZONE` | How close to the start or end edge, in pixels, a header must be dropped to pin. |
 
 `@cobalt-grid/dom/selection-marks` holds `selectionMarks`, the feature that draws the boxes of the `marks` option over cells (range highlights, the copy outline and paste previews), and `marksOfCell`, the pure part that works out the boxes of one cell. The feature loads only for a grid that has marks.
 
@@ -84,6 +102,7 @@ The view keeps the active row and the editing row drawn when they leave the wind
 | Export | What it is |
 | --- | --- |
 | `richContent`, `RICH_TYPES`, `safeSrc` | Badge, select, progress, rating, tags, image and avatar cells as nodes. `RICH_TYPES` names the data types it draws, and `safeSrc` is the check on an image address. |
+| `cellWidgets`, `WIDGET_TYPES`, `rowActions`, `sparklineNode` | Sparkline, link, button, actions and Markdown cells as nodes, with no framework. `WIDGET_TYPES` names the data types it draws. `rowActions(col, row)` is the list of a row's actions with bad entries left out, and `sparklineNode(values, config, label)` is the chart as a node. Every address goes through `safeHref`, and one that fails is drawn as text. The feature reads clicks and keys in its controls from the view's host. It uses the view option `actionMenu` to open the menu of the `inMenu` actions. It is not in `body-models`, so a static body leaves it out. |
 | `cellButtons` | The copy button and the read-more button of a cell. |
 | `cellDecor` | The `cellClass`, `cellStyle` and `tooltip` of a column, and the notes and conditional formats of the sheet tools. |
 | `spans` | Cells that span columns or rows. |

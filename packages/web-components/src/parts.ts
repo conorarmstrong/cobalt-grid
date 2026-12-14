@@ -3,6 +3,15 @@ import { createLazyPart } from '@cobalt-grid/core/internal';
 /** Undo, paste, fill, row selection and the other parts of editing. Loads when a grid can be edited. */
 export const editingPart = createLazyPart('editing', () => import('./editing.js'));
 
+/** The shared editors, which place an editor in the cell, in a pop-up or in a dialog. Loads at idle once the grid has its editing code. */
+export const editorHostPart = lazyPart(() => import('./editor-host.js'));
+
+/** Dragging a range, the fill handle and the edge of a row. Loads the first time a pointer is over the grid. */
+export const gesturesPart = lazyPart(() => import('./gestures.js'));
+
+/** Setting a rating or a progress bar where it is drawn. Loads when a column has `editInPlace`. */
+export const inPlacePart = lazyPart(() => import('./in-place.js'));
+
 /** The menus and the formula bar, which download the first time one is wanted. */
 export const extrasPart = createLazyPart('menus', () => import('./extras.js'));
 
@@ -21,6 +30,9 @@ export const rowExtrasPart = lazyPart(() => import('./row-extras.js'));
 /** The cell features of the shared view: the rich cell types, cell decoration, spans, wrapped text and flash. Loads the first time a grid uses one. */
 export const cellFeaturesPart = lazyPart(() => import('./cell-features.js'));
 
+/** Renaming, check all, copy and read buttons, column undo, the resize guide, row height and the column events. Loads the first time a grid uses one. */
+export const columnExtrasPart = lazyPart(() => import('./column-extras.js'));
+
 /** The pagination bar. Loads the first time a grid turns pagination on. */
 export const pagerPart = lazyPart(() => import('./pager-part.js'));
 
@@ -32,6 +44,9 @@ export const toolsPart = lazyPart(() => import('./tools.js'));
 
 /** The themes other than obsidian, alpine and auto. Loads the first time a grid uses one. */
 export const themesPart = createLazyPart('themes', () => import('./themes.js'));
+
+/** JSON Lines, Arrow, Parquet, Excel XML, background export, print, the export hooks and file import. Loads the first time one is used. */
+export const exportMorePart = lazyPart(() => import('./export-more.js'));
 
 /** A module the element loads the first time something needs it, so the first load stays small. */
 export interface Part<M> {

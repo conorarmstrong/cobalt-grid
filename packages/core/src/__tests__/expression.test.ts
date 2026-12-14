@@ -153,3 +153,32 @@ describe('registered functions and operators', () => {
     o();
   });
 });
+
+describe('expression comparison edge cases', () => {
+  const calc = (src: string, values: Record<string, unknown> = {}): unknown => {
+    const c = compileExpression(src, (n) => Object.keys(values).find((k) => k === n.toLowerCase()));
+    if (!c.ok) throw new Error(`problem ${c.problem.code}`);
+    return c.evaluate((k) => values[k]);
+  };
+  const d1 = new Date(2026, 0, 1);
+  const d2 = new Date(2026, 0, 2);
+  it('compares dates by time and bigints as integers', () => {
+    expect(calc('{a} = {a}', { a: d1 })).toBe(true);
+    expect(calc('{a} > {a}', { a: d1 })).toBe(false);
+    expect(calc('{a} > {b}', { a: d2, b: d1 })).toBe(true);
+    expect(calc('{a} < {b}', { a: d2, b: d1 })).toBe(false);
+    expect(calc('{a} = {b}', { a: 2n, b: 2n })).toBe(true);
+    expect(calc('{a} > {b}', { a: 2n, b: 10n })).toBe(false);
+    expect(calc('{a} < {b}', { a: 2n, b: 10n })).toBe(true);
+  });
+  it('stops on an error value on either side of a text comparison', () => {
+    // A column reference to an error already stops. These reach the comparison as text values.
+    expect(calc('"#DIV/0!" = "ok"')).toBe('#DIV/0!');
+    expect(calc('"ok" = "#DIV/0!"')).toBe('#DIV/0!');
+    expect(calc('"ok" & "" = "#N/A" & ""')).toBe('#N/A');
+  });
+  it('treats other text that starts with # as plain text in IF', () => {
+    expect(calc('IF("#sku", 1, 0)')).not.toBe('#sku');
+    expect(calc('IF({a}, 1, 0)', { a: '#N/A' })).toBe('#N/A');
+  });
+});

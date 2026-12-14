@@ -142,6 +142,8 @@ export const nl: LocalePack = {
   announceEdited: '{col} ingesteld op {value}',
   announceEmptyValue: 'leeg',
   announceCellsChanged: '{n} cellen gewijzigd',
+  announcePasted: '{n} cellen geplakt',
+  announceFilled: '{n} cellen gevuld',
   announceUndone: 'Ongedaan gemaakt',
   announceRedone: 'Opnieuw uitgevoerd',
   announceSelection: '{n} cellen geselecteerd, {rows} bij {cols}',

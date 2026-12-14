@@ -10,6 +10,7 @@ export default defineConfig({
   plugins: [react()],
   resolve: {
     alias: {
+      '@cobalt-grid/core/internal/import-file': pkg('core/src/internal/import-file.ts'),
       '@cobalt-grid/core/internal/lazy': pkg('core/src/internal/lazy.ts'),
       '@cobalt-grid/core/internal/filter-compound': pkg('core/src/internal/filter-compound.ts'),
       '@cobalt-grid/core/internal/filter-expression': pkg('core/src/internal/filter-expression.ts'),
@@ -27,6 +28,7 @@ export default defineConfig({
       '@cobalt-grid/dom/layout-zones': pkg('dom/src/layout-zones.ts'),
       '@cobalt-grid/dom/body-css': pkg('dom/src/body-css.ts'),
       '@cobalt-grid/dom/feature-css': pkg('dom/src/feature-css.ts'),
+      '@cobalt-grid/dom/editors/boolean': pkg('dom/src/editors/boolean.ts'),
       '@cobalt-grid/dom/editors': pkg('dom/src/editors/index.ts'),
       '@cobalt-grid/dom/view': pkg('dom/src/view.ts'),
       '@cobalt-grid/dom/models': pkg('dom/src/models.ts'),
@@ -34,6 +36,7 @@ export default defineConfig({
       '@cobalt-grid/dom/row-features': pkg('dom/src/features/rows.ts'),
       '@cobalt-grid/dom/gestures': pkg('dom/src/gestures/index.ts'),
       '@cobalt-grid/dom/row-extras': pkg('dom/src/row-extras/index.ts'),
+      '@cobalt-grid/dom/column-drag-actions': pkg('dom/src/gestures/column-drag-actions.ts'),
       '@cobalt-grid/dom/selection-marks': pkg('dom/src/features/selection-marks.ts'),
       '@cobalt-grid/dom/internal': pkg('dom/src/internal.ts'),
       '@cobalt-grid/dom/header-css': pkg('dom/src/header-css.ts'),

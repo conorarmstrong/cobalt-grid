@@ -40,6 +40,50 @@ describe('@cobalt-grid/lit', () => {
     expect(onSort.mock.results[0].value).toHaveLength(1);
   });
 
+  it('types readOnly and the row-resized event on the element', async () => {
+    await defineCobaltGrid();
+    const target = document.createElement('div');
+    document.body.append(target);
+    const seen: Array<{ rowId: unknown; height: number | null }> = [];
+    render(html`<cobalt-grid .columns=${[{ key: 'name', title: 'Name' }]} .rows=${rows} .readOnly=${true} @cobalt-row-resized=${(e: CustomEvent<{ rowId: unknown; height: number | null }>) => seen.push(e.detail)}></cobalt-grid>`, target);
+    const grid = target.querySelector('cobalt-grid')!;
+    const ro: boolean = grid.readOnly;
+    expect(ro).toBe(true);
+    expect(grid.hasAttribute('read-only')).toBe(true);
+    grid.dispatchEvent(new CustomEvent('cobalt-row-resized', { detail: { rowId: 1, height: 50 } }));
+    expect(seen).toEqual([{ rowId: 1, height: 50 }]);
+  });
+
+  it('types the import event and the extra element methods', async () => {
+    await defineCobaltGrid();
+    const target = document.createElement('div');
+    document.body.append(target);
+    const onImport = vi.fn((e: CobaltGridEvent<'cobalt-import'>) => e.detail.imported);
+    render(
+      html`<cobalt-grid .columns=${[{ key: 'name', title: 'Name' }]} .rows=${rows} @cobalt-import=${onImport}></cobalt-grid>`,
+      target,
+    );
+    const grid = target.querySelector('cobalt-grid')!;
+    expect((await grid.exportJSONL()).trim().split('\n')).toHaveLength(rows.length);
+    await grid.importFile(new File(['Name\nSprockets'], 'in.csv'));
+    expect(onImport.mock.results[0].value).toBe(1);
+  });
+
+  it('types the swipe action and refresh events and the element properties', async () => {
+    await defineCobaltGrid();
+    const grid = document.createElement('cobalt-grid');
+    document.body.append(grid);
+    const seen: string[] = [];
+    grid.addEventListener('cobalt-swipe-action', (e) => seen.push(e.detail.key));
+    grid.addEventListener('cobalt-refresh', (e) => seen.push(typeof e.detail.waitUntil));
+    grid.swipeActions = { left: [{ key: 'del', label: 'Delete', onAction: () => undefined }] };
+    grid.onRefresh = () => undefined;
+    expect(grid.swipeActions?.left?.[0]?.key).toBe('del');
+    grid.dispatchEvent(new CustomEvent('cobalt-swipe-action', { detail: { key: 'del', rowId: 1, row: {}, rowIndex: 0 } }));
+    grid.dispatchEvent(new CustomEvent('cobalt-refresh', { detail: { waitUntil: () => undefined } }));
+    expect(seen).toEqual(['del', 'function']);
+  });
+
   it('types hideHeader and nonce on the element', async () => {
     await defineCobaltGrid();
     const target = document.createElement('div');

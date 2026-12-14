@@ -1,9 +1,11 @@
 import {
   applyChangeGate,
   commitCellEdit,
+  commitCellEdits,
   type EditSessionDeps,
 } from '@cobalt-grid/core/internal';
 import {
+  AuditGovernanceManager,
   HistoryManager,
   placeRows,
   rowChangesFromEvent,
@@ -21,15 +23,36 @@ import {
   type GridEngine,
   type GridRow,
   type RowChange,
+  type AuditEntry,
   type RowId,
   type RowsChangedEvent,
+  validationCellKey,
+  type ValidationResult,
   type CellChangeSource,
 } from '@cobalt-grid/core';
-import type { Translate } from './locale.js';
+import type { LocaleKey, Translate } from './locale.js';
 import { normalizeRect } from './selection-util.js';
 
 // A copy puts a quote in front of text that looks like a formula, and a paste takes exactly one off
 const GUARDED_LOOKALIKE = /^'+=/;
+
+/** The text of the warning on a cell whose text its column could not read */
+function unreadableKey(col: Pick<ColumnDef, 'dataType'>): LocaleKey {
+  switch (col.dataType) {
+    case 'date':
+      return 'cannotReadDate';
+    case 'datetime':
+      return 'cannotReadDateTime';
+    case 'time':
+      return 'cannotReadTime';
+    case 'bigint':
+      return 'cannotReadBigInt';
+    case 'object':
+      return 'cannotReadObject';
+    default:
+      return 'cannotReadNumber';
+  }
+}
 
 /** What a paste did, in cells. `skipped` did not fit or could not be changed. `unparsed` was kept as text. */
 export interface PasteResult {
@@ -63,7 +86,13 @@ export interface EditHost<T extends Record<string, unknown>> {
  * and result counts.
  */
 export class EditController<T extends Record<string, unknown>> {
-  public readonly history = new HistoryManager(100);
+  /** The engine's own history, so steps of the engine, such as a column change, and steps of the element undo in one order */
+  public readonly history: HistoryManager;
+  /** The log of what the user did: edits, paste, fill, clear, undo, redo and row changes */
+  public readonly audit = new AuditGovernanceManager();
+
+  /** Cells that hold text a number or date column could not read. Only these are checked, so a large grid pays nothing for the others. */
+  readonly #unreadable = new Map<string, { rowId: RowId; colKey: string }>();
 
   #host: EditHost<T>;
 
@@ -72,6 +101,7 @@ export class EditController<T extends Record<string, unknown>> {
 
   constructor(host: EditHost<T>) {
     this.#host = host;
+    this.history = host.engine.getHistory();
     this.#session = {
       engine: host.engine,
       bind: (value) => host.bind(value),
@@ -83,13 +113,19 @@ export class EditController<T extends Record<string, unknown>> {
         }),
       mode: () => undefined,
       formulas: true,
-      wrote: ({ label, source, mutations }) => {
+      wrote: ({ label, source, mutations, audit }) => {
         this.#record(label, mutations);
+        this.#log(audit.action, audit.summary, mutations);
         host.runValidation(mutations.map((m) => m.rowId));
         for (const m of mutations) host.emit('cobalt-cell-edit', { rowId: m.rowId, colKey: m.colKey, value: m.after });
         host.emit('cobalt-cells-changed', { changes: mutations, source });
       },
     };
+  }
+
+  /** The commit path, for the shared editors */
+  public get session(): EditSessionDeps<T> {
+    return this.#session;
   }
 
   public get canUndo(): boolean {
@@ -107,15 +143,57 @@ export class EditController<T extends Record<string, unknown>> {
     return (!ss.enabled || Boolean(ss.editable)) && this.#host.isEditable(col, row);
   }
 
+  /** Notes which of these cells hold text their column could not read, on the side `after` or `before` */
+  #trackUnreadable(mutations: CellMutation[], side: 'before' | 'after'): void {
+    const cols = new Map(this.#host.engine.getState().columns.map((c) => [c.key, c]));
+    for (const m of mutations) {
+      const col = cols.get(m.colKey);
+      const key = validationCellKey(m.rowId, m.colKey);
+      if (col && isUnreadableEntry(m[side], col)) this.#unreadable.set(key, { rowId: m.rowId, colKey: m.colKey });
+      else this.#unreadable.delete(key);
+    }
+  }
+
+  /** `errors` with a warning added for each noted cell that still holds text its column cannot read. A validator's own verdict stands. */
+  public withUnreadable(errors: Record<string, ValidationResult>): Record<string, ValidationResult> {
+    if (this.#unreadable.size === 0) return errors;
+    const { engine, t } = this.#host;
+    const cols = new Map(engine.getState().columns.map((c) => [c.key, c]));
+    let merged = errors;
+    for (const [key, cell] of this.#unreadable) {
+      const row = engine.getRowById(cell.rowId);
+      const col = cols.get(cell.colKey);
+      const value = row && col ? (row.formulas?.[col.key] ?? getCellValue(row, col)) : undefined;
+      if (!col || !isUnreadableEntry(value, col)) {
+        this.#unreadable.delete(key);
+        continue;
+      }
+      if (merged[key]) continue;
+      if (merged === errors) merged = { ...errors };
+      merged[key] = { valid: false, severity: 'warning', message: t(unreadableKey(col)) };
+    }
+    return merged;
+  }
+
   #record(label: string, mutations: CellMutation[]): void {
+    this.#trackUnreadable(mutations, 'after');
     const entry = this.history.push(label, mutations);
     if (entry) entry.stamp = this.#host.engine.trackExternalChanges(mutations);
     this.#host.historyChanged();
   }
 
+  #log(action: AuditEntry['action'], summary: string, mutations: CellMutation[]): void {
+    this.audit.record({ actor: 'user', action, summary, changes: mutations });
+  }
+
   #changed(mutations: CellMutation[], source: CellChangeSource): void {
     this.#host.runValidation(mutations.map((m) => m.rowId));
     this.#host.emit('cobalt-cells-changed', { changes: mutations, source });
+  }
+
+  /** Stores several values from the user as one undo step */
+  public commitMany(edits: { rowId: RowId; colKey: string; value: unknown }[], label = 'Cell Edit', source: CellChangeSource = 'toggle'): void {
+    commitCellEdits(this.#session, edits, label, undefined, source);
   }
 
   /** Stores one value from the user. Does nothing when the cell already holds it. */
@@ -158,6 +236,7 @@ export class EditController<T extends Record<string, unknown>> {
     engine.updateCells(updates);
     if (mutations.length > 0) {
       this.#record('Paste', mutations);
+      this.#log('paste', `Pasted ${mutations.length} cells`, mutations);
       this.#changed(mutations, 'paste');
     }
     return result;
@@ -219,6 +298,7 @@ export class EditController<T extends Record<string, unknown>> {
     if (mutations.length === 0) return;
     this.#host.engine.updateCells(updates);
     this.#record(label, mutations);
+    this.#log('batch-edit', `${label}: ${mutations.length} cells`, mutations);
     this.#changed(mutations, source);
   }
 
@@ -243,6 +323,7 @@ export class EditController<T extends Record<string, unknown>> {
     engine.updateCells(updates);
     if (mutations.length > 0) {
       this.#record('Smart Fill', mutations);
+      this.#log('fill', `Smart filled ${mutations.length} cells`, mutations);
       this.#changed(mutations, 'fill');
     }
   }
@@ -282,7 +363,10 @@ export class EditController<T extends Record<string, unknown>> {
       // A parent key held in row data follows the swap too, under the engine's own rule
       const tree = this.#host.engine.getState().treeData;
       const parentField = tree.enabled && !tree.getDataPath && !tree.idField ? tree.parentIdField : undefined;
-      for (const { oldId, newId } of event.replaced) this.history.replaceRowId(oldId, newId, parentField);
+      for (const { oldId, newId } of event.replaced) {
+        this.history.replaceRowId(oldId, newId, parentField);
+        this.audit.replaceRowId(oldId, newId);
+      }
     }
     const { source } = event;
     if (source === 'undo' || source === 'redo' || source === 'transaction' || isRemoteRowSource(source)) return;
@@ -291,7 +375,14 @@ export class EditController<T extends Record<string, unknown>> {
     const adds = event.added.length;
     const removes = event.removed.length;
     const kind = event.moved.length > 0 && adds + removes === 0 ? 'move' : removes === 0 ? 'add' : adds === 0 ? 'remove' : 'mixed';
-    this.history.pushRows(kind === 'move' ? 'Move Row' : kind === 'add' ? 'Add Rows' : kind === 'remove' ? 'Delete Rows' : 'Change Rows', changes);
+    const label = kind === 'move' ? 'Move Row' : kind === 'add' ? 'Add Rows' : kind === 'remove' ? 'Delete Rows' : 'Change Rows';
+    this.history.pushRows(label, changes);
+    this.audit.record({
+      actor: 'user',
+      action: kind === 'move' ? 'row-move' : kind === 'remove' ? 'row-delete' : 'row-add',
+      summary: `${label}: ${changes.length} ${changes.length === 1 ? 'row' : 'rows'}`,
+      changes: [],
+    });
     this.#host.historyChanged();
   }
 
@@ -359,6 +450,11 @@ export class EditController<T extends Record<string, unknown>> {
     this.#host.historyChanged();
     if (!entry) return;
     this.#reportDropped(entry.dropped);
+    if (entry.action) {
+      entry.action.undo();
+      this.history.emitApplied('undo', entry);
+      return;
+    }
     if (entry.mutations.length === 0 && !entry.rowChanges) return;
     try {
       if (entry.rowChanges) this.#applyRowChanges(entry.rowChanges, false, 'undo');
@@ -375,6 +471,8 @@ export class EditController<T extends Record<string, unknown>> {
       throw err;
     }
     this.history.emitApplied('undo', entry);
+    this.#log('undo', `Undo: ${entry.label}`, entry.mutations);
+    this.#trackUnreadable(entry.mutations, 'before');
     if (entry.mutations.length > 0) this.#changed(entry.mutations, 'undo');
   }
 
@@ -385,6 +483,11 @@ export class EditController<T extends Record<string, unknown>> {
     this.#host.historyChanged();
     if (!entry) return;
     this.#reportDropped(entry.dropped);
+    if (entry.action) {
+      entry.action.redo();
+      this.history.emitApplied('redo', entry);
+      return;
+    }
     if (entry.mutations.length === 0 && !entry.rowChanges) return;
     try {
       if (entry.rowChanges) this.#applyRowChanges(entry.rowChanges, true, 'redo');
@@ -396,6 +499,8 @@ export class EditController<T extends Record<string, unknown>> {
       throw err;
     }
     this.history.emitApplied('redo', entry);
+    this.#log('redo', `Redo: ${entry.label}`, entry.mutations);
+    this.#trackUnreadable(entry.mutations, 'after');
     if (entry.mutations.length > 0) this.#changed(entry.mutations, 'redo');
   }
 }

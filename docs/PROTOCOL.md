@@ -1450,7 +1450,7 @@ Every request below has `groupKeys: []` unless it says otherwise. A group is wri
 101. A `set` made before the window was set is not narrowed. A `viewport` with `window: null` is acknowledged with `window: null`, and a `set` after it is not narrowed.
 102. A window with `endRow` of `0`, with a `startRow` of `-1`, with a sort on an unknown column, with a `clientId` of `"bad id!"`, or that is not an object, a body with the wrong `table` or `type`, and `changes?since=0&clientId=bad%20id!` each return `400 bad_request`.
 
-**Pivot** (tests 103 to 119 run only when `features.pivot` is `true`, and the kit reports them as skipped otherwise. Test 112 runs only when it is not. Tests 116 to 118 also need `features.pivotSubtotals`, and test 119 runs only when that is not `true`.)
+**Pivot** (tests 103 to 120 run only when `features.pivot` is `true`, and the kit reports them as skipped otherwise. Test 112 runs only when it is not. Tests 113 to 115 and 120 also need `features.pivotGrandTotal` and `features.pivotFilters`. Tests 116 to 118 also need `features.pivotSubtotals`, and test 119 runs only when that is not `true`. Test 121 is not a pivot test and every server runs it.)
 
 A pivot request below has `rowColumns: ["status"]`, `pivotColumns: ["active"]`, `valueColumns: [{ "colKey": "qty", "fn": "sum" }]` and `sortColumns: "asc"` unless it says otherwise, with `startRow: 0`, `endRow: 50` and `groupColumns: []`. A cell is written `false, true` for the cells of the columns with `pivotValues` `[false]` and `[true]`.
 
@@ -1471,6 +1471,8 @@ A pivot request below has `rowColumns: ["status"]`, `pivotColumns: ["active"]`, 
 117. With `rowSubtotals: "bottom"` each subtotal row follows its group. With `startRow: 1` and `endRow: 4` the rows are the second to fourth of the same list and `totalRows` is `11`. Sorted by the `qty` column descending with `"top"`, the first rows are the `open` subtotal, `open true` and `open false`. Sorted by `status` descending, the subtotal rows are `open`, `held`, `closed`, `null`.
 118. With one row column and `rowSubtotals: "top"`, `totalRows` is `4` and `pivotSubtotalLevels` is `[0, 0, 0, 0]`. A `rowSubtotals` of `"up"` or `true` returns `400 bad_request`.
 119. Without `features.pivotSubtotals`, a pivot request with `rowSubtotals` returns `400 bad_request`.
+120. With `rowColumns: []`, `pivotColumns: []`, `grandTotal: true` and a filter that no row passes, `totalRows` is `0`, `pivotRows` is `[]` and the reply has no `pivotGrandTotal`. Without the filter, `totalRows` is `1` and the grand total is present.
+121. After a `set` of `r001` `name` to `U+1F600` and of `r002` `name` to `U+FFFF`, rows with `qty` at most `2` sorted by `name` ascending are `r002` then `r001`, because text is ordered by code point.
 
 ## Decisions
 

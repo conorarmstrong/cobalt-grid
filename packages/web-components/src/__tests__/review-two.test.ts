@@ -21,6 +21,8 @@ async function fresh({ attrs = {}, late = true, rows = 60, setup }: Opts = {}) {
   const lib = await import('../index');
   const parts = await import('../parts');
   if (late) await import('@cobalt-grid/dom/late-all');
+  // The element's own editor loads with the selection, which starts an edit from the keyboard
+  await parts.selectionPart.load();
   const name = `review-two-${tag++}`;
   customElements.define(name, class extends lib.CobaltGridElement {});
   const el = document.createElement(name) as CobaltGridElement<Row>;

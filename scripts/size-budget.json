@@ -1,12 +1,12 @@
 {
   "react grid, first load": {
-    "minified": 427000,
-    "gzip": 155000,
+    "minified": 408500,
+    "gzip": 148600,
     "maxLeak": 2000
   },
   "react grid + de, first load": {
-    "minified": 434000,
-    "gzip": 158000,
+    "minified": 415400,
+    "gzip": 151400,
     "maxLeak": 2000
   },
   "element, first load": {
@@ -23,32 +23,32 @@
     "gzip": 453200
   },
   "web-components": {
-    "minified": 746500,
-    "gzip": 254300
+    "minified": 857775,
+    "gzip": 293134
   },
   "vue": {
-    "minified": 4600,
-    "gzip": 1815
+    "minified": 6049,
+    "gzip": 2193
   },
   "svelte": {
-    "minified": 4500,
-    "gzip": 1950
+    "minified": 5470,
+    "gzip": 2194
   },
   "solid": {
-    "minified": 3200,
-    "gzip": 1550
+    "minified": 3847,
+    "gzip": 1802
   },
   "preact": {
-    "minified": 4100,
-    "gzip": 1830
+    "minified": 5028,
+    "gzip": 2104
   },
   "lit": {
     "minified": 400,
     "gzip": 270
   },
   "angular": {
-    "minified": 11700,
-    "gzip": 3500
+    "minified": 14935,
+    "gzip": 4185
   },
   "dom": {
     "minified": 4200,

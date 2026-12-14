@@ -148,6 +148,22 @@ describe('gestures through the view', () => {
     expect(remove.mock.calls.map((c) => c[0])).toEqual(expect.arrayContaining(['pointermove', 'pointerup', 'pointercancel']));
   });
 
+  it('takes gestures an adapter adds after the view was made, and loads a reference when it is needed', async () => {
+    const onRowResized = vi.fn();
+    const { host, engine, view } = mount({ options: { rowResize: true }, callbacks: { onRowResized } });
+    const edge = rowEl(host, 0).querySelector<HTMLElement>('.cg-row-resize')!;
+    expect(view.dispatch('pointerdown', pointer('pointerdown', 5, 70, edge))).toBe(false);
+    const load = vi.fn(() => Promise.resolve(rowResizeGesture<Rec>()));
+    const ref: GestureRef<Rec> = { id: 'rowResize', part: 'gestures', needed: (o) => Boolean(o.rowResize), load };
+    view.update({ gestures: [ref] });
+    view.flush();
+    await vi.waitFor(() => expect(load).toHaveBeenCalledTimes(1));
+    await Promise.resolve();
+    expect(view.dispatch('pointerdown', pointer('pointerdown', 5, 70, edge))).toBe(true);
+    host.dispatchEvent(pointer('pointerup', 5, 90));
+    expect(engine.getRowHeightOverrides().get(1)).toBe(56);
+  });
+
   it('sets a row height from a press on its edge', () => {
     const onRowResized = vi.fn();
     const { host, engine, view } = mount({ input: { gestures: [rowResizeGesture<Rec>()] }, options: { rowResize: true }, callbacks: { onRowResized } });

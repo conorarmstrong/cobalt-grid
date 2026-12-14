@@ -22,6 +22,8 @@
 
 ## What it is
 
+Cobalt Grid 2.0 is in active use in a production system.
+
 Cobalt Grid is one headless core with packages built on it:
 
 | Package | What it gives you |
@@ -200,7 +202,7 @@ await client.start();
 <CobaltGrid onCellValueChanged={(changes, source) => client.applyLocalChanges(changes, source)} />
 ```
 
-The [react-live starter](examples/starters/react-live) is a complete example. This is new and has not been used in production.
+The [react-live starter](examples/starters/react-live) is a complete example. This is new and not yet confirmed in production use.
 
 ## Bundle size
 
@@ -216,7 +218,7 @@ These are the whole packages. A page downloads less to begin with: 419 kB, or 15
 
 ## How it compares on licensing
 
-Cobalt Grid is new and has no production track record. What it offers is a different licence line: features that AG Grid lists under its Enterprise licence are MIT licensed here.
+Cobalt Grid is new. Version 2.0 is in active use in a production system, but its track record is short next to the grids below. What it offers is a different licence line: features that AG Grid lists under its Enterprise licence are MIT licensed here.
 
 The AG Grid column below comes from AG Grid's own [pricing page](https://www.ag-grid.com/license-pricing/) and [Community vs Enterprise page](https://www.ag-grid.com/react-data-grid/community-vs-enterprise/), read on 10 December 2026. Check those pages for the current position.
 
@@ -238,7 +240,7 @@ The AG Grid column below comes from AG Grid's own [pricing page](https://www.ag-
 | Formulas | MIT | Enterprise |
 | Integrated charts | MIT | Enterprise bundle |
 
-For what Cobalt Grid lacks next to AG Grid, feature by feature, see the [feature matrix](docs/FEATURE_MATRIX.md).
+For how Cobalt Grid compares with other grids, and what it lacks, feature by feature, see the [feature matrix](docs/FEATURE_MATRIX.md).
 
 RevoGrid has an MIT core, and its [pricing page](https://rv-grid.com/pricing) lists paid Pro tiers that add features including pivot tables, Kanban and Gantt. Cobalt Grid includes its own versions of those under MIT.
 
@@ -274,7 +276,7 @@ The [live demos](https://conorarmstrong.github.io/cobalt-grid/) are also what `n
 - [Theming](docs/THEMING.md)
 - [Keyboard and mouse](docs/KEYBOARD.md)
 - [Live data protocol](docs/PROTOCOL.md)
-- [Feature matrix against AG Grid](docs/FEATURE_MATRIX.md)
+- [Feature matrix against other grids](docs/FEATURE_MATRIX.md)
 - [Migrating from AG Grid or MUI DataGrid](docs/MIGRATION_GUIDE.md)
 - [Roadmap](ROADMAP.md)
 - [Changelog](CHANGELOG.md)
@@ -301,7 +303,7 @@ The packages run on Node 22 or later. The [support policy](docs/SUPPORT.md) list
 - `INDIRECT` reads `A1` text only, not named ranges.
 - PDF export needs a TrueType font from you for text beyond Western European. With one, Hebrew and Arabic are reordered and Arabic is joined, and a right-to-left grid is laid out from the right. Other complex scripts, such as Devanagari and Thai, are not shaped.
 - PDF pictures are PNG without an alpha channel, and JPEG. Parquet files are uncompressed.
-- Live data, workbooks and the shared renderer have not been used in production.
+- Live data and workbooks are not yet confirmed in production use.
 - XLSX import needs `DecompressionStream`, which is in current browsers and Node 18 or later.
 
 ## Contributing

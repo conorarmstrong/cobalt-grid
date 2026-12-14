@@ -886,7 +886,7 @@ export function createGridView<T>(host: HTMLElement, input: GridViewInput<T>): G
   );
 
   // ---------- geometry for hit testing ----------
-  const geoCtx = (): GeoCtx<T> => ({ host, engine, geo, bound, boundFrozen, frozenCount, frozenHeight, bodyEl, rtl: rtl(), cellElOf });
+  const geoCtx = (): GeoCtx<T> => ({ host, engine, geo, bound, boundFrozen, frozenCount, frozenHeight, stickyOf: opts.stickyOf, bodyEl, rtl: rtl(), cellElOf });
 
   function cellElOf(rec: RowRec<T>, ci: number): HTMLElement | null {
     const own = rec.fast.get(ci) ?? rec.cells.get(`c${ci}`);
@@ -927,6 +927,12 @@ export function createGridView<T>(host: HTMLElement, input: GridViewInput<T>): G
         input.features = next.features;
         rebuildHooks();
         mask |= Dirty.FEATURES | Dirty.DATA | Dirty.COLUMNS | Dirty.ROWS;
+      }
+      // Gestures an adapter adds once a pointer is over the grid are installed on the next frame
+      if (next.gestures && next.gestures !== input.gestures) {
+        input.gestures = next.gestures;
+        mark(Dirty.FEATURES);
+        paintSoon();
       }
       if (next.callbacks) callbacks = next.callbacks;
       if (next.keyHandlers) keyHandlers = next.keyHandlers;

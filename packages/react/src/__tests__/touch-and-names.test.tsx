@@ -2,7 +2,7 @@ import React, { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { CobaltGrid, type CobaltGridProps } from '../index';
-import { EDGE_ZONE, MAX_SPEED, edgeDepth, edgeSpeed, signedSpeed } from '../components/grid/autoScroll';
+import { EDGE_ZONE, MAX_SPEED, edgeDepth, edgeSpeed, signedSpeed } from '@cobalt-grid/dom/gestures';
 import { splitPassThrough } from '../components/grid/passThrough';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;

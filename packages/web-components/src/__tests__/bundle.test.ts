@@ -16,7 +16,7 @@ describe('web-components bundle', () => {
 
   it('has no bare or relative imports left', () => {
     const specifiers = [
-      ...code.matchAll(/(?:\bfrom\s*|\bimport\s*\(?\s*)["']([^"']+)["']/g),
+      ...code.matchAll(/(?:\bfrom\s*|\bimport\s*\(\s*|(?<=^|[;}])import\s*)["']([^"']+)["']/g),
     ].map((m) => m[1]);
     expect(specifiers).toEqual([]);
     expect(code).not.toContain('@cobalt-grid/core');

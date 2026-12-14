@@ -81,6 +81,10 @@ Every `cobalt-*` event the element fires is typed. The detail types are exported
 | `cobalt-rows-moved` | `RowsMovedDetail` | `rowIds`, `targetRowId`, `position` |
 | `cobalt-rows-drag-end` | `RowsDragEndDetail` | `rows`, `dropEffect` |
 | `cobalt-saved-filters-change` | `SavedFiltersChangeDetail` | `list` |
+| `cobalt-filter-opened`, `cobalt-filter-closed` | `FilterBoxDetail` | `colKey` |
+| `cobalt-rows-moved` | `RowsMovedDetail` | `rowIds`, `targetRowId`, `position` |
+| `cobalt-rows-drag-end` | `RowsDragEndDetail` | `rows`, `dropEffect` |
+| `cobalt-saved-filters-change` | `SavedFiltersChangeDetail` | `list` |
 
 
 The element's own attributes, properties and methods are listed under [the custom element](../../docs/API.md#the-custom-element).

@@ -38,13 +38,13 @@ const grid = ref<CobaltGridHandle | null>(null);
 
 ## Props
 
-`rows`, `columns`, `theme`, `height`, `quickSearch`, `pagination`, `pageSize`, `editable`, `src`, `zoom`, `zoomControl`, `rowSelection`, `contextMenu`, `formulaBar`, `exportMenu`, `undoButtons`, `noFillHandle`, `groupPanel`, `floatingFilters`, `rowHeight`, `locale`, `currency`, `dir`, `localeText`, `autoMergeColumns`, `serverSide`, `masterDetail` and `rowOptions`. They map to the element's attributes and properties. `contextMenuItems` is a function that gets the cell and the default entries and returns the whole list, as on the element.
+`rows`, `columns`, `theme`, `height`, `quickSearch`, `pagination`, `pageSize`, `editable`, `src`, `zoom`, `zoomControl`, `rowSelection`, `contextMenu`, `formulaBar`, `exportMenu`, `undoButtons`, `noFillHandle`, `groupPanel`, `floatingFilters`, `undoColumnChanges`, `highlightHoveredColumn`, `autoHeight`, `userColumns`, `columnEvents`, `columnResizeMode`, `columnDragImage`, `rowHeight`, `locale`, `currency`, `dir`, `localeText`, `autoMergeColumns`, `serverSide`, `masterDetail` and `rowOptions`. They map to the element's attributes and properties. `contextMenuItems` is a function that gets the cell and the default entries and returns the whole list, as on the element.
 
 Any other attribute or listener, such as `@cobalt-future-event`, passes through to the element. A new element feature works before this package knows about it.
 
 ## Events
 
-Every `cobalt-*` event the element fires is re-emitted: `cobalt-cell-edit`, `cobalt-sort-change`, `cobalt-row-click`, `cobalt-filter-change`, `cobalt-rows-changed`, `cobalt-export`, `cobalt-zoom-change`, `cobalt-paste`, `cobalt-cells-changed`, `cobalt-row-selection-change`, `cobalt-selection-change`, `cobalt-page-change`, `cobalt-column-change`, `cobalt-column-filter-change`, `cobalt-group-open`, `cobalt-group-close`, `cobalt-cell-click`, `cobalt-row-dblclick`, `cobalt-copy`, `cobalt-cut`, `cobalt-scroll`, `cobalt-load`, `cobalt-load-error`, `cobalt-menu-open`, `cobalt-menu-close`, `cobalt-filter-opened`, `cobalt-filter-closed`, `cobalt-rows-moved`, `cobalt-rows-drag-end` and `cobalt-saved-filters-change`. Each handler gets the event `detail`, not the `CustomEvent`. The detail types are exported:
+Every `cobalt-*` event the element fires is re-emitted: `cobalt-cell-edit`, `cobalt-sort-change`, `cobalt-row-click`, `cobalt-filter-change`, `cobalt-rows-changed`, `cobalt-export`, `cobalt-zoom-change`, `cobalt-paste`, `cobalt-cells-changed`, `cobalt-row-selection-change`, `cobalt-selection-change`, `cobalt-page-change`, `cobalt-column-change`, `cobalt-column-filter-change`, `cobalt-group-open`, `cobalt-group-close`, `cobalt-cell-click`, `cobalt-row-dblclick`, `cobalt-copy`, `cobalt-cut`, `cobalt-scroll`, `cobalt-load`, `cobalt-load-error`, `cobalt-menu-open`, `cobalt-menu-close`, `cobalt-column-renamed`, `cobalt-columns-edited`, `cobalt-column-drag-outside`, `cobalt-filter-opened`, `cobalt-filter-closed`, `cobalt-rows-moved`, `cobalt-rows-drag-end` and `cobalt-saved-filters-change`. Each handler gets the event `detail`, not the `CustomEvent`. The detail types are exported:
 
 | Event | Detail type | Fields |
 | --- | --- | --- |
@@ -74,6 +74,9 @@ Every `cobalt-*` event the element fires is re-emitted: `cobalt-cell-edit`, `cob
 | `cobalt-rows-moved` | `RowsMovedDetail` | `rowIds`, `targetRowId`, `position` |
 | `cobalt-rows-drag-end` | `RowsDragEndDetail` | `rows`, `dropEffect` |
 | `cobalt-saved-filters-change` | `SavedFiltersChangeDetail` | `list` |
+| `cobalt-column-renamed` | `ColumnRenamedDetail` | `colKey`, `title`, `previousTitle` |
+| `cobalt-columns-edited` | `ColumnsEditedDetail` | `kind`, `colKey`, then `copyOf` for a duplicate |
+| `cobalt-column-drag-outside` | `ColumnDragOutsideDetail` | `colKey`, `clientX`, `clientY` |
 
 ## Slots
 

@@ -142,6 +142,8 @@ export const ar: LocalePack = {
   announceEdited: 'تم تعيين {col} إلى {value}',
   announceEmptyValue: 'فارغ',
   announceCellsChanged: 'تم تغيير {n} خلية',
+  announcePasted: 'تم لصق {n} خلية',
+  announceFilled: 'تم ملء {n} خلية',
   announceUndone: 'تم التراجع',
   announceRedone: 'تمت الإعادة',
   announceSelection: 'تم تحديد {n} خلية، {rows} في {cols}',

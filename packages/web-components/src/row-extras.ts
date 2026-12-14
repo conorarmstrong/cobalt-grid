@@ -513,7 +513,7 @@ export class RowExtras<T extends Record<string, unknown>> {
           },
         },
       });
-      host.gestures.push(rowDragGesture<T>());
+      if (!host.gestures.some((x) => (x as { id: string }).id === 'rowDrag')) host.gestures.push(rowDragGesture<T>());
       for (const type of ['dragstart', 'dragover', 'drop'] as const) {
         const fn = (e: Event) => void this.#host.view()?.dispatch(type, e);
         view.dom.viewport.addEventListener(type, fn);

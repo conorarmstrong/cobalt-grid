@@ -39,7 +39,16 @@ afterEach(() => TestBed.resetTestingModule());
       [zoom]="1.5"
       [rowHeight]="rowHeight()"
       [hideHeader]="hideHeader()"
+      [readOnly]="readOnly()"
+      rowResize
       nonce="abc"
+      undoColumnChanges
+      highlightHoveredColumn
+      autoHeight
+      userColumns
+      columnEvents
+      columnResizeMode="onRelease"
+      [columnDragImage]="dragImage"
       [masterDetail]="{ enabled: true }"
       [cellTemplates]="{ name: nameCell }"
       [detailTemplate]="detail"
@@ -48,6 +57,16 @@ afterEach(() => TestBed.resetTestingModule());
       (cobaltMenuClose)="menuCloses.push($event)"
       (cobaltRowsMoved)="moves.push($event)"
       [rowOptions]="{ animationDuration: 100 }"
+      (cobaltColumnRenamed)="renames.push($event)"
+      (cobaltRowResized)="resized.push($event)"
+      (cobaltImport)="imports.push($event)"
+      [fileImport]="{ mode: 'replace' }"
+      [onBeforeExport]="beforeExport"
+      [swipeActions]="swipe"
+      [onRefresh]="refresh"
+      pullToRefresh
+      (cobaltSwipeAction)="swipes.push($event)"
+      (cobaltRefresh)="refreshes.push($event)"
     />
     <ng-template #nameCell let-value><b class="pill">{{ value }}</b></ng-template>
     <ng-template #detail let-row><i class="more">{{ row.name }}</i></ng-template>
@@ -60,8 +79,18 @@ class HostComponent {
   editable = signal(true);
   rowHeight = signal<number | undefined>(undefined);
   hideHeader = signal(false);
+  readOnly = signal(false);
   menuCloses: unknown[] = [];
   moves: unknown[] = [];
+  renames: unknown[] = [];
+  dragImage = () => 'moving';
+  resized: unknown[] = [];
+  imports: Array<{ imported: number }> = [];
+  beforeExport = vi.fn(() => false);
+  swipe = { left: [{ key: 'del', label: 'Delete', onAction: () => undefined }] };
+  refresh = () => undefined;
+  swipes: unknown[] = [];
+  refreshes: unknown[] = [];
   sorts: Array<{ sortModel: unknown[] }> = [];
   clicks: Array<{ rowId: unknown }> = [];
   @ViewChild(CobaltGridComponent) grid!: CobaltGridComponent;
@@ -110,6 +139,37 @@ describe('@cobalt-grid/angular', () => {
     expect(el.hasAttribute('row-height')).toBe(false);
   });
 
+  it('sets read-only and row-resize, and emits cobaltRowResized', async () => {
+    const { fixture, el, host } = await mountHost();
+    expect(el.hasAttribute('read-only')).toBe(false);
+    host.readOnly.set(true);
+    fixture.detectChanges();
+    expect(el.hasAttribute('read-only')).toBe(true);
+    expect(el.hasAttribute('row-resize')).toBe(true);
+    el.dispatchEvent(new CustomEvent('cobalt-row-resized', { detail: { rowId: 1, height: 50 } }));
+    expect(host.resized).toEqual([{ rowId: 1, height: 50 }]);
+  });
+
+  it('passes the column options and the rename event', async () => {
+    const { el, host } = await mountHost();
+    for (const name of ['undo-column-changes', 'highlight-hovered-column', 'auto-height', 'user-columns', 'column-events']) expect(el.hasAttribute(name), name).toBe(true);
+    expect(el.getAttribute('column-resize-mode')).toBe('onRelease');
+    expect((el as GridEl & { columnDragImage: unknown }).columnDragImage).toBe(host.dragImage);
+    el.dispatchEvent(new CustomEvent('cobalt-column-renamed', { detail: { colKey: 'a', title: 'B', previousTitle: 'A' } }));
+    expect(host.renames).toEqual([{ colKey: 'a', title: 'B', previousTitle: 'A' }]);
+  });
+
+  it('passes swipeActions, onRefresh and pullToRefresh to the element and emits their events', async () => {
+    const { el, host } = await mountHost();
+    expect((el as unknown as { swipeActions: unknown }).swipeActions).toBe(host.swipe);
+    expect((el as unknown as { onRefresh: unknown }).onRefresh).toBe(host.refresh);
+    expect(el.hasAttribute('pull-to-refresh')).toBe(true);
+    el.dispatchEvent(new CustomEvent('cobalt-swipe-action', { detail: { key: 'del', rowId: 1, row: {}, rowIndex: 0 } }));
+    el.dispatchEvent(new CustomEvent('cobalt-refresh', { detail: { waitUntil: () => undefined } }));
+    expect(host.swipes).toHaveLength(1);
+    expect(host.refreshes).toHaveLength(1);
+  });
+
   it('emits cobaltMenuClose', async () => {
     const { el, host } = await mountHost();
     el.dispatchEvent(new CustomEvent('cobalt-menu-close', { detail: {} }));
@@ -148,7 +208,8 @@ describe('@cobalt-grid/angular', () => {
     // The cells a template draws come after the plain ones in the row, so the first column is asked for by its index
     const first = await vi.waitFor(() => el.shadowRoot!.querySelector('.cg-body [data-ri="0"] [data-ci="0"]')!);
     first.dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
-    const input = el.shadowRoot!.querySelector('.cell-input') as HTMLInputElement;
+    // The editor opens once the code that loads with the selection is in
+    const input = await vi.waitFor(() => el.shadowRoot!.querySelector('.cg-cell-editor') as HTMLInputElement);
     input.value = 'Sprockets';
     input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
     fixture.detectChanges();
@@ -183,6 +244,19 @@ describe('@cobalt-grid/angular', () => {
       grid.undo();
       grid.redo();
     }).not.toThrow();
+  });
+
+  it('reaches the extra exports and the file import, and passes their inputs', async () => {
+    const { el, host } = await mountHost();
+    const grid = host.grid;
+    expect((el as unknown as { fileImport: unknown }).fileImport).toEqual({ mode: 'replace' });
+    expect((el as unknown as { onBeforeExport: unknown }).onBeforeExport).toBe(host.beforeExport);
+    expect((await grid.exportJSONL({ columns: ['name'] })).trim().split('\n')).toEqual(['{"name":"Widgets"}', '{"name":"Gadgets"}']);
+    await grid.exportAs('csv');
+    expect(host.beforeExport).toHaveBeenCalledWith(expect.objectContaining({ format: 'csv', rowCount: 2 }));
+    const result = await grid.importFile(new File(['Name,Qty\nSprockets,3'], 'in.csv'));
+    expect(result.imported).toBe(1);
+    expect(host.imports).toHaveLength(1);
   });
 
   it('does nothing on the server and throws from methods', () => {

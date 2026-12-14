@@ -65,6 +65,10 @@
       "types": "./dist/editors/index.d.ts",
       "import": "./dist/editors/index.js"
     },
+    "./editors/boolean": {
+      "types": "./dist/editors/boolean.d.ts",
+      "import": "./dist/editors/boolean.js"
+    },
     "./header-features": {
       "types": "./dist/header-features.d.ts",
       "import": "./dist/header-features.js"
@@ -108,6 +112,14 @@
     "./gestures": {
       "types": "./dist/gestures/index.d.ts",
       "import": "./dist/gestures/index.js"
+    },
+    "./column-drag-actions": {
+      "types": "./dist/gestures/column-drag-actions.d.ts",
+      "import": "./dist/gestures/column-drag-actions.js"
+    },
+    "./touch": {
+      "types": "./dist/gestures/touch.d.ts",
+      "import": "./dist/gestures/touch.js"
     },
     "./selection-marks": {
       "types": "./dist/features/selection-marks.d.ts",

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { ColumnDef, ColumnFilter, GridEngine, RelativeDate } from '@cobalt-grid/core';
-import { DATE_OPS, NUMBER_OPS, TEXT_OPS } from '@cobalt-grid/core/internal';
+import { DATE_OPS, NUMBER_OPS, TEXT_OPS } from '@cobalt-grid/core/internal/lazy';
 import { floatingFilterValueText, floatingFilterWithOperator } from '@cobalt-grid/core/internal/lazy';
 import { filterProblemText } from './filterProblem.js';
 import { operatorChoices } from './filterOps.js';

@@ -1,4 +1,4 @@
-import type { CellRange, GridState } from '@cobalt-grid/core';
+import type { GridState } from '@cobalt-grid/core';
 import { ClipboardKeys, type ClipboardKeyHandlers } from './clipboard.js';
 import type { GridContext } from './context.js';
 import { el } from './dom.js';
@@ -65,7 +65,6 @@ export class EditUi<T extends Record<string, unknown>> {
   #noticeText: HTMLSpanElement;
   #noticeClose: HTMLButtonElement;
   #noticeTimer: ReturnType<typeof setTimeout> | null = null;
-  #fillSource: CellRange | null = null;
   #lastIndex: number | null = null;
   #checks = false;
   #noticeCount = 0;
@@ -111,8 +110,6 @@ export class EditUi<T extends Record<string, unknown>> {
     this.#keys = new ClipboardKeys(() => handlers);
 
     h.viewport.addEventListener('click', (e) => this.#onCheckClick(e));
-    h.body.addEventListener('mousedown', (e) => this.#onFillDown(e), true);
-    h.body.addEventListener('mouseover', (e) => this.#onFillOver(e));
     h.body.addEventListener('contextmenu', (e) => this.#onContextMenu(e));
     // The grid answers a copy itself. This only tells the Firefox fallback that the event came.
     h.grid.addEventListener('copy', () => this.#keys.disarm('c'));
@@ -131,6 +128,7 @@ export class EditUi<T extends Record<string, unknown>> {
     for (const [btn, key] of [[this.#undoBtn, 'undo'], [this.#redoBtn, 'redo']] as const) {
       btn.textContent = t(key);
       btn.title = t(key);
+      btn.setAttribute('aria-label', t(key));
     }
     this.#exportBtn.textContent = t('export');
     this.#noticeClose.setAttribute('aria-label', t('noticeDismiss'));
@@ -205,10 +203,19 @@ export class EditUi<T extends Record<string, unknown>> {
   #onCheckClick(e: MouseEvent): void {
     const target = e.target instanceof Element ? e.target : null;
     const box = target?.closest('[data-cg-part="rowSelect"]');
-    const rowEl = box?.closest<HTMLElement>('.cg-row[data-ri]');
-    if (!box || !rowEl) return;
+    if (!box) return;
     const { engine } = this.#h.ctx;
     const s = engine.getState();
+    // A row of the data that was pinned has a box in its pinned row. It is not among the visible rows, so a range cannot run to it.
+    const pid = box.closest<HTMLElement>('.cg-row-pinned[data-pid]')?.dataset.pid;
+    if (pid !== undefined) {
+      const pinned = [...s.pinnedTopRows, ...s.pinnedBottomRows].find((r) => String(r.id) === pid);
+      if (pinned && isSelectable(pinned)) engine.toggleRowSelection(pinned.id);
+      this.#h.ctx.focusGrid();
+      return;
+    }
+    const rowEl = box.closest<HTMLElement>('.cg-row[data-ri]');
+    if (!rowEl) return;
     const index = Number(rowEl.dataset.ri);
     const row = s.visibleRows[index];
     if (!row) return;
@@ -249,55 +256,12 @@ export class EditUi<T extends Record<string, unknown>> {
 
   // ---------- Fill handle ----------
 
+  // Dragging the handle is a gesture of the shared view. This is the cell under a target.
   #hit(target: EventTarget | null): { ri: number; ci: number } | null {
     if (!(target instanceof Element)) return null;
     const cell = target.closest<HTMLElement>('[data-ci]');
     const row = target.closest<HTMLElement>('.cg-row[data-ri]');
     return cell && row ? { ri: Number(row.dataset.ri), ci: Number(cell.dataset.ci) } : null;
-  }
-
-  #onFillDown(e: MouseEvent): void {
-    if (e.button !== 0 || !(e.target instanceof Element) || !e.target.closest('.cg-fill-handle')) return;
-    const range = this.#h.ctx.engine.getState().selectionRanges.at(-1);
-    if (!range) return;
-    e.preventDefault();
-    e.stopPropagation();
-    const n = normalizeRect(range);
-    this.#fillSource = { start: { rowIndex: n.r0, colIndex: n.c0 }, end: { rowIndex: n.r1, colIndex: n.c1 } };
-    const end = () => {
-      document.removeEventListener('mouseup', end, true);
-      this.#endFill = null;
-      const src = this.#fillSource;
-      this.#fillSource = null;
-      const target = this.#h.ctx.engine.getState().selectionRanges.at(-1);
-      if (!src || !target) return;
-      const a = normalizeRect(src);
-      const b = normalizeRect(target);
-      if (a.r0 !== b.r0 || a.r1 !== b.r1 || a.c0 !== b.c0 || a.c1 !== b.c1) this.#h.edit.smartFill(src, target);
-    };
-    document.addEventListener('mouseup', end, true);
-    this.#endFill = () => document.removeEventListener('mouseup', end, true);
-  }
-
-  #endFill: (() => void) | null = null;
-
-  #onFillOver(e: MouseEvent): void {
-    const src = this.#fillSource;
-    const at = src ? this.#hit(e.target) : null;
-    if (!src || !at) return;
-    const n = normalizeRect(src);
-    // Extend along the dominant axis only, like a spreadsheet fill
-    const dRow = at.ri < n.r0 ? n.r0 - at.ri : at.ri > n.r1 ? at.ri - n.r1 : 0;
-    const dCol = at.ci < n.c0 ? n.c0 - at.ci : at.ci > n.c1 ? at.ci - n.c1 : 0;
-    let { r0, r1, c0, c1 } = n;
-    if (dRow >= dCol) {
-      r0 = Math.min(n.r0, at.ri);
-      r1 = Math.max(n.r1, at.ri);
-    } else {
-      c0 = Math.min(n.c0, at.ci);
-      c1 = Math.max(n.c1, at.ci);
-    }
-    this.#h.ctx.engine.setSelectionRanges([{ start: { rowIndex: r0, colIndex: c0 }, end: { rowIndex: r1, colIndex: c1 } }]);
   }
 
   // ---------- Context menu ----------
@@ -408,9 +372,6 @@ export class EditUi<T extends Record<string, unknown>> {
 
   public destroy(): void {
     this.#keys.disarm('c', 'x', 'v');
-    this.#endFill?.();
-    this.#endFill = null;
-    this.#fillSource = null;
     if (this.#noticeTimer) clearTimeout(this.#noticeTimer);
   }
 }

@@ -45,6 +45,10 @@
       "types": "./dist/export-worker.d.ts",
       "import": "./dist/export-worker.js"
     },
+    "./internal/import-file": {
+      "types": "./dist/internal/import-file.d.ts",
+      "import": "./dist/internal/import-file.js"
+    },
     "./internal/lazy": {
       "types": "./dist/internal/lazy.d.ts",
       "import": "./dist/internal/lazy.js"

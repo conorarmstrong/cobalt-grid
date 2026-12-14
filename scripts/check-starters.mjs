@@ -3,8 +3,10 @@
 // @cobalt-grid dependencies at the tarballs, installs and runs its build script.
 // Run `npm run build:packages` first. Never publishes anything.
 // Pass starter names as arguments to check only those.
+// Pass --npm to skip packing and install the packages from the public registry
+// at the versions in each starter's package.json. Run it after a release.
 import { execFileSync } from 'node:child_process';
-import { cpSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -12,7 +14,8 @@ import { PACKAGES, packAll } from './pack-packages.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const startersDir = path.join(root, 'examples/starters');
-const only = process.argv.slice(2);
+const fromNpm = process.argv.includes('--npm');
+const only = process.argv.slice(2).filter((a) => !a.startsWith('--'));
 const names = readdirSync(startersDir, { withFileTypes: true })
   .filter((d) => d.isDirectory() && d.name !== 'shared' && (only.length === 0 || only.includes(d.name)))
   .map((d) => d.name)
@@ -45,7 +48,7 @@ mkdirSync(tarballDir);
 
 const results = [];
 try {
-  const tarballs = packAll(tarballDir);
+  const tarballs = fromNpm ? [] : packAll(tarballDir);
   const tarballFor = (pkg) => {
     const file = tarballs.find((t) => path.basename(t).startsWith(`cobalt-grid-${pkg}-`));
     if (!file) throw new Error(`No tarball packed for @cobalt-grid/${pkg}`);
@@ -63,16 +66,28 @@ try {
     // dependencies between our own packages resolve to the tarballs as well.
     const pkgPath = path.join(dir, 'package.json');
     const pkg = JSON.parse(readFileSync(pkgPath, 'utf8'));
-    const overrides = {};
-    for (const key of Object.keys(pkg.dependencies)) {
-      if (!key.startsWith('@cobalt-grid/')) continue;
-      pkg.dependencies[key] = `file:${tarballFor(key.slice('@cobalt-grid/'.length))}`;
+    if (!fromNpm) {
+      const overrides = {};
+      for (const key of Object.keys(pkg.dependencies)) {
+        if (!key.startsWith('@cobalt-grid/')) continue;
+        pkg.dependencies[key] = `file:${tarballFor(key.slice('@cobalt-grid/'.length))}`;
+      }
+      for (const pkgName of PACKAGES) {
+        overrides[`@cobalt-grid/${pkgName}`] = `file:${tarballFor(pkgName)}`;
+      }
+      pkg.overrides = overrides;
+      writeFileSync(pkgPath, JSON.stringify(pkg, null, 2));
     }
-    for (const pkgName of PACKAGES) {
-      overrides[`@cobalt-grid/${pkgName}`] = `file:${tarballFor(pkgName)}`;
+
+    // What StackBlitz needs: a dev or start script and, for Vite, an index.html.
+    const needs = [];
+    if (!pkg.scripts?.dev && !pkg.scripts?.start) needs.push('a dev or start script');
+    if (!existsSync(path.join(dir, 'index.html'))) needs.push('index.html');
+    if (needs.length > 0) {
+      console.error(`${name} lacks ${needs.join(' and ')}, which StackBlitz needs.`);
+      results.push({ name, ok: false });
+      continue;
     }
-    pkg.overrides = overrides;
-    writeFileSync(pkgPath, JSON.stringify(pkg, null, 2));
 
     console.log(`\n== ${name}`);
     try {

@@ -3,7 +3,7 @@
 import './locale-late.js';
 import type { ColumnDef, ColumnFilter, GridEngine, GridState } from '@cobalt-grid/core';
 import { canGroupColumn } from './column-rules.js';
-import { filterToText } from '@cobalt-grid/core/internal';
+import { filterToText } from '@cobalt-grid/core/internal/lazy';
 import { filterExpressionText, parseFilterExpression } from '@cobalt-grid/core/internal/filter-expression';
 import type { GridContext } from './context.js';
 import { el } from './dom.js';

@@ -5,7 +5,7 @@
 
 import { badRequest, tooLarge } from './errors.js';
 import { AGGREGATES, buildBlockQuery } from './query.js';
-import { foldAscii } from './values.js';
+import { cmpCodePoints, foldAscii } from './values.js';
 
 const MAX_PIVOT_COLUMNS = 500;
 /** The most row tuples a pivot may make, subtotal rows included. `limits.maxPivotRows` overrides it. */
@@ -78,6 +78,7 @@ function filterCondition({ col, values }) {
 const cmpScalar = (a, b) => {
   const x = typeof a === 'string' ? foldAscii(a) : a;
   const y = typeof b === 'string' ? foldAscii(b) : b;
+  if (typeof x === 'string' && typeof y === 'string') return cmpCodePoints(x, y) || cmpCodePoints(a, b);
   return x < y ? -1 : x > y ? 1 : a < b ? -1 : a > b ? 1 : 0;
 };
 
@@ -197,7 +198,8 @@ export async function pivotBlocks({ t, view, body, limits, dialect, read, rowRul
       const keys = rc.length + pivotCols.length;
       const groupBy = keys ? ` GROUP BY ${Array.from({ length: keys }, (_, i) => i + 1).join(', ')}` : '';
       const sql = `SELECT ${[...select(rc), ...select(pivotCols).map((x, i) => x.replace(` AS g${i}`, ` AS p${i}`)), 'count(*) AS n', ...aggSql].join(', ')} FROM ${t.sqlTable}${q.where}${groupBy}`;
-      const cells = (await read(sql, q.params)).map((r) => ({
+      // With no GROUP BY the aggregate query returns one row even when no source row passed
+      const cells = (await read(sql, q.params)).filter((r) => Number(r.n) > 0).map((r) => ({
         rowTuple: rc.map((c, i) => back(c, r[`g${i}`])),
         pivotTuple: pivotCols.map((c, i) => back(c, r[`p${i}`])),
         aggregates: values.map((v) => num(v, r[v.alias])),

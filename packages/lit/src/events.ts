@@ -1,7 +1,8 @@
 import type { CellAddress, CellChangeSource, CellRange, CsvExportOptions, ExportShape, JsonExportOptions, PdfExportOptions, XlsxExportOptions, ColumnFilter, RowId, RowsChangedEvent, SortModelItem } from '@cobalt-grid/core';
-import type { CellRendererParams, CobaltGridElement, ContextMenuParams, LocaleText, MenuEntry, PasteResult, RowOptions, WebComponentTheme } from '@cobalt-grid/web-components';
+import type { CellRendererParams, CobaltGridElement, ContextMenuParams, GridImportOptions, LocaleText, MenuEntry, PasteResult, RowOptions, WebComponentTheme, SwipeActions } from '@cobalt-grid/web-components';
 
-export type { CellRendererParams, CobaltGridElement, ContextMenuParams, LocaleText, MenuEntry, PasteResult, RowOptions, WebComponentTheme };
+export type { CellRendererParams, CobaltGridElement, ContextMenuParams, GridImportOptions, LocaleText, MenuEntry, PasteResult, RowOptions, WebComponentTheme, SwipeActions };
+
 
 export type Data = Record<string, unknown>;
 
@@ -19,6 +20,12 @@ export interface SortChangeDetail {
 export interface RowClickDetail<T = Data> {
   rowId: RowId;
   row: T;
+  rowIndex: number;
+}
+/** Detail of `cobalt-row-resized`. `height` is `null` when the row went back to its own height. */
+export interface RowResizedDetail {
+  rowId: RowId;
+  height: number | null;
 }
 /** Detail of `cobalt-filter-change`. */
 export interface FilterChangeDetail {
@@ -41,9 +48,20 @@ export interface RowSelectionChangeDetail {
 
 /** Detail of `cobalt-export`. CSV and JSON carry `content`, the binary formats carry `byteLength`. */
 export interface ExportDetail {
-  format: 'csv' | 'json' | 'xlsx' | 'pdf';
+  format: 'csv' | 'json' | 'jsonl' | 'xlsx' | 'xml2003' | 'arrow' | 'parquet' | 'pdf' | 'print';
   content?: string;
   byteLength?: number;
+}
+
+/** Detail of `cobalt-import`: what a file import did. */
+export interface ImportDetail {
+  fileName: string;
+  sheet?: string;
+  imported: number;
+  skipped: number;
+  warnings: Array<{ row?: number; message: string }>;
+  rows: Data[];
+  cancelled: boolean;
 }
 
 /** Detail of `cobalt-cell-click`. */
@@ -134,6 +152,38 @@ export interface MenuOpenDetail {
   colIndex?: number;
   colKey?: string;
 }
+/** Detail of `cobalt-refresh`. Pass a promise to `waitUntil` to keep the busy mark until it settles. */
+export interface RefreshDetail {
+  waitUntil(promise: Promise<unknown>): void;
+}
+/** Detail of `cobalt-swipe-action`. */
+export interface SwipeActionDetail<T = Data> {
+  key: string;
+  rowId: RowId;
+  row: T;
+  rowIndex: number;
+}
+
+/** Detail of `cobalt-column-renamed`. */
+export interface ColumnRenamedDetail {
+  colKey: string;
+  /** The new title. It is the column's own title when the name was cleared. */
+  title: string;
+  previousTitle: string;
+}
+/** Detail of `cobalt-columns-edited`: a user added, duplicated or removed a column. */
+export interface ColumnsEditedDetail {
+  kind: 'added' | 'duplicated' | 'removed';
+  colKey: string;
+  /** For `'duplicated'`, the column that was copied */
+  copyOf?: string;
+}
+/** Detail of `cobalt-column-drag-outside`: a header was dropped outside the grid. */
+export interface ColumnDragOutsideDetail {
+  colKey: string;
+  clientX: number;
+  clientY: number;
+}
 
 /**
  * What the grid component gives you. `element` is the raw
@@ -150,6 +200,14 @@ export interface CobaltGridHandle<T extends Data = Data> {
   exportJSON(options?: JsonExportOptions & ExportShape<T>): string;
   exportXLSX(options?: XlsxExportOptions<T> & ExportShape<T>): Promise<Uint8Array>;
   exportPDF(options?: PdfExportOptions & ExportShape<T>): Promise<Uint8Array>;
+  exportJSONL: CobaltGridElement<T>['exportJSONL'];
+  exportArrow: CobaltGridElement<T>['exportArrow'];
+  exportParquet: CobaltGridElement<T>['exportParquet'];
+  exportXML2003: CobaltGridElement<T>['exportXML2003'];
+  exportInBackground: CobaltGridElement<T>['exportInBackground'];
+  exportAs: CobaltGridElement<T>['exportAs'];
+  print: CobaltGridElement<T>['print'];
+  importFile: CobaltGridElement<T>['importFile'];
   loadFromUrl(url: string): Promise<boolean>;
   hydrateFromHtmlTable(table: HTMLTableElement): void;
   undo(): void;
@@ -164,6 +222,7 @@ export interface EventDetails {
   'cobalt-filter-change': FilterChangeDetail;
   'cobalt-rows-changed': RowsChangedEvent<Data>;
   'cobalt-export': ExportDetail;
+  'cobalt-import': ImportDetail;
   'cobalt-zoom-change': ZoomChangeDetail;
   'cobalt-paste': PasteResult;
   'cobalt-cells-changed': CellsChangedDetail;
@@ -188,4 +247,10 @@ export interface EventDetails {
   'cobalt-rows-moved': RowsMovedDetail;
   'cobalt-rows-drag-end': RowsDragEndDetail;
   'cobalt-saved-filters-change': SavedFiltersChangeDetail;
+  'cobalt-column-renamed': ColumnRenamedDetail;
+  'cobalt-columns-edited': ColumnsEditedDetail;
+  'cobalt-column-drag-outside': ColumnDragOutsideDetail;
+  'cobalt-refresh': RefreshDetail;
+  'cobalt-swipe-action': SwipeActionDetail;
+  'cobalt-row-resized': RowResizedDetail;
 }
