@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>cobalt-grid header and column features</title>
+    <style>
+      body { margin: 0; padding: 16px; font-family: system-ui, sans-serif; background: #fff; }
+      cobalt-grid { display: block; }
+      #box { width: 800px; }
+    </style>
+  </head>
+  <body>
+    <div id="box">
+      <cobalt-grid id="grid" height="360px" highlight-hovered-column user-columns undo-column-changes></cobalt-grid>
+    </div>
+
+    <script type="module">
+      import './cobalt-grid.bundle.js';
+
+      const grid = document.getElementById('grid');
+      const long = 'A long note that wraps over several lines when the column is narrow enough to need it, again and again.';
+      grid.columns = [
+        { key: 'name', title: 'Name', width: 140, renameable: true, copyButton: true },
+        { key: 'note', title: 'Note', width: 180, wrapText: true, autoHeight: true },
+        { key: 'done', title: 'Done', dataType: 'boolean', width: 90, editable: true, headerCheckAll: true },
+        { key: 'qty', title: 'Qty', dataType: 'number', width: 120, responsive: { priority: 1 } },
+        { key: 'extra', title: 'Extra', width: 200, responsive: { priority: 2 } },
+      ];
+      const rows = [];
+      for (let i = 0; i < 40; i++) rows.push({ id: i + 1, name: `Item ${i + 1}`, note: i % 2 ? 'Short' : long, done: i % 3 === 0, qty: i, extra: `e${i}` });
+      grid.rows = rows;
+      window.renames = [];
+      grid.addEventListener('cobalt-column-renamed', (e) => window.renames.push(e.detail));
+      window.grid = grid;
+      window.__ready = true;
+    </script>
+  </body>
+</html>
