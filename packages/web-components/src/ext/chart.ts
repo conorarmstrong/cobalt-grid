@@ -57,7 +57,17 @@ const part: ElementPart = {
     cx.css(CSS);
     const t = (key: string, vars?: Record<string, string | number>): string => (cx.ctx.t as (k: string, v?: Record<string, string | number>) => string)(key, vars);
     const el = cx.el as unknown as { chartModels: ChartModel[] | undefined };
-    const models = (): ChartModel[] => cx.prop<ChartModel[]>('chartModels') ?? [];
+    // Models set as a property may have no id. They are given one once per array, so the same array gives the same models each time.
+    const named = new WeakMap<ChartModel[], ChartModel[]>();
+    const models = (): ChartModel[] => {
+      const raw = cx.prop<ChartModel[]>('chartModels') ?? [];
+      if (raw.every((m) => m.id !== undefined)) return raw;
+      let out = named.get(raw);
+      if (!out) named.set(raw, (out = raw.map(give)));
+      return out;
+    };
+    /** The element in the grid that a draw marked with a key, which is not put in a selector as ids may hold anything */
+    const marked = (k: string | undefined): HTMLElement | undefined => (k ? [...cx.root.querySelectorAll<HTMLElement>('[data-k]')].find((e) => e.dataset.k === k) : undefined);
     const state = (): GridState<Data> => cx.engine.getState() as GridState<Data>;
     const getValue = (r: number, c: number): unknown => cx.ctx.evaluateCell(r, c);
     const chartsOn = (): boolean => cx.el.hasAttribute('enable-charts');
@@ -93,8 +103,12 @@ const part: ElementPart = {
 
     // The models are part of the engine's saved state, so `serializeState` and `persistState` have them, and `restoreState` sets them
     let synced: unknown;
+    let first = true;
     const syncState = (): void => {
       const e = cx.engine as unknown as { getStateExtra(k: string): unknown; setStateExtra(k: string, v: unknown): void };
+      // Models the app set while the part was away win over the ones the engine kept
+      if (first && models().length > 0) e.setStateExtra('chartModels', (synced = models()));
+      first = false;
       const saved = e.getStateExtra('chartModels');
       if (saved !== synced) {
         synced = saved;
@@ -213,7 +227,7 @@ const part: ElementPart = {
       for (const m of models()) next.push(modelDrawer(m));
       drawers.replaceChildren(...next);
       stack.hidden = next.length === 0 && builder === null;
-      if (focus) cx.root.querySelector<HTMLElement>(`[data-k="${focus}"]`)?.focus();
+      marked(focus)?.focus();
     };
 
     // ---- the builder
@@ -281,7 +295,7 @@ const part: ElementPart = {
             closeBuilder();
           }, { class: 'btn cg-primary', 'data-k': 'builder:apply' }),
           btn(t('chartCancel'), closeBuilder, { 'data-k': 'builder:cancel' })));
-        if (keep) cx.root.querySelector<HTMLElement>(`[data-k="${keep}"]`)?.focus();
+        marked(keep)?.focus();
       };
       build();
       redrawPreview();
@@ -298,6 +312,7 @@ const part: ElementPart = {
 
     // ---- the toolbar button and the cell menu, which `enable-charts` switches on
     let toggle: HTMLButtonElement | null = null;
+    let bar: HTMLElement | undefined;
     const sync = (): void => {
       if (!chartsOn()) {
         toggle?.remove();
@@ -310,7 +325,7 @@ const part: ElementPart = {
           sync();
           draw();
         }, { 'aria-pressed': false });
-        cx.slot('toolbar').append(toggle);
+        (bar ??= cx.slot('toolbar')).append(toggle);
       }
       toggle.setAttribute('aria-pressed', String(range.open));
     };

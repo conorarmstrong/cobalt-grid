@@ -200,4 +200,53 @@ describe('chart models', () => {
     await el.createChart({ type: 'bar', source: 'pivot', crossFilter: true });
     await vi.waitFor(() => expect(qa(el, '.cg-chart-drawer rect[data-i]').length).toBeGreaterThan(0));
   });
+
+  it('tells apart models set as a property without ids, so closing one keeps the other', async () => {
+    const el = mount();
+    el.chartModels = [
+      { type: 'bar', category: 'region', series: ['amount'], title: 'One' },
+      { type: 'line', category: 'region', series: ['cost'], title: 'Two' },
+    ];
+    await vi.waitFor(() => expect(qa(el, '.cg-chart-drawer')).toHaveLength(2));
+    q(el, '.cg-chart-drawer [data-k$=":close"]').click();
+    await vi.waitFor(() => expect(qa(el, '.cg-chart-drawer')).toHaveLength(1));
+    expect(el.chartModels.map((m: any) => m.title)).toEqual(['Two']);
+  });
+
+  it('keeps the models the app set while the element was out of the page', async () => {
+    const el = mount();
+    el.chartModels = [{ type: 'bar', category: 'region', series: ['amount'], title: 'Old' }];
+    await vi.waitFor(() => expect((el.gridEngine as any).getStateExtra('chartModels')).toHaveLength(1));
+    el.remove();
+    await flush(10);
+    el.chartModels = [{ type: 'bar', category: 'region', series: ['amount'], title: 'New' }];
+    document.body.appendChild(el);
+    await vi.waitFor(() => expect(q(el, '.cg-chart-drawer strong')?.textContent).toBe('New'));
+    expect(el.chartModels.map((m: any) => m.title)).toEqual(['New']);
+  });
+
+  it('puts focus back on a button of a chart whose id has quotes in it', async () => {
+    const el = mount();
+    const made = await el.createChart({ id: 'a"b]c', type: 'bar', category: 'region', series: ['amount'] });
+    await vi.waitFor(() => expect(q(el, '.cg-chart-drawer')).not.toBeNull());
+    const button = q(el, '.cg-chart-drawer [data-k$=":settings"]');
+    button.focus();
+    await el.updateChart(made.id, { title: 'Renamed' });
+    await vi.waitFor(() => expect(q(el, '.cg-chart-drawer strong').textContent).toBe('Renamed'));
+    expect(el.shadowRoot!.activeElement?.getAttribute('data-k')).toBe('a"b]c:settings');
+  });
+
+  it('makes the toolbar box once, however often enable-charts is switched', async () => {
+    const el = mount({ 'enable-charts': '' });
+    await vi.waitFor(() => expect(qa(el, '.cg-toolbar-slot')).toHaveLength(1));
+    for (let i = 0; i < 3; i++) {
+      el.removeAttribute('enable-charts');
+      await flush(10);
+      el.setAttribute('enable-charts', '');
+      await flush(10);
+    }
+    expect(qa(el, '.cg-toolbar-slot')).toHaveLength(1);
+    expect(qa(el, '.cg-toolbar-slot button')).toHaveLength(1);
+  });
+
 });
