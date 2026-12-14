@@ -26,7 +26,8 @@ export interface RowsReceivedParams<T = Record<string, unknown>> {
   mode: 'move' | 'copy';
   /** The row they are dropped on, or null when dropped below the last row */
   targetRowId: RowId | null;
-  position: RowDropPosition;
+  /** `'inside'` is a drop on a group row or a tree parent, with `rowDragInto`. The grid does not edit the rows then. */
+  position: RowDropPosition | 'inside';
 }
 
 /** What `onRowsDragEnd` gets when a drag ends and no grid took the rows. */
@@ -282,7 +283,7 @@ export function createRowDrag<T>(
     const p = live.current.props;
     if (engine.isServerSide()) return false;
     const mode = copy || a.mode === 'copy' ? 'copy' : 'move';
-    const position: RowDropPosition = target && target.position !== 'inside' ? target.position : 'after';
+    const position: RowDropPosition | 'inside' = target ? target.position : 'after';
     const from = a.rows.map((r) => ({ ...(r as GridRow<T>), data: { ...(r.data as object) } as T }));
     let rows = from;
     if (p.onRowsReceived) {
@@ -293,7 +294,9 @@ export function createRowDrag<T>(
     const taken = new Set<RowId>();
     const entries: Array<{ row: GridRow<T>; index: number }> = [];
     const raw = engine.getState().rawRows;
-    const base = target ? raw.findIndex((r) => r.id === target.row.id) + (position === 'after' ? 1 : 0) : raw.length;
+    // A group row is not stored, so a drop on one adds the rows at the end
+    const at = target ? raw.findIndex((r) => r.id === target.row.id) : -1;
+    const base = at < 0 ? raw.length : at + (position === 'before' ? 0 : 1);
     for (const row of rows) {
       const id = freeRowId(row.id, { has: (x) => taken.has(x) || Boolean(engine.getRowById(x)) });
       taken.add(id);
@@ -306,18 +309,18 @@ export function createRowDrag<T>(
 
   /**
    * Where rows from another grid would land: `null` target is below the last row. Refused (`false`) when the pointer is
-   * on a row that cannot take them, on a group or parent, which needs cell edits that belong to the source rows, or
-   * when `canRowDrop` says no.
+   * on a row that cannot take them, when `canRowDrop` says no, or on a group or parent without `onRowsReceived`. The cell
+   * edits of such a drop belong to the rows' new owner, so the app makes them, and the drop is reported as `'inside'`.
    */
   const receiveTarget = (a: ActiveDrag, e: DragEvent): { target: Hit | null } | false => {
     const onRow = e.target instanceof Element && e.target.closest('[data-ri]') !== null;
     const target = targetFor(e);
-    if ((onRow && !target) || target?.position === 'inside') return false;
     const p = live.current.props;
+    if ((onRow && !target) || (target?.position === 'inside' && !p.onRowsReceived)) return false;
     if (p.canRowDrop) {
       const last = engine.getState().rawRows[engine.getState().rawRows.length - 1];
-      const at = target ? { id: target.row.id, position: target.position as RowDropPosition } : last ? { id: last.id, position: 'after' as const } : null;
-      if (at && p.canRowDrop({ rows: a.rows as GridRow<T>[], rowIds: a.rowIds, targetRowId: at.id, position: at.position }) === false) return false;
+      const where = target ? { id: target.row.id, position: target.position } : last ? { id: last.id, position: 'after' as const } : null;
+      if (where && p.canRowDrop({ rows: a.rows as GridRow<T>[], rowIds: a.rowIds, targetRowId: where.id, position: where.position }) === false) return false;
     }
     return { target };
   };
