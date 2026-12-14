@@ -352,11 +352,11 @@ export const FLAG_ATTRS = ['pagination', 'editable', 'zoomControl', 'rowSelectio
 export const VALUE_PROPS = ['columns', 'autoMergeColumns', 'serverSide', 'masterDetail', 'rowOptions', 'contextMenuItems', 'localeText', 'fileImport', 'onBeforeExport', 'onAfterExport', 'swipeActions', 'onRefresh'] as const;
 /** Properties of the element's lazy parts, passed on as they are. Each loads its part when it is first given a value. */
 export const PART_PROPS = ['conditionalFormats', 'colourScales', 'cellNotes', 'cellMerges', 'titleBar', 'popups', 'emptyAreaMenu', 'sortTypes', 'postSort', 'sortWorker', 'naturalLanguageFilter', 'aiSampleRows', 'enableVoiceInput', 'renderFocusOutline', 'chartModels', 'cardView', 'alignedGrids', 'chat', 'propertyGrid', 'renderFloatingFilter', 'pinnedMaxWidth', 'renderFindBar', 'searchOptions', 'rangeHighlights', 'rangeHandle', 'copyOutline', 'pasteMode', 'pasteKey', 'pasteSkipBlanks', 'bulkActions', 'previewChanges', 'clipboardJson', 'namedRanges', 'validateFormula', 'formulaHelp', 'overlays', 'groupHeaders', 'sideBar'] as const;
-/** A part property with the event prop that makes it controlled and the element attribute the wrapper sets. Given both the value and the event prop, the element only proposes a change. */
+/** A part property and the element attribute the wrapper sets for it. It is set while the two-way output `<name>Change` has a subscriber: `[(cellNotes)]`, not `(cobaltCellNotesChange)`. */
 export const CONTROLLED = [
-  ['cellNotes', 'onCobaltCellNotesChange', 'controlled-cell-notes'],
-  ['cellMerges', 'onCobaltMergeChange', 'controlled-cell-merges'],
-  ['chartModels', 'onCobaltChartChange', 'controlled-chart-models'],
+  ['cellNotes', 'controlled-cell-notes'],
+  ['cellMerges', 'controlled-cell-merges'],
+  ['chartModels', 'controlled-chart-models'],
 ] as const;
 /** `quickSearch` becomes `quick-search`. */
 export const kebab = (name: string) => name.replace(/[A-Z]/g, (c) => '-' + c.toLowerCase());

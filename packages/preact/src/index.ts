@@ -2,8 +2,8 @@ import { h, render, type ComponentChildren, type Ref, type VNode } from 'preact'
 import { forwardRef } from 'preact/compat';
 import { useEffect, useImperativeHandle, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import type { ColumnDef, GridRow, MasterDetailConfig, ServerDataSource } from '@cobalt-grid/core';
-import { CONTROLLED, ELEMENT_METHODS, EVENTS, FLAG_ATTRS, PART_PROPS, TAG, VALUE_ATTRS, handlerName, kebab } from './events.js';
-import type { CellRendererParams, CobaltGridElement, CobaltGridHandle, ContextMenuParams, Data, EventDetails, GridImportOptions, LocaleText, MenuEntry, PartAttrs, PartProps, WebComponentTheme, SwipeActions, RowOptions } from './events.js';
+import { CONTROLLED, CONTROL_PROPS, ELEMENT_METHODS, EVENTS, FLAG_ATTRS, PART_PROPS, TAG, VALUE_ATTRS, handlerName, kebab } from './events.js';
+import type { CellRendererParams, CobaltGridElement, CobaltGridHandle, ContextMenuParams, ControlProps, Data, EventDetails, GridImportOptions, LocaleText, MenuEntry, PartAttrs, PartProps, WebComponentTheme, SwipeActions, RowOptions } from './events.js';
 
 export type { CellRendererParams, ContextMenuParams, GridImportOptions, LocaleText, MenuEntry, PasteResult, WebComponentTheme, CellEditDetail, SortChangeDetail, RowClickDetail, FilterChangeDetail, ZoomChangeDetail, CellsChangedDetail, RowSelectionChangeDetail, ExportDetail, ImportDetail, CellClickDetail, RowDblClickDetail, SelectionChangeDetail, PageChangeDetail, ColumnChangeDetail, ColumnFilterChangeDetail, GroupToggleDetail, ClipboardDetail, ScrollDetail, LoadDetail, LoadErrorDetail, MenuOpenDetail, CobaltGridHandle, SwipeActions, RefreshDetail, SwipeActionDetail, CellNotesChangeDetail, ChartChangeDetail, MergeChangeDetail, PivotDrillDownDetail, PivotTreeMapClickDetail, RowOptions, RowResizedDetail, FilterBoxDetail, RowsMovedDetail, RowsDragEndDetail, SavedFiltersChangeDetail, PropertyChangeDetail, SideBarChangeDetail, PinnedAreaChangeDetail } from './events.js';
 
@@ -17,7 +17,7 @@ export type CellComponent = (params: CellRendererParams) => ComponentChildren;
 /** Draws the panel of an expanded master-detail row. */
 export type DetailComponent = (props: { row: GridRow<Data> }) => ComponentChildren;
 
-export interface CobaltGridProps extends Handlers, PartAttrs, Partial<Omit<PartProps<Data>, 'fileImport'>> {
+export interface CobaltGridProps extends Handlers, ControlProps, PartAttrs, Partial<Omit<PartProps<Data>, 'fileImport'>> {
   /** Rows. Keep them in state and set it from `onRowsChange` to receive edits and row changes. */
   rows?: Array<Data | GridRow<Data>>;
   /** Called with the grid's rows after a cell edit, a paste, a clear, a fill, an undo or a row change. */
@@ -239,6 +239,11 @@ function CobaltGridImpl(props: CobaltGridProps, ref: Ref<CobaltGridHandle>): VNo
         const current = latest.current;
         const handler = current[handlerName(name)];
         if (typeof handler === 'function') handler((event as CustomEvent).detail);
+        // The prop that controls a part property is called with the value the grid proposes
+        for (const [, prop, , on, key] of CONTROLLED) {
+          const propose = (current as Record<string, unknown>)[prop];
+          if (name === on && typeof propose === 'function') propose((event as CustomEvent).detail[key], (event as CustomEvent).detail.change);
+        }
         if (name === 'cell-edit' || name === 'rows-changed' || name === 'cells-changed') {
           lastPublished.current = grid.rows;
           current.onRowsChange?.(grid.rows);
@@ -281,7 +286,7 @@ function CobaltGridImpl(props: CobaltGridProps, ref: Ref<CobaltGridHandle>): VNo
   );
 
   // Anything that is not a grid prop, such as `id`, `style` or `data-*`, falls through to the element
-  const ownProps = new Set<string>([...VALUE_ATTRS, ...FLAG_ATTRS, 'rows', 'columns', 'autoMergeColumns', 'serverSide', 'masterDetail', 'rowOptions', 'contextMenuItems', 'columnDragImage', 'localeText', 'cells', 'detail', 'onRowsChange', 'fileImport', 'onBeforeExport', 'onAfterExport', 'swipeActions', 'onRefresh', ...PART_PROPS]);
+  const ownProps = new Set<string>([...VALUE_ATTRS, ...FLAG_ATTRS, 'rows', 'columns', 'autoMergeColumns', 'serverSide', 'masterDetail', 'rowOptions', 'contextMenuItems', 'columnDragImage', 'localeText', 'cells', 'detail', 'onRowsChange', 'fileImport', 'onBeforeExport', 'onAfterExport', 'swipeActions', 'onRefresh', ...PART_PROPS, ...CONTROL_PROPS]);
   const attrs: Record<string, unknown> = { ref: el };
   for (const [key, value] of Object.entries(props)) {
     if (!ownProps.has(key) && !key.startsWith('onCobalt')) attrs[key] = value;

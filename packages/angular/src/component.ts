@@ -535,11 +535,11 @@ export class CobaltGridComponent implements AfterViewInit, OnChanges, OnDestroy 
       if (self[name]) grid.setAttribute(kebab(name), '');
       else grid.removeAttribute(kebab(name));
     }
-    // A value with an output listener, its own or the two-way one, is controlled: the element proposes a change and the app applies it
+    // A value with the two-way output `<name>Change` subscribed (`[(cellNotes)]`) is controlled: the element proposes a change and the app applies it.
+    // `(cobaltCellNotesChange)` alone only reports. Subscribers are read when the inputs change, so one added later by `@if` counts from the next change.
     const outs = this as unknown as Record<string, EventEmitter<unknown>>;
-    for (const [name, handler, attr] of CONTROLLED) {
-      const output = handler.replace(/^onCobalt/, 'cobalt');
-      if (self[name] !== undefined && (outs[output].observed || outs[name + 'Change'].observed)) grid.setAttribute(attr, '');
+    for (const [name, attr] of CONTROLLED) {
+      if (self[name] !== undefined && outs[name + 'Change'].observed) grid.setAttribute(attr, '');
       else grid.removeAttribute(attr);
     }
   }

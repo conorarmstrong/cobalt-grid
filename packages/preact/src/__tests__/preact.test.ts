@@ -380,16 +380,18 @@ describe('controlled notes, merges and chart models', () => {
   const spec = { type: 'bar' as const, category: 'name', series: ['qty'] };
   const drawer = (e: HTMLElement) => e.shadowRoot!.querySelector('.cg-chart-drawer');
 
-  it('sets the controlled attributes only for a value with its event prop', async () => {
+  it('sets the controlled attributes only for a value with its onXChange prop, never for the plain event handler', async () => {
     const on = vi.fn();
-    const t = put({ columns, rows, cellNotes: [], cellMerges: [], chartModels: [], onCobaltCellNotesChange: on, onCobaltMergeChange: on, onCobaltChartChange: on });
-    const only = put({ columns, rows, cellNotes: [], cellMerges: [], chartModels: [], onCobaltCellNotesChange: undefined });
-    const handlerOnly = put({ columns, rows, onCobaltChartChange: on });
+    const t = put({ columns, rows, cellNotes: [], cellMerges: [], chartModels: [], onCellNotesChange: on, onCellMergesChange: on, onChartModelsChange: on });
+    const only = put({ columns, rows, cellNotes: [], cellMerges: [], chartModels: [], onCellNotesChange: undefined });
+    const handlerOnly = put({ columns, rows, onChartModelsChange: on });
+    const logger = put({ columns, rows, cellNotes: [], cellMerges: [], chartModels: [], onCobaltCellNotesChange: on, onCobaltMergeChange: on, onCobaltChartChange: on });
     await ready();
     for (const a of ['controlled-cell-notes', 'controlled-cell-merges', 'controlled-chart-models']) {
       expect(el(t).hasAttribute(a), a).toBe(true);
       expect(el(only).hasAttribute(a), a).toBe(false);
       expect(el(handlerOnly).hasAttribute(a), a).toBe(false);
+      expect(el(logger).hasAttribute(a), a).toBe(false);
     }
   });
 
@@ -402,17 +404,28 @@ describe('controlled notes, merges and chart models', () => {
     await vi.waitFor(() => expect(drawer(e)).not.toBeNull(), { timeout: 8000 });
   });
 
+  it('keeps a logging onCobalt handler with a value uncontrolled: the grid applies the change and the handler hears it', async () => {
+    const log = vi.fn();
+    const t = put({ columns, rows, enableCharts: true, chartModels: [], onCobaltChartChange: log });
+    await ready();
+    const e = el(t) as Chart;
+    const made = await e.createChart(spec);
+    expect(log).toHaveBeenCalledTimes(1);
+    expect(e.chartModels).toEqual([expect.objectContaining({ id: made.id })]);
+  });
+
   it('only proposes a change when controlled, leaves the grid alone on a refusal, and applies it when passed back', async () => {
     const before: never[] = [];
     const onChart = vi.fn();
-    const props: CobaltGridProps = { columns, rows, enableCharts: true, chartModels: before, onCobaltChartChange: onChart };
+    const props: CobaltGridProps = { columns, rows, enableCharts: true, chartModels: before, onChartModelsChange: onChart };
     const t = put(props);
     await ready();
     const e = el(t) as Chart;
     const made = await e.createChart(spec);
     expect(onChart).toHaveBeenCalledTimes(1);
-    const proposed = onChart.mock.calls[0][0];
+    const proposed = { models: onChart.mock.calls[0][0] };
     expect(proposed.models).toEqual([expect.objectContaining({ id: made.id })]);
+    expect(onChart.mock.calls[0][1]).toEqual({ type: 'created', id: made.id });
     // The app does not accept it
     await new Promise((r) => setTimeout(r, 60));
     expect(e.chartModels).toBe(before);

@@ -352,12 +352,30 @@ export const FLAG_ATTRS = ['pagination', 'editable', 'zoomControl', 'rowSelectio
 export const VALUE_PROPS = ['columns', 'autoMergeColumns', 'serverSide', 'masterDetail', 'rowOptions', 'contextMenuItems', 'localeText', 'fileImport', 'onBeforeExport', 'onAfterExport', 'swipeActions', 'onRefresh'] as const;
 /** Properties of the element's lazy parts, passed on as they are. Each loads its part when it is first given a value. */
 export const PART_PROPS = ['conditionalFormats', 'colourScales', 'cellNotes', 'cellMerges', 'titleBar', 'popups', 'emptyAreaMenu', 'sortTypes', 'postSort', 'sortWorker', 'naturalLanguageFilter', 'aiSampleRows', 'enableVoiceInput', 'renderFocusOutline', 'chartModels', 'cardView', 'alignedGrids', 'chat', 'propertyGrid', 'renderFloatingFilter', 'pinnedMaxWidth', 'renderFindBar', 'searchOptions', 'rangeHighlights', 'rangeHandle', 'copyOutline', 'pasteMode', 'pasteKey', 'pasteSkipBlanks', 'bulkActions', 'previewChanges', 'clipboardJson', 'namedRanges', 'validateFormula', 'formulaHelp', 'overlays', 'groupHeaders', 'sideBar'] as const;
-/** A part property with the event prop that makes it controlled and the element attribute the wrapper sets. Given both the value and the event prop, the element only proposes a change. */
+/**
+ * A part property with the prop that makes it controlled, the element attribute the wrapper sets, the event it answers and the key of that
+ * event's detail. Given the value and that prop, the element only proposes a change, and the prop is called with it. The plain
+ * `onCobalt*Change` event props never change the mode: they only report.
+ */
 export const CONTROLLED = [
-  ['cellNotes', 'onCobaltCellNotesChange', 'controlled-cell-notes'],
-  ['cellMerges', 'onCobaltMergeChange', 'controlled-cell-merges'],
-  ['chartModels', 'onCobaltChartChange', 'controlled-chart-models'],
+  ['cellNotes', 'onCellNotesChange', 'controlled-cell-notes', 'cell-notes-change', 'notes'],
+  ['cellMerges', 'onCellMergesChange', 'controlled-cell-merges', 'merge-change', 'merges'],
+  ['chartModels', 'onChartModelsChange', 'controlled-chart-models', 'chart-change', 'models'],
 ] as const;
+/** The props that control a part property, by name. They are not attributes of the element. */
+export const CONTROL_PROPS: readonly string[] = CONTROLLED.map((c) => c[1]);
+/**
+ * The props that make a part property controlled. Pass the value and the prop: the grid proposes a change through the prop and the app applies it
+ * by passing the new value. `onCobaltCellNotesChange` and its kin only report, and never change this.
+ */
+export interface ControlProps {
+  /** With `cellNotes`: called with the notes the grid proposes and the change that made them. */
+  onCellNotesChange?: (notes: CellNotesChangeDetail['notes'], change: CellNotesChangeDetail['change']) => void;
+  /** With `cellMerges`: called with the merges the grid proposes. */
+  onCellMergesChange?: (merges: MergeChangeDetail['merges']) => void;
+  /** With `chartModels`: called with the models the grid proposes and the change that made them. */
+  onChartModelsChange?: (models: ChartChangeDetail['models'], change: ChartChangeDetail['change']) => void;
+}
 /** `quickSearch` becomes `quick-search`. */
 export const kebab = (name: string) => name.replace(/[A-Z]/g, (c) => '-' + c.toLowerCase());
 /** The TAG the wrappers render. */
