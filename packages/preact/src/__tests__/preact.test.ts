@@ -123,6 +123,22 @@ describe('@cobalt-grid/preact', () => {
     expect(onNotes).toHaveBeenCalledWith({ n: 1 });
   });
 
+  it('passes the chart models and the pivot and chart flags, and calls their event props', async () => {
+    const chartModels = [{ type: 'bar' as const, category: 'name', series: ['qty'] }];
+    const onChart = vi.fn();
+    const onDrill = vi.fn();
+    const t = put({ columns, rows, chartModels, enableCharts: true, enablePivotSwitch: true, pivotPanel: true, pivotTreeMap: true, pivotDrillDown: true, onCobaltChartChange: onChart, onCobaltPivotDrillDown: onDrill });
+    await ready();
+    const e = el(t) as unknown as HTMLElement & { chartModels: unknown; createChart: unknown };
+    expect(e.chartModels).toBe(chartModels);
+    expect(typeof e.createChart).toBe('function');
+    for (const a of ['enable-charts', 'enable-pivot-switch', 'pivot-panel', 'pivot-tree-map', 'pivot-drill-down']) expect(e.hasAttribute(a), a).toBe(true);
+    e.dispatchEvent(new CustomEvent('cobalt-chart-change', { detail: { n: 1 } }));
+    e.dispatchEvent(new CustomEvent('cobalt-pivot-drill-down', { detail: { n: 2 } }));
+    expect(onChart).toHaveBeenCalledWith({ n: 1 });
+    expect(onDrill).toHaveBeenCalledWith({ n: 2 });
+  });
+
   it('reports rows through onRowsChange without resetting the grid', async () => {
     let publish: (rows: unknown[]) => void = () => {};
     const App = () => {

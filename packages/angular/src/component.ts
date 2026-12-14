@@ -95,6 +95,9 @@ const OUTPUTS: ReadonlyArray<readonly [string, string]> = [
   ['cobalt-swipe-action', 'cobaltSwipeAction'],
   ['cobalt-cell-notes-change', 'cobaltCellNotesChange'],
   ['cobalt-merge-change', 'cobaltMergeChange'],
+  ['cobalt-chart-change', 'cobaltChartChange'],
+  ['cobalt-pivot-drill-down', 'cobaltPivotDrillDown'],
+  ['cobalt-pivot-tree-map-click', 'cobaltPivotTreeMapClick'],
   ['cobalt-row-resized', 'cobaltRowResized'],
 ];
 
@@ -199,10 +202,22 @@ export class CobaltGridComponent implements AfterViewInit, OnChanges, OnDestroy 
   @Input() enableVoiceInput: PartProps<Data>['enableVoiceInput'];
   /** Draws the outline of the active cell yourself. */
   @Input() renderFocusOutline: PartProps<Data>['renderFocusOutline'];
+  /** The charts made from models. The charts users make come through `cobaltChartChange`. */
+  @Input() chartModels: PartProps<Data>['chartModels'];
   /** Offers Add note, Edit note and Delete note in the cell menu, and Shift+F2 on the active cell. */
   @Input({ transform: booleanAttribute }) enableCellNotes = false;
   /** Offers Merge cells and Unmerge cells in the cell menu. */
   @Input({ transform: booleanAttribute }) enableMergeCells = false;
+  /** Adds a Chart button to the toolbar and Chart selection to the cell menu. */
+  @Input({ transform: booleanAttribute }) enableCharts = false;
+  /** Adds a Pivot button to the toolbar. */
+  @Input({ transform: booleanAttribute }) enablePivotSwitch = false;
+  /** Shows the pivot panel under the grid. */
+  @Input({ transform: booleanAttribute }) pivotPanel = false;
+  /** Shows a tree map of the pivot under the grid. */
+  @Input({ transform: booleanAttribute }) pivotTreeMap = false;
+  /** Adds Show records to the cell menu while the pivot is on. */
+  @Input({ transform: booleanAttribute }) pivotDrillDown = false;
   /** Keeps the scroll bars on screen. */
   @Input({ transform: booleanAttribute }) alwaysShowScrollbars = false;
   /** A wheel or trackpad gesture scrolls one direction at a time. */
@@ -262,6 +277,9 @@ export class CobaltGridComponent implements AfterViewInit, OnChanges, OnDestroy 
   @Output() cobaltSwipeAction = new EventEmitter<EventDetails['cobalt-swipe-action']>();
   @Output() cobaltCellNotesChange = new EventEmitter<EventDetails['cobalt-cell-notes-change']>();
   @Output() cobaltMergeChange = new EventEmitter<EventDetails['cobalt-merge-change']>();
+  @Output() cobaltChartChange = new EventEmitter<EventDetails['cobalt-chart-change']>();
+  @Output() cobaltPivotDrillDown = new EventEmitter<EventDetails['cobalt-pivot-drill-down']>();
+  @Output() cobaltPivotTreeMapClick = new EventEmitter<EventDetails['cobalt-pivot-tree-map-click']>();
   @Output() cobaltRowResized = new EventEmitter<EventDetails['cobalt-row-resized']>();
 
   @ViewChild('grid', { static: true }) private gridRef!: ElementRef<CobaltGridElement<Data>>;
@@ -352,6 +370,21 @@ export class CobaltGridComponent implements AfterViewInit, OnChanges, OnDestroy 
   }
   importFile(file: Blob, options?: GridImportOptions<Data>): ReturnType<CobaltGridElement<Data>['importFile']> {
     return this.need().importFile(file, options);
+  }
+  createChart(model: Parameters<CobaltGridElement<Data>['createChart']>[0]): ReturnType<CobaltGridElement<Data>['createChart']> {
+    return this.need().createChart(model);
+  }
+  updateChart(id: string, changes: Parameters<CobaltGridElement<Data>['updateChart']>[1]): Promise<boolean> {
+    return this.need().updateChart(id, changes);
+  }
+  removeChart(id: string): Promise<boolean> {
+    return this.need().removeChart(id);
+  }
+  openChartBuilder(id?: string): Promise<void> {
+    return this.need().openChartBuilder(id);
+  }
+  showPivotRecords(records: Parameters<CobaltGridElement<Data>['showPivotRecords']>[0], title?: string): Promise<void> {
+    return this.need().showPivotRecords(records, title);
   }
   loadFromUrl(url: string): Promise<boolean> {
     return this.need().loadFromUrl(url);

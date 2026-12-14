@@ -12,9 +12,9 @@ import {
   type PropType,
 } from 'vue';
 import type { CellAddress, CellChangeSource, CellRange, ColumnDef, CsvExportOptions, ExportShape, JsonExportOptions, PdfExportOptions, XlsxExportOptions, ColumnFilter, GridRow, MasterDetailConfig, RowId, RowsChangedEvent, ServerDataSource, SortModelItem } from '@cobalt-grid/core';
-import type { CellNotesChangeDetail, CellRendererParams, CobaltGridElement, ContextMenuParams, GridImportOptions, LocaleText, MenuEntry, MergeChangeDetail, PartProps, PasteResult, WebComponentTheme, SwipeActions, RowOptions } from '@cobalt-grid/web-components';
+import type { CellNotesChangeDetail, CellRendererParams, ChartChangeDetail, PivotDrillDownDetail, PivotTreeMapClickDetail, CobaltGridElement, ContextMenuParams, GridImportOptions, LocaleText, MenuEntry, MergeChangeDetail, PartProps, PasteResult, WebComponentTheme, SwipeActions, RowOptions } from '@cobalt-grid/web-components';
 
-export type { CellNotesChangeDetail, CellRendererParams, ContextMenuParams, GridImportOptions, LocaleText, MenuEntry, MergeChangeDetail, PasteResult, WebComponentTheme, SwipeActions, RowOptions };
+export type { CellNotesChangeDetail, CellRendererParams, ChartChangeDetail, PivotDrillDownDetail, PivotTreeMapClickDetail, ContextMenuParams, GridImportOptions, LocaleText, MenuEntry, MergeChangeDetail, PasteResult, WebComponentTheme, SwipeActions, RowOptions };
 
 
 
@@ -224,6 +224,11 @@ export interface CobaltGridHandle<T extends Data = Data> {
   importFile: CobaltGridElement<T>['importFile'];
   showPopup: CobaltGridElement<T>['showPopup'];
   hidePopup: CobaltGridElement<T>['hidePopup'];
+  createChart: CobaltGridElement<T>['createChart'];
+  updateChart: CobaltGridElement<T>['updateChart'];
+  removeChart: CobaltGridElement<T>['removeChart'];
+  openChartBuilder: CobaltGridElement<T>['openChartBuilder'];
+  showPivotRecords: CobaltGridElement<T>['showPivotRecords'];
   loadFromUrl(url: string): Promise<boolean>;
   hydrateFromHtmlTable(table: HTMLTableElement): void;
   undo(): void;
@@ -270,6 +275,9 @@ interface EventDetails {
   'cobalt-swipe-action': SwipeActionDetail;
   'cobalt-cell-notes-change': CellNotesChangeDetail;
   'cobalt-merge-change': MergeChangeDetail;
+  'cobalt-chart-change': ChartChangeDetail;
+  'cobalt-pivot-drill-down': PivotDrillDownDetail;
+  'cobalt-pivot-tree-map-click': PivotTreeMapClickDetail;
   'cobalt-row-resized': RowResizedDetail;
 }
 
@@ -312,6 +320,9 @@ const EVENTS = [
   'swipe-action',
   'cell-notes-change',
   'merge-change',
+  'chart-change',
+  'pivot-drill-down',
+  'pivot-tree-map-click',
   'row-resized',
 ] as const;
 
@@ -320,10 +331,10 @@ const handlerName = (name: string) => 'onCobalt' + name.replace(/(^|-)(\w)/g, (_
 const accept = () => true;
 
 /** The element methods of the extra exports and the file import, which the handle passes on. */
-const ELEMENT_METHODS = ['exportJSONL', 'exportArrow', 'exportParquet', 'exportXML2003', 'exportInBackground', 'exportAs', 'print', 'importFile', 'showPopup', 'hidePopup'] as const;
+const ELEMENT_METHODS = ['exportJSONL', 'exportArrow', 'exportParquet', 'exportXML2003', 'exportInBackground', 'exportAs', 'print', 'importFile', 'showPopup', 'hidePopup', 'createChart', 'updateChart', 'removeChart', 'openChartBuilder', 'showPivotRecords'] as const;
 
 /** Properties of the element's lazy parts, passed on as they are. Each loads its part when it is first given a value. */
-const PART_PROPS = ['conditionalFormats', 'colourScales', 'cellNotes', 'cellMerges', 'titleBar', 'popups', 'emptyAreaMenu', 'sortTypes', 'postSort', 'sortWorker', 'naturalLanguageFilter', 'aiSampleRows', 'enableVoiceInput', 'renderFocusOutline'] as const;
+const PART_PROPS = ['conditionalFormats', 'colourScales', 'cellNotes', 'cellMerges', 'titleBar', 'popups', 'emptyAreaMenu', 'sortTypes', 'postSort', 'sortWorker', 'naturalLanguageFilter', 'aiSampleRows', 'enableVoiceInput', 'renderFocusOutline', 'chartModels'] as const;
 /** The same props as Vue declares them: any type, no default */
 const partProp = <K extends (typeof PART_PROPS)[number]>() => ({ type: null as unknown as PropType<PartProps<Data>[K]>, default: undefined });
 
@@ -444,10 +455,22 @@ export const CobaltGrid = defineComponent({
     enableVoiceInput: partProp<'enableVoiceInput'>(),
     /** Draws the outline of the active cell yourself. */
     renderFocusOutline: partProp<'renderFocusOutline'>(),
+    /** The charts made from models. The charts users make come through `cobalt-chart-change`. */
+    chartModels: partProp<'chartModels'>(),
     /** Offers Add note, Edit note and Delete note in the cell menu, and Shift+F2 on the active cell. */
     enableCellNotes: Boolean,
     /** Offers Merge cells and Unmerge cells in the cell menu. */
     enableMergeCells: Boolean,
+    /** Adds a Chart button to the toolbar and Chart selection to the cell menu. */
+    enableCharts: Boolean,
+    /** Adds a Pivot button to the toolbar. */
+    enablePivotSwitch: Boolean,
+    /** Shows the pivot panel under the grid. */
+    pivotPanel: Boolean,
+    /** Shows a tree map of the pivot under the grid. */
+    pivotTreeMap: Boolean,
+    /** Adds Show records to the cell menu while the pivot is on. */
+    pivotDrillDown: Boolean,
     /** Keeps the scroll bars on screen. */
     alwaysShowScrollbars: Boolean,
     /** A wheel or trackpad gesture scrolls one direction at a time. */
@@ -618,7 +641,7 @@ export const CobaltGrid = defineComponent({
       for (const name of ['theme', 'height', 'quickSearch', 'pageSize', 'src', 'rowHeight', 'locale', 'currency', 'dir', 'nonce', 'tabBehavior', 'columnResizeMode'] as const) {
         if (props[name] !== undefined) attrs[kebab(name)] = props[name];
       }
-      for (const name of ['pagination', 'editable', 'zoomControl', 'rowSelection', 'contextMenu', 'formulaBar', 'exportMenu', 'undoButtons', 'noFillHandle', 'groupPanel', 'floatingFilters', 'hideHeader', 'pullToRefresh', 'enableCellNotes', 'enableMergeCells', 'alwaysShowScrollbars', 'scrollAxisLock', 'hideFocusOutline', 'stateMarks', 'undoColumnChanges', 'highlightHoveredColumn', 'autoHeight', 'userColumns', 'columnEvents', 'readOnly', 'rowResize'] as const) {
+      for (const name of ['pagination', 'editable', 'zoomControl', 'rowSelection', 'contextMenu', 'formulaBar', 'exportMenu', 'undoButtons', 'noFillHandle', 'groupPanel', 'floatingFilters', 'hideHeader', 'pullToRefresh', 'enableCellNotes', 'enableMergeCells', 'alwaysShowScrollbars', 'scrollAxisLock', 'hideFocusOutline', 'stateMarks', 'undoColumnChanges', 'highlightHoveredColumn', 'autoHeight', 'userColumns', 'columnEvents', 'readOnly', 'rowResize', 'enableCharts', 'enablePivotSwitch', 'pivotPanel', 'pivotTreeMap', 'pivotDrillDown'] as const) {
         if (props[name]) attrs[kebab(name)] = '';
       }
       // `^` keeps it an attribute: Vue would set the property, which the element's attribute then overrules

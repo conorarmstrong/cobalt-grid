@@ -75,6 +75,15 @@ afterEach(() => TestBed.resetTestingModule());
       tabBehavior="leave"
       (cobaltCellNotesChange)="noteChanges.push($event)"
       (cobaltMergeChange)="mergeChanges.push($event)"
+      [chartModels]="charts"
+      enableCharts
+      enablePivotSwitch
+      pivotPanel
+      pivotTreeMap
+      pivotDrillDown
+      (cobaltChartChange)="chartChanges.push($event)"
+      (cobaltPivotDrillDown)="drills.push($event)"
+      (cobaltPivotTreeMapClick)="mapClicks.push($event)"
     />
     <ng-template #nameCell let-value><b class="pill">{{ value }}</b></ng-template>
     <ng-template #detail let-row><i class="more">{{ row.name }}</i></ng-template>
@@ -103,6 +112,10 @@ class HostComponent {
   bar = { title: 'Orders' };
   noteChanges: unknown[] = [];
   mergeChanges: unknown[] = [];
+  charts = [{ type: 'bar' as const, category: 'name', series: ['qty'] }];
+  chartChanges: unknown[] = [];
+  drills: unknown[] = [];
+  mapClicks: unknown[] = [];
   sorts: Array<{ sortModel: unknown[] }> = [];
   clicks: Array<{ rowId: unknown }> = [];
   @ViewChild(CobaltGridComponent) grid!: CobaltGridComponent;
@@ -173,6 +186,18 @@ describe('@cobalt-grid/angular', () => {
     el.dispatchEvent(new CustomEvent('cobalt-merge-change', { detail: { merges: [] } }));
     expect(host.noteChanges).toHaveLength(1);
     expect(host.mergeChanges).toHaveLength(1);
+  });
+
+  it('passes the chart models and the pivot and chart flags and emits their events', async () => {
+    const { el, host } = await mountHost();
+    expect((el as unknown as { chartModels: unknown }).chartModels).toBe(host.charts);
+    for (const a of ['enable-charts', 'enable-pivot-switch', 'pivot-panel', 'pivot-tree-map', 'pivot-drill-down']) expect(el.hasAttribute(a), a).toBe(true);
+    el.dispatchEvent(new CustomEvent('cobalt-chart-change', { detail: { models: [], change: { type: 'restored' } } }));
+    el.dispatchEvent(new CustomEvent('cobalt-pivot-drill-down', { detail: { records: [] } }));
+    el.dispatchEvent(new CustomEvent('cobalt-pivot-tree-map-click', { detail: { path: ['a'] } }));
+    expect(host.chartChanges).toHaveLength(1);
+    expect(host.drills).toHaveLength(1);
+    expect(host.mapClicks).toHaveLength(1);
   });
 
   it('passes the column options and the rename event', async () => {
