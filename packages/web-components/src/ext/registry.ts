@@ -23,6 +23,11 @@ export const PARTS: Record<string, PartDef> = {
     events: ['cobalt-cell-notes-change', 'cobalt-merge-change'],
     load: () => import('./sheet.js'),
   },
+  shell: {
+    props: ['titleBar', 'popups', 'emptyAreaMenu'],
+    methods: ['showPopup', 'hidePopup'],
+    load: () => import('./shell.js'),
+  },
   display: {
     props: ['renderFocusOutline'],
     attrs: ['always-show-scrollbars', 'scroll-axis-lock', 'hide-focus-outline', 'state-marks', 'tab-behavior'],
