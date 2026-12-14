@@ -32,6 +32,12 @@ export interface MouseContext<T> {
   hasCellTextSelection: () => boolean;
   isFormField: (target: EventTarget | null) => boolean;
   onRowClicked: ((row: GridRow<T>, rowIndex: number) => void) | undefined;
+  /** The latest `onRowClicked`, read when the button is let go */
+  onRowClickedRef: { current: ((row: GridRow<T>, rowIndex: number) => void) | undefined };
+  /** Ends the press that may still become a click, so it is one per grid */
+  press: { current: (() => void) | null };
+  /** False once the grid has gone */
+  alive: { current: boolean };
   onRowDoubleClicked: ((row: GridRow<T>, rowIndex: number) => void) | undefined;
   props: CobaltGridProps<T>;
   rangeHandle: boolean | undefined;
@@ -47,24 +53,29 @@ export interface MouseContext<T> {
   whenFillLoaded: (run: () => void) => void;
 }
 
-// The press that may still become a click. A new press, a drag of rows and the release each end it.
-let endPress: (() => void) | null = null;
-
-/** Runs `fire` when the button is let go, and not when the press becomes a drag, since a drag sends no release to the page. */
-function onRelease(fire: () => void, released: boolean): void {
-  endPress?.();
+/**
+ * Runs `fire` when the button is let go over the cell it went down on, and not when the press becomes a drag, since a drag sends no release to the page.
+ * Each grid has its own pending press. The release is heard in the capture phase, so a handler that stops the event does not lose the click.
+ */
+function onRelease<T>(c: MouseContext<T>, hit: { ri: number; ci: number }, fire: () => void, released: boolean): void {
+  c.press.current?.();
   if (released) return fire();
   const end = () => {
-    window.removeEventListener('mouseup', up);
+    window.removeEventListener('mouseup', up, true);
     window.removeEventListener('dragstart', end, true);
-    if (endPress === end) endPress = null;
+    if (c.press.current === end) c.press.current = null;
   };
-  const up = () => {
+  const up = (e: MouseEvent) => {
     end();
+    // A release on another cell, or outside the grid, ends a range drag. A release the page sent to the window itself has no cell to compare.
+    if (e.target instanceof Node) {
+      const at = c.cellFromEvent(e.target);
+      if (!at || at.ri !== hit.ri || at.ci !== hit.ci) return;
+    }
     fire();
   };
-  endPress = end;
-  window.addEventListener('mouseup', up);
+  c.press.current = end;
+  window.addEventListener('mouseup', up, true);
   window.addEventListener('dragstart', end, true);
 }
 
@@ -135,7 +146,7 @@ export function handleMouseDown<T>(c: MouseContext<T>, e: React.MouseEvent, rele
   focusGrid();
   const row = s.visibleRows[hit.ri];
   if (row && selectRowOnClick) rowSelect.click(row, hit.ri, e);
-  if (row && onRowClicked) onRelease(() => onRowClicked(row, hit.ri), released);
+  if (row && onRowClicked) onRelease(c, hit, () => { if (c.alive.current) c.onRowClickedRef.current?.(row, hit.ri); }, released);
 }
 
 export function handleMouseOver<T>(c: MouseContext<T>, e: React.MouseEvent): void {

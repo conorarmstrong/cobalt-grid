@@ -102,4 +102,41 @@ test.describe('mail demo', () => {
     await folderRow(page, 'Receipts').locator('.mail-name').click();
     await expect(page.locator('.mail-list .mail-pane-head h3')).toHaveText('Receipts');
   });
+
+  test('the keyboard selects a folder with Enter', async ({ page }) => {
+    await open(page);
+    await folderRow(page, 'Inbox').locator('.mail-name').click();
+    await page.keyboard.press('ArrowDown');
+    const target = (await page.locator('.mail-folders [id$="-active"] .mail-name').textContent())!;
+    expect(target).not.toBe('Inbox');
+    await page.keyboard.press('Enter');
+    await expect(page.locator('.mail-list .mail-pane-head h3')).toHaveText(target);
+  });
+
+  test('the keyboard opens a message with Enter, and the reading pane announces it', async ({ page }) => {
+    await open(page);
+    await expect(page.locator('.mail-reading [aria-live="polite"]')).toHaveText('');
+    await page.locator('.mail-list .cg-row[data-ri] .mail-sender').first().click();
+    await page.keyboard.press('ArrowDown');
+    const row = page.locator('.mail-list [id$="-active"]').locator('xpath=ancestor::*[contains(@class,"cg-row")][1]');
+    const subject = (await row.locator('.mail-subject').textContent())!;
+    await page.keyboard.press('Enter');
+    await expect(page.locator('.mail-reading h2')).toHaveText(subject);
+    await expect(page.locator('.mail-reading [aria-live="polite"]')).toContainText(subject);
+    // The list keeps the focus, and the pane is a tab stop of its own
+    await expect(page.locator('.mail-list .cg-viewport')).toBeFocused();
+    await expect(page.locator('.mail-reading')).toHaveAttribute('tabindex', '0');
+  });
+
+  test('the row buttons take focus from the keyboard and show while they have it', async ({ page }) => {
+    await open(page);
+    const row = page.locator('.mail-list .cg-row.mail-unread').first();
+    const flag = row.locator('[data-mail-action="flag"]');
+    expect(await flag.evaluate((el) => getComputedStyle(el.parentElement!).opacity)).toBe('0');
+    await flag.focus();
+    await expect(flag).toBeFocused();
+    expect(await flag.evaluate((el) => getComputedStyle(el.parentElement!).opacity)).toBe('1');
+    await page.keyboard.press('Enter');
+    await expect(row.locator('.mail-flag-on')).toHaveCount(1);
+  });
 });
