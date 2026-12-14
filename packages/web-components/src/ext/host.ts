@@ -1,0 +1,237 @@
+import type { GridEngine, GridState } from '@cobalt-grid/core';
+import type { RenderFeature, ViewOptions } from '@cobalt-grid/dom/internal';
+import type { GridContext } from '../context.js';
+import type { ContextMenuParams, MenuEntry } from '../extras-types.js';
+import { PARTS, type PartDef } from './registry.js';
+
+// The part host: what a lazy part of the element is given, and the code that loads and runs the parts. It is itself a lazy module. The
+// element holds only the names that switch a part on (triggers.ts), loads this when one is set, and calls into it from a few places.
+
+/** What the element hands the host. Kept to the few things only the element can do. */
+export interface PartBridge<T extends Record<string, unknown>> {
+  ctx: GridContext<T>;
+  /** Draws the grid again, which asks every part for its view options */
+  paint(): void;
+  /** Adds a feature to the shared view, kept for as long as the element lives */
+  feat(feature: RenderFeature<T>): void;
+  /** Adds a style sheet to the shadow root */
+  css(css: string): void;
+  /** Shows a short notice and announces it */
+  notify(text: string): void;
+  /** Puts a step on the undo history of the element's editing, which Undo and Redo and Ctrl+Z reach. False while the editing code has not loaded. */
+  undo(label: string, action: { undo(): void; redo(): void }): boolean;
+}
+
+/** The places a part may put an element of its own. */
+export type PartSlot = 'title' | 'toolbar' | 'footer' | 'popups';
+
+/** What a part is given when it installs. Everything it adds is taken away again when it is disposed. */
+export interface PartCx<T extends Record<string, unknown> = Record<string, unknown>> {
+  readonly el: HTMLElement;
+  readonly engine: GridEngine<T>;
+  readonly ctx: GridContext<T>;
+  readonly root: ShadowRoot;
+  /** The value of a property of the element, such as the one that switched the part on */
+  prop<V = unknown>(name: string): V | undefined;
+  /** Options for the shared view, merged over the element's at every draw. Keep a function and its result steady between draws, or the view redraws every cell. */
+  options(fn: (options: ViewOptions<T>, state: GridState<T>) => Partial<ViewOptions<T>>): void;
+  /** Features of the shared view, such as a cell decoration */
+  features(...features: Array<RenderFeature<T>>): void;
+  /** Loads the cell features of the view, as the grid does for a column that decorates cells */
+  cells(): void;
+  /** Entries for the cell menu, which shows with `context-menu`. Gets the entries so far and returns the whole list. */
+  menu(fn: (params: ContextMenuParams<T>, defaults: MenuEntry[]) => MenuEntry[]): void;
+  /** A box in the grid's own markup: above the toolbar, in it, under the status bar, or a layer over the whole grid (`popups`, in the shadow root) */
+  slot(name: PartSlot): HTMLElement;
+  /** Takes keys in the grid before the grid does. Return true to say the key was used. */
+  key(fn: (event: KeyboardEvent) => boolean | void): void;
+  css(css: string): void;
+  /** Makes a change of the part one step of Undo and Redo, with the functions that take it back and do it again */
+  undoable(label: string, action: { undo(): void; redo(): void }): void;
+  redraw(): void;
+  notify(text: string): void;
+  /** Raises an event of the element, which must be one the registry line names */
+  emit(name: string, detail: Record<string, unknown>): void;
+}
+
+/** What `install` may give back. */
+export interface PartHandle<T extends Record<string, unknown>> {
+  /** A property or attribute of the part changed, or was set again */
+  update?(name: string): void;
+  /** The grid drew, or its state changed */
+  render?(state: GridState<T>): void;
+  /** Methods of the element that the part answers, by name from the registry line */
+  methods?: Record<string, (...args: never[]) => unknown>;
+  /** Called when the element leaves the page and when the part is replaced. Whatever the part added through `cx` goes without this. */
+  dispose?(): void;
+}
+
+export interface ElementPart<T extends Record<string, unknown> = Record<string, unknown>> {
+  install(cx: PartCx<T>): PartHandle<T> | void;
+}
+
+export interface PartHost<T extends Record<string, unknown> = Record<string, unknown>> {
+  /** Whether a part has asked for the cell features */
+  cells: boolean;
+  /** A trigger was set or changed. A method returns what the part gives back. */
+  ask(name: string, args?: unknown[]): Promise<unknown>;
+  options(base: ViewOptions<T>, state: GridState<T>): ViewOptions<T>;
+  menu(params: ContextMenuParams<T>, defaults: MenuEntry[]): MenuEntry[];
+  render(state: GridState<T>): void;
+  /** The element left the page. The parts go, and come back with the next render if their triggers are still set. */
+  stop(): void;
+}
+
+interface Live<T extends Record<string, unknown>> {
+  handle: PartHandle<T> | void;
+  undo: Array<() => void>;
+  options: Array<(o: ViewOptions<T>, s: GridState<T>) => Partial<ViewOptions<T>>>;
+  menu: Array<(p: ContextMenuParams<T>, d: MenuEntry[]) => MenuEntry[]>;
+}
+
+const SLOT_CLASS: Record<PartSlot, string> = { title: 'cg-title-slot', toolbar: 'cg-toolbar-slot', footer: 'cg-footer-slot', popups: 'cg-popups' };
+
+/** Whether a trigger is set: a property that is truthy, or an attribute that is there */
+const isOn = (el: Element, name: string, attr: boolean): boolean => (attr ? el.hasAttribute(name) : Boolean((el as unknown as Record<string, unknown>)[name]));
+
+export function createPartHost<T extends Record<string, unknown>>(el: HTMLElement & { gridEngine: GridEngine<T> }, bridge: PartBridge<T>): PartHost<T> {
+  const lives = new Map<string, Live<T>>();
+  const loading = new Set<string>();
+  // Parts that want to start but have no grid to start in yet, or that the element took away and may need again
+  const waiting = new Set<string>();
+  const byName = new Map<string, { id: string; def: PartDef; attr: boolean; method: boolean }>();
+  for (const id of Object.keys(PARTS)) {
+    const def = PARTS[id];
+    for (const n of def.props ?? []) byName.set(n, { id, def, attr: false, method: false });
+    for (const n of def.attrs ?? []) byName.set(n, { id, def, attr: true, method: false });
+    for (const n of def.methods ?? []) byName.set(n, { id, def, attr: false, method: true });
+  }
+  const ready = (): boolean => el.isConnected && el.shadowRoot?.querySelector('.wrap') != null;
+  const wrap = (): HTMLElement => el.shadowRoot!.querySelector('.wrap') as HTMLElement;
+
+  const host: PartHost<T> = {
+    cells: false,
+    ask(name, args) {
+      const hit = byName.get(name);
+      if (!hit) return Promise.resolve(undefined);
+      const run = (): unknown => {
+        const live = lives.get(hit.id);
+        if (hit.method) return (live?.handle?.methods?.[name] as ((...a: unknown[]) => unknown) | undefined)?.(...(args ?? []));
+        live?.handle?.update?.(name);
+        return undefined;
+      };
+      if (lives.has(hit.id)) return Promise.resolve(run());
+      if (!hit.method && !isOn(el, name, hit.attr)) return Promise.resolve(undefined);
+      return start(hit.id).then(run);
+    },
+    options(base, state) {
+      let out = base;
+      for (const live of lives.values()) {
+        for (const fn of live.options) out = { ...out, ...fn(out, state) };
+      }
+      return out;
+    },
+    menu(params, defaults) {
+      let out = defaults;
+      for (const live of lives.values()) for (const fn of live.menu) out = fn(params, out);
+      return out;
+    },
+    render(state) {
+      if (waiting.size > 0 && ready()) for (const id of [...waiting]) void start(id);
+      for (const live of lives.values()) live.handle?.render?.(state);
+    },
+    stop() {
+      for (const [id, live] of lives) {
+        live.handle?.dispose?.();
+        for (const undo of live.undo.splice(0).reverse()) undo();
+        waiting.add(id);
+      }
+      lives.clear();
+      host.cells = false;
+    },
+  };
+
+  /** Loads a part and installs it, once the grid is on the page */
+  function start(id: string): Promise<void> {
+    if (lives.has(id) || loading.has(id)) return Promise.resolve();
+    loading.add(id);
+    waiting.delete(id);
+    return PARTS[id].load().then(
+      (mod) => {
+        loading.delete(id);
+        if (lives.has(id)) return;
+        if (!ready()) {
+          waiting.add(id);
+          return;
+        }
+        install(id, mod.default as unknown as ElementPart<T>);
+      },
+      () => {
+        loading.delete(id);
+        bridge.notify(bridge.ctx.t('loadFailed'));
+      }
+    );
+  }
+
+  function install(id: string, part: ElementPart<T>): void {
+    const live: Live<T> = { handle: undefined, undo: [], options: [], menu: [] };
+    lives.set(id, live);
+    const events = new Set(PARTS[id].events ?? []);
+    const cx: PartCx<T> = {
+      el,
+      engine: el.gridEngine,
+      ctx: bridge.ctx,
+      root: el.shadowRoot!,
+      prop: (name) => (el as unknown as Record<string, never>)[name],
+      options(fn) {
+        live.options.push(fn);
+        bridge.paint();
+      },
+      features(...features) {
+        for (const f of features) bridge.feat(f);
+      },
+      cells() {
+        host.cells = true;
+        bridge.paint();
+      },
+      menu(fn) {
+        live.menu.push(fn);
+      },
+      slot(name) {
+        const box = document.createElement('div');
+        box.className = SLOT_CLASS[name];
+        const w = wrap();
+        if (name === 'title') w.prepend(box);
+        else if (name === 'toolbar') w.querySelector('.toolbar')?.append(box);
+        // The popups sit over the grid, and the grid clips what is inside it
+        else if (name === 'popups') el.shadowRoot!.append(box);
+        else w.append(box);
+        live.undo.push(() => box.remove());
+        return box;
+      },
+      key(fn) {
+        const on = (e: Event) => {
+          if (fn(e as KeyboardEvent)) {
+            e.preventDefault();
+            e.stopPropagation();
+          }
+        };
+        const w = wrap();
+        w.addEventListener('keydown', on, true);
+        live.undo.push(() => w.removeEventListener('keydown', on, true));
+      },
+      css: (css) => bridge.css(css),
+      undoable: (label, action) => void (bridge.undo(label, action) || el.gridEngine.pushUndoAction(label, action)),
+      redraw: () => bridge.paint(),
+      notify: (text) => bridge.notify(text),
+      emit(name, detail) {
+        if (!events.has(name)) throw new Error(`Part "${id}" raised "${name}", which its registry line does not name`);
+        bridge.ctx.emit(name, detail);
+      },
+    };
+    live.handle = part.install(cx);
+    bridge.paint();
+  }
+
+  return host;
+}

@@ -46,6 +46,8 @@ import type { Extras } from './extras.js';
 import type { ElementExportEvent, ElementExportFormat, ElementExportShape, ExportMoreHost, ExportSelect } from './export-more.js';
 import { cellFeaturesPart, editingPart, exportMorePart, extrasPart, headerPart, menuPart, pagerPart, rowFeaturesPart, selectionPart, themesPart, toolsPart, lazyPart } from './parts.js';
 import { cellsNeeded, rowsNeeded } from './feature-needs.js';
+import { PART_ATTRS, PART_METHODS, PART_PROPS } from './ext/triggers.js';
+import type { PartHost } from './ext/host.js';
 import { buildEditor, coerceEditValue, editText, toBoolean, type EditExit } from './editor.js';
 import { columnsInGroup } from '@cobalt-grid/core';
 import type { HeaderHooks, HeaderTranslate, HeaderView } from '@cobalt-grid/dom/header';
@@ -108,6 +110,7 @@ export async function preload(...parts: ElementPart[]): Promise<void> {
   ]);
 }
 
+const hostPart = lazyPart(() => import('./ext/host.js'));
 const THEME_ROW_HEIGHT: Record<string, number> = { 'compact-terminal': 28 };
 const FALLBACK_WIDTH = 960;
 const FALLBACK_HEIGHT = 380;
@@ -149,7 +152,7 @@ const ElementBase = (typeof HTMLElement === 'undefined' ? class {} : HTMLElement
  */
 export class CobaltGridElement<T extends Record<string, unknown> = Record<string, unknown>> extends ElementBase {
   public static get observedAttributes(): string[] {
-    return ['theme', 'height', 'quick-search', 'pagination', 'page-size', 'editable', 'src', 'floating-filters', 'hide-header', 'row-height', 'locale', 'currency', 'dir', 'zoom', 'zoom-control', 'row-selection', 'formula-bar', 'export-menu', 'undo-buttons', 'context-menu', 'no-fill-handle', 'group-panel', 'pull-to-refresh'];
+    return ['theme', 'height', 'quick-search', 'pagination', 'page-size', 'editable', 'src', 'floating-filters', 'hide-header', 'row-height', 'locale', 'currency', 'dir', 'zoom', 'zoom-control', 'row-selection', 'formula-bar', 'export-menu', 'undo-buttons', 'context-menu', 'no-fill-handle', 'group-panel', 'pull-to-refresh', ...PART_ATTRS];
   }
 
   public get hideHeader(): boolean {
@@ -178,28 +181,43 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
   #localeOverrides: Partial<LocaleText> | undefined;
   readonly #uid = `cg${nextUid++}`;
 
-  readonly #touchOpts: { swipeActions?: SwipeActions<T>; onRefresh?: () => void | Promise<unknown> } = {};
+  /** The values of the properties that switch on the lazy parts, and of `swipeActions` and `onRefresh`, which the touch code reads */
+  readonly #pv: { swipeActions?: SwipeActions<T>; onRefresh?: () => void | Promise<unknown> } & Record<string, unknown> = {};
+  /** Null until a property or attribute of a lazy part is first set. See ext/host.ts. */
+  #ph: PartHost<T> | null = null;
   /** Buttons a row shows when a finger or pen swipes it sideways. Setting it loads the touch code. */
   declare public swipeActions: SwipeActions<T> | undefined;
   /** Called when a finger pulls the grid down at the top and lets go. Setting it loads the touch code. */
   declare public onRefresh: (() => void | Promise<unknown>) | undefined;
   static {
-    for (const k of ['swipeActions', 'onRefresh'] as const) {
+    for (const k of ['swipeActions', 'onRefresh', ...PART_PROPS]) {
       Object.defineProperty(this.prototype, k, {
         get(this: CobaltGridElement) {
-          return this.#touchOpts[k];
+          return this.#pv[k];
         },
         set(this: CobaltGridElement, v: never) {
-          this.#touchOpts[k] = v;
-          this.#touchAsk();
+          this.#pv[k] = v;
+          if (k === 'swipeActions' || k === 'onRefresh') this.#touchAsk();
+          else if (v || this.#ph) void this.#ask(k);
         },
       });
     }
+    for (const k of PART_METHODS) (this.prototype as unknown as Record<string, unknown>)[k] = function (this: CobaltGridElement, ...args: unknown[]) { return this.#ask(k, args); };
+  }
+
+  /** Loads the part host the first time something switches a part on, then tells it. Resolves to what a method of a part returns. */
+  #ask(name: string, args?: unknown[]): Promise<unknown> {
+    if (this.#ph) return this.#ph.ask(name, args);
+    return hostPart.load().then((m) => {
+      if (!m) return void this.#notify(this.#ctx.t('loadFailed'));
+      this.#ph ??= m.createPartHost(this as never, { ctx: this.#ctx, paint: () => this.#paint(), notify: (text) => this.#notify(text), css: (css) => this.#addCss(css), undo: (label, action) => !!this.edit && (this.edit.history.pushAction(label, action), this.#ui?.sync(), true), feat: (f) => { this.#features = [...this.#features, f as never]; this.#view?.update({ features: this.#features }); } });
+      return this.#ph.ask(name, args);
+    });
   }
 
   /** Tells the touch gate, which starts the code when this device or these options want it */
   #touchAsk(): void {
-    if (this.#view) this.#withSelection((s) => s.touch.ask({ ctx: this.#ctx, hooks: this.#headerHooks, viewport: this.#viewportEl, root: this.#wrapEl, layout: () => this.#colLayout, opts: this.#touchOpts, attr: (n) => this.hasAttribute(n), addCss: (css) => this.#addCss(css) }));
+    if (this.#view) this.#withSelection((s) => s.touch.ask({ ctx: this.#ctx, hooks: this.#headerHooks, viewport: this.#viewportEl, root: this.#wrapEl, layout: () => this.#colLayout, opts: this.#pv, attr: (n) => this.hasAttribute(n), addCss: (css) => this.#addCss(css) }));
   }
 
   #wrapEl!: HTMLDivElement;
@@ -412,6 +430,7 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
     this.#dirObserver?.disconnect();
     this.#dirObserver = null;
     this.#selection?.touch.stop();
+    this.#ph?.stop();
     if (this.#shellMounted) {
       this.#dropView();
       this.#menu?.close(false);
@@ -428,6 +447,7 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
     }
     this.#syncAttributes();
     if (name === 'theme' && this.#shellMounted) this.#loadTheme();
+    if (PART_ATTRS.includes(name)) void this.#ask(name);
     this.#render();
   }
 
@@ -820,17 +840,8 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
   /** Reads a CSV, TSV, JSON, XLSX or other file into the rows, in one undo step. Raises `cobalt-import`. */
   declare public importFile: (file: Blob, options?: GridImportOptions<T>) => Promise<GridImportResult<T>>;
 
-  #fileImport: boolean | GridImportOptions<T> = false;
-
-  /** Imports a file dropped on the element. `true`, or the options of `importFile`. */
-  public get fileImport(): boolean | GridImportOptions<T> {
-    return this.#fileImport;
-  }
-
-  public set fileImport(value: boolean | GridImportOptions<T>) {
-    this.#fileImport = value;
-    this.#more((m, h) => m.watchDrops(h)).catch(() => this.#notify(this.#ctx.t('loadFailed')));
-  }
+  /** Imports a file dropped on the element. `true`, or the options of `importFile`. A lazy part. */
+  declare public fileImport: boolean | GridImportOptions<T>;
 
   /** The selected range as tab-separated text, as Copy puts it on the clipboard. Empty when nothing is selected. */
   public copySelection(includeHeaders = false): string {
@@ -1633,7 +1644,10 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
       notify: (text) => this.#notify(text),
       exportAs: (format) => this.#runExport(format),
       markdown: () => textPart.load().then((m) => m.exportToMarkdown(this.#sheet.forExport(this.#exportBase(), this.#exportColumns()), this.#exportColumns())),
-      customItems: (params, defaults) => (this.#menuItems ? this.#menuItems(params, defaults) : defaults),
+      customItems: (params, defaults) => {
+        const all = this.#ph ? this.#ph.menu(params, defaults) : defaults;
+        return this.#menuItems ? this.#menuItems(params, all) : all;
+      },
       rawAt: (r, c) => this.#rawAt(r, c),
       isEditable: (col, row) => this.#isEditable(col, row),
       focusGrid: () => this.#focusGrid(),
@@ -1959,7 +1973,7 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
   #viewOptions(state: GridState<T>, layout: ColumnLayout<T>, focus: Parameters<HeaderNav<T>['idOf']>[0] | null): ViewOptions<T> {
     const { width, height } = this.#viewportSize();
     this.#sizeSeen = { width, height };
-    return {
+    const base: ViewOptions<T> = {
       gridId: this.#uid,
       rowHeight: this.engine.getDefaultRowHeight(),
       rowOverscan: this.engine.getRowOverscan(),
@@ -1989,6 +2003,7 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
       actionMenu: this.#actionMenu,
       spans: this.#autoMerge.length > 0 || state.visibleColumns.some((c) => c.colSpan || c.rowSpan) ? this.#spanOption(state) : undefined,
     };
+    return this.#ph ? this.#ph.options(base, state) : base;
   }
 
   /** The spans of the cells for the view. Undefined while the cell features have not loaded, which is drawn again when they have. */
@@ -2004,7 +2019,7 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
    */
   #syncFeatures(state: GridState<T>): boolean {
     const needRows = rowsNeeded(state);
-    const needCells = cellsNeeded(state, this.#autoMerge.length > 0);
+    const needCells = cellsNeeded(state, this.#autoMerge.length > 0 || Boolean(this.#ph?.cells));
     const waiting: Array<Promise<unknown>> = [];
     if (needRows && !rowFeaturesPart.get() && !this.#featuresFailed.rows) waiting.push(rowFeaturesPart.load().then((m) => void (m ? undefined : (this.#featuresFailed.rows = true))));
     if (needCells && !cellFeaturesPart.get() && !this.#featuresFailed.cells) waiting.push(cellFeaturesPart.load().then((m) => void (m ? undefined : (this.#featuresFailed.cells = true))));
@@ -2217,6 +2232,7 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
 
     this.#paint();
     this.#syncExtras(state);
+    this.#ph?.render(state);
     this.#afterRender(state);
   }
 

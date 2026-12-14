@@ -1,0 +1,26 @@
+import type { ElementPart } from './host.js';
+
+// The lazy parts of the element. To add a feature, write a part file in this folder that default-exports an `ElementPart`, and add one line
+// here. Then run the test in `__tests__/part-host.test.ts`: it prints the names to paste into `triggers.ts`, which the first load holds.
+
+export interface PartDef {
+  /** Properties of the element that switch the part on while they are truthy. The part reads them with `cx.prop`. */
+  props?: string[];
+  /** Attributes that switch it on while they are present */
+  attrs?: string[];
+  /** Methods the element gets, which load the part and call `handle.methods[name]`. They return a promise. */
+  methods?: string[];
+  /** The events the part raises, with the `cobalt-` prefix. `cx.emit` refuses any other. */
+  events?: string[];
+  load: () => Promise<{ default: ElementPart }>;
+}
+
+export const PARTS: Record<string, PartDef> = {
+  fileImport: { props: ['fileImport'], load: () => import('./file-import.js') },
+  sheet: {
+    props: ['conditionalFormats', 'colourScales', 'cellNotes', 'cellMerges'],
+    attrs: ['enable-cell-notes', 'enable-merge-cells'],
+    events: ['cobalt-cell-notes-change', 'cobalt-merge-change'],
+    load: () => import('./sheet.js'),
+  },
+};

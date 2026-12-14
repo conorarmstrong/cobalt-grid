@@ -358,6 +358,8 @@ export class EditController<T extends Record<string, unknown>> {
     const entry = this.history.undo(this.#stale, true);
     this.#host.historyChanged();
     if (!entry) return;
+    // A step a lazy part pushed with its own functions
+    if (entry.action) return entry.action.undo(), this.history.emitApplied('undo', entry);
     this.#reportDropped(entry.dropped);
     if (entry.mutations.length === 0 && !entry.rowChanges) return;
     try {
@@ -384,6 +386,7 @@ export class EditController<T extends Record<string, unknown>> {
     const entry = this.history.redo(this.#stale, true);
     this.#host.historyChanged();
     if (!entry) return;
+    if (entry.action) return entry.action.redo(), this.history.emitApplied('redo', entry);
     this.#reportDropped(entry.dropped);
     if (entry.mutations.length === 0 && !entry.rowChanges) return;
     try {

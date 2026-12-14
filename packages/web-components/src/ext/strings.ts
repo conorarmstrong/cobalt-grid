@@ -1,0 +1,31 @@
+import { addDefaultLocale, type LocaleKey } from '../locale.js';
+import type { PartCx } from './host.js';
+
+// The default English text of the lazy parts, under the keys the React grid uses, so a React language pack passed as `localeText` fills them.
+// A part adds its words to the default text as it loads, so none of this is in the first load.
+const TEXT = {
+  noteLabel: 'Cell note',
+  noteAdd: 'Add note',
+  noteEdit: 'Edit note',
+  noteDelete: 'Delete note',
+  noteSave: 'Save',
+  noteCancel: 'Cancel',
+  mergeCells: 'Merge cells',
+  unmergeCells: 'Unmerge cells',
+  clearFilters: 'Clear filters',
+  clearSort: 'Clear sort',
+  autosizeAll: 'Autosize all columns',
+  exportXlsx: 'Excel (.xlsx)',
+  exportCsv: 'CSV (.csv)',
+  popupLabel: 'Details',
+  filterBoxLabel: 'Ask in plain words',
+  filterBoxPlaceholder: 'Filter in plain words, such as "price over 100"',
+  voiceStart: 'Speak',
+  voiceStop: 'Stop listening',
+  voiceUnavailable: 'Voice input is not available in this browser',
+} as const;
+
+addDefaultLocale(TEXT as unknown as Partial<Record<LocaleKey, string>>);
+
+/** The words of a part, in the grid's language where a pack or `localeText` has them */
+export const tx = (cx: PartCx, key: keyof typeof TEXT): string => (cx.ctx.t as (key: string) => string)(key);

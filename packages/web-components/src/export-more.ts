@@ -222,6 +222,12 @@ export function watchDrops<T extends Record<string, unknown>>(host: ExportMoreHo
   });
 }
 
+/** Stops listening for dropped files on an element */
+export function unwatchDrops(target: object): void {
+  stops.get(target)?.();
+  stops.delete(target);
+}
+
 /** The methods of the element, by name. Each takes the host first. */
 export const api = {
   exportJSONL: (h: ExportMoreHost<Data>, o: Options<Data>) => write(h, 'jsonl', o),
