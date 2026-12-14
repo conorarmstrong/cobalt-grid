@@ -12,9 +12,9 @@ import {
   type PropType,
 } from 'vue';
 import type { CellAddress, CellChangeSource, CellRange, ColumnDef, CsvExportOptions, ExportShape, JsonExportOptions, PdfExportOptions, XlsxExportOptions, ColumnFilter, GridRow, MasterDetailConfig, RowId, RowsChangedEvent, ServerDataSource, SortModelItem } from '@cobalt-grid/core';
-import type { CellRendererParams, CobaltGridElement, ContextMenuParams, LocaleText, MenuEntry, PasteResult, WebComponentTheme } from '@cobalt-grid/web-components';
+import type { CellRendererParams, CobaltGridElement, ContextMenuParams, GridImportOptions, LocaleText, MenuEntry, PasteResult, WebComponentTheme } from '@cobalt-grid/web-components';
 
-export type { CellRendererParams, ContextMenuParams, LocaleText, MenuEntry, PasteResult, WebComponentTheme };
+export type { CellRendererParams, ContextMenuParams, GridImportOptions, LocaleText, MenuEntry, PasteResult, WebComponentTheme };
 
 type Data = Record<string, unknown>;
 
@@ -54,9 +54,20 @@ export interface RowSelectionChangeDetail {
 
 /** Detail of `cobalt-export`. CSV and JSON carry `content`, the binary formats carry `byteLength`. */
 export interface ExportDetail {
-  format: 'csv' | 'json' | 'xlsx' | 'pdf';
+  format: 'csv' | 'json' | 'jsonl' | 'xlsx' | 'xml2003' | 'arrow' | 'parquet' | 'pdf' | 'print';
   content?: string;
   byteLength?: number;
+}
+
+/** Detail of `cobalt-import`: what a file import did. */
+export interface ImportDetail {
+  fileName: string;
+  sheet?: string;
+  imported: number;
+  skipped: number;
+  warnings: Array<{ row?: number; message: string }>;
+  rows: Data[];
+  cancelled: boolean;
 }
 
 /** Detail of `cobalt-cell-click`. */
@@ -144,6 +155,14 @@ export interface CobaltGridHandle<T extends Data = Data> {
   exportJSON(options?: JsonExportOptions & ExportShape<T>): string;
   exportXLSX(options?: XlsxExportOptions<T> & ExportShape<T>): Promise<Uint8Array>;
   exportPDF(options?: PdfExportOptions & ExportShape<T>): Promise<Uint8Array>;
+  exportJSONL: CobaltGridElement<T>['exportJSONL'];
+  exportArrow: CobaltGridElement<T>['exportArrow'];
+  exportParquet: CobaltGridElement<T>['exportParquet'];
+  exportXML2003: CobaltGridElement<T>['exportXML2003'];
+  exportInBackground: CobaltGridElement<T>['exportInBackground'];
+  exportAs: CobaltGridElement<T>['exportAs'];
+  print: CobaltGridElement<T>['print'];
+  importFile: CobaltGridElement<T>['importFile'];
   loadFromUrl(url: string): Promise<boolean>;
   hydrateFromHtmlTable(table: HTMLTableElement): void;
   undo(): void;
@@ -158,6 +177,7 @@ interface EventDetails {
   'cobalt-filter-change': FilterChangeDetail;
   'cobalt-rows-changed': RowsChangedEvent<Data>;
   'cobalt-export': ExportDetail;
+  'cobalt-import': ImportDetail;
   'cobalt-zoom-change': ZoomChangeDetail;
   'cobalt-paste': PasteResult;
   'cobalt-cells-changed': CellsChangedDetail;
@@ -186,6 +206,7 @@ const EVENTS = [
   'filter-change',
   'rows-changed',
   'export',
+  'import',
   'zoom-change',
   'paste',
   'cells-changed',
@@ -210,6 +231,9 @@ const EVENTS = [
 /** The event names without their `cobalt-` prefix. `cobalt-cell-edit` is listened to as `onCobaltCellEdit`. */
 const handlerName = (name: string) => 'onCobalt' + name.replace(/(^|-)(\w)/g, (_, __, c: string) => c.toUpperCase());
 const accept = () => true;
+
+/** The element methods of the extra exports and the file import, which the handle passes on. */
+const ELEMENT_METHODS = ['exportJSONL', 'exportArrow', 'exportParquet', 'exportXML2003', 'exportInBackground', 'exportAs', 'print', 'importFile'] as const;
 
 const TAG = 'cobalt-grid';
 
@@ -238,6 +262,12 @@ export const CobaltGrid = defineComponent({
     contextMenu: { type: Boolean, default: false },
     /** Replaces the context menu. It gets the cell and the default entries, and returns the whole list. */
     contextMenuItems: { type: Function as PropType<(params: ContextMenuParams, defaults: MenuEntry[]) => MenuEntry[]>, default: undefined },
+    /** Imports a file dropped on the grid. `true`, or the options of `importFile`. */
+    fileImport: { type: [Boolean, Object] as PropType<boolean | GridImportOptions<Data>>, default: undefined },
+    /** Called before an export from a button, `exportAs` or `print`. Return `false` to stop it. */
+    onBeforeExport: { type: Function as PropType<CobaltGridElement<Data>['onBeforeExport']>, default: undefined },
+    /** Called after such an export is written. */
+    onAfterExport: { type: Function as PropType<CobaltGridElement<Data>['onAfterExport']>, default: undefined },
     /** The formula bar. */
     formulaBar: { type: Boolean, default: false },
     /** One Export menu in place of the CSV, XLSX and PDF buttons. */
@@ -357,6 +387,17 @@ export const CobaltGrid = defineComponent({
       { flush: 'post' },
     );
 
+    watch(
+      [ready, () => props.fileImport, () => props.onBeforeExport, () => props.onAfterExport],
+      () => {
+        if (!ready.value || !el.value) return;
+        el.value.fileImport = props.fileImport ?? false;
+        el.value.onBeforeExport = props.onBeforeExport;
+        el.value.onAfterExport = props.onAfterExport;
+      },
+      { flush: 'post' },
+    );
+
     const publishRows = () => {
       if (!el.value) return;
       const next = el.value.rows;
@@ -383,6 +424,7 @@ export const CobaltGrid = defineComponent({
       exportJSON: (o) => need().exportJSON(o),
       exportXLSX: (o) => need().exportXLSX(o),
       exportPDF: (o) => need().exportPDF(o),
+      ...(Object.fromEntries(ELEMENT_METHODS.map((n) => [n, (...a: unknown[]) => (need()[n] as (...x: unknown[]) => unknown)(...a)])) as Pick<CobaltGridHandle, (typeof ELEMENT_METHODS)[number]>),
       loadFromUrl: (url: string) => need().loadFromUrl(url),
       hydrateFromHtmlTable: (t: HTMLTableElement) => need().hydrateFromHtmlTable(t),
       undo: () => need().undo(),

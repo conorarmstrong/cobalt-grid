@@ -3,9 +3,9 @@ import type { GridRow } from '@cobalt-grid/core';
 import type { ElementColumn } from '@cobalt-grid/web-components';
 import type { CellRendererParams, CobaltGridElement, Data, EventDetails } from './events.js';
 
-export type { CellRendererParams, ContextMenuParams, LocaleText, MenuEntry, PasteResult, WebComponentTheme, CobaltGridElement } from './events.js';
+export type { CellRendererParams, ContextMenuParams, GridImportOptions, LocaleText, MenuEntry, PasteResult, WebComponentTheme, CobaltGridElement } from './events.js';
 export type { ElementColumn } from '@cobalt-grid/web-components';
-export type { CellEditDetail, SortChangeDetail, RowClickDetail, FilterChangeDetail, ZoomChangeDetail, CellsChangedDetail, RowSelectionChangeDetail, ExportDetail, CellClickDetail, RowDblClickDetail, SelectionChangeDetail, PageChangeDetail, ColumnChangeDetail, ColumnFilterChangeDetail, GroupToggleDetail, ClipboardDetail, ScrollDetail, LoadDetail, LoadErrorDetail, MenuOpenDetail } from './events.js';
+export type { CellEditDetail, SortChangeDetail, RowClickDetail, FilterChangeDetail, ZoomChangeDetail, CellsChangedDetail, RowSelectionChangeDetail, ExportDetail, ImportDetail, CellClickDetail, RowDblClickDetail, SelectionChangeDetail, PageChangeDetail, ColumnChangeDetail, ColumnFilterChangeDetail, GroupToggleDetail, ClipboardDetail, ScrollDetail, LoadDetail, LoadErrorDetail, MenuOpenDetail } from './events.js';
 export type { EventDetails as CobaltGridEventDetails } from './events.js';
 
 /** What a Lit `@cobalt-*` listener gets: `@cobalt-cell-edit=${(e: CobaltGridEvent<'cobalt-cell-edit'>) => ...}`. */
@@ -22,6 +22,7 @@ declare global {
     'cobalt-filter-change': CobaltGridEvent<'cobalt-filter-change'>;
     'cobalt-rows-changed': CobaltGridEvent<'cobalt-rows-changed'>;
     'cobalt-export': CobaltGridEvent<'cobalt-export'>;
+    'cobalt-import': CobaltGridEvent<'cobalt-import'>;
     'cobalt-zoom-change': CobaltGridEvent<'cobalt-zoom-change'>;
     'cobalt-paste': CobaltGridEvent<'cobalt-paste'>;
     'cobalt-cells-changed': CobaltGridEvent<'cobalt-cells-changed'>;

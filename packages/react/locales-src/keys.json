@@ -712,7 +712,11 @@
       "announceColumnResized",
       "announceGroupCollapsed",
       "announceGroupExpanded",
-      "rowActionsMore"
+      "rowActionsMore",
+      "importDone",
+      "importSkipped",
+      "importFailed",
+      "importCancelled"
     ],
     "overrides": {
       "exportCsv": "CSV",

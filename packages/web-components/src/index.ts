@@ -14,7 +14,12 @@ import {
   validateGridRows,
   type CellAddress,
   type CellRange,
+  type ArrowExportOptions,
+  type BackgroundExportOptions,
+  type BackgroundExportResult,
   type CsvExportOptions,
+  type ExcelXmlOptions,
+  type ParquetExportOptions,
   type ExportKind,
   type ExportShape,
   type JsonExportOptions,
@@ -35,9 +40,11 @@ import type { GridContext } from './context.js';
 import { el } from './dom.js';
 import type { EditUi } from './edit-ui.js';
 import type { EditController } from './edit.js';
+import type { GridImportOptions, GridImportResult } from '@cobalt-grid/core/internal/import-file';
 import type { ContextMenuParams, ExportFormat, ExtrasHost, MenuEntry } from './extras-types.js';
 import type { Extras } from './extras.js';
-import { cellFeaturesPart, editingPart, extrasPart, headerPart, menuPart, pagerPart, rowFeaturesPart, selectionPart, themesPart, toolsPart } from './parts.js';
+import type { ElementExportEvent, ElementExportFormat, ElementExportShape, ExportMoreHost, ExportSelect } from './export-more.js';
+import { cellFeaturesPart, editingPart, exportMorePart, extrasPart, headerPart, menuPart, pagerPart, rowFeaturesPart, selectionPart, themesPart, toolsPart } from './parts.js';
 import { cellsNeeded, rowsNeeded } from './feature-needs.js';
 import { buildEditor, coerceEditValue, editText, toBoolean, type EditExit } from './editor.js';
 import { columnsInGroup } from '@cobalt-grid/core';
@@ -81,6 +88,8 @@ export type WebComponentTheme =
 export type { LocaleText } from './locale.js';
 export type { ContextMenuParams, MenuEntry } from './extras-types.js';
 export type { PasteResult } from './edit.js';
+export type { ElementExportEvent, ElementExportFormat, ElementExportShape, ExportSelect } from './export-more.js';
+export type { GridImportOptions, GridImportResult, ImportFormat, ImportedWorkbook } from '@cobalt-grid/core/internal/import-file';
 export type { CellRendererParams, ElementColumn } from './renderers.js';
 import type { CellRendererParams, DetailRenderer, EditingState } from './renderers.js';
 export type { DetailRenderer } from './renderers.js';
@@ -736,22 +745,66 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
     return exportToJSON(rows, columns, options);
   }
 
-  /** Loads the Excel writer first if it has not loaded. Rejects if it cannot. */
-  public async exportXLSX(options: XlsxExportOptions<T> & ExportShape<T> = {}): Promise<Uint8Array> {
-    const { exportToXlsxBytes } = await exportPart.load();
-    const { rows, columns } = this.#shapedExport('xlsx', options);
-    return exportToXlsxBytes(rows, columns, { ...options, sheetName: options.sheetName ?? 'CobaltGrid' });
+  /** Runs `fn` with the module of the exports and the file import, which loads the first time. Rejects if it cannot. */
+  #more<R>(fn: (m: NonNullable<ReturnType<typeof exportMorePart.get>>, host: ExportMoreHost<T>) => R | Promise<R>): Promise<R> {
+    return exportMorePart.load().then((m) => fn(m!, { el: this, shaped: (f, o) => this.#shapedExport(f, o), notify: (text) => this.#notify(text) }));
   }
 
+  // The methods that call the module of the exports. They are made in one loop, so each costs a name and no code.
+  static {
+    for (const name of ['exportJSONL', 'exportArrow', 'exportParquet', 'exportXML2003', 'exportInBackground', 'exportAs', 'print', 'importFile', 'exportXLSX', 'exportPDF'] as const) {
+      (this.prototype as unknown as Record<string, unknown>)[name] = function (this: CobaltGridElement, ...args: unknown[]) {
+        return this.#more((m, h) => (m.api[name] as (...a: unknown[]) => unknown)(h, ...args));
+      };
+    }
+  }
+
+  /** Called before an export from `exportAs`, `print`, the buttons or the export menu. Return `false` to stop it. */
+  declare public onBeforeExport?: (event: ElementExportEvent<T>) => boolean | void;
+
+  /** Called after such an export has been written. */
+  declare public onAfterExport?: (event: ElementExportEvent<T>) => void;
+
+  /** Loads the Excel writer first if it has not loaded. Rejects if it cannot. */
+  declare public exportXLSX: (options?: XlsxExportOptions<T> & ElementExportShape<T>) => Promise<Uint8Array>;
+
   /** Loads the PDF writer first if it has not loaded. Rejects if it cannot. */
-  public async exportPDF(options: PdfExportOptions<T> & ExportShape<T> = {}): Promise<Uint8Array> {
-    const { exportToPdfBytes, pdfPageSizeForLocale } = await exportPart.load();
-    const { rows, columns } = this.#shapedExport('pdf', options);
-    return exportToPdfBytes(rows, columns, {
-      ...options,
-      title: options.title ?? 'Cobalt Grid Report',
-      pageSize: options.pageSize ?? pdfPageSizeForLocale(this.engine.getFormat().locale),
-    });
+  declare public exportPDF: (options?: PdfExportOptions<T> & ElementExportShape<T>) => Promise<Uint8Array>;
+
+  /** JSON Lines text, one record on each line. Loads the writer first. */
+  declare public exportJSONL: (options?: ElementExportShape<T>) => Promise<string>;
+
+  /** An Arrow file. `options` is `ArrowExportOptions` plus the shaping options. */
+  declare public exportArrow: (options?: ArrowExportOptions & ElementExportShape<T>) => Promise<Uint8Array>;
+
+  /** A Parquet file. `options` is `ParquetExportOptions` plus the shaping options. */
+  declare public exportParquet: (options?: ParquetExportOptions & ElementExportShape<T>) => Promise<Uint8Array>;
+
+  /** Excel XML, the XML Spreadsheet 2003 format, as text. */
+  declare public exportXML2003: (options?: ExcelXmlOptions & ElementExportShape<T>) => Promise<string>;
+
+  /** Writes a file in chunks or on a worker, so the page keeps moving. See `exportInBackground` in core. */
+  declare public exportInBackground: (options: Partial<BackgroundExportOptions> & { format: BackgroundExportOptions['format'] } & ElementExportShape<T>) => Promise<BackgroundExportResult>;
+
+  /** Writes a file and downloads it, as an export button does, with `onBeforeExport` and `onAfterExport`. */
+  declare public exportAs: (format: ElementExportFormat, options?: ElementExportShape<T> & { filename?: string } & Record<string, unknown>) => Promise<void>;
+
+  /** Opens the browser's print dialog for the rows and columns on show, as a plain table. */
+  declare public print: (options?: ElementExportShape<T> & { title?: string }) => Promise<void>;
+
+  /** Reads a CSV, TSV, JSON, XLSX or other file into the rows, in one undo step. Raises `cobalt-import`. */
+  declare public importFile: (file: Blob, options?: GridImportOptions<T>) => Promise<GridImportResult<T>>;
+
+  #fileImport: boolean | GridImportOptions<T> = false;
+
+  /** Imports a file dropped on the element. `true`, or the options of `importFile`. */
+  public get fileImport(): boolean | GridImportOptions<T> {
+    return this.#fileImport;
+  }
+
+  public set fileImport(value: boolean | GridImportOptions<T>) {
+    this.#fileImport = value;
+    this.#more((m, h) => m.watchDrops(h)).catch(() => this.#notify(this.#ctx.t('loadFailed')));
   }
 
   /** The selected range as tab-separated text, as Copy puts it on the clipboard. Empty when nothing is selected. */
@@ -908,23 +961,26 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
   }
 
   /** Rows with every formula written as A1 text, for an export */
-  /** The columns a file holds */
-  #exportColumns(): ColumnDef<T>[] {
-    return this.engine.getState().visibleColumns.filter((c) => c.exportable !== false);
+  /** The columns a file holds, or the ones named, in that order */
+  #exportColumns(keys?: string[]): ColumnDef<T>[] {
+    const s = this.engine.getState();
+    return (keys ? keys.map((k) => s.columns.find((c) => c.key === k)) : s.visibleColumns).filter((c) => c && c.exportable !== false) as ColumnDef<T>[];
   }
 
-  #exportRows(): GridRow<T>[] {
+  /** The rows an export starts from, before `skipRow`: all, the page, or the ticked rows */
+  #exportBase(mode?: string): GridRow<T>[] {
     const s = this.#syncSheet();
-    return this.#sheet.forExport(s.processedRows, this.#exportColumns());
+    const pick: Record<string, () => GridRow<T>[]> = { page: () => s.visibleRows, selected: () => s.processedRows.filter((r) => s.selectedRowIds.has(r.id)) };
+    return pick[mode ?? '']?.() ?? s.processedRows;
   }
 
   /** `skipRow` runs before formulas become A1 text, so the references fit the rows in the file. `processCell` runs after. */
-  #shapedExport(format: ExportKind, shape: ExportShape<T>): { rows: GridRow<T>[]; columns: ColumnDef<T>[] } {
-    if (!shape.skipRow && !shape.processCell) return { rows: this.#exportRows(), columns: this.#exportColumns() };
-    const s = this.#syncSheet();
-    const columns = this.#exportColumns();
-    const kept = shapeExport(s.processedRows, columns, { skipRow: shape.skipRow }, format).rows;
-    return shapeExport(this.#sheet.forExport(kept, columns), columns, { processCell: shape.processCell }, format);
+  #shapedExport(format: ExportKind, shape: ExportShape<T> & ExportSelect): { rows: GridRow<T>[]; columns: ColumnDef<T>[] } {
+    const columns = this.#exportColumns(shape.columns);
+    let rows = this.#exportBase(shape.rows);
+    if (shape.skipRow) rows = shapeExport(rows, columns, { skipRow: shape.skipRow }, format).rows;
+    rows = this.#sheet.forExport(rows, columns);
+    return shape.processCell ? shapeExport(rows, columns, { processCell: shape.processCell }, format) : { rows, columns };
   }
 
   #evaluateCell(rowIndex: number, colIndex: number): unknown {
@@ -1035,11 +1091,7 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
     actions.append(this.#clearFiltersBtn, this.#columnsBtn);
 
     const csvBtn = el('button', 'btn', { type: 'button' });
-    csvBtn.addEventListener('click', () => {
-      const csv = this.exportCSV();
-      this.#emit('cobalt-export', { format: 'csv', content: csv });
-      this.#download(csv, 'text/csv', 'cobalt-grid.csv');
-    });
+    csvBtn.addEventListener('click', () => this.#runExport('csv'));
     const xlsxBtn = el('button', 'btn', { type: 'button' });
     xlsxBtn.addEventListener('click', () => void this.#exportFile('xlsx'));
     const pdfBtn = el('button', 'btn', { type: 'button' });
@@ -1555,7 +1607,7 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
       before: this.#gridEl.parentElement as HTMLElement,
       notify: (text) => this.#notify(text),
       exportAs: (format) => this.#runExport(format),
-      markdown: () => textPart.load().then((m) => m.exportToMarkdown(this.#exportRows(), this.#exportColumns())),
+      markdown: () => textPart.load().then((m) => m.exportToMarkdown(this.#sheet.forExport(this.#exportBase(), this.#exportColumns()), this.#exportColumns())),
       customItems: (params, defaults) => (this.#menuItems ? this.#menuItems(params, defaults) : defaults),
       rawAt: (r, c) => this.#rawAt(r, c),
       isEditable: (col, row) => this.#isEditable(col, row),
@@ -1578,7 +1630,8 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
   }
 
   #runExport(format: ExportFormat): void {
-    if (format === 'csv' || format === 'json') {
+    if (this.onBeforeExport || this.onAfterExport) void this.exportAs(format);
+    else if (format === 'csv' || format === 'json') {
       const content = format === 'csv' ? this.exportCSV() : this.exportJSON();
       this.#emit('cobalt-export', { format, content });
       this.#download(content, format === 'csv' ? 'text/csv' : 'application/json', `cobalt-grid.${format}`);

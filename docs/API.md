@@ -4561,8 +4561,10 @@ What it does not have is listed in [Not in the element](#not-in-the-element). Se
 | `selectedRowIds` | `Set<RowId>` | Get or set the keys of the rows ticked with `row-selection`. Set it from any iterable of keys. |
 | `contextMenuItems` | `(params: ContextMenuParams, defaults: MenuEntry[]) => MenuEntry[]` | Replaces the cell context menu. It gets the cell (`row`, `column`, `rowIndex`, `colIndex` and the `element`) and the default entries, and returns the whole list. An entry is `{ label, onSelect, shortcut?, checked?, disabled?, items? }` or `{ kind: 'separator' }`. Entries with `items` show those as an indented group under the label. |
 | `canUndo`, `canRedo` | `boolean` | Whether there is a step to undo or redo. |
+| `onBeforeExport`, `onAfterExport` | `(event: ElementExportEvent) => boolean \| void`, `(event: ElementExportEvent) => void` | Get or set. They run around `exportAs`, `print`, and the CSV button, the export buttons and the export menu. `event` is `{ format, filename, options, rowCount, columnCount }`, with the count after `skipRow`. `onBeforeExport` returning `false` writes nothing. The methods that return text or bytes (`exportCSV` and the rest) do not run them. |
+| `fileImport` | `boolean \| GridImportOptions` | Get or set. Turns on dropping a file on the element: it is imported with the options, and a notice says how many rows were added. The element has the class `cg-file-over` while a file is over it. |
 | `hideHeader` | `boolean` | Get or set whether the header row is hidden (mirrors the `hide-header` attribute). |
-| `localeText` | `Partial<LocaleText> \| undefined` | Overrides for the element's text. It takes the same keys as the React grid, so a pack such as the German one can be assigned as it is. A pack's lazy half is loaded when it is assigned and put under the pack's own strings, so the element shows all of the pack once it arrives. The element does not take a language code. Import the pack and assign it. Keys the element does not use are ignored. It uses the search, filter, column menu, pager, announcement, `loading`, `retry`, `loadError` and export keys, and the keys of the editing tools: `undo`, `redo`, `export`, `exportJson`, `copyMarkdown`, `min`, `max`, `copy`, `copyWithHeaders`, `cut`, `paste`, `clearCells`, `insertRowAbove`, `insertRowBelow`, `deleteRows`, `selectAllRows`, `selectRow`, `formulaPlaceholder`, `formulaLabel`, `clipboardFailed`, `noticeDismiss`, `pasteNotice` and `undoDropped`. `exportJson` reads `JSON` in the element. The export buttons read `exportCsv`, `exportXlsx` and `exportPdf`, which default to `CSV`, `XLSX` and `PDF` in the element, not the longer text the React grid shows. A column made from an untitled table header reads `defaultColumnTitle`, which is `Col {n}` and is used by the element only. See [localeText keys](#localetext-keys). |
+| `localeText` | `Partial<LocaleText> \| undefined` | Overrides for the element's text. It takes the same keys as the React grid, so a pack such as the German one can be assigned as it is. A pack's lazy half is loaded when it is assigned and put under the pack's own strings, so the element shows all of the pack once it arrives. The element does not take a language code. Import the pack and assign it. Keys the element does not use are ignored. It uses the search, filter, column menu, pager, announcement, `loading`, `retry`, `loadError` and export keys, and the keys of the editing tools: `undo`, `redo`, `export`, `exportJson`, `copyMarkdown`, `min`, `max`, `copy`, `copyWithHeaders`, `cut`, `paste`, `clearCells`, `insertRowAbove`, `insertRowBelow`, `deleteRows`, `selectAllRows`, `selectRow`, `formulaPlaceholder`, `formulaLabel`, `clipboardFailed`, `noticeDismiss`, `pasteNotice`, `undoDropped`, `importDone`, `importSkipped`, `importFailed` and `importCancelled`. `exportJson` reads `JSON` in the element. The export buttons read `exportCsv`, `exportXlsx` and `exportPdf`, which default to `CSV`, `XLSX` and `PDF` in the element, not the longer text the React grid shows. A column made from an untitled table header reads `defaultColumnTitle`, which is `Col {n}` and is used by the element only. See [localeText keys](#localetext-keys). |
 
 ### Methods
 
@@ -4573,6 +4575,14 @@ What it does not have is listed in [Not in the element](#not-in-the-element). Se
 | `exportJSON(options?)` | `string` | JSON of the same. `options` is `JsonExportOptions` plus `skipRow` and `processCell`. |
 | `exportXLSX(options?)` | `Promise<Uint8Array>` | Workbook with a sheet named `CobaltGrid`. `options` is `XlsxExportOptions` plus `skipRow` and `processCell`, so `sheetName`, `freezeHeader`, `groupOutline`, `hyperlinks`, `images`, `merges` and the rest are open to the element. |
 | `exportPDF(options?)` | `Promise<Uint8Array>` | PDF titled `Cobalt Grid Report`, on the page size of the locale. `options` is `PdfExportOptions` plus `skipRow` and `processCell`. |
+| `exportJSONL(options?)` | `Promise<string>` | JSON Lines: one record on each line, as the core writer `exportToJSONL` writes them. `options` is the shaping options of [Choosing what an export writes](#choosing-what-an-export-writes). |
+| `exportArrow(options?)` | `Promise<Uint8Array>` | An Arrow file. `options` is `ArrowExportOptions` plus the shaping options. |
+| `exportParquet(options?)` | `Promise<Uint8Array>` | A Parquet file. `options` is `ParquetExportOptions` plus the shaping options. |
+| `exportXML2003(options?)` | `Promise<string>` | Excel XML, the "XML Spreadsheet 2003" format, with a sheet named `CobaltGrid`. `options` is `ExcelXmlOptions` plus the shaping options. |
+| `exportInBackground(options)` | `Promise<BackgroundExportResult>` | Writes `options.format` (`csv`, `json`, `jsonl`, `xlsx`, `pdf`, `arrow` or `parquet`) in chunks, or on a worker, so the page keeps moving. `options` is `BackgroundExportOptions` (`format`, `writer`, `worker`, `chunkSize`, `signal`, `onProgress`) plus the shaping options. Nothing is downloaded. |
+| `exportAs(format, options?)` | `Promise<void>` | Writes the file and downloads it, as the export buttons do. `format` is `csv`, `json`, `jsonl`, `xlsx`, `xml2003`, `arrow`, `parquet` or `pdf`. `options` is the shaping options plus `filename` (without the extension, default `cobalt-grid`) and the writer options of the format. Runs `onBeforeExport` and `onAfterExport` and raises `cobalt-export`. |
+| `print(options?)` | `Promise<void>` | Opens the browser's print dialog for the rows and columns the shaping options choose, as a plain table in a hidden frame. It writes no file and does not change the page. `options.title` is the heading, default `Grid export`. Runs the export hooks with the format `print`. |
+| `importFile(file, options?)` | `Promise<GridImportResult>` | Reads a CSV, TSV, JSON, XLSX, XLS or XLSB file into the rows, in one undo step when the grid can be edited. See [Importing a file](#importing-a-file-into-the-element). |
 
 | `hydrateFromHtmlTable(table)` | `void` | Builds columns and rows from a `<table>`. |
 | `loadFromUrl(url)` | `Promise<boolean>` | The code behind `src`. Resolves `false` on failure, and raises `cobalt-load-error`. |
@@ -4586,6 +4596,31 @@ What it does not have is listed in [Not in the element](#not-in-the-element). Se
 | `closeMenu()` | `void` | Closes the column menu or the columns panel. |
 
 The options you pass override these defaults. `skipRow` runs before formulas are written as A1 text, so the references fit the rows in the file. `processCell` runs after, and sees a formula cell as its A1 text.
+
+#### Choosing what an export writes
+
+Every export method and `print` take two more options.
+
+- `rows`: `'all'` (the default) is every row that passes the filters, in sort order. `'page'` is the rows now on show, which is the current page when `pagination` is on. `'selected'` is the rows ticked with `row-selection`.
+- `columns`: keys of the columns to write, in that order. Hidden columns may be named. The default is the visible columns. A key that is not a column is ignored, and a column with `exportable: false` is never written.
+
+`skipRow` runs on the rows chosen. `exportAs` and `print` also take `ElementExportEvent` hooks, set as the properties `onBeforeExport` and `onAfterExport`. The lines of code that write JSON Lines, Arrow, Parquet, Excel XML, a background file, a printed table and an import are one lazy part. It downloads the first time one of those methods, `onBeforeExport`, `fileImport` or an export button needs it.
+
+```ts
+const grid = document.querySelector('cobalt-grid');
+grid.onBeforeExport = ({ format, rowCount }) => rowCount > 0 || format === 'print';
+await grid.exportAs('parquet', { rows: 'selected', columns: ['name', 'qty'], filename: 'picked' });
+```
+
+#### Importing a file into the element
+
+`importFile(file, options?)` takes the same options as `api.importFile` of the React grid (`GridImportOptions`): `name`, `format`, `mode` (`'append'` or `'replace'`), `sheet`, `headerRow`, `delimiter`, `readers`, `mapRecord`, `validate`, `invalid` and `onBeforeImport`. The format comes from the file name, then from the first bytes. Header names match a column's `key` or `title`, ignoring case. Records are read as the column's type and checked by the column validators. The rows are added with `engine.applyTransaction`, so they show in `cobalt-rows-changed` with the source `import`, and with `editable` or another editing attribute they are one undo step. A grid with server-side rows, or that is read only, rejects. The result is also the detail of `cobalt-import`. With `fileImport` set, a dropped file goes through the same code, and the locale keys `importDone`, `importSkipped`, `importFailed` and `importCancelled` make the notice.
+
+```ts
+grid.fileImport = { mode: 'replace', invalid: 'skip' };
+grid.addEventListener('cobalt-import', (e) => console.log(e.detail.imported, e.detail.warnings));
+const result = await grid.importFile(file, { sheet: 'Q3' });
+```
 
 ### Events
 
@@ -4614,7 +4649,8 @@ All events bubble and are composed, so they cross the shadow boundary. Events th
 | `cobalt-menu-open` | `{ menu, colKey? }` | The column menu (`menu: 'column'`), the columns panel (`'columns'`), the cell context menu (`'context'`, with `rowIndex` and `colIndex`) or the export menu (`'export'`) opens. |
 | `cobalt-menu-close` | `{}` | A menu closes. |
 | `cobalt-rows-changed` | `{ source, added, removed, moved, replaced }` | Rows are added, removed, moved or re-keyed through the engine, for example `el.gridEngine.addRow(...)`. The detail has the shape of `RowsChangedEvent`. See [Row keys and row events](#row-keys-and-row-events). |
-| `cobalt-export` | `{ format, content }` for CSV and JSON, `{ format, byteLength }` for XLSX and PDF | An export button or an entry of the export menu is used. |
+| `cobalt-export` | `{ format, content }` for the text formats (CSV, JSON, JSON Lines and Excel XML), `{ format, byteLength }` for the binary ones | An export button or an entry of the export menu is used, or `exportAs` finishes. |
+| `cobalt-import` | `GridImportResult`: `{ fileName, sheet?, imported, skipped, warnings, rows, cancelled }` | An import from `importFile` or a dropped file ends, also when it adds nothing. |
 | `cobalt-load` | `{ url, rowCount }` | Rows from `src` or `loadFromUrl` are in the grid. |
 | `cobalt-zoom-change` | `{ zoom }` | The zoom changes, from the user or the `zoom` property. Setting the `zoom` attribute does not raise it. |
 | `cobalt-load-error` | `{ url, error, message }` | A load failed, or inline JSON did not parse (`url` is `null`). Rows already shown stay. The error is also on `el.loadError`. |
@@ -4725,11 +4761,10 @@ The element does not have these React grid features:
 - Row drag (`enableRowDrag`).
 - Detail grids (`detailGrid`). Use `renderDetailRow` to draw a grid in the panel.
 - The column options `editInPlace` and `editorPlacement`.
-- Importing a file: `api.importFile`, `fileImport` and `onImport`. The element has no `xml2003` export either. The core writers take the `table`, `pageSetup`, `protect` and `detailRows` options.
+- The XLSX options `table`, `pageSetup`, `protect` and `detailRows`, and the other writer options of the React `exportAs`, apply to the element only through the writer options passed to `exportXLSX` and `exportXML2003`.
 - The selection tools: `rangeHandle`, `rangeHighlights`, `copyOutline`, `pasteMode`, `pasteKey`, `bulkActions` and `previewChanges`, and the highlight methods of the API. See [Selection tools](#selection-tools).
 - Frozen rows, animated row and column moves, sticky group rows and totals, `enableCellDragOut`, `enableCellDrop`, row captions, `onLoadMore`, the draft row, `indexBar`, `onAddColumn`, `endPanel`, `overscrollX`, `overscrollY` and `enableRowActions`.
-- Export options that pick what is written: `rows`, `columns`, `onBeforeExport`, `onAfterExport` and print. The element writes the processed rows and visible columns. `skipRow` and `processCell` shape the file, and the writer options of each format are passed through.
-- Methods for JSON Lines, Arrow, Parquet and background export. Call the core functions. `exportPDF` takes every PDF option, so the layout, colour and right-to-left options work, and `rtl` is not set from the page direction.
+- The server-side options of an export (`allFromServer`, `maxRows`, `onProgress`, `signal`) and the `pdf` object of the React `exportAs`. The element writes the rows it holds. `exportPDF` takes every PDF option, so the layout, colour and right-to-left options work, and `rtl` is not set from the page direction. `exportAs('pdf')` sets it from the page direction.
 - A `readOnly` attribute. Call `engine.setReadOnly(true)` on the element's engine: the element's edit commit reads it from the engine and refuses every edit. `editable: false` on the columns still works for single columns.
 - `clipboardJson`.
 - The props `titleBar`, `popups`, `emptyAreaMenu`, `scrollAxisLock` and `alwaysShowScrollbars`, the group header `menu`, and the methods `showPopup` and `hidePopup`. The grid options `sortTypes`, `postSort`, `sortWorker` and the column options `sortType` and `cacheValue` are engine options: the element reads them from its `engine` only.
@@ -4753,7 +4788,7 @@ The element does not have these React grid features:
 
 ### Exports
 
-`CobaltGridElement` (the class), `defineCobaltGridElement(tagName = 'cobalt-grid')` (registers once, skips if the name is taken), `WebComponentTheme`, `LocaleText`, `ContextMenuParams`, `MenuEntry` and `PasteResult`. Importing the package calls `defineCobaltGridElement()`.
+`CobaltGridElement` (the class), `defineCobaltGridElement(tagName = 'cobalt-grid')` (registers once, skips if the name is taken), `WebComponentTheme`, `LocaleText`, `ContextMenuParams`, `MenuEntry` and `PasteResult`; and the types of the exports and the import: `ElementExportShape` (`skipRow`, `processCell` and `ExportSelect`), `ExportSelect` (`rows` and `columns`), `ElementExportFormat` (the formats of `exportAs`), `ElementExportEvent` (what `onBeforeExport` and `onAfterExport` get), `GridImportOptions`, `GridImportResult`, `ImportFormat` and `ImportedWorkbook`. Importing the package calls `defineCobaltGridElement()`.
 
 ## Clipboard hooks
 
@@ -5837,7 +5872,7 @@ These describe the messages in the [protocol](PROTOCOL.md). Row keys are always 
 
 Each of these wraps the `<cobalt-grid>` element, so it has the element's features and none of the React grid's extras. Each one has its own README with a full example. Their runtime dependencies are `@cobalt-grid/core` and `@cobalt-grid/web-components`, pinned to the same version, and the framework as a peer. None of them imports the element module at load. They import it after mount, so server rendering gives an empty `<cobalt-grid>` tag.
 
-All of them take the same props, named as on the element in camel case: `rows`, `columns`, `theme`, `height`, `quickSearch`, `pagination`, `pageSize`, `editable`, `src`, `zoom`, `zoomControl`, `rowSelection`, `contextMenu`, `contextMenuItems`, `formulaBar`, `exportMenu`, `undoButtons`, `noFillHandle`, `groupPanel`, `floatingFilters`, `rowHeight`, `locale`, `currency`, `dir`, `localeText`, `autoMergeColumns`, `serverSide` and `masterDetail`. They all pass on every `cobalt-*` event with its `detail`, and they give the element's methods: `setQuickSearch`, `exportCSV`, `exportJSON`, `exportXLSX`, `exportPDF`, `loadFromUrl`, `hydrateFromHtmlTable`, `undo`, `redo` and the `selectedRowIds` set.
+All of them take the same props, named as on the element in camel case: `rows`, `columns`, `theme`, `height`, `quickSearch`, `pagination`, `pageSize`, `editable`, `src`, `zoom`, `zoomControl`, `rowSelection`, `contextMenu`, `contextMenuItems`, `formulaBar`, `exportMenu`, `undoButtons`, `noFillHandle`, `groupPanel`, `floatingFilters`, `rowHeight`, `locale`, `currency`, `dir`, `localeText`, `autoMergeColumns`, `serverSide`, `masterDetail`, `fileImport`, `onBeforeExport` and `onAfterExport`. They all pass on every `cobalt-*` event with its `detail`, and they give the element's methods: `setQuickSearch`, `exportCSV`, `exportJSON`, `exportXLSX`, `exportPDF`, `exportJSONL`, `exportArrow`, `exportParquet`, `exportXML2003`, `exportInBackground`, `exportAs`, `print`, `importFile`, `loadFromUrl`, `hydrateFromHtmlTable`, `undo`, `redo` and the `selectedRowIds` set.
 
 | Package | Component | Rows | Events | Cells and detail |
 | --- | --- | --- | --- | --- |
@@ -5852,7 +5887,7 @@ A callback prop name is `on` plus the event name in camel case without a dash, s
 
 ### Exports
 
-Every package exports the detail types of the events: `CellEditDetail`, `SortChangeDetail`, `RowClickDetail`, `FilterChangeDetail`, `ZoomChangeDetail`, `CellsChangedDetail`, `RowSelectionChangeDetail`, `ExportDetail`, `CellClickDetail`, `RowDblClickDetail`, `SelectionChangeDetail`, `PageChangeDetail`, `ColumnChangeDetail`, `ColumnFilterChangeDetail`, `GroupToggleDetail`, `ClipboardDetail`, `ScrollDetail`, `LoadDetail`, `LoadErrorDetail` and `MenuOpenDetail`. They also re-export `CellRendererParams`, `ContextMenuParams`, `LocaleText`, `MenuEntry`, `PasteResult` and `WebComponentTheme`. The Vue, Svelte, Solid and Preact packages export `CobaltGridHandle`, the element methods above plus `element`.
+Every package exports the detail types of the events: `CellEditDetail`, `SortChangeDetail`, `RowClickDetail`, `FilterChangeDetail`, `ZoomChangeDetail`, `CellsChangedDetail`, `RowSelectionChangeDetail`, `ExportDetail`, `ImportDetail`, `CellClickDetail`, `RowDblClickDetail`, `SelectionChangeDetail`, `PageChangeDetail`, `ColumnChangeDetail`, `ColumnFilterChangeDetail`, `GroupToggleDetail`, `ClipboardDetail`, `ScrollDetail`, `LoadDetail`, `LoadErrorDetail` and `MenuOpenDetail`. They also re-export `CellRendererParams`, `ContextMenuParams`, `GridImportOptions`, `LocaleText`, `MenuEntry`, `PasteResult` and `WebComponentTheme`. The Vue, Svelte, Solid and Preact packages export `CobaltGridHandle`, the element methods above plus `element`.
 
 | Name | Package | Description |
 | --- | --- | --- |

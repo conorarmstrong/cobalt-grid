@@ -30,6 +30,9 @@ export const toolsPart = lazyPart(() => import('./tools.js'));
 /** The themes other than obsidian, alpine and auto. Loads the first time a grid uses one. */
 export const themesPart = createLazyPart('themes', () => import('./themes.js'));
 
+/** JSON Lines, Arrow, Parquet, Excel XML, background export, print, the export hooks and file import. Loads the first time one is used. */
+export const exportMorePart = lazyPart(() => import('./export-more.js'));
+
 /** A module the element loads the first time something needs it, so the first load stays small. */
 export interface Part<M> {
   /** The module once it has loaded, else null */

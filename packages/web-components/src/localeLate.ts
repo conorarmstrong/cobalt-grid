@@ -69,4 +69,8 @@ export const LATE_LOCALE = {
   announceGroupCollapsed: '{group} collapsed',
   announceGroupExpanded: '{group} expanded',
   rowActionsMore: 'More actions',
+  importDone: 'Imported {n} rows.',
+  importSkipped: '{n} left out.',
+  importFailed: 'Could not import the file',
+  importCancelled: 'Nothing was imported',
 } as const;
