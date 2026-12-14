@@ -135,6 +135,8 @@ describe('@cobalt-grid/angular', () => {
     expect(el.hasAttribute('row-resize')).toBe(true);
     el.dispatchEvent(new CustomEvent('cobalt-row-resized', { detail: { rowId: 1, height: 50 } }));
     expect(host.resized).toEqual([{ rowId: 1, height: 50 }]);
+  });
+
   it('passes swipeActions, onRefresh and pullToRefresh to the element and emits their events', async () => {
     const { el, host } = await mountHost();
     expect((el as unknown as { swipeActions: unknown }).swipeActions).toBe(host.swipe);
