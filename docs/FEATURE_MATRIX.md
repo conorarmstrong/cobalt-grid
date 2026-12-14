@@ -228,11 +228,11 @@ Each table has Cobalt Grid first. A Paid cell names the edition where a page doe
 
 | Feature | Cobalt Grid | AG Grid | MUI X | Handsontable | Syncfusion | DevExtreme | Kendo | TanStack Table | Tabulator |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| Published accessibility statement | Partial | Yes | Partial | Paid | Paid | Paid | Yes | Not checked | Not checked |
+| Published accessibility statement | Partial, axe checks but no published report | Yes | Partial | Paid | Paid | Paid | Yes | Not checked | Not checked |
 | Changeable keyboard shortcuts | Yes | Yes | Yes | Not checked | Not checked | Not checked | Not checked | Not checked | Yes |
 | Right-to-left layout | Yes | Yes | Not checked | Paid | Paid | Paid | Yes | Not checked | Not checked |
 | Touch and pen support | Yes | Yes | Yes | Not checked | Not checked | Not checked | Not checked | Not checked | Not checked |
-| Languages shipped | Partial | Yes | Yes | Yes | Yes | Not checked | Yes | Not checked | Yes |
+| Languages shipped | Partial, 15 packs not checked by native speakers | Yes | Yes | Yes | Yes | Not checked | Yes | Not checked | Yes |
 
 - Published accessibility statement, Cobalt Grid: Partial. Axe scans on 14 demos, no audit and no screen reader pass.
 - Published accessibility statement, AG Grid: VPAT and WCAG 2.2 AA report.
@@ -253,11 +253,11 @@ Each table has Cobalt Grid first. A Paid cell names the edition where a page doe
 | Feature | Cobalt Grid | AG Grid | MUI X | Handsontable | Syncfusion | DevExtreme | Kendo | TanStack Table | Tabulator |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | React | Yes | Yes | Yes | Yes | Yes | Yes | Yes | Yes | Yes |
-| Angular | Partial | Yes | No, React only | Yes | Yes | Yes | Not checked | Yes | Yes |
-| Vue | Partial | Yes | No, React only | Yes | Yes | Yes | Not checked | Yes | Yes |
-| Svelte | Partial | Partial | No, React only | No | No | No | Not checked | Yes | Not checked |
-| Solid | Partial | Partial | No, React only | No | No | No | Not checked | Yes | Not checked |
-| Plain JavaScript or a custom element | Partial | Yes | No, React only | Yes | Yes | Yes, jQuery | Partial | Yes | Yes |
+| Angular | Partial, no side bar or Kanban, Gantt and calendar views | Yes | No, React only | Yes | Yes | Yes | Not checked | Yes | Yes |
+| Vue | Partial, no side bar or Kanban, Gantt and calendar views | Yes | No, React only | Yes | Yes | Yes | Not checked | Yes | Yes |
+| Svelte | Partial, no side bar or Kanban, Gantt and calendar views | Partial | No, React only | No | No | No | Not checked | Yes | Not checked |
+| Solid | Partial, no side bar or Kanban, Gantt and calendar views | Partial | No, React only | No | No | No | Not checked | Yes | Not checked |
+| Plain JavaScript or a custom element | Partial, no side bar or Kanban, Gantt and calendar views | Yes | No, React only | Yes | Yes | Yes, jQuery | Partial | Yes | Yes |
 
 - React: Yes here means supported, whatever the licence.
 - Angular, Cobalt Grid: Partial. Through the element.
@@ -283,7 +283,7 @@ Each table has Cobalt Grid first. A Paid cell names the edition where a page doe
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | MCP server for coding assistants | Yes | Yes | Not checked | Not checked | Partial | Not checked | Not checked | Not checked | Not checked |
 | Chat or prompt panel with your model | Yes | Paid, Enterprise | Paid, Premium | Not checked | Paid | Paid | Paid, Premium | Not checked | Not checked |
-| Filters written in plain language | Partial | Not checked | Paid | Not checked | Paid | Not checked | Not checked | Not checked | Not checked |
+| Filters written in plain language | Partial, a basic phrase reader | Not checked | Paid | Not checked | Paid | Not checked | Not checked | Not checked | Not checked |
 
 - MCP server for coding assistants, Syncfusion: Partial. WebMCP support in Volume 3.
 - Chat or prompt panel with your model: Cobalt edits from an assistant go through a proposal and approval step.
