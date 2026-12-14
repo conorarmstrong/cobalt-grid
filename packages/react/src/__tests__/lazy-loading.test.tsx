@@ -1174,6 +1174,11 @@ describe('rows that wait for the filter and sort code', () => {
     const { React, core, lib, host, root } = await fresh(true);
     const flags = [{ id: 1, name: 'ann', done: false }, { id: 2, name: 'bob', done: false }, { id: 3, name: 'anna', done: false }];
     const api: { current: { engine: { getRowById(id: number): { data: { done: boolean } } } } | null } = { current: null };
+    // Hold the part back, so the click comes before it arrives
+    let release!: () => void;
+    const gate = new Promise<void>((r) => (release = r));
+    const real = core.pipelinePart.load.bind(core.pipelinePart);
+    vi.spyOn(core.pipelinePart, 'load').mockImplementation(() => gate.then(real));
     await React.act(async () =>
       root.render(
         <lib.CobaltGrid
@@ -1190,6 +1195,7 @@ describe('rows that wait for the filter and sort code', () => {
     await React.act(async () => box.click());
     expect(api.current!.engine.getRowById(2).data.done).toBe(false);
     await React.act(async () => {
+      release();
       await core.pipelinePart.load();
     });
     await vi.waitFor(() => expect(api.current!.engine.getRowById(1).data.done).toBe(true));
