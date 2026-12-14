@@ -108,6 +108,33 @@ class HostComponent {
   @ViewChild(CobaltGridComponent) grid!: CobaltGridComponent;
 }
 
+@Component({
+  selector: 'tools-host',
+  standalone: true,
+  imports: [CobaltGridComponent],
+  template: `
+    <cobalt-grid-ng
+      [columns]="columns"
+      [rows]="data"
+      [rangeHighlights]="highlights"
+      [rangeHandle]="true"
+      [copyOutline]="true"
+      pasteMode="insert"
+      pasteKey="name"
+      [pasteSkipBlanks]="true"
+      [previewChanges]="true"
+      [clipboardJson]="true"
+      [bulkActions]="true"
+    />
+  `,
+})
+class ToolsHost {
+  columns = columns;
+  data = rows;
+  highlights = [{ id: 'a', range: { start: { rowIndex: 0, colIndex: 0 }, end: { rowIndex: 1, colIndex: 0 } }, color: 'red' }];
+  @ViewChild(CobaltGridComponent) grid!: CobaltGridComponent;
+}
+
 async function mountHost() {
   TestBed.configureTestingModule({ providers: [provideZonelessChangeDetection()] });
   const fixture = TestBed.createComponent(HostComponent);
@@ -173,6 +200,26 @@ describe('@cobalt-grid/angular', () => {
     el.dispatchEvent(new CustomEvent('cobalt-merge-change', { detail: { merges: [] } }));
     expect(host.noteChanges).toHaveLength(1);
     expect(host.mergeChanges).toHaveLength(1);
+  });
+
+  it('passes the selection tools to the element and reaches the highlight methods', async () => {
+    TestBed.configureTestingModule({ providers: [provideZonelessChangeDetection()] });
+    const fixture = TestBed.createComponent(ToolsHost);
+    document.body.append(fixture.nativeElement);
+    fixture.detectChanges();
+    await customElements.whenDefined('cobalt-grid');
+    await new Promise((r) => setTimeout(r, 40));
+    fixture.detectChanges();
+    const el = fixture.nativeElement.querySelector('cobalt-grid') as GridEl & Record<string, unknown>;
+    const host = fixture.componentInstance;
+    for (const [k, v] of Object.entries({ rangeHandle: true, copyOutline: true, pasteMode: 'insert', pasteKey: 'name', pasteSkipBlanks: true, previewChanges: true, clipboardJson: true, bulkActions: true })) expect(el[k], k).toBe(v);
+    expect(el.rangeHighlights).toBe(host.highlights);
+    await vi.waitFor(() => expect(el.shadowRoot!.querySelectorAll('.cg-mark-h').length).toBe(2));
+    await host.grid.addRangeHighlight({ id: 'b', range: { start: { rowIndex: 0, colIndex: 1 }, end: { rowIndex: 0, colIndex: 1 } }, color: 'blue' });
+    await vi.waitFor(() => expect(el.shadowRoot!.querySelectorAll('.cg-mark-h').length).toBe(3));
+    await host.grid.removeRangeHighlight('b');
+    await vi.waitFor(() => expect(el.shadowRoot!.querySelectorAll('.cg-mark-h').length).toBe(2));
+    await host.grid.clearRangeHighlights();
   });
 
   it('passes the column options and the rename event', async () => {

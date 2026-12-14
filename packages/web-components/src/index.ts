@@ -112,6 +112,8 @@ export type { CellRendererParams, ElementColumn, DetailRenderer } from './render
 import type { CellRendererParams, DetailRenderer, EditingState } from './renderers.js';
 export type { CorePart };
 export type { PartAttrs, PartMethods, PartProps } from './ext/types.js';
+export type { ElementBulkAction, ElementBulkActionName } from './ext/types.js';
+export type { PasteMode, RangeHighlight } from '@cobalt-grid/dom/selection-tools';
 export type { CellNotesChangeDetail, ElementEmptyAreaMenu, ElementFocusOutlineParams, ElementPopups, ElementTitleBar, MergeChangeDetail, PopupContent } from './ext/types.js';
 
 /** A part of the element: those of core, and the themes other than obsidian, alpine and auto. */

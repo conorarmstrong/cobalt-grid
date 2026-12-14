@@ -211,6 +211,9 @@ export interface CobaltGridHandle<T extends Data = Data> {
   importFile: CobaltGridElement<T>['importFile'];
   showPopup: CobaltGridElement<T>['showPopup'];
   hidePopup: CobaltGridElement<T>['hidePopup'];
+  addRangeHighlight: CobaltGridElement<T>['addRangeHighlight'];
+  removeRangeHighlight: CobaltGridElement<T>['removeRangeHighlight'];
+  clearRangeHighlights: CobaltGridElement<T>['clearRangeHighlights'];
   loadFromUrl(url: string): Promise<boolean>;
   hydrateFromHtmlTable(table: HTMLTableElement): void;
   undo(): void;
@@ -261,7 +264,7 @@ export interface EventDetails {
 }
 
 /** The element methods of the extra exports and the file import, which the handle passes on. */
-export const ELEMENT_METHODS = ['exportJSONL', 'exportArrow', 'exportParquet', 'exportXML2003', 'exportInBackground', 'exportAs', 'print', 'importFile', 'showPopup', 'hidePopup'] as const;
+export const ELEMENT_METHODS = ['exportJSONL', 'exportArrow', 'exportParquet', 'exportXML2003', 'exportInBackground', 'exportAs', 'print', 'importFile', 'showPopup', 'hidePopup', 'addRangeHighlight', 'removeRangeHighlight', 'clearRangeHighlights'] as const;
 
 export const EVENTS = [
   'cell-edit',
@@ -316,7 +319,7 @@ export const FLAG_ATTRS = ['pagination', 'editable', 'zoomControl', 'rowSelectio
 /** Properties the element takes as values, not attributes. */
 export const VALUE_PROPS = ['columns', 'autoMergeColumns', 'serverSide', 'masterDetail', 'rowOptions', 'contextMenuItems', 'localeText', 'fileImport', 'onBeforeExport', 'onAfterExport', 'swipeActions', 'onRefresh'] as const;
 /** Properties of the element's lazy parts, passed on as they are. Each loads its part when it is first given a value. */
-export const PART_PROPS = ['conditionalFormats', 'colourScales', 'cellNotes', 'cellMerges', 'titleBar', 'popups', 'emptyAreaMenu', 'sortTypes', 'postSort', 'sortWorker', 'naturalLanguageFilter', 'aiSampleRows', 'enableVoiceInput', 'renderFocusOutline'] as const;
+export const PART_PROPS = ['conditionalFormats', 'colourScales', 'cellNotes', 'cellMerges', 'titleBar', 'popups', 'emptyAreaMenu', 'sortTypes', 'postSort', 'sortWorker', 'naturalLanguageFilter', 'aiSampleRows', 'enableVoiceInput', 'renderFocusOutline', 'rangeHighlights', 'rangeHandle', 'copyOutline', 'pasteMode', 'pasteKey', 'pasteSkipBlanks', 'bulkActions', 'previewChanges', 'clipboardJson'] as const;
 /** `quickSearch` becomes `quick-search`. */
 export const kebab = (name: string) => name.replace(/[A-Z]/g, (c) => '-' + c.toLowerCase());
 /** The TAG the wrappers render. */

@@ -197,6 +197,9 @@
   export const exportAs = (f: Parameters<CobaltGridElement<Data>['exportAs']>[0], o?: Parameters<CobaltGridElement<Data>['exportAs']>[1]) => need().exportAs(f, o);
   export const print = (o?: Parameters<CobaltGridElement<Data>['print']>[0]) => need().print(o);
   export const importFile = (f: Blob, o?: Parameters<CobaltGridElement<Data>['importFile']>[1]) => need().importFile(f, o);
+  export const addRangeHighlight = (h: Parameters<CobaltGridElement<Data>['addRangeHighlight']>[0]) => need().addRangeHighlight(h);
+  export const removeRangeHighlight = (id: string) => need().removeRangeHighlight(id);
+  export const clearRangeHighlights = () => need().clearRangeHighlights();
   export const loadFromUrl = (url: string) => need().loadFromUrl(url);
   export const hydrateFromHtmlTable = (t: HTMLTableElement) => need().hydrateFromHtmlTable(t);
   export const undo = () => need().undo();

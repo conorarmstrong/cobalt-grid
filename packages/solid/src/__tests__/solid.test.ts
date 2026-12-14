@@ -128,6 +128,22 @@ describe('@cobalt-grid/solid', () => {
     expect(onNotes).toHaveBeenCalledWith({ n: 1 });
   });
 
+  it('passes the selection tools to the element and reaches the highlight methods', async () => {
+    const rangeHighlights = [{ id: 'a', range: { start: { rowIndex: 0, colIndex: 0 }, end: { rowIndex: 1, colIndex: 0 } }, color: 'red' }];
+    let handle!: CobaltGridHandle;
+    const { el: get } = put({ columns, rows, ref: (h) => (handle = h), ...{ rangeHandle: true, copyOutline: true, pasteMode: 'insert' as const, pasteKey: 'name', pasteSkipBlanks: true, previewChanges: true, clipboardJson: true, bulkActions: true, rangeHighlights } });
+    await ready();
+    const el = get() as unknown as GridEl & Record<string, unknown>;
+    for (const [k, v] of Object.entries({ rangeHandle: true, copyOutline: true, pasteMode: 'insert', pasteKey: 'name', pasteSkipBlanks: true, previewChanges: true, clipboardJson: true, bulkActions: true })) expect(el[k], k).toBe(v);
+    expect(el.rangeHighlights).toBe(rangeHighlights);
+    await vi.waitFor(() => expect(el.shadowRoot!.querySelectorAll('.cg-mark-h').length).toBe(2));
+    await handle.addRangeHighlight({ id: 'b', range: { start: { rowIndex: 0, colIndex: 1 }, end: { rowIndex: 0, colIndex: 1 } }, color: 'blue' });
+    await vi.waitFor(() => expect(el.shadowRoot!.querySelectorAll('.cg-mark-h').length).toBe(3));
+    await handle.removeRangeHighlight('b');
+    await vi.waitFor(() => expect(el.shadowRoot!.querySelectorAll('.cg-mark-h').length).toBe(2));
+    await handle.clearRangeHighlights();
+  });
+
   it('reports rows through onRowsChange without resetting the grid', async () => {
     const [data, setData] = createSignal<unknown[]>(rows);
     const { el } = put({

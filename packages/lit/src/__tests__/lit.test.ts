@@ -100,6 +100,24 @@ describe('@cobalt-grid/lit', () => {
     expect(seen).toEqual(['null', '0']);
   });
 
+  it('takes the selection tools as properties and has the highlight methods', async () => {
+    await defineCobaltGrid();
+    const target = document.createElement('div');
+    document.body.append(target);
+    const rangeHighlights = [{ id: 'a', range: { start: { rowIndex: 0, colIndex: 0 }, end: { rowIndex: 0, colIndex: 0 } }, color: 'red' }];
+    render(html`<cobalt-grid .columns=${[{ key: 'name', title: 'Name' }]} .rows=${rows} .rangeHighlights=${rangeHighlights} .rangeHandle=${true} .copyOutline=${true} .pasteMode=${'update' as const} .pasteKey=${'name'} .pasteSkipBlanks=${true} .previewChanges=${true} .clipboardJson=${true} .bulkActions=${true}></cobalt-grid>`, target);
+    const grid = target.querySelector('cobalt-grid')!;
+    expect(grid.rangeHighlights).toBe(rangeHighlights);
+    expect(grid.pasteMode).toBe('update');
+    expect(grid.bulkActions).toBe(true);
+    await vi.waitFor(() => expect(grid.shadowRoot!.querySelectorAll('.cg-mark-h').length).toBe(1));
+    await grid.addRangeHighlight({ id: 'b', range: { start: { rowIndex: 0, colIndex: 0 }, end: { rowIndex: 0, colIndex: 0 } }, color: 'blue' });
+    await vi.waitFor(() => expect(grid.shadowRoot!.querySelectorAll('.cg-mark-h').length).toBe(2));
+    await grid.removeRangeHighlight('b');
+    await grid.clearRangeHighlights();
+    await vi.waitFor(() => expect(grid.shadowRoot!.querySelectorAll('.cg-mark-h').length).toBe(1));
+  });
+
   it('types hideHeader and nonce on the element', async () => {
     await defineCobaltGrid();
     const target = document.createElement('div');

@@ -211,6 +211,9 @@ export interface CobaltGridHandle<T extends Data = Data> {
   importFile: CobaltGridElement<T>['importFile'];
   showPopup: CobaltGridElement<T>['showPopup'];
   hidePopup: CobaltGridElement<T>['hidePopup'];
+  addRangeHighlight: CobaltGridElement<T>['addRangeHighlight'];
+  removeRangeHighlight: CobaltGridElement<T>['removeRangeHighlight'];
+  clearRangeHighlights: CobaltGridElement<T>['clearRangeHighlights'];
   loadFromUrl(url: string): Promise<boolean>;
   hydrateFromHtmlTable(table: HTMLTableElement): void;
   undo(): void;

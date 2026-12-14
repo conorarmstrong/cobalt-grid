@@ -199,6 +199,24 @@ export class CobaltGridComponent implements AfterViewInit, OnChanges, OnDestroy 
   @Input() enableVoiceInput: PartProps<Data>['enableVoiceInput'];
   /** Draws the outline of the active cell yourself. */
   @Input() renderFocusOutline: PartProps<Data>['renderFocusOutline'];
+  /** Ranges drawn in a colour, like the selection. */
+  @Input() rangeHighlights: PartProps<Data>['rangeHighlights'];
+  /** A handle at the corner of the selection that grows it when dragged. */
+  @Input() rangeHandle: PartProps<Data>['rangeHandle'];
+  /** A moving outline round the cells of the last copy or cut. */
+  @Input() copyOutline: PartProps<Data>['copyOutline'];
+  /** How a paste places its rows: overwrite, update or insert. */
+  @Input() pasteMode: PartProps<Data>['pasteMode'];
+  /** The key of the column that `pasteMode: update` matches rows on. */
+  @Input() pasteKey: PartProps<Data>['pasteKey'];
+  /** A blank pasted cell leaves the cell under it as it is. */
+  @Input() pasteSkipBlanks: PartProps<Data>['pasteSkipBlanks'];
+  /** A bar for the selected rows, with built-in or your own buttons. */
+  @Input() bulkActions: PartProps<Data>['bulkActions'];
+  /** Holds a paste or fill in a list of changes until the user confirms. */
+  @Input() previewChanges: PartProps<Data>['previewChanges'];
+  /** Copy and cut put JSON records on the clipboard, and paste reads them. */
+  @Input() clipboardJson: PartProps<Data>['clipboardJson'];
   /** Offers Add note, Edit note and Delete note in the cell menu, and Shift+F2 on the active cell. */
   @Input({ transform: booleanAttribute }) enableCellNotes = false;
   /** Offers Merge cells and Unmerge cells in the cell menu. */
@@ -352,6 +370,15 @@ export class CobaltGridComponent implements AfterViewInit, OnChanges, OnDestroy 
   }
   importFile(file: Blob, options?: GridImportOptions<Data>): ReturnType<CobaltGridElement<Data>['importFile']> {
     return this.need().importFile(file, options);
+  }
+  addRangeHighlight(highlight: Parameters<CobaltGridElement<Data>['addRangeHighlight']>[0]): Promise<void> {
+    return this.need().addRangeHighlight(highlight);
+  }
+  removeRangeHighlight(id: string): Promise<void> {
+    return this.need().removeRangeHighlight(id);
+  }
+  clearRangeHighlights(): Promise<void> {
+    return this.need().clearRangeHighlights();
   }
   loadFromUrl(url: string): Promise<boolean> {
     return this.need().loadFromUrl(url);

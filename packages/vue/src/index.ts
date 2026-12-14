@@ -224,6 +224,9 @@ export interface CobaltGridHandle<T extends Data = Data> {
   importFile: CobaltGridElement<T>['importFile'];
   showPopup: CobaltGridElement<T>['showPopup'];
   hidePopup: CobaltGridElement<T>['hidePopup'];
+  addRangeHighlight: CobaltGridElement<T>['addRangeHighlight'];
+  removeRangeHighlight: CobaltGridElement<T>['removeRangeHighlight'];
+  clearRangeHighlights: CobaltGridElement<T>['clearRangeHighlights'];
   loadFromUrl(url: string): Promise<boolean>;
   hydrateFromHtmlTable(table: HTMLTableElement): void;
   undo(): void;
@@ -320,10 +323,10 @@ const handlerName = (name: string) => 'onCobalt' + name.replace(/(^|-)(\w)/g, (_
 const accept = () => true;
 
 /** The element methods of the extra exports and the file import, which the handle passes on. */
-const ELEMENT_METHODS = ['exportJSONL', 'exportArrow', 'exportParquet', 'exportXML2003', 'exportInBackground', 'exportAs', 'print', 'importFile', 'showPopup', 'hidePopup'] as const;
+const ELEMENT_METHODS = ['exportJSONL', 'exportArrow', 'exportParquet', 'exportXML2003', 'exportInBackground', 'exportAs', 'print', 'importFile', 'showPopup', 'hidePopup', 'addRangeHighlight', 'removeRangeHighlight', 'clearRangeHighlights'] as const;
 
 /** Properties of the element's lazy parts, passed on as they are. Each loads its part when it is first given a value. */
-const PART_PROPS = ['conditionalFormats', 'colourScales', 'cellNotes', 'cellMerges', 'titleBar', 'popups', 'emptyAreaMenu', 'sortTypes', 'postSort', 'sortWorker', 'naturalLanguageFilter', 'aiSampleRows', 'enableVoiceInput', 'renderFocusOutline'] as const;
+const PART_PROPS = ['conditionalFormats', 'colourScales', 'cellNotes', 'cellMerges', 'titleBar', 'popups', 'emptyAreaMenu', 'sortTypes', 'postSort', 'sortWorker', 'naturalLanguageFilter', 'aiSampleRows', 'enableVoiceInput', 'renderFocusOutline', 'rangeHighlights', 'rangeHandle', 'copyOutline', 'pasteMode', 'pasteKey', 'pasteSkipBlanks', 'bulkActions', 'previewChanges', 'clipboardJson'] as const;
 /** The same props as Vue declares them: any type, no default */
 const partProp = <K extends (typeof PART_PROPS)[number]>() => ({ type: null as unknown as PropType<PartProps<Data>[K]>, default: undefined });
 
@@ -444,6 +447,24 @@ export const CobaltGrid = defineComponent({
     enableVoiceInput: partProp<'enableVoiceInput'>(),
     /** Draws the outline of the active cell yourself. */
     renderFocusOutline: partProp<'renderFocusOutline'>(),
+    /** Ranges drawn in a colour, like the selection. */
+    rangeHighlights: partProp<'rangeHighlights'>(),
+    /** A handle at the corner of the selection that grows it when dragged. */
+    rangeHandle: { type: Boolean, default: undefined },
+    /** A moving outline round the cells of the last copy or cut. */
+    copyOutline: { type: Boolean, default: undefined },
+    /** How a paste places its rows: overwrite, update or insert. */
+    pasteMode: partProp<'pasteMode'>(),
+    /** The key of the column that `pasteMode: update` matches rows on. */
+    pasteKey: partProp<'pasteKey'>(),
+    /** A blank pasted cell leaves the cell under it as it is. */
+    pasteSkipBlanks: { type: Boolean, default: undefined },
+    /** A bar for the selected rows, with built-in or your own buttons. */
+    bulkActions: { type: [Boolean, Array] as PropType<PartProps<Data>['bulkActions']>, default: undefined },
+    /** Holds a paste or fill in a list of changes until the user confirms. */
+    previewChanges: { type: Boolean, default: undefined },
+    /** Copy and cut put JSON records on the clipboard, and paste reads them. */
+    clipboardJson: { type: Boolean, default: undefined },
     /** Offers Add note, Edit note and Delete note in the cell menu, and Shift+F2 on the active cell. */
     enableCellNotes: Boolean,
     /** Offers Merge cells and Unmerge cells in the cell menu. */
