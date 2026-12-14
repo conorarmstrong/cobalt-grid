@@ -12,7 +12,7 @@ import { Dirty, type GridView } from '@cobalt-grid/dom/internal';
 export async function installGestures<T>(
   view: GridView<T>,
   engine: GridEngine<T>,
-  host: { resized(resized: { rowId: unknown; height: number | null }): void; taken(taken: boolean): void },
+  host: { resized(resized: { rowId: unknown; height: number | null }): void; taken(taken: boolean, e: PointerEvent): void },
   /** The list the view reads its gestures from, which other parts add to as well */
   list: unknown[]
 ): Promise<void> {
@@ -21,7 +21,7 @@ export async function installGestures<T>(
   for (const g of [rangeDragGesture<T>({ press: true }), fillHandleGesture<T>(), rowResizeGesture<T>()]) if (!list.some((x) => (x as { id: string }).id === g.id)) list.push(g);
   view.invalidate(Dirty.FEATURES);
   // The view says whether a gesture took the press. A press on a box, a button or an editor is not one, so the element selects as it did.
-  view.dom.viewport.addEventListener('pointerdown', (e) => host.taken(view.dispatch('pointerdown', e)));
+  view.dom.viewport.addEventListener('pointerdown', (e) => host.taken(view.dispatch('pointerdown', e), e));
   view.dom.viewport.addEventListener(
     'dblclick',
     (e) => {

@@ -212,6 +212,9 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
   #gesturesOn = false;
   /** A gesture took the press that is going on, so the cell was selected by it */
   #pressTaken = false;
+  /** A press a gesture took, until the click that follows it arrives */
+  #pressHit: { ri: number; ci: number } | null = null;
+  #pressed: { ri: number; ci: number; x: number; y: number } | null = null;
   #shellMounted = false;
   #inlineRead = false;
   #tr: Translate = createTranslator();
@@ -1480,6 +1483,16 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
     });
     // The gestures of the view follow the pointer: dragging a range, the fill handle and the edge of a row. They load when a pointer first comes over the grid.
     viewport.addEventListener('pointerover', () => this.#enableGestures());
+    // The cell under a press, noted before a gesture redraws it
+    viewport.addEventListener(
+      'pointerdown',
+      (e) => {
+        const cell = e.target instanceof Element ? e.target.closest<HTMLElement>('[data-ci]') : null;
+        const row = cell?.closest<HTMLElement>('.cg-row[data-ri]');
+        this.#pressHit = cell && row ? { ri: Number(row.dataset.ri), ci: Number(cell.dataset.ci) } : null;
+      },
+      true
+    );
     viewport.addEventListener('click', (e) => {
       const target = e.target instanceof Element ? e.target : null;
       // The group label is not inside a cell
@@ -1491,22 +1504,10 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
       }
       const hit = hitOf(target);
       if (!hit) return;
-      const state = this.engine.getState();
-      const row = state.visibleRows[hit.ri];
-      if (!row) return;
+      this.#pressed = null;
       // The view's box does not toggle the value itself
       if (checkOf(target)) this.#toggleBoolean(hit.ri, hit.ci);
-      const col = state.visibleColumns[hit.ci];
-      this.#emit('cobalt-row-click', { rowId: row.id, row: row.data, rowIndex: hit.ri });
-      if (col) {
-        this.#emit('cobalt-cell-click', {
-          rowId: row.id,
-          rowIndex: hit.ri,
-          colKey: col.key,
-          colIndex: hit.ci,
-          value: this.#displayValue(row, col),
-        });
-      }
+      this.#emitClick(hit.ri, hit.ci);
     });
     viewport.addEventListener('dblclick', (e) => {
       if (isFormField(e.target) || toggleOf(e.target) !== null) return;
@@ -1534,11 +1535,50 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
     if (!view || this.#gesturesOn) return;
     this.#gesturesOn = true;
     // The press redraws the cell it landed on, and WebKit then sends no mousedown and takes focus off the grid, so it is given back after
-    const taken = (t: boolean): void => {
+    const taken = (t: boolean, e: PointerEvent): void => {
       this.#pressTaken = t;
-      if (t) setTimeout(() => this.#focusGrid(), 0);
+      if (t) {
+        this.#watchPress(e);
+        setTimeout(() => this.#focusGrid(), 0);
+      }
     };
     void gesturesPart.load().then((m) => m?.installGestures(view, this.engine, { resized: (r) => this.#emit('cobalt-row-resized', r), taken }, this.#viewGestures));
+  }
+
+  #emitClick(ri: number, ci: number): void {
+    const state = this.engine.getState();
+    const row = state.visibleRows[ri];
+    if (!row) return;
+    const col = state.visibleColumns[ci];
+    this.#emit('cobalt-row-click', { rowId: row.id, row: row.data, rowIndex: ri });
+    if (col) this.#emit('cobalt-cell-click', { rowId: row.id, rowIndex: ri, colKey: col.key, colIndex: ci, value: this.#displayValue(row, col) });
+  }
+
+  /**
+   * A press a gesture took redraws the pressed cell, and the browser sends no click for a cell that is gone. When the pointer is
+   * released on the cell it was pressed on and no click comes, the click is sent from here, once.
+   */
+  #watchPress(e: PointerEvent): void {
+    const was = this.#pressHit;
+    if (!was || e.button !== 0 || e.pointerType === 'touch') return;
+    const at = { ...was, x: e.clientX, y: e.clientY };
+    this.#pressed = at;
+    const up = (u: PointerEvent): void => {
+      document.removeEventListener('pointerup', up, true);
+      document.removeEventListener('pointercancel', up, true);
+      if (u.type === 'pointercancel' || Math.hypot(u.clientX - at.x, u.clientY - at.y) > 4) return;
+      const under = this.shadowRoot?.elementFromPoint?.(u.clientX, u.clientY)?.closest<HTMLElement>('[data-ci]');
+      const underRow = under?.closest<HTMLElement>('.cg-row[data-ri]');
+      if (!under || !underRow || Number(underRow.dataset.ri) !== at.ri || Number(under.dataset.ci) !== at.ci) return;
+      // The click follows the release at once when the browser sends it
+      setTimeout(() => {
+        if (this.#pressed !== at) return;
+        this.#pressed = null;
+        this.#emitClick(at.ri, at.ci);
+      }, 0);
+    };
+    document.addEventListener('pointerup', up, true);
+    document.addEventListener('pointercancel', up, true);
   }
 
   #onCopy(e: ClipboardEvent): void {

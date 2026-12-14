@@ -70,6 +70,20 @@ test.describe('editing in the element', () => {
     await expect(rowBox(page, 2)).toBeChecked();
   });
 
+  test('a plain click on a cell fires the cell and row click events once', async ({ page }) => {
+    await open(page);
+    await page.evaluate(() => {
+      const w = window as never as { clicks: string[] };
+      w.clicks = [];
+      const g = document.getElementById('grid')!;
+      g.addEventListener('cobalt-cell-click', () => w.clicks.push('cell'));
+      g.addEventListener('cobalt-row-click', () => w.clicks.push('row'));
+    });
+    await cell(page, 2, 0).click();
+    await page.waitForTimeout(100);
+    expect(await page.evaluate(() => (window as never as { clicks: string[] }).clicks)).toEqual(['row', 'cell']);
+  });
+
   test('fills down by dragging the handle, and undoes it from the keyboard', async ({ page }) => {
     await open(page);
     await cell(page, 0, 1).click();
