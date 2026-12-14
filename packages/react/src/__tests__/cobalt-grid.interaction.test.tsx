@@ -488,6 +488,76 @@ describe('CobaltGrid pointer selection', () => {
     expect(onRowClicked.mock.calls[1][1]).toBe(4);
   });
 
+  const release = (el: Element | Window = window) => act(() => { el.dispatchEvent(new MouseEvent('mouseup', { bubbles: true })); });
+
+  it('onRowClicked does not fire when the press became a range drag to another cell', () => {
+    const onRowClicked = vi.fn();
+    const m = mount({ onRowClicked });
+    mouse(cell(m, 1, 0), 'mousedown', {});
+    mouse(cell(m, 4, 0), 'mouseover');
+    release(cell(m, 4, 0));
+    expect(onRowClicked).not.toHaveBeenCalled();
+    // A release on the pressed cell is a click
+    mouse(cell(m, 2, 0), 'mousedown', {});
+    release(cell(m, 2, 0));
+    expect(onRowClicked).toHaveBeenCalledTimes(1);
+  });
+
+  it('onRowClicked still fires when a handler inside the grid stops the mouseup', () => {
+    const onRowClicked = vi.fn();
+    const m = mount({ onRowClicked });
+    const stop = (e: Event) => e.stopPropagation();
+    cell(m, 2, 0).addEventListener('mouseup', stop);
+    mouse(cell(m, 2, 0), 'mousedown', {});
+    release(cell(m, 2, 0));
+    expect(onRowClicked).toHaveBeenCalledTimes(1);
+  });
+
+  it('onRowClicked fires with Shift and Ctrl and selectRowOnClick', () => {
+    const onRowClicked = vi.fn();
+    const m = mount({ onRowClicked, selectRowOnClick: true });
+    clickCell(m, 1, 0);
+    clickCell(m, 3, 0, { shift: true });
+    clickCell(m, 5, 0, { ctrl: true });
+    expect(onRowClicked.mock.calls.map((c) => c[1])).toEqual([1, 3, 5]);
+  });
+
+  it('onRowClicked reads the latest prop at release, and nothing fires once the grid has gone', () => {
+    const first = vi.fn();
+    const second = vi.fn();
+    const m = mount({ onRowClicked: first });
+    mouse(cell(m, 2, 0), 'mousedown', {});
+    m.rerender({ onRowClicked: second });
+    release();
+    expect(first).not.toHaveBeenCalled();
+    expect(second).toHaveBeenCalledTimes(1);
+    mouse(cell(m, 3, 0), 'mousedown', {});
+    act(() => m.unmount());
+    release();
+    expect(second).toHaveBeenCalledTimes(1);
+  });
+
+  it('a press in one grid does not end the pending click of another', () => {
+    const a = vi.fn();
+    const b = vi.fn();
+    const ma = mount({ onRowClicked: a });
+    const mb = mount({ onRowClicked: b });
+    mouse(cell(ma, 1, 0), 'mousedown', {});
+    mouse(cell(mb, 2, 0), 'mousedown', {});
+    release();
+    expect(a).toHaveBeenCalledTimes(1);
+    expect(b).toHaveBeenCalledTimes(1);
+  });
+
+  it('onRowClicked fires for a touch tap, which sends the mouse events with no movement', () => {
+    const onRowClicked = vi.fn();
+    const m = mount({ onRowClicked });
+    mouse(cell(m, 2, 0), 'mousedown', {});
+    release(cell(m, 2, 0));
+    mouse(cell(m, 2, 0), 'click');
+    expect(onRowClicked).toHaveBeenCalledTimes(1);
+  });
+
   it('shows aggregate stats for a multi-cell numeric selection', () => {
     const m = mount();
     clickCell(m, 0, 1);

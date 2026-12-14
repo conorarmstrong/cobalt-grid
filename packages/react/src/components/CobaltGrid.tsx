@@ -2653,9 +2653,15 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
 
   /** Runs a fill now when the smart fill has loaded, else once it has, unless the grid has gone. Says so if it cannot load. */
   const fillAlive = useRef(true);
+  const pendingPress = useRef<(() => void) | null>(null);
+  const onRowClickedRef = useRef(onRowClicked);
+  onRowClickedRef.current = onRowClicked;
   useEffect(() => {
     fillAlive.current = true;
-    return () => { fillAlive.current = false; };
+    return () => {
+      fillAlive.current = false;
+      pendingPress.current?.();
+    };
   }, []);
   useEffect(() => { inputPart.request(); }, []);
   const whenFillLoaded = useCallback((run: () => void) => {
@@ -2700,7 +2706,7 @@ export function CobaltGrid<T = Record<string, unknown>>(props: CobaltGridProps<T
   useEffect(() => () => window.removeEventListener('mouseup', endDrag), [endDrag]);
 
   // The pointer handling of the body is in the input part, which loads when the grid mounts. A press before it has arrived is replayed once it has.
-  const mouseContext = (): MouseContext<T> => ({ assistCtx, cellEditing, cellFromEvent, clickEdits, dragMode, enableCellTextSelection, enableContextMenu, enableFillHandle, endDrag, engine, fillSource, focusGrid, hasCellTextSelection, isFormField, onRowClicked, onRowDoubleClicked, props, rangeHandle, rowCtx, rowNumbersApi, rowSelect, runFill, selectCell, selectRowOnClick, setPopover, startEditing, stateRef, whenFillLoaded });
+  const mouseContext = (): MouseContext<T> => ({ assistCtx, cellEditing, cellFromEvent, clickEdits, dragMode, enableCellTextSelection, enableContextMenu, enableFillHandle, endDrag, engine, fillSource, focusGrid, hasCellTextSelection, isFormField, onRowClicked, onRowClickedRef, onRowDoubleClicked, press: pendingPress, alive: fillAlive, props, rangeHandle, rowCtx, rowNumbersApi, rowSelect, runFill, selectCell, selectRowOnClick, setPopover, startEditing, stateRef, whenFillLoaded });
   /** Runs a handler of the input part now, or once the part has loaded unless the grid has gone. Says so if it cannot load. `claimed` is whether the app took the event already. */
   const whenInputLoaded = <E extends React.SyntheticEvent>(e: E, run: (part: NonNullable<ReturnType<typeof inputPart.get>>, e: E) => void, claimed?: boolean) => {
     const part = inputPart.get();
