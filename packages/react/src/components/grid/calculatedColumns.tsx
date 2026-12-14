@@ -21,7 +21,7 @@ const ERROR_TEXT = '#CYCLE!';
 const resolver = columnResolver;
 
 /** Gives a column's `cellClassRules` and `editableWhen` expressions their functions. */
-const withRules = withColumnRules;
+const withRules = <T,>(col: ColumnDef<T>, all: ColumnDef<T>[], read: (row: GridRow<T>, key: string) => unknown) => withColumnRules(col, all, read, compileExpression);
 
 /** The columns list with each `expression` column given a `valueGetter`, and `extra` columns added at the end. */
 export function withExpressionColumns<T>(columns: ColumnDef<T>[], extra: CalculatedColumn[]): ColumnDef<T>[] {

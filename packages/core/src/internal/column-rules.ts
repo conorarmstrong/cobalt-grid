@@ -1,4 +1,4 @@
-import { compileExpression } from '../expression.js';
+import type { compileExpression as Compile } from '../expression.js';
 import { getCellValue } from '../data-pipeline.js';
 import type { ColumnDef, GridRow } from '../types.js';
 
@@ -19,8 +19,8 @@ export function columnResolver<T>(columns: ColumnDef<T>[], self?: string): (name
 
 const truthy = (v: unknown): boolean => v === true || (typeof v === 'number' && v !== 0);
 
-/** Gives a column's `cellClassRules` and `editableWhen` expressions their functions. `read` gives the value of a column in a row. */
-export function withColumnRules<T>(col: ColumnDef<T>, all: ColumnDef<T>[], read: (row: GridRow<T>, key: string) => unknown): ColumnDef<T> {
+/** Gives a column's `cellClassRules` and `editableWhen` expressions their functions. `read` gives the value of a column in a row. `compileExpression` is passed in so that this file, which the barrel exports, does not pull the expression reader into a first load. */
+export function withColumnRules<T>(col: ColumnDef<T>, all: ColumnDef<T>[], read: (row: GridRow<T>, key: string) => unknown, compileExpression: typeof Compile): ColumnDef<T> {
   if (!col.cellClassRules && col.editableWhen === undefined) return col;
   const byName = columnResolver(all);
   // In a rule, `{value}` is the cell's own value unless a column has that name

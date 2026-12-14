@@ -234,7 +234,10 @@ export function createPartHost<T extends Record<string, unknown>>(el: HTMLElemen
       },
       features(...features) {
         // A part that installs again after the element came back must not add its features twice
-        for (const f of features) if (!added.has(f)) bridge.feat(f), added.add(f);
+        for (const f of features) if (!added.has(f)) {
+          bridge.feat(f);
+          added.add(f);
+        }
       },
       cells() {
         host.cells = true;

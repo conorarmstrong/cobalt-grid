@@ -1,5 +1,5 @@
 import { columnReader, withColumnRules } from '@cobalt-grid/core/internal';
-import type { ColumnDef } from '@cobalt-grid/core';
+import { compileExpression, type ColumnDef } from '@cobalt-grid/core';
 import type { ElementPart } from './host.js';
 
 // The column settings `cellClassRules` and `editableWhen`, which are expressions. This part gives each such column the `cellClass` and
@@ -22,7 +22,7 @@ const part: ElementPart<Data> = {
         return;
       }
       const read = columnReader(columns);
-      const next = columns.map((c) => (needs(c) ? Object.assign(withColumnRules(c, columns, read), { [DONE]: true }) : c));
+      const next = columns.map((c) => (needs(c) ? Object.assign(withColumnRules(c, columns, read, compileExpression), { [DONE]: true }) : c));
       cx.engine.setColumns(next);
       seen = cx.engine.getState().columns;
     };

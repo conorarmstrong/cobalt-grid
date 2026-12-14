@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/no-explicit-any -- the element is read through properties the test sets */
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { CobaltGridElement, defineCobaltGridElement } from '../index';
 

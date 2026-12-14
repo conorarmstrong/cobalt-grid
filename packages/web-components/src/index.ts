@@ -2227,7 +2227,10 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
    * a part is on its way: the grid is drawn when it arrives, so a grouped grid is never drawn as plain rows.
    */
   #syncFeatures(state: GridState<T>): boolean {
-    if (!this.#colRules && state.columns.some((c) => c.cellClassRules || c.editableWhen !== undefined)) (this.#colRules = true), void this.#ask('columns');
+    if (!this.#colRules && state.columns.some((c) => c.cellClassRules || c.editableWhen !== undefined)) {
+      this.#colRules = true;
+      void this.#ask('columns');
+    }
     const needRows = rowsNeeded(state) || Boolean(this.#rowOpts?.rowCaption);
     const needExtras = !this.#rx && this.#rowOpts !== null;
     const needCells = cellsNeeded(state, this.#autoMerge.length > 0 || Boolean(this.#ph?.cells));
