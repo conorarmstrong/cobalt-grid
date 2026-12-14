@@ -29,7 +29,7 @@ const COLUMNS: CobaltGridColumn<Row>[] = [
 
 /**
  * A grid for touch and pen. `?dir=rtl` mirrors it, `?rows=1000000` makes it a scaled sheet and
- * `?zoom=1.5` draws it at 150%.
+ * `?zoom=1.5` draws it at 150%. `?swipe=1` turns on swipe actions, which record their presses in `window.swipes`.
  */
 export function TouchDemo() {
   const params = useMemo(() => new URLSearchParams(window.location.search), []);
@@ -60,6 +60,14 @@ export function TouchDemo() {
       showGroupPanel
       enableRowDrag
       enableRowSelection
+      swipeActions={
+        params.get('swipe')
+          ? {
+              left: [{ key: 'del', label: 'Delete', tone: 'danger', onAction: ({ row }) => ((window as unknown as { swipes: unknown[] }).swipes ??= []).push(['del', row.id]) }],
+              right: [{ key: 'star', label: 'Star', onAction: ({ row }) => ((window as unknown as { swipes: unknown[] }).swipes ??= []).push(['star', row.id]) }],
+            }
+          : undefined
+      }
     />
   );
 }

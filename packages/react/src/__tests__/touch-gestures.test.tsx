@@ -277,3 +277,51 @@ describe('row lift and header pin or hide', () => {
     expect(g.api().state.visibleColumns.map((c) => c.key)).toEqual(['name', 'qty']);
   });
 });
+
+describe('swipe actions from the cell menu', () => {
+  const openMenu = async (c: HTMLElement, ri: number, how: 'right' | 'key' = 'right') => {
+    const cell = cellOf(c, ri);
+    if (how === 'right') {
+      act(() => {
+        cell.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true, button: 2 }));
+        cell.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 10, clientY: 10 }));
+      });
+    } else {
+      act(() => {
+        cell.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true, button: 0 }));
+        document.dispatchEvent(new MouseEvent('mouseup', { bubbles: true }));
+      });
+      act(() => void c.querySelector('.cg-viewport')!.dispatchEvent(new KeyboardEvent('keydown', { key: 'F10', shiftKey: true, bubbles: true, cancelable: true })));
+    }
+    await vi.waitFor(() => expect(document.querySelector('.cg-popover [role="menuitem"]')).not.toBeNull());
+  };
+  const items = () => Array.from(document.querySelectorAll<HTMLButtonElement>('[role="menuitem"]'));
+  const parent = () => items().find((b) => b.textContent === 'Row actions')!;
+
+  it('lists the actions of both sides in a Row actions group, with the danger tone, and runs one', async () => {
+    const del = vi.fn();
+    const g = await mount({
+      swipeActions: {
+        left: [{ key: 'del', label: 'Delete it', tone: 'danger', onAction: del }, { key: 'no', label: 'Hidden', visible: () => false }],
+        right: [{ key: 'star', label: 'Star it' }],
+      },
+    });
+    await openMenu(g.container, 2, 'key');
+    act(() => parent().click());
+    const labels = items().map((b) => b.textContent);
+    expect(labels).toContain('Delete it');
+    expect(labels).toContain('Star it');
+    expect(labels).not.toContain('Hidden');
+    const btn = items().find((b) => b.textContent === 'Delete it')!;
+    expect(btn.classList.contains('cg-menu-item-danger')).toBe(true);
+    act(() => btn.click());
+    expect(del).toHaveBeenCalledTimes(1);
+    expect(del.mock.calls[0]![0]).toMatchObject({ rowIndex: 2, row: { id: 3 } });
+  });
+
+  it('is not in the menu without swipeActions', async () => {
+    const g = await mount();
+    await openMenu(g.container, 1);
+    expect(parent()).toBeUndefined();
+  });
+});

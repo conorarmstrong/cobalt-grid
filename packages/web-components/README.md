@@ -26,7 +26,7 @@ This element draws with the same renderer as the React grid. It virtualises rows
 
 Fingers and pens work as well as the mouse, with the same code as the React grid: a press and hold opens the cell menu (with `context-menu`), two round handles extend the selection, and headers resize and move by touch. The code loads only on a device with a touch screen, with the first finger or pen, or when you set one of these:
 
-- `el.swipeActions = { left: [{ key: 'delete', label: 'Delete', tone: 'danger' }] }` shows buttons when a row is swiped. Listen for `cobalt-swipe-action` (`{ key, rowId, row, rowIndex }`), or give an action an `onAction`.
+- `el.swipeActions = { left: [{ key: 'delete', label: 'Delete', tone: 'danger' }] }` shows buttons when a row is swiped. Listen for `cobalt-swipe-action` (`{ key, rowId, row, rowIndex }`), or give an action an `onAction`. With `context-menu`, the cell menu also lists the actions of the row, so a keyboard user can run them.
 - `el.onRefresh = () => reload()` runs when the grid is pulled down at the top and released. The busy mark stays until the returned promise settles. The `pull-to-refresh` attribute turns it on with no function, and `cobalt-refresh` fires either way. Call `event.detail.waitUntil(promise)` to hold the busy mark.
 
 See [Touch and pen in the element](../../docs/API.md#touch-and-pen-in-the-element).

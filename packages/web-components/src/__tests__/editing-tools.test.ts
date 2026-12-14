@@ -362,6 +362,39 @@ describe('context menu', () => {
     expect(el.gridEngine.getState().activeCell).toMatchObject({ rowIndex: 1, colIndex: 0 });
   });
 
+  it('lists the swipe actions of the row, and choosing one runs the action and fires cobalt-swipe-action', async () => {
+    await extrasPart.load();
+    const el = mount(['context-menu']);
+    const onAction = vi.fn();
+    el.swipeActions = {
+      left: [{ key: 'del', label: 'Delete it', tone: 'danger', onAction }, { key: 'no', label: 'Hidden', visible: () => false }],
+      right: [{ key: 'star', label: 'Star it' }],
+    };
+    const seen: unknown[] = [];
+    el.addEventListener('cobalt-swipe-action', (e) => seen.push((e as CustomEvent).detail));
+    click(el, 1, 0);
+    press(el, 'F10', { shiftKey: true });
+    await vi.waitFor(() => expect(q(el, '.popover')).not.toBeNull());
+    expect(menuLabels(el)).toEqual(expect.arrayContaining(['Delete it', 'Star it']));
+    expect(menuLabels(el)).not.toContain('Hidden');
+    expect(qa(el, '.popover .mgrp').map((g) => g.textContent)).toContain('Row actions');
+    const del = qa(el, '.popover .mi').find((b) => b.textContent!.includes('Delete it'))!;
+    expect(del.classList.contains('danger')).toBe(true);
+    del.click();
+    expect(onAction).toHaveBeenCalledTimes(1);
+    expect(onAction.mock.calls[0]![0]).toMatchObject({ rowIndex: 1, row: { id: 'b' } });
+    expect(seen).toEqual([{ key: 'del', rowId: 'b', row: expect.objectContaining({ id: 'b' }), rowIndex: 1 }]);
+  });
+
+  it('has no swipe entries without swipeActions', async () => {
+    await extrasPart.load();
+    const el = mount(['context-menu']);
+    click(el, 1, 0);
+    press(el, 'ContextMenu');
+    await vi.waitFor(() => expect(q(el, '.popover')).not.toBeNull());
+    expect(qa(el, '.popover .mgrp')).toHaveLength(0);
+  });
+
   it('inserts and deletes rows, and undoes them', async () => {
     await extrasPart.load();
     const el = mount(['context-menu']);

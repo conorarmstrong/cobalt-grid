@@ -632,8 +632,8 @@ export interface CobaltGridProps<T = Record<string, unknown>>
   /**
    * Buttons a row shows when a finger or pen swipes it sideways. `left` shows at the right edge after a swipe to
    * the left, and `right` at the left edge after a swipe to the right. Swiping past 40 percent of the buttons'
-   * width opens them, and a press elsewhere, a scroll or a button closes them. Touch and pen only, so a mouse user
-   * needs another way to the same actions, such as `enableRowActions`. While set, rows take horizontal
+   * width opens them, and a press elsewhere, a scroll or a button closes them. A swipe is touch and pen only, and the cell menu
+   * (Shift+F10, the Menu key or a right click) lists the same buttons for the keyboard. While set, rows take horizontal
    * drags: scroll a wide grid sideways by dragging its header. Group, detail, total and pinned rows do not swipe.
    */
   swipeActions?: SwipeActions<T>;

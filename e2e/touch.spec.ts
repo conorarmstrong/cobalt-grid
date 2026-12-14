@@ -466,3 +466,17 @@ test.describe('the grid is named and passes attributes on', () => {
     expect(await page.locator('.cg-row[data-ri="0"] [data-ci="2"]').getAttribute('role')).toBe('gridcell');
   });
 });
+
+test.describe('swipe actions from the keyboard', () => {
+  test('Shift+F10 lists the swipe actions of the row and choosing one runs it', async ({ page }) => {
+    await openTouch(page, '?swipe=1');
+    await cell(page, 2, 1).click();
+    await page.keyboard.press('Shift+F10');
+    const group = page.getByRole('menuitem', { name: 'Row actions' });
+    await expect(group).toBeVisible();
+    await group.click();
+    await expect(page.getByRole('menuitem', { name: 'Star' })).toBeVisible();
+    await page.getByRole('menuitem', { name: 'Delete', exact: true }).click();
+    await expect.poll(() => page.evaluate(() => (window as unknown as { swipes?: unknown[] }).swipes)).toEqual([['del', 3]]);
+  });
+});
