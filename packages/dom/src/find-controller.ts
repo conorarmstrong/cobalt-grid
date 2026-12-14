@@ -55,6 +55,8 @@ export interface FindBarState {
 
 export interface FindKeyEvent {
   key: string;
+  /** The physical key, such as `'KeyF'`. Read when `key` is not a Latin letter, as on a Cyrillic layout. */
+  code?: string;
   ctrlKey: boolean;
   metaKey: boolean;
   shiftKey: boolean;
@@ -126,6 +128,20 @@ export function createFindController<T>(live: () => FindLive<T>): FindController
     run++;
   };
 
+  /** Where each searched row sits among the scrolling rows, or -1 for a pinned one. Null when nothing is pinned. */
+  let scrolling: Int32Array | null = null;
+  const placeRows = (rows: GridRow<T>[]) => {
+    const { pinnedTopRows, pinnedBottomRows } = live().engine.getState();
+    if (pinnedTopRows.length === 0 && pinnedBottomRows.length === 0) return null;
+    const pinned = new Set<RowId>();
+    for (const r of pinnedTopRows) pinned.add(r.id);
+    for (const r of pinnedBottomRows) pinned.add(r.id);
+    const out = new Int32Array(rows.length);
+    let n = 0;
+    for (let i = 0; i < rows.length; i++) out[i] = pinned.has(rows[i].id) ? -1 : n++;
+    return out;
+  };
+
   const settle = (n: number) => {
     const list = waiting;
     waiting = [];
@@ -149,11 +165,14 @@ export function createFindController<T>(live: () => FindLive<T>): FindController
     }
     if (highlight) highlight = { ...highlight, current: { rowId: row.id, colKey: col.key } };
     changed();
+    // The rows after the pinned ones are what pages and the active cell count
+    const slot = scrolling ? scrolling[m.rowIndex] : m.rowIndex;
+    if (slot < 0) return;
     const pg = engine.getState().pagination;
     const pageSize = Math.max(1, pg.pageSize);
-    const page = pg.enabled ? Math.floor(m.rowIndex / pageSize) : 0;
+    const page = pg.enabled ? Math.floor(slot / pageSize) : 0;
     const show = () => {
-      const pageRow = m.rowIndex - (pg.enabled ? page * pageSize : 0);
+      const pageRow = slot - (pg.enabled ? page * pageSize : 0);
       engine.setActiveCell({ rowIndex: pageRow, colIndex: m.colIndex, rowId: row.id, colKey: col.key });
       live().scrollToCell(pageRow, m.colIndex);
     };
@@ -180,6 +199,8 @@ export function createFindController<T>(live: () => FindLive<T>): FindController
     }
     const st = engine.getState();
     const rows = st.processedRows;
+    scrolling = placeRows(rows);
+    const flat = scrolling;
     const pg = st.pagination;
     const offset = pg.enabled ? pg.pageIndex * Math.max(1, pg.pageSize) : 0;
     const pageLength = st.visibleRows.length;
@@ -191,8 +212,9 @@ export function createFindController<T>(live: () => FindLive<T>): FindController
       columns,
       pattern,
       text: (row: GridRow<T>, ri, col, ci) => {
-        const onPage = ri >= offset && ri < offset + pageLength;
-        const value = onPage ? live().getValue(ri - offset, ci) : getCellValue(row, col);
+        const at = flat ? flat[ri] : ri;
+        const onPage = at >= offset && at < offset + pageLength;
+        const value = onPage ? live().getValue(at - offset, ci) : getCellValue(row, col);
         return findCellText(value, row, col);
       },
     });
@@ -298,7 +320,9 @@ export function createFindController<T>(live: () => FindLive<T>): FindController
         focusTick,
       },
       onKeyDown: (e) => {
-        if (!live().enabled || !(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey || e.key.toLowerCase() !== 'f') return false;
+        const letter = e.key.toLowerCase();
+        const isF = letter === 'f' || (!/^[a-z]$/.test(letter) && e.code === 'KeyF');
+        if (!live().enabled || !(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey || !isF) return false;
         e.preventDefault();
         openBar();
         return true;
@@ -320,7 +344,10 @@ export function createFindController<T>(live: () => FindLive<T>): FindController
     turnedOff() {
       if (open) close();
     },
-    dispose: stop,
+    dispose() {
+      stop();
+      settle(0);
+    },
     find: (text) => build().find(text),
     onKeyDown: (e) => build().onKeyDown(e),
   };

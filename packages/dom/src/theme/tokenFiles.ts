@@ -1,6 +1,7 @@
 import { createTheme, builtInThemes, ICON_SET_NAMES, type CobaltTheme, type CreateThemeOptions, type IconSetName, type IconSets } from './createTheme.js';
 import { parseColour, toHex, type Rgba } from './colour.js';
 import { TOKEN_PART } from './parts.js';
+import { FONT_TOKENS, LENGTH_TOKENS, safeThemeValue } from './safeValue.js';
 import { BUILT_IN_THEME_NAMES, THEME_TOKEN_NAMES, type BuiltInThemeName, type ThemeTokenName, type ThemeTokens } from './tokens.generated.js';
 
 /** What a token file keeps of a theme. Any `CobaltTheme` has it, whatever its icons and style types are. */
@@ -20,8 +21,6 @@ export interface TokenExportOptions {
 
 const EXT = 'cobalt-grid';
 const VERSION = 1;
-const FONT_TOKENS = new Set<ThemeTokenName>(['--cg-font-family', '--cg-font-mono', '--cg-chart-font-family']);
-const LENGTH_TOKENS = new Set<ThemeTokenName>(['--cg-font-size', '--cg-header-height', '--cg-radius', '--cg-radius-sm', '--cg-cell-padding']);
 const PLAIN_COLOUR = new Set<ThemeTokenName>(['--cg-shadow', '--cg-pin-shadow', '--cg-backdrop', 'color-scheme']);
 
 const group = (t: ThemeTokenName) => (TOKEN_PART[t] === 'inputs' ? 'shape' : TOKEN_PART[t]);
@@ -198,6 +197,8 @@ function cssValue(raw: unknown, token: ThemeTokenName): string | null {
 }
 
 const REF = /\{([^{}]+)\}/g;
+/** The longest text a token may be once its references are put in */
+const MAX_VALUE = 2000;
 
 /**
  * Turns a token file into a theme. It reads DTCG files, including ones that Figma variables export, and Tokens Studio files.
@@ -231,18 +232,29 @@ export function themeFromTokens<I = never, S = Record<string, string>>(file: str
     for (const [k, v] of groups) if (k !== pick[0]) collect(v, [k], others);
     for (const l of others) if (!lookup.has(l.path.join('.'))) lookup.set(l.path.join('.'), l.value);
   }
-  const resolve = (value: unknown, depth = 0): unknown => {
+  // Each reference is worked out once, and none may grow past MAX_VALUE, so a file of references that refer to many
+  // others cannot grow without end. A reference back to itself has no value.
+  const done = new Map<string, unknown>();
+  const reference = (path: string): unknown => {
+    if (!lookup.has(path)) return null;
+    if (done.has(path)) return done.get(path);
+    done.set(path, null);
+    const value = resolve(lookup.get(path));
+    done.set(path, value);
+    return value;
+  };
+  const resolve = (value: unknown): unknown => {
     if (typeof value !== 'string' || !value.includes('{')) return value;
-    if (depth > 10) return null;
     const whole = /^\{([^{}]+)\}$/.exec(value.trim());
-    if (whole) return lookup.has(whole[1]) ? resolve(lookup.get(whole[1]), depth + 1) : null;
+    if (whole) return reference(whole[1]);
     let broken = false;
     const text = value.replace(REF, (_, p: string) => {
-      const r = lookup.has(p) ? resolve(lookup.get(p), depth + 1) : null;
+      if (broken) return '';
+      const r = reference(p);
       if (typeof r !== 'string' && typeof r !== 'number') broken = true;
       return String(r);
     });
-    return broken ? null : text;
+    return broken || text.length > MAX_VALUE ? null : text;
   };
 
   const map = new Map(Object.entries(options.map ?? {}).map(([k, v]) => [k.toLowerCase(), v]));
@@ -259,7 +271,12 @@ export function themeFromTokens<I = never, S = Record<string, string>>(file: str
       skip(where, 'value cannot be used');
       continue;
     }
-    tokens[token] = text;
+    const safe = safeThemeValue(token, text);
+    if (safe === null) {
+      skip(where, 'value is not allowed');
+      continue;
+    }
+    tokens[token] = safe;
   }
 
   const base = options.base ?? (BUILT_IN_THEME_NAMES.includes(ext.base as BuiltInThemeName) ? (ext.base as BuiltInThemeName) : undefined);

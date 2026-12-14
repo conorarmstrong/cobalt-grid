@@ -34,6 +34,7 @@ export function attachColumnDragActions<T>({ root, engine, dragToPin, dragToHide
   let key: string | null = null;
   let last: { x: number; y: number } | null = null;
   let outside = false;
+  let escaped = false;
   let shown: 'start' | 'end' | null = null;
 
   const viewport = () => root.querySelector<HTMLElement>('.cg-viewport') ?? root;
@@ -54,10 +55,12 @@ export function attachColumnDragActions<T>({ root, engine, dragToPin, dragToHide
     key = null;
     last = null;
     outside = false;
+    escaped = false;
     mark(null);
   };
 
   const onStart = (e: Event) => {
+    escaped = false;
     const cell = e.target instanceof Element ? e.target.closest<HTMLElement>('.cg-header-cell[data-col-key]') : null;
     key = cell && root.contains(cell) ? (cell.dataset.colKey ?? null) : null;
     const col = key ? engine.getState().columns.find((c) => c.key === key) : undefined;
@@ -116,16 +119,21 @@ export function attachColumnDragActions<T>({ root, engine, dragToPin, dragToHide
     const win = doc.defaultView;
     if (d.relatedTarget === null && win && (d.clientX <= 0 || d.clientY <= 0 || d.clientX >= win.innerWidth - 1 || d.clientY >= win.innerHeight - 1)) outside = true;
   };
+  // Escape ends a drag with no drop effect, as a drop on nothing does, and it is not a wish to hide the column
+  const onKey = (e: Event) => {
+    if ((e as KeyboardEvent).key === 'Escape') escaped = true;
+  };
   const onEnd = (e: Event) => {
     const d = e as DragEvent;
     const wasKey = key;
+    const cancelled = escaped;
     const nowhere = d.dataTransfer?.dropEffect === 'none';
     const r = root.getBoundingClientRect();
     // Firefox puts 0 in clientX on dragend and a position that is not the pointer's in clientY, so the last dragover stands in
     const at = typeof d.clientX === 'number' && d.clientX !== 0 && d.clientY !== 0 ? { x: d.clientX, y: d.clientY } : last;
     const away = outside || !at || at.x < r.left || at.x > r.right || at.y < r.top || at.y > r.bottom;
     reset();
-    if (!wasKey || !nowhere || !away) return;
+    if (!wasKey || !nowhere || !away || cancelled) return;
     hooks?.current.onColumnDragOutside?.({ colKey: wasKey, clientX: at?.x ?? 0, clientY: at?.y ?? 0 });
     if (!dragToHide) return;
     const s = engine.getState();
@@ -139,12 +147,14 @@ export function attachColumnDragActions<T>({ root, engine, dragToPin, dragToHide
   on.addEventListener('dragover', onOver, true);
   on.addEventListener('dragleave', onLeave, true);
   on.addEventListener('dragend', onEnd, true);
+  on.addEventListener('keydown', onKey, true);
   root.addEventListener('drop', onDrop, true);
   return () => {
     on.removeEventListener('dragstart', onStart, true);
     on.removeEventListener('dragover', onOver, true);
     on.removeEventListener('dragleave', onLeave, true);
     on.removeEventListener('dragend', onEnd, true);
+    on.removeEventListener('keydown', onKey, true);
     root.removeEventListener('drop', onDrop, true);
     reset();
   };

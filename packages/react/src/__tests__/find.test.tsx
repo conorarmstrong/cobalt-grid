@@ -141,4 +141,17 @@ describe('find', () => {
     await wait();
     expect(m.api.engine.getState().pagination.pageIndex).toBe(3);
   });
+
+  it('finds and activates the right row when rows are pinned', async () => {
+    const m = mount();
+    act(() => void m.api.engine.pinRows([1, 2], 'top'));
+    const n = await act(async () => m.api.find('Needle 4'));
+    expect(n).toBe(1);
+    await wait();
+    const cell = m.api.engine.getState().activeCell;
+    expect(cell?.rowId).toBe(5);
+    // Row 5 is third in the data and has two pinned above it, so it is the third scrolling row
+    expect(cell?.rowIndex).toBe(2);
+    expect(m.api.engine.getState().visibleRows[cell?.rowIndex ?? -1]?.id).toBe(5);
+  });
 });

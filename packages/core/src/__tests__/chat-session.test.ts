@@ -69,4 +69,47 @@ describe('the conversation of an engine', () => {
     await askChat(store, 'many', { chat: () => ({ onAsk }), tools: createGridTools(e), errorText: String });
     expect(store.entries.filter((x) => x.kind === 'tool')).toHaveLength(8);
   });
+
+  it('ignores a question asked while one is running', async () => {
+    const e = engine();
+    const store = chatStoreOf(e);
+    let release!: () => void;
+    const onAsk = vi.fn(() => new Promise<{ content: string }>((r) => (release = () => r({ content: 'done' }))));
+    const deps = { chat: () => ({ onAsk }), tools: createGridTools(e), errorText: (m: string) => m };
+    const first = askChat(store, 'one', deps);
+    await askChat(store, 'two', deps);
+    release();
+    await first;
+    expect(onAsk).toHaveBeenCalledTimes(1);
+    expect(store.entries.filter((x) => x.kind === 'user').map((x) => x.text)).toEqual(['one']);
+  });
+
+  it('gives calls with no id a different one in every question', async () => {
+    const e = engine();
+    const store = chatStoreOf(e);
+    const call = { name: 'sort', arguments: { sort: [{ colKey: 'q', direction: 'asc' }] } };
+    const onAsk = vi.fn().mockResolvedValueOnce({ toolCalls: [call] }).mockResolvedValueOnce({ content: 'a' }).mockResolvedValueOnce({ toolCalls: [call] }).mockResolvedValueOnce({ content: 'b' });
+    const deps = { chat: () => ({ onAsk }), tools: createGridTools(e), errorText: (m: string) => m };
+    await askChat(store, 'one', deps);
+    await askChat(store, 'two', deps);
+    const ids = store.convo.filter((m) => m.role === 'tool').map((m) => m.toolCallId);
+    expect(ids).toHaveLength(2);
+    expect(new Set(ids).size).toBe(2);
+  });
+
+  it('undoes a step once when it is asked twice', async () => {
+    const e = engine();
+    const store = chatStoreOf(e);
+    const onAsk = vi.fn().mockResolvedValueOnce({ toolCalls: [{ name: 'sort', arguments: { sort: [{ colKey: 'q', direction: 'asc' }] } }] }).mockResolvedValueOnce({ content: 'ok' });
+    await askChat(store, 'sort', { chat: () => ({ onAsk }), tools: createGridTools(e), errorText: (m) => m });
+    const stale = store.entries[1];
+    const undo = vi.fn(stale.undo);
+    stale.undo = undo;
+    const record = vi.fn();
+    undoChat(store, stale, { record });
+    // The panel still holds the entry as it was before the first undo
+    undoChat(store, stale, { record });
+    expect(undo).toHaveBeenCalledTimes(1);
+    expect(record).toHaveBeenCalledTimes(1);
+  });
 });

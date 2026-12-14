@@ -107,7 +107,12 @@ async function readFile<T>(file: Blob, options: GridImportOptions<T>, fileName: 
   const bytes = await readBytes(file);
   const format = options.format ?? formatOf(fileName, bytes);
   const headerRow = options.headerRow !== false;
-  const text = (): string => new TextDecoder().decode(bytes);
+  const text = (): string => {
+    // UTF-16 text carries a byte order mark, and the decoder takes it off
+    if (bytes[0] === 0xff && bytes[1] === 0xfe) return new TextDecoder('utf-16le').decode(bytes);
+    if (bytes[0] === 0xfe && bytes[1] === 0xff) return new TextDecoder('utf-16be').decode(bytes);
+    return new TextDecoder().decode(bytes);
+  };
   if (format === 'csv' || format === 'tsv') {
     const out = importFromCSV(text(), { delimiter: options.delimiter ?? (format === 'tsv' ? '\t' : 'auto'), hasHeaders: headerRow });
     return { headers: out.headers, records: out.records as Record<string, unknown>[], warnings: out.warnings };
@@ -199,11 +204,11 @@ export async function importFileInto<T>(host: { current: ImportHost<T> }, file: 
       }
     }
     let data = {} as T;
-    for (const col of columns) if (col.key in values) data = setFieldValue(data, col.field ?? col.key, values[col.key]);
+    for (const col of columns) if (Object.hasOwn(values, col.key)) data = setFieldValue(data, col.field ?? col.key, values[col.key]);
     const problems: string[] = [];
     const row = fake(data);
     for (const col of columns) {
-      if (!(col.key in values)) continue;
+      if (!Object.hasOwn(values, col.key)) continue;
       const v = values[col.key];
       if (isUnreadableEntry(v, col)) problems.push(`${col.title}: could not read "${String(v)}" as ${col.dataType}`);
       const res = validateCellValue(v, row, col);
@@ -232,6 +237,13 @@ export async function importFileInto<T>(host: { current: ImportHost<T> }, file: 
   if ((refused && invalid === 'cancel') || options.onBeforeImport?.({ fileName, rows, skipped, warnings }) === false) {
     result.cancelled = true;
     result.rows = [];
+    props.onImport?.(result);
+    return result;
+  }
+  if (options.mode === 'replace' && rows.length === 0) {
+    // Replacing with nothing would empty the grid, and a file with no usable record is more likely a mistake
+    warnings.push({ message: 'The file has no record to import, so the rows were kept' });
+    result.cancelled = true;
     props.onImport?.(result);
     return result;
   }

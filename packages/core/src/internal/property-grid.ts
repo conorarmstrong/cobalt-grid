@@ -1,3 +1,4 @@
+import { toISODate } from '../dates.js';
 // The model of a property grid, for every adapter: the properties of one object as rows of names and values, grouped under headings, and how
 // the text of an editor is read back into a value. The React grid and the element each draw their own.
 
@@ -64,7 +65,7 @@ export function propertyType(spec: PropertySpec, value: unknown): PropertyType {
 export const propertyOption = (o: PropertyOption): { value: unknown; label: string } => (typeof o === 'object' ? o : { value: o, label: String(o) });
 
 export function propertyDateText(value: unknown): string {
-  if (value instanceof Date) return Number.isNaN(value.getTime()) ? '' : value.toISOString().slice(0, 10);
+  if (value instanceof Date) return toISODate(value) ?? '';
   return value === null || value === undefined ? '' : String(value).slice(0, 10);
 }
 

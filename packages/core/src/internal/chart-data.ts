@@ -1,5 +1,6 @@
 import type { ColumnDef, GridRow } from '../types.js';
 import { formatCellValue } from '../data-pipeline.js';
+import { toISODate, toWallClockMs } from '../dates.js';
 import { isNumericColumn } from './numeric-column.js';
 
 // What the charts of the React grid and the element plot, worked out from the rows. Plain functions and types, so both share them.
@@ -159,7 +160,7 @@ export function chartFormat<T>(cols: ColumnDef<T>[], rows: GridRow<T>[]): ChartF
   };
 }
 
-/** The most rows a model reads, so a huge grid cannot stall the page */
+/** The most points a chart draws, and the most rows a chart of one point for each row reads, so a huge grid cannot stall the page */
 const MAX_ROWS = 5000;
 const MAX_SERIES = 8;
 
@@ -169,17 +170,17 @@ export interface ChartData {
   format?: ChartFormat;
   /** The column the points are by, or undefined when there is none. Used to filter the grid. */
   categoryKey?: string;
+  /** True when the chart drew fewer points than the rows held, because of the cap on points */
+  truncated?: boolean;
 }
 
 const isTextual = <T,>(c: ColumnDef<T>) => !c.dataType || c.dataType === 'text' || c.dataType === 'badge' || c.dataType === 'select';
 const isDated = <T,>(c: ColumnDef<T>) => c.dataType === 'date' || c.dataType === 'datetime';
 
-/** A time in milliseconds from a date cell, or NaN */
+/** The time in milliseconds a date cell shows on the calendar and clock, or NaN */
 function timeOf(v: unknown): number {
-  if (v instanceof Date) return v.getTime();
   if (typeof v === 'number') return v;
-  if (typeof v === 'string' && v !== '') return Date.parse(v);
-  return NaN;
+  return toWallClockMs(v) ?? NaN;
 }
 
 function combine(values: number[], how: Exclude<NonNullable<ChartModel['aggregation']>, 'none'>): number {
@@ -187,7 +188,9 @@ function combine(values: number[], how: Exclude<NonNullable<ChartModel['aggregat
   if (values.length === 0) return 0;
   if (how === 'sum') return values.reduce((a, b) => a + b, 0);
   if (how === 'avg') return values.reduce((a, b) => a + b, 0) / values.length;
-  return how === 'min' ? Math.min(...values) : Math.max(...values);
+  let out = values[0];
+  for (const v of values) if (how === 'min' ? v < out : v > out) out = v;
+  return out;
 }
 
 /** True for a column the pivot made from its values, not a total */
@@ -223,14 +226,16 @@ export function buildChartData<T>(
   type Group = { label: string; key: unknown; x?: number; cells: number[][]; rows: GridRow<T>[] };
   const groups: Group[] = [];
   const index = new Map<string, Group>();
-  const limit = Math.min(rows.length, MAX_ROWS);
+  // One point for each row stops at the cap. An aggregate reads every row, since the cap would change its answer.
+  const limit = how === 'none' ? Math.min(rows.length, MAX_ROWS) : rows.length;
+  let truncated = how === 'none' && rows.length > MAX_ROWS;
   for (let r = 0; r < limit; r++) {
     const row = rows[r];
     if (!row || row.kind === 'detail' || (pivot && row.kind === 'group')) continue;
     const raw = row.kind === 'group' && !pivot ? row.groupValue : catIdx === -1 ? undefined : getValue(r, catIdx);
     const x = timed ? timeOf(raw) : undefined;
     if (timed && !Number.isFinite(x)) continue;
-    const label = raw === null || raw === undefined || raw === '' ? t('rowLabel', { n: r + 1 }) : raw instanceof Date ? raw.toISOString().slice(0, 10) : String(raw);
+    const label = raw === null || raw === undefined || raw === '' ? t('rowLabel', { n: r + 1 }) : raw instanceof Date ? (toISODate(raw) ?? String(raw)) : String(raw);
     const id = how === 'none' ? String(r) : timed ? String(x) : label;
     let g = index.get(id);
     if (!g) {
@@ -240,12 +245,18 @@ export function buildChartData<T>(
     }
     g.rows.push(row);
     valIdx.forEach((vi, k) => {
-      const n = Number(getValue(r, vi));
+      const v = getValue(r, vi);
+      // A blank is not a zero: Number(null) and Number('') are 0
+      const n = v === null || v === undefined || v === '' ? NaN : Number(v);
       if (!Number.isNaN(n)) g!.cells[k].push(n);
       else if (how === 'none') g!.cells[k].push(0);
     });
   }
   if (timed) groups.sort((a, b) => (a.x as number) - (b.x as number));
+  if (groups.length > MAX_ROWS) {
+    groups.length = MAX_ROWS;
+    truncated = true;
+  }
 
   const value = (g: Group, k: number) => (how === 'none' ? (g.cells[k][0] ?? 0) : combine(g.cells[k], how));
   const data: ChartDatum[] = groups.map((g) => ({ label: g.label, value: value(g, 0), x: g.x, key: g.key }));
@@ -253,5 +264,5 @@ export function buildChartData<T>(
   const first = groups.map((g) => g.rows[0]);
   // A count is a number of rows, not an amount of the column's currency
   const format = how === 'count' ? undefined : chartFormat(valIdx.map((i) => columns[i]), first);
-  return { data, series, format, categoryKey: pivot ? undefined : cat?.key };
+  return { data, series, format, categoryKey: pivot ? undefined : cat?.key, ...(truncated ? { truncated } : {}) };
 }

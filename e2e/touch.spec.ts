@@ -181,6 +181,20 @@ test.describe('touch on headers', () => {
     await expect.poll(() => scrollLeft(page)).toBeGreaterThan(100);
   });
 
+  test('a tap on a header sorts by it, and the tap after it still lands', async ({ page, browserName }) => {
+    test.skip(browserName === 'firefox', 'No real taps in Firefox');
+    await makeFinger(page, browserName);
+    const head = header(page, 'region');
+    const c = await centre(head);
+    await page.touchscreen.tap(c.x, c.y);
+    await expect(head).toHaveAttribute('aria-sort', 'ascending');
+    // Straight after, inside the old half second hold
+    const target = cell(page, 2, 2);
+    const t = await centre(target);
+    await page.touchscreen.tap(t.x, t.y);
+    await expect(target).toHaveClass(/cg-cell-active/);
+  });
+
   test('a double tap on the edge of a header fits the column to its content', async ({ page, browserName }) => {
     const f = await makeFinger(page, browserName);
     const before = await widthOf(page, 'note');

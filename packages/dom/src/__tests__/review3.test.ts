@@ -1,0 +1,110 @@
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { GridEngine } from '@cobalt-grid/core';
+import { attachColumnDragActions } from '../gestures/column-drag-actions.js';
+import { buildMarks, createStore } from '../selection-tools.js';
+import { createFindController } from '../find-controller.js';
+
+type Rec = Record<string, unknown>;
+
+const stops: Array<() => void> = [];
+afterEach(() => {
+  for (const s of stops.splice(0)) s();
+  document.body.innerHTML = '';
+});
+
+function drag(escape: boolean) {
+  const engine = new GridEngine<Rec>({
+    columns: [
+      { key: 'a', title: 'A' },
+      { key: 'b', title: 'B' },
+    ],
+    rows: [{ id: 1, a: 1, b: 2 }],
+  });
+  const root = document.createElement('div');
+  root.innerHTML = '<div class="cg-viewport"><div class="cg-header-cell" data-col-key="b"></div></div>';
+  document.body.appendChild(root);
+  root.getBoundingClientRect = () => new DOMRect(0, 0, 400, 300);
+  stops.push(attachColumnDragActions({ root, engine, dragToPin: false, dragToHide: true, rtl: false }));
+  const head = root.querySelector('.cg-header-cell')!;
+  const fire = (target: EventTarget, type: string, init: Record<string, unknown> = {}) => {
+    const e = new Event(type, { bubbles: true, cancelable: true });
+    Object.assign(e, { dataTransfer: { dropEffect: 'none' }, clientX: 900, clientY: 900, ...init });
+    target.dispatchEvent(e);
+  };
+  fire(head, 'dragstart');
+  if (escape) document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+  fire(head, 'dragend');
+  return engine.getState().hiddenColumns.has('b');
+}
+
+describe('dragging a header out of the grid', () => {
+  it('hides the column when it is dropped outside', () => {
+    expect(drag(false)).toBe(true);
+  });
+
+  it('keeps the column when the drag was cancelled with Escape', () => {
+    expect(drag(true)).toBe(false);
+  });
+});
+
+describe('selection tools', () => {
+  it('cancels a preview that a new one replaces', () => {
+    const store = createStore(
+      () => undefined,
+      () => undefined,
+      () => () => 'cancelled'
+    );
+    const cancelFirst = vi.fn();
+    store.ask([], () => undefined, cancelFirst);
+    const cancelSecond = vi.fn();
+    store.ask([], () => undefined, cancelSecond);
+    expect(cancelFirst).toHaveBeenCalledTimes(1);
+    expect(cancelSecond).not.toHaveBeenCalled();
+  });
+
+  it('keeps a highlight colour that is a variable or a mix, and drops one that loads a file', () => {
+    const state = { visibleRows: [{ id: 1 }], visibleColumns: [{ key: 'a' }] } as never;
+    const colourOf = (color: string) =>
+      buildMarks(state, [{ id: 'h', range: { start: { rowIndex: 0, colIndex: 0 }, end: { rowIndex: 0, colIndex: 0 } }, color }], null, undefined)[0].color;
+    expect(colourOf('var(--brand)')).toBe('var(--brand)');
+    expect(colourOf('color-mix(in srgb, red 40%, white)')).toBe('color-mix(in srgb, red 40%, white)');
+    expect(colourOf('#3366ff')).toBe('#3366ff');
+    expect(colourOf('url(https://example.test/x)')).toBe('');
+    expect(colourOf('color-mix(in srgb, url(https://example.test/x), white)')).toBe('');
+    expect(colourOf('var(--a); } body { x: y')).toBe('');
+  });
+});
+
+describe('find controller', () => {
+  const make = () => {
+    const engine = new GridEngine<Rec>({
+      columns: [{ key: 'a', title: 'A' }],
+      rows: Array.from({ length: 50 }, (_, i) => ({ id: i, a: `row ${i}` })),
+    });
+    const live = {
+      enabled: true,
+      engine,
+      stateRef: { get current() { return engine.getState(); } },
+      getValue: () => '',
+      scrollToCell: () => undefined,
+      focus: () => undefined,
+    };
+    return createFindController<Rec>(() => live);
+  };
+
+  it('settles a search that is waiting when the controller is disposed', async () => {
+    const c = make();
+    const pending = c.find('row');
+    c.dispose();
+    await expect(Promise.race([pending, new Promise((r) => setTimeout(() => r('hung'), 200))])).resolves.toBe(0);
+  });
+
+  it('opens on the key F of a layout that has no Latin f', () => {
+    const c = make();
+    const event = (init: Record<string, unknown>) => ({ key: 'f', code: 'KeyF', ctrlKey: true, metaKey: false, shiftKey: false, altKey: false, preventDefault: vi.fn(), ...init });
+    expect(c.onKeyDown(event({ key: 'а' }))).toBe(true);
+    expect(c.onKeyDown(event({}))).toBe(true);
+    expect(c.onKeyDown(event({ key: 'u', code: 'KeyF' }))).toBe(false);
+    expect(c.onKeyDown(event({ key: 'g', code: 'KeyG' }))).toBe(false);
+  });
+});
