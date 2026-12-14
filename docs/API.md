@@ -4938,7 +4938,7 @@ Events: `cobalt-cell-notes-change` (`{ notes, change }`, where `change.text` is 
 | `copyOutline` | `boolean` | A moving outline round the cells of the last copy or cut. See [Copy outline](#copy-outline). |
 | `pasteMode` | `'overwrite' \| 'update' \| 'insert'` | How a paste places its rows. |
 | `pasteKey` | `string` | The column `pasteMode: 'update'` matches rows on. Default: the column the paste starts in. |
-| `pasteSkipBlanks` | `boolean` | A blank pasted cell leaves the cell under it as it is. |
+| `pasteSkipBlanks` | `boolean` | A blank pasted cell leaves the cell under it as it is. It takes effect with `pasteMode`, `previewChanges` or `clipboardJson` set, which load the code. |
 | `bulkActions` | `boolean \| (ElementBulkActionName \| ElementBulkAction)[]` | A bar for the selected rows with `row-selection`. `true` gives Export and Delete. A button of your own is `{ key, label, onSelect({ rows, rowIds, api }), danger? }`, where `api` is the element. |
 | `previewChanges` | `boolean` | Holds a paste or a fill in a list of the cells it would change, until Enter or Apply. |
 | `clipboardJson` | `boolean` | Copy and cut put a JSON array of records on the clipboard, and paste reads one. See the `clipboardJson` option of the grid. |

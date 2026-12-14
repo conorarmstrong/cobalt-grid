@@ -207,7 +207,7 @@ describe('paste modes', () => {
   });
 
   it('skipBlanks leaves a cell under a blank pasted cell', async () => {
-    const el = mountWith({ pasteSkipBlanks: true });
+    const el = mountWith({ pasteMode: 'overwrite', pasteSkipBlanks: true });
     await ready(el);
     select(el, range(0, 0));
     paste(el, 'Zed\t\t7');
