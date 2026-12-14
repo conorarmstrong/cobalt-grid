@@ -1,5 +1,5 @@
 /* eslint-disable @typescript-eslint/no-explicit-any -- the element is driven through properties its type does not carry in these tests */
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { CobaltGridElement, defineCobaltGridElement } from '../index';
 
 defineCobaltGridElement();
@@ -30,8 +30,7 @@ async function mount(extra: Rec = {}, attrs: Record<string, string> = {}): Promi
   const changes: Rec[] = [];
   el.addEventListener('cobalt-property-change', (e) => changes.push((e as CustomEvent).detail));
   el.propertyGrid = { object: OBJECT, schema: SCHEMA, ...extra };
-  await new Promise((r) => setTimeout(r, 30));
-  await Promise.resolve();
+  await vi.waitFor(() => expect(q(el, '.cg-props')).not.toBeNull());
   return { el, changes };
 }
 const names = (el: El) => all(el, '.cg-props-row').map((r) => (r.querySelector('.cg-props-category') ?? r.querySelector('.cg-props-name'))?.textContent?.replace(/^[▾▸]/, ''));
