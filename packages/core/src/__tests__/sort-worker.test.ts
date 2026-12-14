@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { GridEngine } from '../grid-engine.js';
 import { createEnterprisePipelineHook } from '../enterprise-engine.js';
 import { createSortWorkerHandler, type SortWorkerReply, type SortWorkerRequest } from '../internal/worker-sort-job.js';
@@ -6,10 +6,10 @@ import type { ColumnDef } from '../types.js';
 
 type Rec = { id: number; n: number; name: string };
 
-/** A worker that runs the real handler in this thread, after a tick, with messages copied as a worker would. */
 /** Messages sent to the worker and replies not yet delivered, so a test can wait for the worker to be idle */
 let pending = 0;
 
+/** A worker that runs the real handler in this thread, after a tick, with messages copied as a worker would. */
 function fakeWorker() {
   const listeners: Array<(e: { data: SortWorkerReply }) => void> = [];
   const log: SortWorkerRequest[] = [];
@@ -17,8 +17,11 @@ function fakeWorker() {
     void transfer;
     pending++;
     setTimeout(() => {
-      listeners.forEach((l) => l({ data: reply }));
-      pending--;
+      try {
+        listeners.forEach((l) => l({ data: reply }));
+      } finally {
+        pending--;
+      }
     }, 0);
   });
   const worker = {
@@ -27,8 +30,11 @@ function fakeWorker() {
       log.push(copy);
       pending++;
       setTimeout(() => {
-        handle(copy);
-        pending--;
+        try {
+          handle(copy);
+        } finally {
+          pending--;
+        }
       }, 0);
     },
     addEventListener(type: string, fn: (e: { data: SortWorkerReply }) => void) {
@@ -44,7 +50,8 @@ const columns: ColumnDef<Rec>[] = [
   { key: 'n', title: 'N', dataType: 'number' },
   { key: 'name', title: 'Name' },
 ];
-// Waits until every message and reply has been delivered, not for a fixed time, so a loaded machine cannot fail it
+// Waits until every message and reply has been delivered, not for a fixed time, so a loaded machine cannot fail it.
+// The engine posts to the worker in the same call that sorts (internal/worker-sort.ts), so nothing is posted later than this.
 const settle = async () => {
   await new Promise<void>((r) => setTimeout(r, 0));
   await vi.waitFor(() => expect(pending).toBe(0), { timeout: 8000 });
@@ -63,6 +70,10 @@ const direct = (model: Parameters<GridEngine<Rec>['setSortModel']>[0]) => {
 };
 
 describe('sortWorker', () => {
+  beforeEach(() => {
+    pending = 0;
+  });
+
   it('sorts in the worker and gives the order the page would', async () => {
     const { e, w } = make();
     const before = ids(e);
