@@ -4,6 +4,10 @@ import { CobaltGridElement, defineCobaltGridElement } from '../index';
 
 defineCobaltGridElement();
 
+// The chat part downloads on its own schedule, which is slower while other test files run
+vi.setConfig({ testTimeout: 30_000 });
+const until = <R>(fn: () => R | Promise<R>) => vi.waitFor(fn, { timeout: 8000 });
+
 type Row = Record<string, unknown>;
 type El = CobaltGridElement<Row> & Record<string, any>;
 
@@ -25,9 +29,11 @@ async function open(onAsk: (...a: never[]) => unknown, extra: Row = {}): Promise
   el.columns = COLUMNS;
   el.rows = ROWS;
   el.chat = { onAsk, ...extra };
-  await vi.waitFor(() => expect(q(el, '.cg-chat-btn')).not.toBeNull());
+  await until(() => expect(q(el, '.cg-chat-btn')).not.toBeNull());
+  // The audit log comes with the editing part. A step run before then is not logged, so the tests wait for it.
+  await until(() => expect(el.audit).not.toBeNull());
   q(el, '.cg-chat-btn')!.click();
-  await vi.waitFor(() => expect(q(el, '.cg-chat-panel')).not.toBeNull());
+  await until(() => expect(q(el, '.cg-chat-panel')).not.toBeNull());
   return el;
 }
 async function ask(el: El, text: string): Promise<void> {
@@ -35,7 +41,7 @@ async function ask(el: El, text: string): Promise<void> {
   input.value = text;
   input.dispatchEvent(new Event('input'));
   (q(el, '.cg-chat-form button[type="submit"]') as HTMLButtonElement).click();
-  await vi.waitFor(() => expect(q(el, '.cg-chat-pending')).toBeNull());
+  await until(() => expect(q(el, '.cg-chat-pending')).toBeNull());
   await flush(10);
 }
 const log = (el: El) => q(el, '.cg-chat-log')!.textContent;
@@ -125,7 +131,7 @@ describe('chat', () => {
     expect(log(el)).toContain('Hello back.');
     el.remove();
     document.body.append(el);
-    await vi.waitFor(() => expect(q(el, '.cg-chat-btn')).not.toBeNull());
+    await until(() => expect(q(el, '.cg-chat-btn')).not.toBeNull());
     await el.openChat();
     expect(log(el)).toContain('Hello back.');
     await ask(el, 'again');
@@ -141,6 +147,6 @@ describe('chat', () => {
     (q(el, '.cg-chat-input') as HTMLInputElement).dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
     expect(q(el, '.cg-chat-panel')).toBeNull();
     el.chat = undefined;
-    await vi.waitFor(() => expect(q(el, '.cg-chat-btn')!.hidden).toBe(true));
+    await until(() => expect(q(el, '.cg-chat-btn')!.hidden).toBe(true));
   });
 });

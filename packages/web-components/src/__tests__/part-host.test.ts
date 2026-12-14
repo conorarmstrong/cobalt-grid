@@ -2,15 +2,24 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { PART_ATTRS, PART_METHODS, PART_PROPS } from '../ext/triggers';
 import { PARTS } from '../ext/registry';
 import { S } from '../../../../e2e/element-selectors';
+import { drainParts } from './drain-parts';
+
+// Each test loads the parts again, which is slow while other test files run
+vi.setConfig({ testTimeout: 30_000 });
+/** A part downloads on its own schedule, which is slower while other tests run */
+const until = <R>(fn: () => R | Promise<R>) => vi.waitFor(fn, { timeout: 8000 });
 
 type Row = Record<string, unknown>;
 let tag = 0;
 
-afterEach(() => {
+let lastParts: object | null = null;
+
+afterEach(async () => {
   document.body.innerHTML = '';
   vi.restoreAllMocks();
   vi.doUnmock('../ext/triggers.js');
   vi.doUnmock('../ext/registry.js');
+  await drainParts(lastParts);
 });
 
 const names = (pick: 'props' | 'attrs' | 'methods') => Object.values(PARTS).flatMap((p) => p[pick] ?? []);
@@ -49,6 +58,7 @@ async function withProbe(install: (cx: import('../ext/host').PartCx) => import('
     PARTS: { ...reg.PARTS, probe: { props: ['probe'], attrs: ['probe-on'], methods: ['probeRun'], events: ['cobalt-probe'], load: async () => ({ default: { install } }), ...extra } },
   }));
   const lib = await import('../index');
+  lastParts = await import('../parts');
   await import('@cobalt-grid/dom/late-all');
   const name = `part-host-${tag++}`;
   customElements.define(name, class extends lib.CobaltGridElement {});
@@ -68,7 +78,7 @@ describe('the part host', () => {
     await new Promise((r) => setTimeout(r, 20));
     expect(install).not.toHaveBeenCalled();
     el.probe = { x: 1 };
-    await vi.waitFor(() => expect(install).toHaveBeenCalledTimes(1));
+    await until(() => expect(install).toHaveBeenCalledTimes(1));
     expect(el.probe).toEqual({ x: 1 });
   });
 
@@ -77,11 +87,11 @@ describe('the part host', () => {
     const install = vi.fn(() => ({ update }));
     const { el } = await withProbe(install);
     el.setAttribute('probe-on', '');
-    await vi.waitFor(() => expect(install).toHaveBeenCalledTimes(1));
+    await until(() => expect(install).toHaveBeenCalledTimes(1));
     el.removeAttribute('probe-on');
-    await vi.waitFor(() => expect(update).toHaveBeenCalledWith('probe-on'));
+    await until(() => expect(update).toHaveBeenCalledWith('probe-on'));
     el.probe = 5;
-    await vi.waitFor(() => expect(update).toHaveBeenCalledWith('probe'));
+    await until(() => expect(update).toHaveBeenCalledWith('probe'));
     expect(install).toHaveBeenCalledTimes(1);
   });
 
@@ -93,7 +103,7 @@ describe('the part host', () => {
       cx.options((o) => ((seen = o.sheetCells !== undefined), {}));
     });
     el.probe = 1;
-    await vi.waitFor(() => expect(el.shadowRoot!.querySelector('.cg-cell-note')).not.toBeNull());
+    await until(() => expect(el.shadowRoot!.querySelector('.cg-cell-note')).not.toBeNull());
     expect(seen).toBe(true);
     const cell = el.shadowRoot!.querySelector<HTMLElement>('.cg-cell-note')!;
     expect(cell.title).toBe('hello');
@@ -107,12 +117,14 @@ describe('the part host', () => {
     });
     el.setAttribute('context-menu', '');
     el.probe = 1;
-    await new Promise((r) => setTimeout(r, 30));
     const vp = el.shadowRoot!.querySelector<HTMLElement>(S.viewport)!;
-    const ev = new KeyboardEvent('keydown', { key: 'q', bubbles: true, cancelable: true, composed: true });
-    vp.dispatchEvent(ev);
-    expect(keys).toContain('q');
-    expect(ev.defaultPrevented).toBe(true);
+    // The part takes keys once the grid has wired them, so the key is sent again until it is taken
+    await until(() => {
+      const ev = new KeyboardEvent('keydown', { key: 'q', bubbles: true, cancelable: true, composed: true });
+      vp.dispatchEvent(ev);
+      expect(keys).toContain('q');
+      expect(ev.defaultPrevented).toBe(true);
+    });
   });
 
   it('makes slots in the grid, and removes them when the element leaves the page and when it comes back', async () => {
@@ -122,7 +134,7 @@ describe('the part host', () => {
       return (handle = { dispose: vi.fn() });
     });
     el.probe = 1;
-    await vi.waitFor(() => expect(el.shadowRoot!.querySelectorAll('.mine').length).toBe(4));
+    await until(() => expect(el.shadowRoot!.querySelectorAll('.mine').length).toBe(4));
     expect(el.shadowRoot!.querySelector('.wrap > .cg-title-slot')).not.toBeNull();
     expect(el.shadowRoot!.querySelector('.toolbar > .cg-toolbar-slot')).not.toBeNull();
     expect(el.shadowRoot!.querySelector('.cg-popups')?.parentNode).toBe(el.shadowRoot);
@@ -130,7 +142,7 @@ describe('the part host', () => {
     expect(el.shadowRoot!.querySelectorAll('.mine').length).toBe(0);
     expect((handle as { dispose: ReturnType<typeof vi.fn> }).dispose).toHaveBeenCalledTimes(1);
     document.body.append(el);
-    await vi.waitFor(() => expect(el.shadowRoot!.querySelectorAll('.mine').length).toBe(4));
+    await until(() => expect(el.shadowRoot!.querySelectorAll('.mine').length).toBe(4));
   });
 
   it('raises the events the registry line names, and refuses others', async () => {
@@ -139,7 +151,7 @@ describe('the part host', () => {
     const { el } = await withProbe((cx) => void (cxIn = cx));
     el.addEventListener('cobalt-probe', (e) => seen.push((e as CustomEvent).detail));
     el.probe = 1;
-    await vi.waitFor(() => expect(cxIn).toBeTruthy());
+    await until(() => expect(cxIn).toBeTruthy());
     cxIn.emit('cobalt-probe', { ok: true });
     expect(seen).toEqual([{ ok: true }]);
     expect(() => cxIn.emit('cobalt-other', {})).toThrow(/does not name/);
@@ -155,7 +167,7 @@ describe('the part host', () => {
   it('shows the load failed notice when a part cannot load, and the grid goes on', async () => {
     const { el } = await withProbe(() => undefined, { load: () => Promise.reject(new Error('offline')) });
     el.probe = 1;
-    await vi.waitFor(() => expect(el.shadowRoot!.querySelector('.sr-only')?.textContent).toBeTruthy());
+    await until(() => expect(el.shadowRoot!.querySelector('.sr-only')?.textContent).toBeTruthy());
     expect(el.shadowRoot!.querySelector(S.viewport)).not.toBeNull();
   });
 

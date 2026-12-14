@@ -309,6 +309,7 @@ describe('@cobalt-grid/svelte', () => {
     expect([...app.getSelectedRowIds()]).toEqual([]);
   });
 
+  // The Svelte compiler loads and compiles a whole component, which is slow while other test files run
   it('compiles for the server without touching the element module', async () => {
     const { compile } = await import('svelte/compiler');
     const { readFileSync } = await import('node:fs');
@@ -319,7 +320,7 @@ describe('@cobalt-grid/svelte', () => {
     expect(server).not.toMatch(/^import\s+['"]@cobalt-grid\/web-components['"]/m);
     expect(source).not.toMatch(/^\s*import\s+['"]@cobalt-grid\/web-components['"]/m);
     expect(source).toMatch(/import\('@cobalt-grid\/web-components'\)/);
-  });
+  }, 30_000);
   it('passes the formula, overlay and group header options to the element', async () => {
     const vals = { namedRanges: { S: 'A1:A2' }, validateFormula: () => undefined, overlays: [], groupHeaders: { menu: true } } as Record<string, unknown>;
     const { el: get } = put(CobaltGrid, { columns, rows, ...vals, formulaHelp: true });

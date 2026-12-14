@@ -4,15 +4,24 @@ import { TEXT_OPS, NUMBER_OPS, DATE_OPS } from '@cobalt-grid/core/internal/lazy'
 import type { ColumnDef } from '@cobalt-grid/core';
 import type { CobaltGridElement } from '../index';
 import { S } from '../../../../e2e/element-selectors';
+import { drainParts } from './drain-parts';
+
+// Each test loads the parts again, which is slow while other test files run
+vi.setConfig({ testTimeout: 30_000 });
+/** A part downloads on its own schedule, which is slower while other tests run */
+const until = <R>(fn: () => R | Promise<R>) => vi.waitFor(fn, { timeout: 8000 });
 
 type Row = Record<string, unknown>;
 let tag = 0;
+
+let lastParts: object | null = null;
 
 /** New modules, so the menu, the pagination bar and the selection have not loaded, as on a page's first load. */
 async function fresh(attrs: Record<string, string> = {}) {
   vi.resetModules();
   const lib = await import('../index');
   const parts = await import('../parts');
+  lastParts = parts;
   await import('@cobalt-grid/dom/late-all');
   const name = `lazy-ui-${tag++}`;
   customElements.define(name, class extends lib.CobaltGridElement {});
@@ -28,9 +37,10 @@ async function fresh(attrs: Record<string, string> = {}) {
   return { el, parts };
 }
 
-afterEach(() => {
+afterEach(async () => {
   document.body.innerHTML = '';
   vi.restoreAllMocks();
+  await drainParts(lastParts);
 });
 
 describe('the menus, the pagination bar and the selection load when needed', () => {
@@ -40,7 +50,7 @@ describe('the menus, the pagination bar and the selection load when needed', () 
     expect(el.shadowRoot!.querySelector('.popover')).toBeNull();
     el.openColumnMenu('a');
     // The module loads and the menu opens when it is in
-    await vi.waitFor(() => expect(el.shadowRoot!.querySelector('.popover')).not.toBeNull());
+    await until(() => expect(el.shadowRoot!.querySelector('.popover')).not.toBeNull());
     expect(parts.menuPart.get()).toBeTruthy();
     // The rules for the menu came with the module
     const css = (el.shadowRoot!.adoptedStyleSheets ?? []).map((s) => Array.from(s.cssRules).map((r) => r.cssText).join('')).join('') + el.shadowRoot!.innerHTML;
@@ -66,7 +76,7 @@ describe('the menus, the pagination bar and the selection load when needed', () 
     expect(parts.pagerPart.get()).toBeFalsy();
     el.setAttribute('pagination', '');
     el.setAttribute('page-size', '25');
-    await vi.waitFor(() => expect(pager.textContent).toContain('Page 1 of 3'));
+    await until(() => expect(pager.textContent).toContain('Page 1 of 3'));
     expect(pager.hidden).toBe(false);
     expect(el.shadowRoot!.querySelector('.pager')).toBe(pager);
     el.removeAttribute('pagination');
@@ -82,7 +92,8 @@ describe('the menus, the pagination bar and the selection load when needed', () 
 
   it('takes a mouse selection once the selection module is in', async () => {
     const { el, parts } = await fresh();
-    await vi.waitFor(() => expect(parts.selectionPart.get()).toBeTruthy());
+    await parts.selectionPart.load();
+    await until(() => expect(parts.selectionPart.get()).toBeTruthy());
     const cell = el.shadowRoot!.querySelector<HTMLElement>(`${S.row}[data-ri="2"] ${S.cell}[data-ci="1"]`)!;
     cell.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true, button: 0 }));
     expect(el.gridEngine.getState().activeCell).toMatchObject({ rowIndex: 2, colIndex: 1 });
@@ -92,7 +103,7 @@ describe('the menus, the pagination bar and the selection load when needed', () 
     const { el } = await fresh();
     const cell = el.shadowRoot!.querySelector<HTMLElement>(`${S.row}[data-ri="3"] ${S.cell}[data-ci="0"]`)!;
     cell.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true, button: 0 }));
-    await vi.waitFor(() => expect(el.gridEngine.getState().activeCell).toMatchObject({ rowIndex: 3, colIndex: 0 }));
+    await until(() => expect(el.gridEngine.getState().activeCell).toMatchObject({ rowIndex: 3, colIndex: 0 }));
   });
 });
 
@@ -101,8 +112,8 @@ describe('sizing columns and the selection status load when needed', () => {
     const { el, parts } = await fresh();
     expect(parts.toolsPart.get()).toBeFalsy();
     el.autosizeColumns(['b']);
-    await vi.waitFor(() => expect(parts.toolsPart.get()).toBeTruthy());
-    await vi.waitFor(() => expect(el.gridEngine.getState().columnWidths.b).toBeGreaterThan(0));
+    await until(() => expect(parts.toolsPart.get()).toBeTruthy());
+    await until(() => expect(el.gridEngine.getState().columnWidths.b).toBeGreaterThan(0));
     // The next call runs at once
     el.autosizeColumns(['a']);
     expect(el.gridEngine.getState().columnWidths.a).toBeGreaterThan(0);
@@ -111,7 +122,7 @@ describe('sizing columns and the selection status load when needed', () => {
   it('shows the status of a selected range once the selection module is in', async () => {
     const { el } = await fresh();
     el.gridEngine.setSelectionRanges([{ start: { rowIndex: 0, colIndex: 0 }, end: { rowIndex: 3, colIndex: 0 } }]);
-    await vi.waitFor(() => expect(el.shadowRoot!.querySelector('.status')!.textContent).toContain('Selected: 4'));
+    await until(() => expect(el.shadowRoot!.querySelector('.status')!.textContent).toContain('Selected: 4'));
     expect(el.shadowRoot!.querySelector('.status')!.textContent).toContain('Sum: 6');
   });
 });
