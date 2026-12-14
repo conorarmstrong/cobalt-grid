@@ -101,6 +101,10 @@ Every `cobalt-*` event the element fires is passed on to a callback prop: `cobal
 
 `onRowsChange` is called with the grid's rows after a cell edit, a paste, a clear, a fill, an undo or a row change. They are `GridRow` objects with an `id` and a `data` field, and the grid accepts them back unchanged. The rows it just gave you are not set again.
 
+## Controlled notes, merges and charts
+
+Pass `cellNotes`, `cellMerges` or `chartModels` alone and the grid applies a change a user makes. Pass it with `onCobaltCellNotesChange`, `onCobaltMergeChange` or `onCobaltChartChange` and it is controlled: the callback gets the proposed change and the grid waits. Pass the new value to accept, and leave it alone to refuse.
+
 ## Server-side rendering
 
 The element needs a DOM, so on the server the component draws nothing. Render it on the client, or behind `clientOnly` in SolidStart. The element module is loaded with a dynamic `import()` after mount.

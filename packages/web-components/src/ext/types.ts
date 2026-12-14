@@ -215,9 +215,9 @@ export interface PartProps<T extends Record<string, unknown> = Record<string, un
   conditionalFormats: ConditionalFormat[] | undefined;
   /** Cells shaded between two or three colours by where their number falls in the column. */
   colourScales: ColourScale[] | undefined;
-  /** Notes on cells. Set it, and it follows the notes users make. */
+  /** Notes on cells. Set it, and it follows the notes users make. With the `controlled-cell-notes` attribute, a change is proposed in the event and you apply it by setting this. */
   cellNotes: CellNote[] | undefined;
-  /** Merged cells. Set it, and it follows the merges users make. */
+  /** Merged cells. Set it, and it follows the merges users make. With `controlled-cell-merges`, a change is proposed in the event and you apply it by setting this. */
   cellMerges: CellMerge[] | undefined;
   titleBar: ElementTitleBar<T> | undefined;
   popups: ElementPopups<T> | undefined;
@@ -233,7 +233,7 @@ export interface PartProps<T extends Record<string, unknown> = Record<string, un
   enableVoiceInput: boolean | { lang?: string } | undefined;
   /** Draws the outline of the active cell yourself. The result goes in the cell, over its content. */
   renderFocusOutline: ((params: ElementFocusOutlineParams<T>) => Node | string | null | undefined) | undefined;
-  /** The charts made from models. Set it, and it follows the charts users and the methods make. */
+  /** The charts made from models. Set it, and it follows the charts users and the methods make. With `controlled-chart-models`, a change is proposed in the event and you apply it by setting this. */
   chartModels: ChartModel[] | undefined;
   /** Replaces the filter box of every column in the floating filter row. */
   renderFloatingFilter: SlotFn<ElementFloatingFilterRenderParams<T>> | undefined;

@@ -97,6 +97,10 @@ The cell slot gets `{ value, formattedValue, row, column, rowIndex, colIndex }`.
 
 `v-model:rows` updates after a cell edit, a paste, a clear, a fill, an undo or a row change. The rows it gives you are `GridRow` objects with an `id` and a `data` field. The grid accepts them back unchanged. Ticked rows come through `cobalt-row-selection-change`, and the ref has a `selectedRowIds` set you can read or assign. There is no `v-model` for them.
 
+## Controlled notes, merges and charts
+
+Pass `cellNotes`, `cellMerges` or `chartModels` alone and the grid applies a change a user makes. Pass it with `v-model:cellNotes` (or `@cobalt-cell-notes-change`) and it is controlled: the grid emits the proposed value and waits. `v-model` accepts it. With a plain listener, set the prop to accept, and leave it alone to refuse. The same holds for `cellMerges` with `@cobalt-merge-change` and `chartModels` with `@cobalt-chart-change`.
+
 ## Server-side rendering
 
 The element module extends `HTMLElement` when it loads. The wrapper imports it with a dynamic `import()` after mount, so the server renders an empty `<cobalt-grid>` tag with its attributes and the browser fills it in. Rows and columns are set after the element is registered.

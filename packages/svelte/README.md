@@ -97,6 +97,10 @@ The cell snippet gets `{ value, formattedValue, row, column, rowIndex, colIndex 
 
 `bind:rows` updates after a cell edit, a paste, a clear, a fill, an undo or a row change. The rows it gives you are `GridRow` objects with an `id` and a `data` field. The grid accepts them back unchanged. Use `$state.raw` for the rows, as above. With a deep `$state`, the array you read back is a proxy, not the array the grid gave you. The grid cannot tell its own rows came back, so after every edit it sets the rows again and redraws them. Every row is also wrapped in a proxy, which costs time and memory on a large grid. The grid still works, only slower.
 
+## Controlled notes, merges and charts
+
+Pass `cellNotes`, `cellMerges` or `chartModels` alone and the grid applies a change a user makes. Pass it with `onCobaltCellNotesChange`, `onCobaltMergeChange` or `onCobaltChartChange` and it is controlled: the callback gets the proposed change and the grid waits. Set the prop to the new value to accept, and leave it alone to refuse.
+
 ## Server-side rendering
 
 The wrapper imports the element module with a dynamic `import()` after mount, so the server renders an empty `<cobalt-grid>` tag and the browser fills it in.

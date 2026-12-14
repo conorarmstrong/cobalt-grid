@@ -21,7 +21,7 @@ import {
 import { isPlatformBrowser } from '@angular/common';
 import type { ElementColumn } from '@cobalt-grid/web-components';
 import type { ColumnDef, GridRow, MasterDetailConfig, RowId, ServerDataSource } from '@cobalt-grid/core';
-import { FLAG_ATTRS, PART_PROPS, TAG, VALUE_ATTRS, kebab } from './events.js';
+import { CONTROLLED, FLAG_ATTRS, PART_PROPS, TAG, VALUE_ATTRS, kebab } from './events.js';
 import type {
   CellRendererParams,
   CobaltGridElement,
@@ -56,6 +56,13 @@ function optionalNumber(value: unknown): number | undefined {
 }
 
 /** The event name and the output that carries it. `cobalt-cell-edit` is the output `cobaltCellEdit`. */
+/** The events that also feed a two-way binding, with the output and the key of the detail it gets */
+const TWO_WAY: Record<string, [string, string]> = {
+  'cobalt-cell-notes-change': ['cellNotesChange', 'notes'],
+  'cobalt-merge-change': ['cellMergesChange', 'merges'],
+  'cobalt-chart-change': ['chartModelsChange', 'models'],
+};
+
 const OUTPUTS: ReadonlyArray<readonly [string, string]> = [
   ['cobalt-cell-edit', 'cobaltCellEdit'],
   ['cobalt-sort-change', 'cobaltSortChange'],
@@ -329,6 +336,12 @@ export class CobaltGridComponent implements AfterViewInit, OnChanges, OnDestroy 
   @Output() cobaltColumnDragOutside = new EventEmitter<EventDetails['cobalt-column-drag-outside']>();
   @Output() cobaltRefresh = new EventEmitter<EventDetails['cobalt-refresh']>();
   @Output() cobaltSwipeAction = new EventEmitter<EventDetails['cobalt-swipe-action']>();
+  /** Two-way binding for `cellNotes`: `[(cellNotes)]`. With it, the grid proposes a change and the binding applies it. */
+  @Output() cellNotesChange = new EventEmitter<NonNullable<PartProps<Data>['cellNotes']>>();
+  /** Two-way binding for `cellMerges`: `[(cellMerges)]`. */
+  @Output() cellMergesChange = new EventEmitter<NonNullable<PartProps<Data>['cellMerges']>>();
+  /** Two-way binding for `chartModels`: `[(chartModels)]`. */
+  @Output() chartModelsChange = new EventEmitter<NonNullable<PartProps<Data>['chartModels']>>();
   @Output() cobaltCellNotesChange = new EventEmitter<EventDetails['cobalt-cell-notes-change']>();
   @Output() cobaltMergeChange = new EventEmitter<EventDetails['cobalt-merge-change']>();
   @Output() cobaltChartChange = new EventEmitter<EventDetails['cobalt-chart-change']>();
@@ -506,6 +519,13 @@ export class CobaltGridComponent implements AfterViewInit, OnChanges, OnDestroy 
       if (self[name]) grid.setAttribute(kebab(name), '');
       else grid.removeAttribute(kebab(name));
     }
+    // A value with an output listener, its own or the two-way one, is controlled: the element proposes a change and the app applies it
+    const outs = this as unknown as Record<string, EventEmitter<unknown>>;
+    for (const [name, handler, attr] of CONTROLLED) {
+      const output = handler.replace(/^onCobalt/, 'cobalt');
+      if (self[name] !== undefined && (outs[output].observed || outs[name + 'Change'].observed)) grid.setAttribute(attr, '');
+      else grid.removeAttribute(attr);
+    }
   }
 
   private listen(): void {
@@ -514,6 +534,8 @@ export class CobaltGridComponent implements AfterViewInit, OnChanges, OnDestroy 
     for (const [event, output] of OUTPUTS) {
       const listener = (e: Event) => {
         self[output].emit((e as CustomEvent).detail);
+        const two = TWO_WAY[event];
+        if (two) self[two[0]].emit(((e as CustomEvent).detail as Record<string, unknown>)[two[1]]);
         // Rows the app just passed in are not sent back: that would change a bound value during change detection
         if (!this.settingRows && (event === 'cobalt-cell-edit' || event === 'cobalt-rows-changed' || event === 'cobalt-cells-changed')) this.publishRows();
       };

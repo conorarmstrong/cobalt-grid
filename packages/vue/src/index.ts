@@ -1,6 +1,7 @@
 import {
   Teleport,
   defineComponent,
+  getCurrentInstance,
   h,
   onBeforeUnmount,
   onMounted,
@@ -350,6 +351,13 @@ const accept = () => true;
 const ELEMENT_METHODS = ['exportJSONL', 'exportArrow', 'exportParquet', 'exportXML2003', 'exportInBackground', 'exportAs', 'print', 'importFile', 'showPopup', 'hidePopup', 'createChart', 'updateChart', 'removeChart', 'openChartBuilder', 'showPivotRecords', 'openChat', 'closeChat', 'setPinnedArea', 'find', 'findNext', 'findPrevious', 'closeFind', 'addRangeHighlight', 'removeRangeHighlight', 'clearRangeHighlights'] as const;
 
 /** Properties of the element's lazy parts, passed on as they are. Each loads its part when it is first given a value. */
+/** A part property, its `v-model` update, its event, the event's detail key and the element attribute that makes it controlled. */
+const CONTROLLED = [
+  ['cellNotes', 'cell-notes-change', 'notes', 'controlled-cell-notes'],
+  ['cellMerges', 'merge-change', 'merges', 'controlled-cell-merges'],
+  ['chartModels', 'chart-change', 'models', 'controlled-chart-models'],
+] as const;
+
 const PART_PROPS = ['conditionalFormats', 'colourScales', 'cellNotes', 'cellMerges', 'titleBar', 'popups', 'emptyAreaMenu', 'sortTypes', 'postSort', 'sortWorker', 'naturalLanguageFilter', 'aiSampleRows', 'enableVoiceInput', 'renderFocusOutline', 'chartModels', 'cardView', 'alignedGrids', 'chat', 'propertyGrid', 'renderFloatingFilter', 'pinnedMaxWidth', 'renderFindBar', 'searchOptions', 'rangeHighlights', 'rangeHandle', 'copyOutline', 'pasteMode', 'pasteKey', 'pasteSkipBlanks', 'bulkActions', 'previewChanges', 'clipboardJson', 'namedRanges', 'validateFormula', 'formulaHelp', 'overlays', 'groupHeaders'] as const;
 
 /** The same props as Vue declares them: any type, no default */
@@ -555,9 +563,14 @@ export const CobaltGrid = defineComponent({
   },
   emits: {
     'update:rows': (_rows: GridRow<Data>[]) => true,
+    /** The notes, merges or chart models a user change would give. With `v-model` they are applied by the parent. */
+    'update:cellNotes': (_notes: NonNullable<PartProps<Data>['cellNotes']>) => true,
+    'update:cellMerges': (_merges: NonNullable<PartProps<Data>['cellMerges']>) => true,
+    'update:chartModels': (_models: NonNullable<PartProps<Data>['chartModels']>) => true,
     ...(Object.fromEntries(EVENTS.map((name) => ['cobalt-' + name, accept])) as unknown as { [K in keyof EventDetails]: (detail: EventDetails[K]) => true }),
   },
   setup(props, { emit, expose, slots }) {
+    const instance = getCurrentInstance();
     const el = shallowRef<CobaltGridElement<Data> | null>(null);
     // True once the element module has loaded and the tag is upgraded. Properties
     // set before that would shadow the element's accessors, so we wait.
@@ -719,11 +732,19 @@ export const CobaltGrid = defineComponent({
       for (const name of ['pagination', 'editable', 'zoomControl', 'rowSelection', 'contextMenu', 'formulaBar', 'exportMenu', 'undoButtons', 'noFillHandle', 'groupPanel', 'floatingFilters', 'hideHeader', 'pullToRefresh', 'enableCellNotes', 'enableMergeCells', 'alwaysShowScrollbars', 'scrollAxisLock', 'hideFocusOutline', 'stateMarks', 'undoColumnChanges', 'highlightHoveredColumn', 'autoHeight', 'userColumns', 'columnEvents', 'readOnly', 'rowResize', 'enableCharts', 'enablePivotSwitch', 'pivotPanel', 'pivotTreeMap', 'pivotDrillDown', 'pageScroll', 'trackDataMutations', 'resizablePinnedAreas', 'enableFind'] as const) {
         if (props[name]) attrs[kebab(name)] = '';
       }
+      // A value with `v-model` or an event listener is controlled: the element proposes a change and the parent applies it
+      const given = (instance?.vnode.props ?? {}) as Record<string, unknown>;
+      for (const [name, event, , attr] of CONTROLLED) {
+        if (props[name] !== undefined && (given[`onUpdate:${name}`] || given[handlerName(event)])) attrs[attr] = '';
+      }
       // `^` keeps it an attribute: Vue would set the property, which the element's attribute then overrules
       if (props.zoom !== undefined) attrs['^zoom'] = props.zoom;
       for (const name of EVENTS) {
         attrs[handlerName(name)] = (event: Event) => {
           (emit as (name: string, detail: unknown) => void)('cobalt-' + name, (event as CustomEvent).detail);
+          for (const [prop, controlledEvent, key] of CONTROLLED) {
+            if (name === controlledEvent) (emit as (name: string, value: unknown) => void)(`update:${prop}`, ((event as CustomEvent).detail as Record<string, unknown>)[key]);
+          }
           if (name === 'cell-edit' || name === 'rows-changed' || name === 'cells-changed') publishRows();
         };
       }

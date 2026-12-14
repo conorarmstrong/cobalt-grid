@@ -106,6 +106,10 @@ Pass `cellTemplates` as a stable object. A new object on every change detection 
 
 `[(rows)]` updates after a cell edit, a paste, a clear, a fill, an undo or a row change. The rows it gives you are `GridRow` objects with an `id` and a `data` field, and the grid accepts them back unchanged. The rows you just passed in are not sent back out.
 
+## Controlled notes, merges and charts
+
+Bind `[cellNotes]`, `[cellMerges]` or `[chartModels]` alone and the grid applies a change a user makes. Add `(cobaltCellNotesChange)`, `(cobaltMergeChange)` or `(cobaltChartChange)` and it is controlled: the output gets the proposed change and the grid waits. Two-way binding works too: `[(cellNotes)]`, `[(cellMerges)]` and `[(chartModels)]` assign the proposal and so accept it. Do not assign to refuse.
+
 ## Server-side rendering
 
 The element module is imported with a dynamic `import()` after the view is created, and only when the platform is a browser. The server renders an empty `<cobalt-grid>` tag.
