@@ -43,8 +43,8 @@ export interface PartCx<T extends Record<string, unknown> = Record<string, unkno
   menu(fn: (params: ContextMenuParams<T>, defaults: MenuEntry[]) => MenuEntry[]): void;
   /** A box in the grid's own markup: above the toolbar, in it, under the status bar, or a layer over the whole grid (`popups`, in the shadow root) */
   slot(name: PartSlot): HTMLElement;
-  /** Takes keys in the grid before the grid does. Return true to say the key was used. */
-  key(fn: (event: KeyboardEvent) => boolean | void): void;
+  /** Takes keys in the grid before the grid does. Return true to say the key was used. Return 'skip' to keep the key from the grid and leave it to the browser. */
+  key(fn: (event: KeyboardEvent) => boolean | 'skip' | void): void;
   css(css: string): void;
   /** Makes a change of the part one step of Undo and Redo, with the functions that take it back and do it again */
   undoable(label: string, action: { undo(): void; redo(): void }): void;
@@ -211,8 +211,9 @@ export function createPartHost<T extends Record<string, unknown>>(el: HTMLElemen
       },
       key(fn) {
         const on = (e: Event) => {
-          if (fn(e as KeyboardEvent)) {
-            e.preventDefault();
+          const used = fn(e as KeyboardEvent);
+          if (used) {
+            if (used === true) e.preventDefault();
             e.stopPropagation();
           }
         };

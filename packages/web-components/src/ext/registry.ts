@@ -23,4 +23,9 @@ export const PARTS: Record<string, PartDef> = {
     events: ['cobalt-cell-notes-change', 'cobalt-merge-change'],
     load: () => import('./sheet.js'),
   },
+  display: {
+    props: ['renderFocusOutline'],
+    attrs: ['always-show-scrollbars', 'scroll-axis-lock', 'hide-focus-outline', 'state-marks', 'tab-behavior'],
+    load: () => import('./display.js'),
+  },
 };
