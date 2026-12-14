@@ -1,5 +1,6 @@
 import { contrastRatio, parseColour, toHex, withAlpha } from './colour.js';
 import { TOKEN_PART } from './parts.js';
+import { safeThemeValue } from './safeValue.js';
 
 /** The names of the icon sets that ship. */
 export const ICON_SET_NAMES = ['cobalt', 'bold', 'duotone'] as const;
@@ -98,9 +99,16 @@ export function builtInTokens(name: BuiltInThemeName): ThemeTokens {
 
 const px = (v: string | number) => (typeof v === 'number' ? `${v}px` : v);
 
+/** A value for a token, or an error when it could break out of its declaration or fetch something. */
+function checked(token: ThemeTokenName, value: string): string {
+  const safe = safeThemeValue(token, value);
+  if (safe === null) throw new Error(`The value of ${token} is not allowed: ${JSON.stringify(value.length > 60 ? `${value.slice(0, 57)}...` : value)}.`);
+  return safe;
+}
+
 function accentTokens(accent: string): Partial<ThemeTokens> {
   const rgba = parseColour(accent);
-  if (!rgba) return { '--cg-accent': accent };
+  if (!rgba) return { '--cg-accent': checked('--cg-accent', accent) };
   const dark = '#0b0d12';
   const light = '#ffffff';
   const onAccent = contrastRatio(parseColour(dark)!, rgba) >= contrastRatio(parseColour(light)!, rgba) ? dark : light;
@@ -144,16 +152,16 @@ export function createTheme<I = never, S = Record<string, string>>(options: Crea
   }
 
   if (options.accent) Object.assign(tokens, accentTokens(options.accent));
-  if (options.fontFamily) tokens['--cg-font-family'] = options.fontFamily;
-  if (options.fontMono) tokens['--cg-font-mono'] = options.fontMono;
-  if (options.fontSize !== undefined) tokens['--cg-font-size'] = px(options.fontSize);
+  if (options.fontFamily) tokens['--cg-font-family'] = checked('--cg-font-family', options.fontFamily);
+  if (options.fontMono) tokens['--cg-font-mono'] = checked('--cg-font-mono', options.fontMono);
+  if (options.fontSize !== undefined) tokens['--cg-font-size'] = checked('--cg-font-size', px(options.fontSize));
   if (options.radius !== undefined) {
-    tokens['--cg-radius'] = px(options.radius);
+    tokens['--cg-radius'] = checked('--cg-radius', px(options.radius));
     tokens['--cg-radius-sm'] = typeof options.radius === 'number' ? `${Math.round(options.radius * 0.6)}px` : tokens['--cg-radius-sm'];
   }
   for (const [k, v] of Object.entries(options.tokens ?? {})) {
     if (!has(TOKEN_PART, k)) throw new Error(`Unknown theme token "${k}".`);
-    if (typeof v === 'string') tokens[k as ThemeTokenName] = v;
+    if (typeof v === 'string') tokens[k as ThemeTokenName] = checked(k as ThemeTokenName, v);
   }
 
   let icons: I | undefined;
