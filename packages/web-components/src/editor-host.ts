@@ -4,6 +4,8 @@ import type { ColumnDef, GridRow } from '@cobalt-grid/core';
 import { DEFAULT_EDIT_RULES, type EditSessionDeps } from '@cobalt-grid/core/internal';
 import { createEditorHost, type EditorHost } from '@cobalt-grid/dom/editors';
 
+export type { EditorHost };
+
 /** The editors of the element: the commit path is the editing code's, and the rules are the defaults. */
 export function createElementEditorHost<T>(deps: {
   session: () => EditSessionDeps<T>;

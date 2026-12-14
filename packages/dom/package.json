@@ -65,6 +65,10 @@
       "types": "./dist/editors/index.d.ts",
       "import": "./dist/editors/index.js"
     },
+    "./editors/coerce": {
+      "types": "./dist/editors/coerce.d.ts",
+      "import": "./dist/editors/coerce.js"
+    },
     "./header-features": {
       "types": "./dist/header-features.d.ts",
       "import": "./dist/header-features.js"

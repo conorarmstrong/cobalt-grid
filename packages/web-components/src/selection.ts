@@ -7,6 +7,9 @@ import type { Rect } from './layout.js';
 import { copyHtml, copyText } from './selection-copy.js';
 import { normalizeRect } from './selection-util.js';
 
+// The element's own editor loads with the selection, which is what starts an edit from the keyboard
+export { makeLegacyEditor } from './legacy-editor.js';
+
 export interface SelectionHooks {
   scrollToCell(rowIndex: number, colIndex: number): void;
   startEdit(rowIndex: number, colIndex: number, initial?: string): boolean;

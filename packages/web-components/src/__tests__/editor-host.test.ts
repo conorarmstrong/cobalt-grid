@@ -10,6 +10,7 @@ async function fresh() {
   const lib = await import('../index');
   const parts = await import('../parts');
   await import('@cobalt-grid/dom/late-all');
+  await parts.selectionPart.load();
   const name = `editor-host-${tag++}`;
   customElements.define(name, class extends lib.CobaltGridElement {});
   const mount = (columns: unknown[], rows: unknown[], attrs: string[] = []) => {

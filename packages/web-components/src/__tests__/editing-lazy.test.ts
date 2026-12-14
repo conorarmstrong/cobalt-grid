@@ -4,12 +4,14 @@ import { S } from '../../../../e2e/element-selectors';
 
 let tag = 0;
 
-async function fresh() {
+async function fresh(withSelection = true) {
   vi.resetModules();
   const lib = await import('../index');
   const parts = await import('../parts');
   // These tests are about the editing code. The shared view's own parts are in, so a cell is drawn in the turn it is asked for.
   await import('@cobalt-grid/dom/late-all');
+  // The element's own editor loads with the selection, which starts an edit from the keyboard
+  if (withSelection) await parts.selectionPart.load();
   const name = `edit-lazy-${tag++}`;
   customElements.define(name, class extends lib.CobaltGridElement {});
   const mount = (attrs: string[] = []) => {
@@ -49,6 +51,14 @@ describe('<cobalt-grid> loading the editing code', () => {
     el.setAttribute('formula-bar', '');
     await vi.waitFor(() => expect(parts.extrasPart.status()).toBe('ready'));
     await vi.waitFor(() => expect(el.shadowRoot!.querySelector('.fbar')).not.toBeNull());
+  });
+
+  it('opens the editor of a double click that came before the selection code, once that is in', async () => {
+    const { mount } = await fresh(false);
+    const el = mount();
+    el.shadowRoot!.querySelector<HTMLElement>(`${S.row}[data-ri="0"] ${S.cell}`)!.dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
+    await vi.waitFor(() => expect(el.shadowRoot!.querySelector(`${S.row}[data-ri="0"] input`)).not.toBeNull());
+    expect(el.gridEngine.getState().editingCell).toMatchObject({ rowIndex: 0, colIndex: 0 });
   });
 
   it('keeps editing before the code has arrived, without undo', async () => {

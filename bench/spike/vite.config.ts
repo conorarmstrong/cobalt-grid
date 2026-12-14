@@ -27,6 +27,7 @@ export default defineConfig({
       '@cobalt-grid/dom/layout-zones': pkg('dom/src/layout-zones.ts'),
       '@cobalt-grid/dom/body-css': pkg('dom/src/body-css.ts'),
       '@cobalt-grid/dom/feature-css': pkg('dom/src/feature-css.ts'),
+      '@cobalt-grid/dom/editors/coerce': pkg('dom/src/editors/coerce.ts'),
       '@cobalt-grid/dom/editors': pkg('dom/src/editors/index.ts'),
       '@cobalt-grid/dom/view': pkg('dom/src/view.ts'),
       '@cobalt-grid/dom/models': pkg('dom/src/models.ts'),
