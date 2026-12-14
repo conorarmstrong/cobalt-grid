@@ -133,7 +133,7 @@ Formulas, Excel and PDF export, menus, charts and the searchable drop-down edito
 | `enableRowDrag` | `boolean` | `false` | Adds a drag handle column. 30 px wide. Dropping moves the row in the underlying row order with `engine.moveRow`. |
 | `enableFillHandle` | `boolean` | `true` | Shows the fill handle on the selection's bottom-right cell. Double-clicking it fills down as far as the data beside the selection goes. |
 | `enableRowDrag` | `boolean` | `false` | Adds a drag handle column. 30 px wide. Dropping moves the row in the underlying row order with `engine.moveRow`. Alt + Shift + Up and Down move the active row from the keyboard. |
-| `rowDragEntireRow` | `boolean` | `false` | Drag a row by any part of it, not only the handle. Needs `enableRowDrag`. A row being edited cannot be dragged. Dragging with the mouse then starts a row drag instead of selecting a range. See [Dragging rows](#dragging-rows). |
+| `rowDragEntireRow` | `boolean` | `false` | Drag a row by any part of it, not only the handle. The handle column stays unless `rowDragColumn.width` is `0`. Needs `enableRowDrag`. A row being edited cannot be dragged. Dragging with the mouse then starts a row drag instead of selecting a range. See [Dragging rows](#dragging-rows). |
 | `rowDragMultiple` | `boolean` | `false` | Dragging a selected row drags every selected row, which land together in their grid order. Needs `enableRowDrag`. Drops then land before or after the row under the pointer. See [Dragging rows](#dragging-rows). |
 | `rowDragGroup` | `string` | none | Grids with the same group name accept each other's dragged rows. Set it on both grids. See [Dragging rows](#dragging-rows). |
 | `rowDragMode` | `'move' \| 'copy'` | `'move'` | `'copy'` makes a drag to another grid leave the rows behind. With `'move'`, holding Ctrl (Option on a Mac) copies. |
@@ -141,7 +141,7 @@ Formulas, Excel and PDF export, menus, charts and the searchable drop-down edito
 | `canRowDrop` | `(params: RowDropParams<T>) => boolean` | none | Return `false` to refuse a drop. Called while the pointer moves over a row, so keep it quick. |
 | `isRowLocked` | `(row: GridRow<T>) => boolean` | none | Return `true` for a row that cannot be dragged, moved from the keyboard or dropped on. Other rows can still pass it. |
 | `onRowsMoved` | `(params: RowsMovedParams) => void` | none | After rows are moved inside this grid by a drag or Alt + Shift + Up or Down. Gets `rowIds`, `targetRowId` and `position`. |
-| `onRowsReceived` | `(params: RowsReceivedParams<T>) => GridRow<T>[] \| false \| void` | none | Rows are dropped here from another grid. Return other rows to add those, or `false` to refuse the drop. Without it the rows are added with the same data, and a row whose id is taken gets `-copy` added to it. |
+| `onRowsReceived` | `(params: RowsReceivedParams<T>) => GridRow<T>[] \| false \| void` | none | Rows are dropped here from another grid. Return other rows to add those, or `false` to refuse the drop. Without it the rows are added with the same data, and a row whose id is taken gets `-copy` added to it. With `rowDragInto`, a drop on a group row or tree parent comes here with `position: 'inside'` and is refused without it. |
 | `enableRowResize` | `boolean` | `false` | Users drag the bottom edge of a row, over the leading columns (row numbers, checkbox, drag handle, or the first 16 px when there are none), to set its height between 16 and 800 px. Double click clears it. Alt + Shift + Page Up and Page Down change the active row by 10 px and Alt + Shift + Home clears it. A set height beats `height`, `getRowHeight` and automatic height. It is kept by row id for the life of the grid and is not undone. Does nothing for rows from a server. |
 | `onRowResized` | `(params: RowResizedParams) => void` | none | After a user sets or clears a row's height. Gets `rowId` and `height`, which is `null` when cleared. |
 | `stripedRows` | `boolean` | theme | `true` shades every other row, even in a theme with no stripe. `false` takes the stripes away. Unset keeps the theme's own. |
@@ -238,7 +238,7 @@ Formulas, Excel and PDF export, menus, charts and the searchable drop-down edito
 | `apiRef` | `React.MutableRefObject<CobaltGridApi<T> \| null>` | none | Receives the API object. |
 | `onCellValueChanged` | `(changes: CellMutation[], source: CellChangeSource) => void` | none | After an edit, paste, fill, clear, undo or redo. `source` is a `CellChangeSource`: `'edit'`, `'formulaBar'`, `'toggle'`, `'paste'`, `'cut'`, `'clear'`, `'fill'`, `'undo'`, `'redo'`, `'rowEdit'`, `'revert'`, `'drag'`, `'api'`, `'cascade'` or `'spread'`. It is the same value `onBeforeCellChange` was given. |
 | `onSelectedRowIdsChange` | `(selectedRowIds: RowId[]) => void` | none | When the checkbox row selection changes. Not called on mount. Controlled with `selectedRowIds`. |
-| `onRowClicked` | `(row: GridRow<T>, rowIndex: number) => void` | none | On mouse down with the primary button on a body cell. |
+| `onRowClicked` | `(row: GridRow<T>, rowIndex: number) => void` | none | When the primary button is let go after a press on a body cell, so it is a click. A press that becomes a drag, such as a row drag with `rowDragEntireRow`, does not fire it, and nor does a press that is only a right click. The cell is still selected on the press itself. Before 2.2 this fired on mouse down. |
 | `onRowDoubleClicked` | `(row: GridRow<T>, rowIndex: number) => void` | none | On double click of a body cell. |
 | `onRowsChanged` | `(event: RowsChangedEvent<T>) => void` | none | After rows are added, removed, moved or re-keyed, whatever the cause: the engine API, a transaction, or a row drag (source `'drag'`). Cell edits are not reported here. See [Row keys and row events](#row-keys-and-row-events). |
 | `onPasteResult` | `(result: PasteResult) => void` | none | After a paste, with `{ applied, skipped, unparsed }` counts of cells, `rowsAdded` when `pasteAddsRows` added rows and `refused` when it could not. See [Paste, notices and lost data](#paste-notices-and-lost-data). |
@@ -805,12 +805,12 @@ A row is drawn again only when its class, or the content of its style, changes. 
 `enableRowDrag` adds a handle column. By default one row is dragged by its handle and dropped on another row, which moves it to that row's place. These props change that. Using none of them keeps the default.
 
 - `rowDragMultiple`: dragging a selected row drags every selected row. They land together, in their grid order. The pointer then picks the edge: a line shows whether they land before or after the row under it.
-- `rowDragEntireRow`: any part of the row is the handle. Mouse drags then start a row drag, so selecting a range with the mouse is off. Keyboard and touch selection still work.
+- `rowDragEntireRow`: any part of the row is the handle. Mouse drags then start a row drag, so selecting a range with the mouse is off. Keyboard and touch selection still work. To drop the handle column as well, set `rowDragColumn={{ width: 0 }}`. A press on a row that becomes a drag does not fire `onRowClicked`.
 - `rowDragInto`: drops on groups and tree parents change the rows' data. In a grouped grid every row and group header is a target, and the edits are the grouped cells. In a tree, the parent field must be a column (it may be hidden) and `getDataPath` trees cannot be dropped into. The edits are cell edits: they go through `onBeforeCellChange` with source `'rowEdit'`, are one undo step, and are refused whole if any is refused. The position is `'inside'`.
 - `canRowDrop` and `isRowLocked`: rules. A locked row cannot be dragged, moved by key or dropped on. Other rows can still pass it.
 - Alt + Shift + Up and Down move the active row, or every selected row with `rowDragMultiple`, one place in the shown order. A locked row is stepped over. The move is announced. This is the keyboard way to move rows.
 - By touch, drag the row handle, or hold a row and drag with `rowDragEntireRow`. With `rowDragMultiple` a held or dragged selected row carries every selected row. See [Touch and pen](#touch-and-pen).
-- `rowDragGroup`: grids with the same name swap rows. Drag from one grid and drop on the other. The rows move, or copy with `rowDragMode="copy"` or Ctrl (Option on a Mac) held. The target adds copies of the rows with the same data, and the source removes its rows when the drag ends. They are two edits in two grids, so each grid has its own undo step. Use `onRowsReceived` to change or refuse the rows. The receiving grid asks its own `canRowDrop`, and refuses a drop on a locked, detail, total or group row, or inside a tree parent. A drop below the last row adds the rows at the end. A grid fed by a server refuses drops, and its rows can only be copied out.
+- `rowDragGroup`: grids with the same name swap rows. Drag from one grid and drop on the other. The rows move, or copy with `rowDragMode="copy"` or Ctrl (Option on a Mac) held. The target adds copies of the rows with the same data, and the source removes its rows when the drag ends. They are two edits in two grids, so each grid has its own undo step. Use `onRowsReceived` to change or refuse the rows. The receiving grid asks its own `canRowDrop`, and refuses a drop on a locked, detail or total row. With `rowDragInto` it also takes a drop on a group row, or on the middle of a tree row, but only when `onRowsReceived` is set: it is called with `position: 'inside'` and `targetRowId` of the group or parent, `canRowDrop` is asked with `'inside'` and is the place to refuse a target that takes no children, and the grid makes no cell edits for the dropped rows. Return the rows with the group or parent field set to add them, or an empty array when you have handled the drop yourself. Without `rowDragInto`, or without `onRowsReceived`, such a drop is refused. A drop below the last row adds the rows at the end. A grid fed by a server refuses drops, and its rows can only be copied out.
 - `onRowsDragEnd`: for dropping rows outside any grid. The drag also carries `text/plain`, the ids one per line, which another page element can read in its own `drop` handler. Row data is not put in the drag data.
 
 Every drag or key move is one undo step and fires `onRowsChanged` with source `'drag'` or `'key'`. Moving rows with `engine.moveRows` does the same without the pointer. The order is the stored order, so while a sort is active the shown order does not change. Rows from a server cannot be moved. A move of 200,000 rows takes well under a second. Undoing or redoing a move of more than 32 rows fires one `onRowsChanged` event with every step in `moved`, not one event for each row.
@@ -818,7 +818,7 @@ Every drag or key move is one undo step and fires `onRowsChanged` with source `'
 ```ts
 interface RowDropParams<T> { rows: GridRow<T>[]; rowIds: RowId[]; targetRowId: RowId; position: RowDropPosition | 'inside' }
 interface RowsMovedParams { rowIds: RowId[]; targetRowId: RowId; position: RowDropPosition | 'inside' }
-interface RowsReceivedParams<T> { rows: GridRow<T>[]; sourceGridId: string; mode: 'move' | 'copy'; targetRowId: RowId | null; position: RowDropPosition }
+interface RowsReceivedParams<T> { rows: GridRow<T>[]; sourceGridId: string; mode: 'move' | 'copy'; targetRowId: RowId | null; position: RowDropPosition | 'inside' }
 interface RowsDragEndParams<T> { rows: GridRow<T>[]; dropEffect: 'none' | 'copy' | 'move' | 'link'; target: Element | null }
 ```
 
@@ -1257,7 +1257,7 @@ The switches are not in the element. Use the column options and the attributes t
 
 | Option | Type | Description |
 | --- | --- | --- |
-| `width` | `number` | Width in pixels. 38 for the checkbox column and 30 for the drag column. |
+| `width` | `number` | Width in pixels. 38 for the checkbox column and 30 for the drag column. `0` takes the column away: it has no room and no edge. For the drag column, set `rowDragEntireRow` too, so rows are still dragged, by any part of them. |
 | `position` | `'left' \| 'right'` | The edge the column sits at. Default `'left'`, the start edge. `'right'` is the end edge. |
 | `renderHeader` | function | The checkbox column only. The content of its header cell, in place of the select all box. It gets `RowSelectHeaderParams`: `allSelected`, `indeterminate`, `single`, `selectAll(selected?)` and `checkbox`, the grid's own box (null in single selection), ready to place. |
 | `render` | function | The content of each row's cell, in place of the checkbox or the grip. The cell keeps its width, its position and, for the drag column, its drag source. |
@@ -4689,7 +4689,7 @@ All events bubble and are composed, so they cross the shadow boundary. Events th
 | `cobalt-page-change` | `{ pageIndex, pageSize, pageCount }` | The page or the page size changes. |
 | `cobalt-selection-change` | `{ activeCell, ranges }` | The active cell or the selected ranges change. `ranges` is `CellRange[]`. |
 | `cobalt-column-change` | `{ change, colKey? }` | `change` is `'width'`, `'pin'`, `'visibility'` or `'order'`. `colKey` names the first column that changed, when there is one. |
-| `cobalt-row-click` | `{ rowId, row, rowIndex }` | A row is clicked. `row` is the record. |
+| `cobalt-row-click` | `{ rowId, row, rowIndex }` | A row is clicked. `row` is the record. A press that becomes a drag sends no click. |
 | `cobalt-row-dblclick` | `{ rowId, row, rowIndex }` | A row is double-clicked. |
 | `cobalt-cell-click` | `{ rowId, rowIndex, colKey, colIndex, value }` | A cell is clicked. The indexes are positions in the visible rows and columns. |
 | `cobalt-cell-edit` | `{ rowId, colKey, value }` | An edit is committed. |

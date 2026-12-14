@@ -47,7 +47,28 @@ export interface MouseContext<T> {
   whenFillLoaded: (run: () => void) => void;
 }
 
-export function handleMouseDown<T>(c: MouseContext<T>, e: React.MouseEvent): void {
+// The press that may still become a click. A new press, a drag of rows and the release each end it.
+let endPress: (() => void) | null = null;
+
+/** Runs `fire` when the button is let go, and not when the press becomes a drag, since a drag sends no release to the page. */
+function onRelease(fire: () => void, released: boolean): void {
+  endPress?.();
+  if (released) return fire();
+  const end = () => {
+    window.removeEventListener('mouseup', up);
+    window.removeEventListener('dragstart', end, true);
+    if (endPress === end) endPress = null;
+  };
+  const up = () => {
+    end();
+    fire();
+  };
+  endPress = end;
+  window.addEventListener('mouseup', up);
+  window.addEventListener('dragstart', end, true);
+}
+
+export function handleMouseDown<T>(c: MouseContext<T>, e: React.MouseEvent, released = false): void {
   const { assistCtx, cellEditing, cellFromEvent, clickEdits, dragMode, enableCellTextSelection, enableFillHandle, endDrag, engine, fillSource, focusGrid, isFormField, onRowClicked, props, rangeHandle, rowNumbersApi, rowSelect, selectCell, selectRowOnClick, stateRef } = c;
   if (isFormField(e.target)) return;
   if (rowNumbersApi.onMouseDown(e)) return;
@@ -114,7 +135,7 @@ export function handleMouseDown<T>(c: MouseContext<T>, e: React.MouseEvent): voi
   focusGrid();
   const row = s.visibleRows[hit.ri];
   if (row && selectRowOnClick) rowSelect.click(row, hit.ri, e);
-  if (row && onRowClicked) onRowClicked(row, hit.ri);
+  if (row && onRowClicked) onRelease(() => onRowClicked(row, hit.ri), released);
 }
 
 export function handleMouseOver<T>(c: MouseContext<T>, e: React.MouseEvent): void {

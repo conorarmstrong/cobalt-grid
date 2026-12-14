@@ -158,6 +158,27 @@ describe('row drag', () => {
   });
 });
 
+describe('a row drag handle column with no width', () => {
+  it('takes no room, shows no edge and still drags from the whole row', () => {
+    const m = mount({ rowDragEntireRow: true, rowDragColumn: { width: 0 } });
+    const util = row(m.container, 0).querySelector('.cg-cell-util') as HTMLElement;
+    expect(util.style.width).toMatch(/^0(px)?$/);
+    expect(util.style.borderInlineEndWidth).toMatch(/^0(px)?$/);
+    const head = m.container.querySelector('.cg-header .cg-cell-util') as HTMLElement;
+    expect(head.style.borderInlineEndWidth).toMatch(/^0(px)?$/);
+    expect(row(m.container, 0).getAttribute('draggable')).toBe('true');
+    const dt = newDt();
+    fire(row(m.container, 0), 'dragstart', dt);
+    fire(row(m.container, 3), 'drop', dt, AFTER);
+    expect(order(m)).toBe('r2,r3,r4,r1,r5,r6,r7,r8');
+  });
+
+  it('keeps the edge of a column that has a width', () => {
+    const m = mount({ rowDragEntireRow: true, rowDragColumn: { width: 8 } });
+    expect((row(m.container, 0).querySelector('.cg-cell-util') as HTMLElement).style.borderInlineEndWidth).toBe('');
+  });
+});
+
 describe('row drag between grids', () => {
   function two(propsB: Partial<Props> = {}, propsA: Partial<Props> = {}) {
     const a = mount({ rowDragGroup: 'g', ...propsA }, 'a', 4);
@@ -431,5 +452,79 @@ describe('dropping into groups and tree parents', () => {
     fire(find('t1').querySelector('.cg-drag-handle') as HTMLElement, 'dragstart', dt2);
     fire(find('t2'), 'drop', dt2, 50);
     expect(parentOf('t1')).toBeNull();
+  });
+});
+
+describe('dropping rows from another grid into a group or tree parent', () => {
+  const cols = [{ key: 'name', title: 'Name', width: 120 }, { key: 'team', title: 'Team', width: 100, editable: true }];
+  const teamRows = [
+    { id: 'p1', name: 'p1', team: 'a' },
+    { id: 'p2', name: 'p2', team: 'b' },
+  ];
+  function pair(target: Partial<Props>) {
+    const src = mount({ rowDragGroup: 'g' }, 'a', 3);
+    const container = document.createElement('div');
+    document.body.appendChild(container);
+    const root = createRoot(container);
+    let api: CobaltGridApi<Rec> | null = null;
+    act(() =>
+      root.render(
+        <CobaltGrid<Rec>
+          rows={teamRows}
+          columns={cols}
+          getRowId={(d) => d.id as string}
+          rowHeight={30}
+          enableRowDrag
+          rowDragGroup="g"
+          rowDragInto
+          grouping={{ columns: ['team'] }}
+          {...target}
+          onGridReady={(a) => (api = a)}
+        />
+      )
+    );
+    live.push({ root, container });
+    return { src, dst: { container, api: () => api as CobaltGridApi<Rec> } };
+  }
+  const groupRow = (c: HTMLElement, label: string) =>
+    [...c.querySelectorAll<HTMLElement>('.cg-body .cg-row-group')].find((r) => r.textContent?.includes(label)) as HTMLElement;
+
+  it('hands the group row and position inside to onRowsReceived', () => {
+    const onRowsReceived = vi.fn(() => [] as never[]);
+    const { src, dst } = pair({ onRowsReceived });
+    const dt = newDt();
+    fire(handle(src.container, 1), 'dragstart', dt);
+    const target = groupRow(dst.container, 'b');
+    expect(fire(target, 'dragover', dt, 1).defaultPrevented).toBe(true);
+    fire(target, 'drop', dt, 1);
+    expect(onRowsReceived).toHaveBeenCalledTimes(1);
+    const params = (onRowsReceived.mock.calls[0] as unknown as [{ position: string; rows: Array<{ id: string }> }])[0];
+    expect(params.position).toBe('inside');
+    expect(params.rows.map((r) => r.id)).toEqual(['a2']);
+    // The handler took the rows, and the source removes them when the drag ends
+    fire(handle(src.container, 1), 'dragend', dt);
+    expect(order(src)).toBe('a1,a3');
+  });
+
+  it('refuses an inside drop without onRowsReceived, and without rowDragInto', () => {
+    const none = pair({});
+    const dt = newDt();
+    fire(handle(none.src.container, 1), 'dragstart', dt);
+    expect(fire(groupRow(none.dst.container, 'b'), 'dragover', dt, 1).defaultPrevented).toBe(false);
+    const off = pair({ onRowsReceived: () => [], rowDragInto: false });
+    const dt2 = newDt();
+    fire(handle(off.src.container, 1), 'dragstart', dt2);
+    expect(fire(groupRow(off.dst.container, 'b'), 'dragover', dt2, 1).defaultPrevented).toBe(false);
+  });
+
+  it('asks canRowDrop with inside, and a no refuses the drop', () => {
+    const canRowDrop = vi.fn(() => false);
+    const onRowsReceived = vi.fn();
+    const { src, dst } = pair({ canRowDrop, onRowsReceived });
+    const dt = newDt();
+    fire(handle(src.container, 0), 'dragstart', dt);
+    fire(groupRow(dst.container, 'a'), 'drop', dt, 1);
+    expect(canRowDrop).toHaveBeenCalledWith(expect.objectContaining({ position: 'inside' }));
+    expect(onRowsReceived).not.toHaveBeenCalled();
   });
 });

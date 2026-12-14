@@ -86,4 +86,20 @@ test.describe('mail demo', () => {
     await expect(page.locator('.mail-list .mail-pane-head h3')).toHaveText('Receipts');
     await expect.poll(total).toBe(receipts + 1);
   });
+
+  test('the drag handle column takes no room, and a press that becomes a drag does not click the row', async ({ page, browserName }) => {
+    test.skip(browserName === 'webkit', 'Playwright does not drive native drag and drop in WebKit');
+    await open(page);
+    expect(await folderRow(page, 'Inbox').locator('.cg-cell-util').first().evaluate((el) => el.getBoundingClientRect().width)).toBe(0);
+    // Dragging a message opens nothing in the reading pane
+    await expect(page.locator('.mail-reading .mail-empty')).toBeVisible();
+    await page.locator('.mail-list .cg-row.mail-unread').first().locator('.mail-sender').dragTo(folderRow(page, 'Receipts'), { targetPosition: { x: 40, y: 2 } });
+    await expect(page.locator('.mail-reading .mail-empty')).toBeVisible();
+    // Dragging a folder onto another does not select it, and the list stays on the folder it was on
+    await folderRow(page, 'Newsletters').locator('.mail-name').dragTo(folderRow(page, 'Atlas'));
+    await expect(page.locator('.mail-list .mail-pane-head h3')).toHaveText('Inbox');
+    // A plain click on a folder still selects it
+    await folderRow(page, 'Receipts').locator('.mail-name').click();
+    await expect(page.locator('.mail-list .mail-pane-head h3')).toHaveText('Receipts');
+  });
 });

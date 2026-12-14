@@ -207,7 +207,8 @@ export function buildUtilityCells<T>(env: ModelEnv<T>, row: GridRow<T>, ri: numb
       zone: right ? 'right' : 'left',
       cls: ['cg-cell', ...UTILITY_CLS[util].split(' '), right ? 'cg-pinned-right' : 'cg-pinned-left'],
       attrs: { ...(util === 'rowNumber' && number !== undefined ? { 'data-rn': '' } : {}), ...(util === 'drag' ? { draggable: draggable && !wholeRow ? 'true' : 'false', title: draggable ? options.t('dragRow') : undefined } : {}) },
-      style: { width, [right ? 'inset-inline-end' : 'inset-inline-start']: px(inset) },
+      // A column of no width shows no edge either
+      style: { width, [right ? 'inset-inline-end' : 'inset-inline-start']: px(inset), ...(width === 0 ? { 'border-inline-end-width': '0' } : {}) },
       before: [],
       content: node ? { kind: 'nodes', nodes: [node] } : number !== undefined && util === 'rowNumber' ? { kind: 'nodes', nodes: [{ tag: '#text', text: number.toLocaleString(options.locale, { useGrouping: false }) }] } : { kind: 'empty' },
       after: [],

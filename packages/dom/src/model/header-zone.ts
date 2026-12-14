@@ -67,6 +67,7 @@ function utilCell<T>(
       ? { width: px(layout.selectWidth), 'inset-inline-end': px(layout.hasRowDrag && layout.dragRight ? layout.dragWidth : 0) }
       : { width: px(layout.selectWidth), 'inset-inline-start': px(layout.hasRowDrag && !layout.dragRight ? layout.dragWidth : 0) };
   } else style = { width: px(layout.rowNumberWidth), 'inset-inline-start': px(layout.rowNumberStart) };
+  if (util !== 'number' && style.width === px(0)) style['border-inline-end-width'] = '0';
   const side = trailing ? (util === 'select' ? layout.selectRight : layout.dragRight) : false;
   const cls = `${baseCls} cg-cell-util${util === 'number' ? ' cg-cell-rownum' : ''} ${trailing ? (side ? 'cg-pinned-right' : 'cg-pinned-left') : 'cg-pinned-left'}`;
   return { type: 'util', key: `u:${util}`, util, cls, style, attrs: { role }, content: null, slotted: false };

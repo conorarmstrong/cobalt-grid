@@ -464,6 +464,30 @@ describe('CobaltGrid pointer selection', () => {
     expect(onRowClicked.mock.calls[0][1]).toBe(3);
   });
 
+  it('onRowClicked fires when the button is let go, and not when the press becomes a drag', () => {
+    const onRowClicked = vi.fn();
+    const m = mount({ onRowClicked });
+    mouse(cell(m, 2, 0), 'mousedown', {});
+    expect(onRowClicked).not.toHaveBeenCalled();
+    act(() => {
+      window.dispatchEvent(new MouseEvent('mouseup', { bubbles: true }));
+    });
+    expect(onRowClicked).toHaveBeenCalledTimes(1);
+    // A press the browser turns into a drag sends dragstart and no mouseup
+    mouse(cell(m, 3, 0), 'mousedown', {});
+    act(() => {
+      cell(m, 3, 0).dispatchEvent(new Event('dragstart', { bubbles: true, cancelable: true }));
+    });
+    act(() => {
+      window.dispatchEvent(new MouseEvent('mouseup', { bubbles: true }));
+    });
+    expect(onRowClicked).toHaveBeenCalledTimes(1);
+    // The next press is a click again
+    clickCell(m, 4, 0);
+    expect(onRowClicked).toHaveBeenCalledTimes(2);
+    expect(onRowClicked.mock.calls[1][1]).toBe(4);
+  });
+
   it('shows aggregate stats for a multi-cell numeric selection', () => {
     const m = mount();
     clickCell(m, 0, 1);
