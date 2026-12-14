@@ -112,7 +112,8 @@ export type { CellRendererParams, ElementColumn, DetailRenderer } from './render
 import type { CellRendererParams, DetailRenderer, EditingState } from './renderers.js';
 export type { CorePart };
 export type { PartAttrs, PartMethods, PartProps } from './ext/types.js';
-export type { CellNotesChangeDetail, ElementEmptyAreaMenu, ElementFocusOutlineParams, ElementPopups, ElementTitleBar, MergeChangeDetail, PopupContent } from './ext/types.js';
+export type { ChartAggregation, ChartModel, ChartTheme, ChartType } from '@cobalt-grid/core/internal';
+export type { CellNotesChangeDetail, ChartChangeDetail, PivotDrillDownDetail, PivotTreeMapClickDetail, ElementEmptyAreaMenu, ElementFocusOutlineParams, ElementPopups, ElementTitleBar, MergeChangeDetail, PopupContent } from './ext/types.js';
 
 /** A part of the element: those of core, and the themes other than obsidian, alpine and auto. */
 export type ElementPart = CorePart | 'themes';
@@ -918,8 +919,14 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
   declare public aiSampleRows: PartProps<T>['aiSampleRows'];
   declare public enableVoiceInput: PartProps<T>['enableVoiceInput'];
   declare public renderFocusOutline: PartProps<T>['renderFocusOutline'];
+  declare public chartModels: PartProps<T>['chartModels'];
   declare public showPopup: PartMethods['showPopup'];
   declare public hidePopup: PartMethods['hidePopup'];
+  declare public createChart: PartMethods['createChart'];
+  declare public updateChart: PartMethods['updateChart'];
+  declare public removeChart: PartMethods['removeChart'];
+  declare public openChartBuilder: PartMethods['openChartBuilder'];
+  declare public showPivotRecords: PartMethods['showPivotRecords'];
 
   /** The selected range as tab-separated text, as Copy puts it on the clipboard. Empty when nothing is selected. */
   public copySelection(includeHeaders = false): string {

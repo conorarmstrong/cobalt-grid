@@ -32,3 +32,4 @@ export * from './internal/chart-math.js';
 export * from './internal/chart-data.js';
 export * from './internal/pivot-treemap-layout.js';
 export * from './internal/pivot-panel.js';
+export * from './internal/chart-download.js';

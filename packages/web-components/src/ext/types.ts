@@ -1,3 +1,4 @@
+import type { ChartModel } from '@cobalt-grid/core/internal';
 import type { CellMerge, CellNote, ColourScale, ColumnDef, ConditionalFormat, GridEngine, GridOptions, GridRow, NaturalLanguageFilterHook } from '@cobalt-grid/core';
 import type { MenuEntry } from '../extras-types.js';
 
@@ -65,6 +66,27 @@ export interface MergeChangeDetail {
   merges: CellMerge[];
 }
 
+/** Detail of `cobalt-chart-change`: the list of chart models after a chart was made, changed, removed or restored. */
+export interface ChartChangeDetail {
+  models: ChartModel[];
+  change: { type: 'created' | 'updated' | 'removed' | 'restored'; id?: string };
+}
+
+/** Detail of `cobalt-pivot-drill-down`: the cell whose records were asked for. */
+export interface PivotDrillDownDetail<T extends Record<string, unknown> = Record<string, unknown>> {
+  /** The pivot row, which may be a subtotal or the grand total */
+  row: GridRow<T>;
+  /** The column the pivot made, or a row group column for the whole row */
+  column: ColumnDef<T>;
+  /** The records the cell was made from, in the order the pivot read them */
+  records: GridRow<T>[];
+}
+
+/** Detail of `cobalt-pivot-tree-map-click`: the labels of the cell, outermost group first. */
+export interface PivotTreeMapClickDetail {
+  path: string[];
+}
+
 /** The properties the lazy parts of the element add. */
 export interface PartProps<T extends Record<string, unknown> = Record<string, unknown>> {
   /** Imports a file dropped on the element. `true`, or the options of `importFile`. */
@@ -91,6 +113,8 @@ export interface PartProps<T extends Record<string, unknown> = Record<string, un
   enableVoiceInput: boolean | { lang?: string } | undefined;
   /** Draws the outline of the active cell yourself. The result goes in the cell, over its content. */
   renderFocusOutline: ((params: ElementFocusOutlineParams<T>) => Node | string | null | undefined) | undefined;
+  /** The charts made from models. Set it, and it follows the charts users and the methods make. */
+  chartModels: ChartModel[] | undefined;
 }
 
 /** The methods the lazy parts of the element add. Each loads its part first, so each returns a promise. */
@@ -99,6 +123,16 @@ export interface PartMethods {
   showPopup(target: Element | { x: number; y: number }, content: PopupContent, options?: { label?: string }): Promise<void>;
   /** Closes the pop-up that `showPopup` or `popups` opened. */
   hidePopup(): Promise<void>;
+  /** Adds a chart from a model, and resolves to it with its `id`. */
+  createChart(model: ChartModel): Promise<ChartModel>;
+  /** Changes a chart. Resolves to false when no chart has that id. */
+  updateChart(id: string, changes: Partial<ChartModel>): Promise<boolean>;
+  /** Takes a chart away. Resolves to false when no chart has that id. */
+  removeChart(id: string): Promise<boolean>;
+  /** Opens the chart builder, for the chart with this id or for a new one. */
+  openChartBuilder(id?: string): Promise<void>;
+  /** Shows the records behind a pivot cell in a table where editable cells can be changed. */
+  showPivotRecords(records: GridRow[], title?: string): Promise<void>;
 }
 
 /** The properties of the lazy parts that are attributes of the element, as the wrappers take them: a flag is on when true. */
@@ -117,4 +151,14 @@ export interface PartAttrs {
   stateMarks?: boolean;
   /** What Tab does in the body: `'cells'` (default) moves to the next cell, `'leave'` moves focus on to the next control on the page. */
   tabBehavior?: 'cells' | 'leave';
+  /** Adds a Chart button to the toolbar and Chart selection to the cell menu. */
+  enableCharts?: boolean;
+  /** Adds a Pivot button to the toolbar, which turns the pivot on and off. It shows once the pivot has a value. */
+  enablePivotSwitch?: boolean;
+  /** Shows the pivot panel under the grid: switch, layout, totals, heat map, fields, areas and saved layouts. */
+  pivotPanel?: boolean;
+  /** Shows a tree map of the pivot under the grid. */
+  pivotTreeMap?: boolean;
+  /** Adds Show records to the cell menu while the pivot is on. It raises `cobalt-pivot-drill-down` and opens the records. */
+  pivotDrillDown?: boolean;
 }
