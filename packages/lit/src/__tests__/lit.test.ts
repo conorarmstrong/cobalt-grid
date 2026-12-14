@@ -150,6 +150,19 @@ describe('@cobalt-grid/lit', () => {
     expect(seen).toEqual(['a=2']);
   });
 
+  it('types the side bar, its methods and its event on the element', async () => {
+    await defineCobaltGrid();
+    const grid = document.createElement('cobalt-grid');
+    document.body.append(grid);
+    const seen: Array<string | null> = [];
+    grid.addEventListener('cobalt-side-bar-change', (e) => seen.push(e.detail.open));
+    grid.sideBar = { open: 'columns', position: 'start' };
+    expect(grid.sideBar).toEqual({ open: 'columns', position: 'start' });
+    for (const m of ['openSideBar', 'closeSideBar', 'getSideBarPanel'] as const) expect(typeof grid[m], m).toBe('function');
+    grid.dispatchEvent(new CustomEvent('cobalt-side-bar-change', { detail: { open: 'filters' } }));
+    expect(seen).toEqual(['filters']);
+  });
+
   it('types hideHeader and nonce on the element', async () => {
     await defineCobaltGrid();
     const target = document.createElement('div');

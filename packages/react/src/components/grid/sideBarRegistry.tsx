@@ -6,6 +6,7 @@ import { ColumnsToolPanel } from './ColumnsToolPanel.js';
 import { FiltersPanel } from './FiltersPanel.js';
 import { PivotPanelView } from '../PivotPanelView.js';
 import { GroupsPanel } from './GroupsPanel.js';
+import { listPanels } from '@cobalt-grid/core/internal/side-bar';
 
 /** A panel the grid provides, picked by name in `sideBar.panels`. */
 export interface BuiltInPanel {
@@ -60,23 +61,15 @@ export function resolvePanels<T>(
   grouped = false,
   chat = false
 ): Array<SideBarPanel<T>> {
-  let list: Array<string | SideBarPanel<T>> = wanted ?? Object.keys(BUILT_IN_PANELS).filter((k) => k !== 'groups' && k !== 'chat');
-  // The `chat` prop puts the chat last, whatever else is listed
-  if (chat && !list.includes('chat')) list = [...list, 'chat'];
-  if (!chat) list = list.filter((p) => p !== 'chat');
-  if (groupPanel) {
-    const show = groupPanel === 'always' || (groupPanel === 'onlyWhenGrouping' && grouped);
-    list = list.filter((p) => p !== 'groups');
-    if (show) list = [...list, 'groups'];
-  }
+  const list = listPanels(wanted, Object.keys(BUILT_IN_PANELS).filter((k) => k !== 'groups' && k !== 'chat'), (name) => Object.prototype.hasOwnProperty.call(BUILT_IN_PANELS, name), { groupPanel, grouped, chat });
   const out: Array<SideBarPanel<T>> = [];
   for (const item of list) {
     if (typeof item !== 'string') {
       out.push(item);
       continue;
     }
-    const built = Object.prototype.hasOwnProperty.call(BUILT_IN_PANELS, item) ? BUILT_IN_PANELS[item] : undefined;
-    if (built) out.push({ key: item, title: built.title(t), icon: built.icon, render: built.render });
+    const built = BUILT_IN_PANELS[item];
+    out.push({ key: item, title: built.title(t), icon: built.icon, render: built.render });
   }
   return out;
 }

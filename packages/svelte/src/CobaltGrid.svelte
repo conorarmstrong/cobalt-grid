@@ -213,6 +213,9 @@
   export const showPivotRecords = (...a: Parameters<CobaltGridElement<Data>['showPivotRecords']>) => need().showPivotRecords(...a);
   export const openChat = (...a: Parameters<CobaltGridElement<Data>['openChat']>) => need().openChat(...a);
   export const closeChat = (...a: Parameters<CobaltGridElement<Data>['closeChat']>) => need().closeChat(...a);
+  export const openSideBar = (...a: Parameters<CobaltGridElement<Data>['openSideBar']>) => need().openSideBar(...a);
+  export const closeSideBar = (...a: Parameters<CobaltGridElement<Data>['closeSideBar']>) => need().closeSideBar(...a);
+  export const getSideBarPanel = (...a: Parameters<CobaltGridElement<Data>['getSideBarPanel']>) => need().getSideBarPanel(...a);
   export const setPinnedArea = (...a: Parameters<CobaltGridElement<Data>['setPinnedArea']>) => need().setPinnedArea(...a);
   export const find = (...a: Parameters<CobaltGridElement<Data>['find']>) => need().find(...a);
   export const findNext = (...a: Parameters<CobaltGridElement<Data>['findNext']>) => need().findNext(...a);

@@ -107,6 +107,7 @@ const OUTPUTS: ReadonlyArray<readonly [string, string]> = [
   ['cobalt-pivot-tree-map-click', 'cobaltPivotTreeMapClick'],
   ['cobalt-pinned-area-change', 'cobaltPinnedAreaChange'],
   ['cobalt-property-change', 'cobaltPropertyChange'],
+  ['cobalt-side-bar-change', 'cobaltSideBarChange'],
   ['cobalt-row-resized', 'cobaltRowResized'],
 ];
 
@@ -257,6 +258,8 @@ export class CobaltGridComponent implements AfterViewInit, OnChanges, OnDestroy 
   @Input() chat: PartProps<Data>['chat'];
   /** One object as rows of names and values, with an editor for each value by its type. The edits come through `cobaltPropertyChange`. */
   @Input() propertyGrid: PartProps<Data>['propertyGrid'];
+  /** A side bar of panels beside the rows: columns, filters, pivot and groups. `true` shows the panels the grid provides. */
+  @Input() sideBar: PartProps<Data>['sideBar'];
   /** The page scrolls the grid, not the grid itself. */
   @Input({ transform: booleanAttribute }) pageScroll = false;
   /** A write to a row's data refreshes the row. */
@@ -349,6 +352,7 @@ export class CobaltGridComponent implements AfterViewInit, OnChanges, OnDestroy 
   @Output() cobaltPivotTreeMapClick = new EventEmitter<EventDetails['cobalt-pivot-tree-map-click']>();
   @Output() cobaltPinnedAreaChange = new EventEmitter<EventDetails['cobalt-pinned-area-change']>();
   @Output() cobaltPropertyChange = new EventEmitter<EventDetails['cobalt-property-change']>();
+  @Output() cobaltSideBarChange = new EventEmitter<EventDetails['cobalt-side-bar-change']>();
   @Output() cobaltRowResized = new EventEmitter<EventDetails['cobalt-row-resized']>();
 
   @ViewChild('grid', { static: true }) private gridRef!: ElementRef<CobaltGridElement<Data>>;
@@ -492,6 +496,18 @@ export class CobaltGridComponent implements AfterViewInit, OnChanges, OnDestroy 
   /** Closes the chat panel. */
   closeChat(): Promise<void> {
     return this.need().closeChat();
+  }
+  /** Opens a side bar panel by key, or the first one without a key. */
+  openSideBar(...args: Parameters<CobaltGridElement<Data>['openSideBar']>): ReturnType<CobaltGridElement<Data>['openSideBar']> {
+    return this.need().openSideBar(...args);
+  }
+  /** Closes the open side bar panel. */
+  closeSideBar(): Promise<void> {
+    return this.need().closeSideBar();
+  }
+  /** Resolves to the key of the open side bar panel, or `null`. */
+  getSideBarPanel(): Promise<string | null> {
+    return this.need().getSideBarPanel();
   }
   loadFromUrl(url: string): Promise<boolean> {
     return this.need().loadFromUrl(url);

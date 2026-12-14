@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>cobalt-grid side bar</title>
+    <style>
+      body { margin: 0; padding: 16px; font-family: system-ui, sans-serif; background: #fff; }
+      cobalt-grid { display: block; width: 1000px; }
+    </style>
+  </head>
+  <body>
+    <div id="spot"></div>
+
+    <script type="module">
+      import './cobalt-grid.bundle.js';
+
+      const params = new URLSearchParams(location.search);
+      const rows = Array.from({ length: 40 }, (_, i) => ({ id: i + 1, name: `name ${i}`, team: i % 2 ? 'North' : 'South', qty: i }));
+      const grid = document.createElement('cobalt-grid');
+      grid.id = 'grid';
+      grid.setAttribute('height', '420px');
+      grid.setAttribute('row-height', '30');
+      if (params.get('dir')) grid.setAttribute('dir', params.get('dir'));
+      document.getElementById('spot').append(grid);
+      grid.columns = [
+        { key: 'name', title: 'Name', width: 200 },
+        { key: 'team', title: 'Team', width: 150 },
+        { key: 'qty', title: 'Qty', dataType: 'number', width: 120 },
+      ];
+      grid.rows = rows;
+      window.changes = [];
+      grid.addEventListener('cobalt-side-bar-change', (e) => window.changes.push(e.detail.open));
+      grid.sideBar = {
+        position: params.get('position') ?? 'end',
+        savedFilters: true,
+        filterExpression: true,
+        ...(params.get('open') ? { open: params.get('open') } : {}),
+      };
+      window.grid = grid;
+      window.__ready = true;
+    </script>
+  </body>
+</html>

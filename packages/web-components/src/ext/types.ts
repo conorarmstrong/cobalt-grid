@@ -1,9 +1,10 @@
 import type { ChartModel } from '@cobalt-grid/core/internal/charts';
-import type { CellMerge, CellNote, ColourScale, ColumnDef, ConditionalFormat, GridEngine, GridOptions, GridRow, NaturalLanguageFilterHook, ColumnFilter, QuickSearchOptions } from '@cobalt-grid/core';
+import type { CellMerge, CellNote, ColourScale, ColumnDef, ConditionalFormat, GridEngine, GridOptions, GridRow, GridState, NaturalLanguageFilterHook, ColumnFilter, QuickSearchOptions } from '@cobalt-grid/core';
 import type { PasteMode, RangeHighlight } from '@cobalt-grid/dom/selection-tools';
 import type { ChatOptions } from '@cobalt-grid/core/internal/lazy';
 import type { AlignedGridLike } from '@cobalt-grid/dom/view-modes';
 import type { MenuEntry } from '../extras-types.js';
+import type { DrawResult, SavedFiltersConfig } from '../row-options.js';
 
 // The types of the properties the lazy parts add to the element. Types only, so none of this is in any bundle.
 
@@ -279,6 +280,8 @@ export interface PartProps<T extends Record<string, unknown> = Record<string, un
   chat: ChatOptions | undefined;
   /** Shows one object as rows of names and values, with an editor for each value by its type. Replaces the rows and columns. */
   propertyGrid: ElementPropertyGrid | undefined;
+  /** A side bar of panels beside the rows: columns, filters, pivot and groups. `true` shows the panels the grid provides. */
+  sideBar: boolean | ElementSideBar<T> | undefined;
 }
 
 /** The methods the lazy parts of the element add. Each loads its part first, so each returns a promise. */
@@ -317,6 +320,12 @@ export interface PartMethods {
   openChat(): Promise<void>;
   /** Closes the chat panel. */
   closeChat(): Promise<void>;
+  /** Opens a side bar panel by key, or the first one without a key. Needs `sideBar`. */
+  openSideBar(key?: string): Promise<void>;
+  /** Closes the open side bar panel. */
+  closeSideBar(): Promise<void>;
+  /** Resolves to the key of the open side bar panel, or `null`. */
+  getSideBarPanel(): Promise<string | null>;
 }
 
 /** The properties of the lazy parts that are attributes of the element, as the wrappers take them: a flag is on when true. */
@@ -440,4 +449,51 @@ export interface PropertyChangeDetail {
   key: string;
   value: unknown;
   previous: unknown;
+}
+
+// ==================== SIDE BAR ====================
+
+/** What the `render` of a side bar panel of your own is given. */
+export interface ElementSideBarPanelParams<T extends Record<string, unknown> = Record<string, unknown>> {
+  engine: GridEngine<T>;
+  /** The state of the grid when the panel opened. Subscribe to `engine` to follow it. */
+  state: GridState<T>;
+  /** The grid's words, in its language */
+  t: (key: string, vars?: Record<string, string | number>) => string;
+  /** Closes the side bar */
+  close(): void;
+}
+
+/** A side bar panel of your own. */
+export interface ElementSideBarPanel<T extends Record<string, unknown> = Record<string, unknown>> {
+  key: string;
+  title: string;
+  /** Text, or an element. The side bar's own icon when left out. */
+  icon?: string | Node;
+  /** Runs when the panel opens. Return text or a node to place in the panel, or a function that runs when it closes. */
+  render(params: ElementSideBarPanelParams<T>): DrawResult;
+}
+
+/** The `sideBar` property, as in the React grid. */
+export interface ElementSideBar<T extends Record<string, unknown> = Record<string, unknown>> {
+  /** The panels, in order. A name picks one the grid provides: `'columns'`, `'filters'`, `'pivot'` or `'groups'`. An object is a panel of your own. Default is columns, filters and pivot. */
+  panels?: Array<string | ElementSideBarPanel<T>>;
+  /** The key of the open panel, or `null` for none. Applied when set and again when it changes. With `onOpenChange` too, the app holds the panel. */
+  open?: string | null;
+  /** Called when the person or `openSideBar` opens or closes a panel. The element raises `cobalt-side-bar-change` too. */
+  onOpenChange?: (key: string | null) => void;
+  /** Which edge it sits on. Default `'end'`. It follows the layout direction. */
+  position?: 'start' | 'end';
+  /** The width of the open panel in pixels. Default 280. */
+  width?: number;
+  /** Shows saved filters at the top of the filters panel. `true` keeps them in memory. */
+  savedFilters?: boolean | SavedFiltersConfig;
+  /** Shows a box in the filters panel where a filter is typed as an expression. */
+  filterExpression?: boolean;
+}
+
+/** What `cobalt-side-bar-change` carries. */
+export interface SideBarChangeDetail {
+  /** The key of the panel now open, or `null` */
+  open: string | null;
 }

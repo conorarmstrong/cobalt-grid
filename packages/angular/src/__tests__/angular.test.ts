@@ -132,7 +132,7 @@ class HostComponent {
 @Component({
   standalone: true,
   imports: [CobaltGridComponent],
-  template: `<cobalt-grid-ng [columns]="columns" [rows]="rows" [cardView]="cards" [chat]="chatOptions" [propertyGrid]="props" pageScroll trackDataMutations (cobaltPropertyChange)="propChanges.push($event)" />`,
+  template: `<cobalt-grid-ng [columns]="columns" [rows]="rows" [cardView]="cards" [chat]="chatOptions" [propertyGrid]="props" [sideBar]="bar" pageScroll trackDataMutations (cobaltPropertyChange)="propChanges.push($event)" (cobaltSideBarChange)="barChanges.push($event)" />`,
 })
 class ModesHost {
   columns = [{ key: 'name', title: 'Name', width: 120 }];
@@ -141,6 +141,8 @@ class ModesHost {
   chatOptions = { onAsk: async () => ({}) };
   props = { object: { a: 1 } };
   propChanges: unknown[] = [];
+  bar = { open: 'columns', position: 'start' as const };
+  barChanges: unknown[] = [];
   @ViewChild(CobaltGridComponent) grid!: CobaltGridComponent;
 }
 
@@ -285,6 +287,10 @@ describe('@cobalt-grid/angular', () => {
     expect(e.propertyGrid).toBe(host.props);
     for (const a of ['page-scroll', 'track-data-mutations']) expect(el.hasAttribute(a), a).toBe(true);
     expect(typeof host.grid.openChat).toBe('function');
+    expect(e.sideBar).toBe(host.bar);
+    for (const m of ['openSideBar', 'closeSideBar', 'getSideBarPanel'] as const) expect(typeof host.grid[m], m).toBe('function');
+    el.dispatchEvent(new CustomEvent('cobalt-side-bar-change', { detail: { open: 'filters' } }));
+    expect(host.barChanges).toEqual([{ open: 'filters' }]);
     el.dispatchEvent(new CustomEvent('cobalt-property-change', { detail: { key: 'a' } }));
     expect(host.propChanges).toHaveLength(1);
   });

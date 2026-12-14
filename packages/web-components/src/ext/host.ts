@@ -30,7 +30,7 @@ export interface PartBridge<T extends Record<string, unknown>> {
 }
 
 /** The places a part may put an element of its own. */
-export type PartSlot = 'title' | 'toolbar' | 'footer' | 'popups';
+export type PartSlot = 'title' | 'toolbar' | 'footer' | 'popups' | 'side';
 
 /** What a part is given when it installs. Everything it adds is taken away again when it is disposed. */
 export interface PartCx<T extends Record<string, unknown> = Record<string, unknown>> {
@@ -48,7 +48,7 @@ export interface PartCx<T extends Record<string, unknown> = Record<string, unkno
   cells(): void;
   /** Entries for the cell menu, which shows with `context-menu`. Gets the entries so far and returns the whole list. */
   menu(fn: (params: ContextMenuParams<T>, defaults: MenuEntry[]) => MenuEntry[]): void;
-  /** A box in the grid's own markup: above the toolbar, in it, under the status bar, or a layer over the whole grid (`popups`, in the shadow root) */
+  /** A box in the grid's own markup: above the toolbar, in it, under the status bar, a layer over the whole grid (`popups`, in the shadow root), or beside the rows (`side`, which narrows them) */
   slot(name: PartSlot): HTMLElement;
   /** The editing code, which paste, fill and undo go through. Null until it has loaded, which is just after the grid is drawn. */
   edit(): EditController<T> | null;
@@ -67,6 +67,8 @@ export interface PartCx<T extends Record<string, unknown> = Record<string, unkno
   layout(): ColumnLayout<T> | null;
   redraw(): void;
   notify(text: string): void;
+  /** Sets another part going, or tells it that a trigger changed, as the element does for a property. Resolves when the part has installed. */
+  ask(name: string): Promise<unknown>;
   /** Raises an event of the element, which must be one the registry line names */
   emit(name: string, detail: Record<string, unknown>): void;
 }
@@ -112,7 +114,7 @@ interface Live<T extends Record<string, unknown>> {
   caps?: { left?: number; right?: number };
 }
 
-const SLOT_CLASS: Record<PartSlot, string> = { title: 'cg-title-slot', toolbar: 'cg-toolbar-slot', footer: 'cg-footer-slot', popups: 'cg-popups' };
+const SLOT_CLASS: Record<PartSlot, string> = { title: 'cg-title-slot', toolbar: 'cg-toolbar-slot', footer: 'cg-footer-slot', popups: 'cg-popups', side: 'cg-side-slot' };
 
 /** Whether a trigger is set: a property that is truthy, or an attribute that is there */
 const isOn = (el: Element, name: string, attr: boolean): boolean => (attr ? el.hasAttribute(name) : Boolean((el as unknown as Record<string, unknown>)[name]));
@@ -259,8 +261,24 @@ export function createPartHost<T extends Record<string, unknown>>(el: HTMLElemen
         else if (name === 'toolbar') w.querySelector('.toolbar')?.append(box);
         // The popups sit over the grid, and the grid clips what is inside it
         else if (name === 'popups') el.shadowRoot!.append(box);
-        else w.append(box);
-        live.undo.push(() => box.remove());
+        else if (name === 'side') {
+          // The rows and the box go in a row of their own, which goes again when the last box does
+          const rows = w.querySelector('.gridbox') as HTMLElement;
+          let row = rows.parentElement!.classList.contains('cg-side-row') ? rows.parentElement! : null;
+          if (!row) {
+            row = document.createElement('div');
+            row.className = 'cg-side-row';
+            row.style.cssText = 'display:flex;flex:1;min-height:0;min-width:0';
+            rows.before(row);
+            row.append(rows);
+          }
+          row.append(box);
+        } else w.append(box);
+        live.undo.push(() => {
+          const row = box.parentElement;
+          box.remove();
+          if (name === 'side' && row?.classList.contains('cg-side-row') && row.childElementCount === 1) row.replaceWith(row.firstElementChild!);
+        });
         return box;
       },
       edit: () => (el as unknown as { edit: EditController<T> | null }).edit,
@@ -297,6 +315,7 @@ export function createPartHost<T extends Record<string, unknown>>(el: HTMLElemen
       layout: () => bridge.layout(),
       redraw: () => bridge.paint(),
       notify: (text) => bridge.notify(text),
+      ask: (name) => host.ask(name),
       emit(name, detail) {
         if (!events.has(name)) throw new Error(`Part "${id}" raised "${name}", which its registry line does not name`);
         bridge.ctx.emit(name, detail);

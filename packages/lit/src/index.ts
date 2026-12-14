@@ -3,7 +3,7 @@ import type { GridRow } from '@cobalt-grid/core';
 import type { ElementColumn } from '@cobalt-grid/web-components';
 import type { CellRendererParams, CobaltGridElement, Data, EventDetails } from './events.js';
 
-export type { CellRendererParams, ContextMenuParams, GridImportOptions, LocaleText, MenuEntry, PasteResult, WebComponentTheme, CobaltGridElement, CellEditDetail, SortChangeDetail, RowClickDetail, FilterChangeDetail, ZoomChangeDetail, CellsChangedDetail, RowSelectionChangeDetail, ExportDetail, ImportDetail, CellClickDetail, RowDblClickDetail, SelectionChangeDetail, PageChangeDetail, ColumnChangeDetail, ColumnFilterChangeDetail, GroupToggleDetail, ClipboardDetail, ScrollDetail, LoadDetail, LoadErrorDetail, MenuOpenDetail, SwipeActions, RefreshDetail, SwipeActionDetail, CellNotesChangeDetail, ChartChangeDetail, MergeChangeDetail, PivotDrillDownDetail, PivotTreeMapClickDetail, EventDetails as CobaltGridEventDetails, RowOptions, RowResizedDetail, FilterBoxDetail, RowsMovedDetail, RowsDragEndDetail, SavedFiltersChangeDetail, ColumnRenamedDetail, ColumnsEditedDetail, ColumnDragOutsideDetail, PropertyChangeDetail, PinnedAreaChangeDetail } from './events.js';
+export type { CellRendererParams, ContextMenuParams, GridImportOptions, LocaleText, MenuEntry, PasteResult, WebComponentTheme, CobaltGridElement, CellEditDetail, SortChangeDetail, RowClickDetail, FilterChangeDetail, ZoomChangeDetail, CellsChangedDetail, RowSelectionChangeDetail, ExportDetail, ImportDetail, CellClickDetail, RowDblClickDetail, SelectionChangeDetail, PageChangeDetail, ColumnChangeDetail, ColumnFilterChangeDetail, GroupToggleDetail, ClipboardDetail, ScrollDetail, LoadDetail, LoadErrorDetail, MenuOpenDetail, SwipeActions, RefreshDetail, SwipeActionDetail, CellNotesChangeDetail, ChartChangeDetail, MergeChangeDetail, PivotDrillDownDetail, PivotTreeMapClickDetail, EventDetails as CobaltGridEventDetails, RowOptions, RowResizedDetail, FilterBoxDetail, RowsMovedDetail, RowsDragEndDetail, SavedFiltersChangeDetail, ColumnRenamedDetail, ColumnsEditedDetail, ColumnDragOutsideDetail, PropertyChangeDetail, SideBarChangeDetail, PinnedAreaChangeDetail } from './events.js';
 export type { ElementColumn } from '@cobalt-grid/web-components';
 
 
@@ -59,6 +59,7 @@ declare global {
     'cobalt-pivot-tree-map-click': CobaltGridEvent<'cobalt-pivot-tree-map-click'>;
     'cobalt-pinned-area-change': CobaltGridEvent<'cobalt-pinned-area-change'>;
     'cobalt-property-change': CobaltGridEvent<'cobalt-property-change'>;
+    'cobalt-side-bar-change': CobaltGridEvent<'cobalt-side-bar-change'>;
   }
 }
 

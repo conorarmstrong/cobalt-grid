@@ -13,6 +13,7 @@ import { PIVOT_CSS } from '@cobalt-grid/dom/feature-css';
 import '../locale-late.js';
 import { btn, h, select } from './h.js';
 import type { ElementPart, PartCx } from './host.js';
+import { pivotSide } from './side-hosts.js';
 import { openPop, type Pop } from './ui.js';
 
 // The pivot tools of the element: the panel that picks the fields (`pivot-panel`), the switch in the toolbar (`enable-pivot-switch`), the tree
@@ -79,20 +80,27 @@ const part: ElementPart = {
     let overArea: PivotArea | null = null;
     let stopLayouts: (() => void) | null = null;
 
+    // The side bar may hold the panel in a box of its own. Then the panel is drawn there, and not under the grid.
+    let own: HTMLElement | null = null;
     const drawPanel = (): void => {
-      if (!has('pivot-panel')) {
-        host?.remove();
-        host = null;
+      const sideEl = pivotSide.get(cx.el) ?? null;
+      if (!has('pivot-panel') && !sideEl) {
+        own?.remove();
+        own = host = null;
         stopLayouts?.();
         stopLayouts = null;
         return;
       }
       if (dragKey) return;
-      if (!host) {
-        host = cx.slot('footer');
+      if (sideEl) {
+        own?.remove();
+        own = null;
+        host = sideEl;
+      } else {
+        host = own ??= cx.slot('footer');
         host.classList.add('cg-pivot-host');
-        stopLayouts = onPivotChanged(cx.engine, () => drawPanel());
       }
+      stopLayouts ??= onPivotChanged(cx.engine, () => drawPanel());
       const k = focusKey();
       const s = state();
       const pivot = s.pivot;
