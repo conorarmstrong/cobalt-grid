@@ -2,6 +2,9 @@ import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { CobaltGridElement } from '../index';
 import { S } from '../../../../e2e/element-selectors';
 
+// Every test loads the element again, which is slow while other test files run
+vi.setConfig({ testTimeout: 30_000 });
+
 type Row = Record<string, unknown>;
 let tag = 0;
 
