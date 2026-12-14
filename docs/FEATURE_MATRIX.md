@@ -159,7 +159,7 @@ Each table has Cobalt Grid first. A Paid cell names the edition where a page doe
 - Tree data, Syncfusion: Partial. Newer React grid, and a separate Tree Grid.
 - Tree data, DevExtreme: Partial. Separate TreeList component.
 - Master-detail rows: The element draws the panel through renderDetailRow. Detail grids are React only.
-- Side bar with tool panels: Cobalt has columns, filters and pivot panels. The element has no side bar. It draws the pivot panel, saved filters and filter pills in the grid instead.
+- Side bar with tool panels: Cobalt has columns, filters and pivot panels, with saved filters and a filter expression box. The element has the same side bar, and can draw the pivot panel, saved filters and filter pills in the grid as well.
 
 ### Export and import
 
@@ -253,11 +253,11 @@ Each table has Cobalt Grid first. A Paid cell names the edition where a page doe
 | Feature | Cobalt Grid | AG Grid | MUI X | Handsontable | Syncfusion | DevExtreme | Kendo | TanStack Table | Tabulator |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | React | Yes | Yes | Yes | Yes | Yes | Yes | Yes | Yes | Yes |
-| Angular | Partial, no side bar or Kanban, Gantt and calendar views | Yes | No, React only | Yes | Yes | Yes | Not checked | Yes | Yes |
-| Vue | Partial, no side bar or Kanban, Gantt and calendar views | Yes | No, React only | Yes | Yes | Yes | Not checked | Yes | Yes |
-| Svelte | Partial, no side bar or Kanban, Gantt and calendar views | Partial | No, React only | No | No | No | Not checked | Yes | Not checked |
-| Solid | Partial, no side bar or Kanban, Gantt and calendar views | Partial | No, React only | No | No | No | Not checked | Yes | Not checked |
-| Plain JavaScript or a custom element | Partial, no side bar or Kanban, Gantt and calendar views | Yes | No, React only | Yes | Yes | Yes, jQuery | Partial | Yes | Yes |
+| Angular | Partial, no Kanban, Gantt and calendar views | Yes | No, React only | Yes | Yes | Yes | Not checked | Yes | Yes |
+| Vue | Partial, no Kanban, Gantt and calendar views | Yes | No, React only | Yes | Yes | Yes | Not checked | Yes | Yes |
+| Svelte | Partial, no Kanban, Gantt and calendar views | Partial | No, React only | No | No | No | Not checked | Yes | Not checked |
+| Solid | Partial, no Kanban, Gantt and calendar views | Partial | No, React only | No | No | No | Not checked | Yes | Not checked |
+| Plain JavaScript or a custom element | Partial, no Kanban, Gantt and calendar views | Yes | No, React only | Yes | Yes | Yes, jQuery | Partial | Yes | Yes |
 
 - React: Yes here means supported, whatever the licence.
 - Angular, Cobalt Grid: Partial. Through the element.
@@ -309,7 +309,7 @@ The survey of 11 December 2026 also read these grids. The count is how many of t
 1. It is new. Version 2.0.0 reached npm in December 2026. Version 2.0 is in active use in a production system, but nobody has run it for years at scale, so expect edge cases. Live data and workbooks are not yet confirmed in production use.
 2. It has one maintainer and no support contract. Issues go to GitHub.
 3. The first load is large next to the small cores of TanStack Table and Tabulator. A page that uses `<CobaltGrid />` downloads 403 kB, or 147 kB gzipped. The custom element is 248 kB, or 89 kB gzipped. Formulas, export, menus and charts load when first used.
-4. The custom element has fewer features than the React component. It has no side bar, no theme designer, no headless parts and no Kanban, Gantt or calendar views. The full list is [Not in the element](API.md#not-in-the-element). The Vue, Angular, Svelte, Solid, Preact and Lit packages sit on the element.
+4. The custom element has fewer features than the React component. It has no theme designer, no headless parts and no Kanban, Gantt or calendar views. The full list is [Not in the element](API.md#not-in-the-element). The Vue, Angular, Svelte, Solid, Preact and Lit packages sit on the element.
 5. The 15 language packs are machine translations. No native speaker has checked them.
 6. Accessibility is checked by tools only. axe-core scans 14 demos and finds no violations of the rules it knows. Nobody has used the grid with a screen reader, and no conformance report exists. AG Grid publishes one for each release. See [Accessibility](ACCESSIBILITY.md).
 7. The server-side row model is read-only until your data source takes edits. It pages by number or cursor only when the source asks for it.

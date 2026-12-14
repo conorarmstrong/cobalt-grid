@@ -468,6 +468,8 @@ Applies to the cell menu and the column menu when an entry has `items`.
 
 ## Side bar, tooltips and full screen
 
+The custom element has the side bar with the same keys: see [Side bar in the element](API.md#side-bar-in-the-element).
+
 | Key | Context | Action |
 | --- | --- | --- |
 | Tab, Shift + Tab | Side bar | Move through the tab buttons, then into the open panel. |

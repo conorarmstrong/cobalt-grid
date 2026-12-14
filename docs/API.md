@@ -4702,7 +4702,7 @@ All events bubble and are composed, so they cross the shadow boundary. Events th
 | `cobalt-group-close` | `{ groupKey, level }` | A group is closed. |
 | `cobalt-menu-open` | `{ menu, colKey? }` | The column menu (`menu: 'column'`), the columns panel (`'columns'`), the cell context menu (`'context'`, with `rowIndex` and `colIndex`) or the export menu (`'export'`) opens. |
 | `cobalt-menu-close` | `{}` | A menu closes. |
-| `cobalt-filter-opened` | `{ colKey }` | The filter box of a column opens. It is part of the column menu, so this comes with `cobalt-menu-open`. It is the element's `onFilterOpened`. |
+| `cobalt-filter-opened` | `{ colKey }` or `{ ui: 'sideBar' }` | The filter box of a column opens. It is part of the column menu, so this comes with `cobalt-menu-open`. The filters panel of the side bar sends `{ ui: 'sideBar' }`, with no `colKey`. It is the element's `onFilterOpened`. |
 | `cobalt-filter-closed` | `{ colKey }` | The filter box closes, with its menu. It is the element's `onFilterClosed`. |
 | `cobalt-rows-moved` | `{ rowIds, targetRowId, position }` | Rows are moved inside the grid by a drag or the keyboard (`rowOptions.enableRowDrag`, `enableRowActions`). `position` is `'before'`, `'after'` or `'inside'`. |
 | `cobalt-rows-drag-end` | `{ rows, dropEffect }` | A drag of rows ends and no grid took them. `dropEffect` is `'none'`, `'copy'`, `'move'` or `'link'`. |
@@ -4776,7 +4776,7 @@ grid.rowOptions = {
 | `renderLoadingCell` | `(params, el) => DrawResult` | Draws a cell of a row a server has not sent, in place of the grey bar. The params are `rowIndex`, `colIndex` and `column`. |
 | `detailGrid` | `DetailGridConfig` | A grid in the detail panel of every master row: `{ columns, getRows, detailGrid?, attributes?, height? }`. The panel is a `<cobalt-grid>` element, and `detailGrid` nests it as deep as you write. `height` is in pixels, default 240. `renderDetailRow` wins when both are set. |
 | `groupPanelShow` | `'always' \| 'onlyWhenGrouping' \| 'never'` | When the group panel shows. It takes the place of the `group-panel` attribute when set. |
-| `groupPanelPosition` | `'top' \| 'bottom'` | Above or below the grid. Default `'top'`. The element has no side bar, so there is no `'sideBar'`. |
+| `groupPanelPosition` | `'top' \| 'bottom'` | Above or below the grid. Default `'top'`. There is no `'sideBar'` value: name the `'groups'` panel in `sideBar.panels` instead. See [Side bar in the element](#side-bar-in-the-element). |
 | `filterPills` | `boolean \| Array<'filters' \| 'groups' \| 'columns'>` | A bar above the grid with a pill for each filter, group and shown column. The label of a filter or column pill opens its column menu, and the x removes the filter or the group, or hides the column. Group pills move by drag, or by Alt and the arrow keys. A select adds a group. Column pills do not move. |
 | `filterExpression` | `boolean` | A box for the compound filter typed as one line, such as `[Price] > 100 AND [Region] = "EMEA"`. A line that reads is applied after a short pause. A line that does not is explained and leaves the filter as it was. The element does not suggest columns as you type. |
 | `savedFilters` | `boolean \| { storageKey?, storage?, onChange? }` | Names the current filters, and lists, applies and deletes them. With `storageKey` the list is kept in `storage`, default `localStorage`. A change fires `cobalt-saved-filters-change` and `onChange`. A saved filter cannot be renamed. |
@@ -4954,6 +4954,10 @@ Events: `cobalt-cell-notes-change` (`{ notes, change }`, where `change.text` is 
 | `openChat()` | method | Opens the chat panel. Returns a promise. |
 | `closeChat()` | method | Closes the chat panel. Returns a promise. |
 | `propertyGrid` | `ElementPropertyGrid` | Shows one object as rows of names and values, with an editor for each value. See [Property grid in the element](#property-grid-in-the-element). |
+| `sideBar`, `side-bar` | `boolean \| ElementSideBar`, attribute | A side bar of panels beside the rows: columns, filters, pivot and groups. The attribute takes the panels the grid provides. See [Side bar in the element](#side-bar-in-the-element). |
+| `openSideBar(key?)` | method | Opens a side bar panel, or the first one without a key. Returns a promise. |
+| `closeSideBar()` | method | Closes the open side bar panel. Returns a promise. |
+| `getSideBarPanel()` | method | Resolves to the key of the open side bar panel, or `null`. |
 
 Events: `cobalt-cell-notes-change` (`{ notes, change }`, where `change.text` is `null` for a removed note), `cobalt-merge-change` (`{ merges }`) and `cobalt-pinned-area-change` (`{ side, width, collapsed }`, where `width` is `null` while the width is left to `pinnedMaxWidth`). The types are `ElementTitleBar`, `ElementPopups`, `ElementEmptyAreaMenu`, `ElementFocusOutlineParams`, `PopupContent`, `CellNotesChangeDetail`, `MergeChangeDetail`, `PartProps` (the properties above), `PartAttrs` (the flags, as the wrappers take them), `PartMethods` (`showPopup`, `hidePopup`, `setPinnedArea`, `find`, `findNext`, `findPrevious` and `closeFind`), `SlotFn`, `ElementFloatingFilterRenderParams`, `ElementFindBarParams`, `ElementFloatingFilterParams`, `ElementHeaderButton` and `PinnedAreaChangeDetail`. The Vue, Svelte, Solid, Preact, Lit and Angular wrappers take every property and flag, re-emit the events, and pass the methods through their handle.
 
@@ -4981,7 +4985,7 @@ With `pinnedMaxWidth` a pinned area takes at most that width. Columns of the are
 `enable-find` turns on the find bar. It has a box, a count such as `2 of 14`, Previous, Next and Close. Enter goes to the next match and Shift+Enter to the previous one. Escape closes the bar and clears the marks. A search that matches more than 10,000 cells stops there, and the count says so. A change to the rows, the columns or the page runs the search again and keeps the current match. The search is the React grid's own and runs in slices, so a large grid is not held up.
 
 `renderFindBar(params, el)` replaces the bar. `params` is `{ query, onQuery, count, index, done, capped, cap, onNext, onPrev, onClose, focusTick, api, defaultNode }`. It runs each time the find changes while the bar is open, so update the nodes you have in place, or the box loses focus while the user types. `focusTick` goes up each time Ctrl+F is pressed, so you can put the cursor back in your box.
-Events: `cobalt-cell-notes-change` (`{ notes, change }`, where `change.text` is `null` for a removed note), `cobalt-merge-change` (`{ merges }`) and `cobalt-property-change` (`{ object, key, value, previous }`). The types are `ElementTitleBar`, `ElementPopups`, `ElementEmptyAreaMenu`, `ElementFocusOutlineParams`, `ElementCardView`, `ElementCardParams`, `ElementAlignedGrid`, `ElementPropertyGrid`, `PopupContent`, `CellNotesChangeDetail`, `MergeChangeDetail`, `PropertyChangeDetail`, `PartProps` (the properties above), `PartAttrs` (the flags, as the wrappers take them) and `PartMethods` (`showPopup`, `hidePopup`, `openChat` and `closeChat`). The Vue, Svelte, Solid, Preact and Angular wrappers take every property and flag, re-emit the events, and pass the methods through their handle. The Lit types cover the same names.
+Events: `cobalt-cell-notes-change` (`{ notes, change }`, where `change.text` is `null` for a removed note), `cobalt-merge-change` (`{ merges }`), `cobalt-property-change` (`{ object, key, value, previous }`) and `cobalt-side-bar-change` (`{ open }`). The types are `ElementTitleBar`, `ElementPopups`, `ElementEmptyAreaMenu`, `ElementFocusOutlineParams`, `ElementCardView`, `ElementCardParams`, `ElementAlignedGrid`, `ElementPropertyGrid`, `ElementSideBar`, `ElementSideBarPanel`, `ElementSideBarPanelParams`, `PopupContent`, `CellNotesChangeDetail`, `MergeChangeDetail`, `PropertyChangeDetail`, `SideBarChangeDetail`, `PartProps` (the properties above), `PartAttrs` (the flags, as the wrappers take them) and `PartMethods` (`showPopup`, `hidePopup`, `openChat`, `closeChat`, `openSideBar`, `closeSideBar` and `getSideBarPanel`). The Vue, Svelte, Solid, Preact and Angular wrappers take every property and flag, re-emit the events, and pass the methods through their handle. The Lit types cover the same names.
 
 `STATE_MARKS_CSS` in `@cobalt-grid/dom/feature-css` holds the rules of `state-marks`, and `PIVOT_CSS` the rules of the pivot panel, the records table and the tree map.
 
@@ -5024,6 +5028,41 @@ The rules are the React grid's, and the code is shared:
 
 The panel's text uses the `chatTitle`, `chatPlaceholder`, `chatSend`, `chatThinking`, `chatUndo`, `chatEmpty`, `chatError`, `chatYou` and `chatAssistant` keys of `localeText`. `ChatOptions`, `ChatMessage`, `ChatReply` and `ChatToolCall` are exported by the element package.
 
+### Side bar in the element
+
+`sideBar` adds the side bar of the React grid to the element: a strip of buttons at one edge of the rows, and a panel beside the rows that a button opens. The rows narrow to make room. Set the property to `true`, or to an `ElementSideBar` object. The `side-bar` attribute switches it on with the defaults. The code is a part, so a page that never sets `sideBar` does not load it, and each panel loads when it first opens.
+
+```js
+grid.sideBar = { panels: ['columns', 'filters'], open: 'columns', savedFilters: true, position: 'start', width: 320 };
+grid.addEventListener('cobalt-side-bar-change', (e) => console.log(e.detail.open));
+await grid.openSideBar('filters');
+```
+
+| `ElementSideBar` member | Type | Default | Description |
+| --- | --- | --- | --- |
+| `panels` | `Array<string \| ElementSideBarPanel>` | `['columns', 'filters', 'pivot']` | A name picks a panel the grid provides: `'columns'`, `'filters'`, `'pivot'` or `'groups'`. An object is a panel of your own. A name the grid does not provide is left out. |
+| `open` | `string \| null` | `null` | The key of the open panel, or `null` for none. Applied when set and again when it changes. With `onOpenChange` too, the app holds the panel: a click only calls `onOpenChange`, and the panel opens when you set `open`. |
+| `onOpenChange` | `(key: string \| null) => void` | none | Called when the user, `openSideBar` or `closeSideBar` opens or closes a panel. |
+| `position` | `'start' \| 'end'` | `'end'` | The edge it sits on. It follows the layout direction, so `'start'` is on the right of a right-to-left grid. |
+| `width` | `number` | `280` | Width of the open panel in pixels. |
+| `savedFilters` | `boolean \| SavedFiltersConfig` | off | Shows the saved filters list at the top of the filters panel. It is the list of `rowOptions.savedFilters`, with the same `storageKey`, `storage` and `onChange`, and it raises `cobalt-saved-filters-change`. `true` keeps the list in memory. |
+| `filterExpression` | `boolean` | `false` | Shows the filter expression box at the top of the filters panel, as `rowOptions.filterExpression` does. |
+
+The panels are those of the React grid:
+
+- `'columns'` lists every column with a checkbox to show or hide it, buttons to move it up or down, to pin it to the left and to group by it, and a handle to drag it to another place in the list. A search box finds columns by title, and Show all and Hide all act on the columns found. Columns can be dragged from a header into the Row groups area. The Pivot mode checkbox switches pivoting on, and then each column also has buttons to use it as a value and as a column label, and the Values area holds each value with its function and the Column labels area holds the pivot columns. Every chip has a remove button.
+- `'filters'` has the quick search, a search box for columns, and every filterable column with its filter editor under its name. The editor is the one of the column menu: the value list and the condition. A filter that is set shows beside the name and has a remove button. Clear filters removes all of them.
+- `'pivot'` is the pivot panel of `pivot-panel`, drawn in the side bar. While it is open the panel is not drawn under the grid.
+- `'groups'` is the Row groups panel: the grouped columns in order, each with a remove button, and a list to add one. It is not in the default list. The element's `groupPanelPosition` has no `'sideBar'` value, so name this panel in `panels`.
+
+A panel of your own is `ElementSideBarPanel`: `{ key, title, icon?, render }`. `icon` is text or an element. `render` gets `{ engine, state, t, close }` when the panel opens, and returns text or a node to place in the panel, or a function that runs when the panel closes. It does not run again as the grid changes, so subscribe to `engine` for what must follow it. React nodes are not used here, as with the other options of the element.
+
+Each tab is a button with `aria-expanded` and, while its panel is open, `aria-controls`. The strip is a vertical toolbar named by the `sideBar` key of `localeText`, and the panel is a region named by its title. Escape inside a panel closes it and gives focus back to its tab. The close button uses the `sideBarClose` key. The words of the panels are the same keys as in the React grid: `panelPivotMode`, `panelRowGroups`, `panelValues`, `panelColumnLabels`, `panelDropHere`, `panelMoveUp`, `panelMoveDown`, `panelRemove`, `panelAsValue`, `panelAsLabel`, `panelAggregation`, `searchColumns`, `showAll`, `hideAll`, `filterRemove` and `groupsPanelTitle`.
+
+`cobalt-side-bar-change` has `{ open }`, the key of the panel now open or `null`. It is the element's `onOpenChange`. The filters panel sends `cobalt-filter-opened` and `cobalt-filter-closed` with `{ ui: 'sideBar' }` as it opens and closes, as the React grid's `onFilterOpened` does. The six wrapper packages take `sideBar` as a property and pass `openSideBar`, `closeSideBar` and `getSideBarPanel` through their handle.
+
+Not the same as in React: there is no chat panel in the side bar, because the element's `chat` has its own panel; the strip does not hold its place while the code loads; and the width is set, not dragged.
+
 ### Property grid in the element
 
 `propertyGrid` shows one object as rows of names and values, with an editor for each value by its type, under headings that open and close. It is a part of `<cobalt-grid>` and not a separate tag. The element already has the theme, direction, language, height, `hide-header` and `read-only`, and a second tag would copy all of that and need a component in every wrapper. While it is set, the part draws the object in place of the rows and columns, and the toolbar, pager and status bar are hidden. Set it to `undefined` to get the rows back.
@@ -5057,7 +5096,6 @@ New parts are added through one registry. See the [README of the element package
 The element does not have these React grid features:
 
 - `ThemeDesigner`, from `@cobalt-grid/react/designer`, and icon sets made of your own components. `createTheme`, the built-in icon sets by name and the design token files are in the element: see [Themes in code for the element](#themes-in-code-for-the-element).
-- The side bar. `sideBar.savedFilters` is not in the element, but `rowOptions.savedFilters` draws the same list above the grid, and `rowOptions.filterPills` and `filterExpression` have the pills and the expression box. `groupPanelPosition` has no `'sideBar'` value. `onFilterOpened` and `onFilterClosed` have no `ui: 'sideBar'` form. The element's events are `cobalt-filter-opened` and `cobalt-filter-closed`.
 - The headless parts (`@cobalt-grid/react/parts`). They are React hooks and components that hold the state of a grid you draw yourself, and the element is the grid, so there is nothing for it to draw. Use `gridEngine` for your own layout.
 - The developer tools panel (`CobaltGridDevtools`). It is a React component that reads the grid through React hooks. `engine.getState()` and `engine.subscribe` give the same data from the element's `gridEngine`.
 - The multi views (`KanbanView`, `GanttView` and `CalendarView`). They are React components that take `rows` as a prop, keep their own edit dialogs and drag state, and are not bound to a grid engine. They stay React only unless someone asks for them.

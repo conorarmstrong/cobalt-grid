@@ -17,7 +17,7 @@ type Options = ElementSideBar<Data>;
 
 const CSS = `
 .cg-sb{display:flex;flex:none;min-height:0;color:var(--cg-text);background:var(--cg-surface);font-size:12.5px}
-.cg-sb[hidden]{display:none}
+.cg-sb[hidden],.cg-sb [hidden]{display:none}
 .cg-sb-end{border-inline-start:1px solid var(--cg-border)}
 .cg-sb-start{order:-1;border-inline-end:1px solid var(--cg-border)}
 .cg-sb-end .cg-sb-panel{order:-1;border-inline-end:1px solid var(--cg-border)}
