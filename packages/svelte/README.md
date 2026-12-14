@@ -99,7 +99,7 @@ The cell snippet gets `{ value, formattedValue, row, column, rowIndex, colIndex 
 
 ## Controlled notes, merges and charts
 
-Pass `cellNotes`, `cellMerges` or `chartModels` alone and the grid applies a change a user makes. Pass it with `onCobaltCellNotesChange`, `onCobaltMergeChange` or `onCobaltChartChange` and it is controlled: the callback gets the proposed change and the grid waits. Set the prop to the new value to accept, and leave it alone to refuse.
+Pass `cellNotes`, `cellMerges` or `chartModels` alone and the grid applies a change a user makes. Pass it with `onCellNotesChange`, `onCellMergesChange` or `onChartModelsChange` and it is controlled: the callback gets the proposed value (and, for notes and charts, the change) and the grid waits. Set the prop to the new value to accept, and leave it alone to refuse. The `onCobaltCellNotesChange`, `onCobaltMergeChange` and `onCobaltChartChange` props only report, and never make a value controlled, so a logger beside a value keeps working.
 
 ## Server-side rendering
 

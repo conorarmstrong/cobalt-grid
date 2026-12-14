@@ -99,7 +99,7 @@ The cell slot gets `{ value, formattedValue, row, column, rowIndex, colIndex }`.
 
 ## Controlled notes, merges and charts
 
-Pass `cellNotes`, `cellMerges` or `chartModels` alone and the grid applies a change a user makes. Pass it with `v-model:cellNotes` (or `@cobalt-cell-notes-change`) and it is controlled: the grid emits the proposed value and waits. `v-model` accepts it. With a plain listener, set the prop to accept, and leave it alone to refuse. The same holds for `cellMerges` with `@cobalt-merge-change` and `chartModels` with `@cobalt-chart-change`.
+Pass `cellNotes`, `cellMerges` or `chartModels` alone and the grid applies a change a user makes. Pass it with `v-model:cellNotes`, `v-model:cellMerges` or `v-model:chartModels` (an `update:` listener) and it is controlled: the grid emits the proposed value and waits, and `v-model` accepts it. A plain `@cobalt-cell-notes-change`, `@cobalt-merge-change` or `@cobalt-chart-change` listener only reports, and never makes a value controlled. The wrapper reads the mode at each render, and the parent's render runs again when its listeners change.
 
 ## Server-side rendering
 

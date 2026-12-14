@@ -108,7 +108,7 @@ Pass `cellTemplates` as a stable object. A new object on every change detection 
 
 ## Controlled notes, merges and charts
 
-Bind `[cellNotes]`, `[cellMerges]` or `[chartModels]` alone and the grid applies a change a user makes. Add `(cobaltCellNotesChange)`, `(cobaltMergeChange)` or `(cobaltChartChange)` and it is controlled: the output gets the proposed change and the grid waits. Two-way binding works too: `[(cellNotes)]`, `[(cellMerges)]` and `[(chartModels)]` assign the proposal and so accept it. Do not assign to refuse.
+Bind `[cellNotes]`, `[cellMerges]` or `[chartModels]` alone and the grid applies a change a user makes. Two-way binding makes it controlled: `[(cellNotes)]`, `[(cellMerges)]` and `[(chartModels)]` (or a `(cellNotesChange)`, `(cellMergesChange)` or `(chartModelsChange)` output) get the proposal, and the grid waits. Assigning it accepts, and not assigning refuses. `(cobaltCellNotesChange)`, `(cobaltMergeChange)` and `(cobaltChartChange)` only report, and never make a value controlled. The mode is read when the inputs change, so a subscriber added later, for example inside `@if`, counts from the next change.
 
 ## Server-side rendering
 
