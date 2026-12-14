@@ -23,6 +23,12 @@ export function pinnedCellStyle<T>(zone: 'left' | 'center' | 'right', layout: Co
 
 /** The width and inline offset of a leading utility cell: the row drag handle, the row checkbox or the row number. */
 export function utilityCellStyle<T>(kind: 'drag' | 'select' | 'number', layout: ColumnLayout<T>): React.CSSProperties {
+  const style = utilityBox(kind, layout);
+  // A column of no width shows no edge either
+  return kind !== 'number' && style.width === 0 ? { ...style, borderInlineEndWidth: 0 } : style;
+}
+
+function utilityBox<T>(kind: 'drag' | 'select' | 'number', layout: ColumnLayout<T>): React.CSSProperties {
   if (kind === 'drag') return layout.dragRight ? { width: layout.dragWidth, insetInlineEnd: 0 } : { width: layout.dragWidth, insetInlineStart: 0 };
   if (kind === 'select') {
     if (layout.selectRight) return { width: layout.selectWidth, insetInlineEnd: layout.hasRowDrag && layout.dragRight ? layout.dragWidth : 0 };

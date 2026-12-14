@@ -133,7 +133,7 @@ Formulas, Excel and PDF export, menus, charts and the searchable drop-down edito
 | `enableRowDrag` | `boolean` | `false` | Adds a drag handle column. 30 px wide. Dropping moves the row in the underlying row order with `engine.moveRow`. |
 | `enableFillHandle` | `boolean` | `true` | Shows the fill handle on the selection's bottom-right cell. Double-clicking it fills down as far as the data beside the selection goes. |
 | `enableRowDrag` | `boolean` | `false` | Adds a drag handle column. 30 px wide. Dropping moves the row in the underlying row order with `engine.moveRow`. Alt + Shift + Up and Down move the active row from the keyboard. |
-| `rowDragEntireRow` | `boolean` | `false` | Drag a row by any part of it, not only the handle. Needs `enableRowDrag`. A row being edited cannot be dragged. Dragging with the mouse then starts a row drag instead of selecting a range. See [Dragging rows](#dragging-rows). |
+| `rowDragEntireRow` | `boolean` | `false` | Drag a row by any part of it, not only the handle. The handle column stays unless `rowDragColumn.width` is `0`. Needs `enableRowDrag`. A row being edited cannot be dragged. Dragging with the mouse then starts a row drag instead of selecting a range. See [Dragging rows](#dragging-rows). |
 | `rowDragMultiple` | `boolean` | `false` | Dragging a selected row drags every selected row, which land together in their grid order. Needs `enableRowDrag`. Drops then land before or after the row under the pointer. See [Dragging rows](#dragging-rows). |
 | `rowDragGroup` | `string` | none | Grids with the same group name accept each other's dragged rows. Set it on both grids. See [Dragging rows](#dragging-rows). |
 | `rowDragMode` | `'move' \| 'copy'` | `'move'` | `'copy'` makes a drag to another grid leave the rows behind. With `'move'`, holding Ctrl (Option on a Mac) copies. |
@@ -803,7 +803,7 @@ A row is drawn again only when its class, or the content of its style, changes. 
 `enableRowDrag` adds a handle column. By default one row is dragged by its handle and dropped on another row, which moves it to that row's place. These props change that. Using none of them keeps the default.
 
 - `rowDragMultiple`: dragging a selected row drags every selected row. They land together, in their grid order. The pointer then picks the edge: a line shows whether they land before or after the row under it.
-- `rowDragEntireRow`: any part of the row is the handle. Mouse drags then start a row drag, so selecting a range with the mouse is off. Keyboard and touch selection still work.
+- `rowDragEntireRow`: any part of the row is the handle. Mouse drags then start a row drag, so selecting a range with the mouse is off. Keyboard and touch selection still work. To drop the handle column as well, set `rowDragColumn={{ width: 0 }}`. A press on a row that becomes a drag does not fire `onRowClicked`.
 - `rowDragInto`: drops on groups and tree parents change the rows' data. In a grouped grid every row and group header is a target, and the edits are the grouped cells. In a tree, the parent field must be a column (it may be hidden) and `getDataPath` trees cannot be dropped into. The edits are cell edits: they go through `onBeforeCellChange` with source `'rowEdit'`, are one undo step, and are refused whole if any is refused. The position is `'inside'`.
 - `canRowDrop` and `isRowLocked`: rules. A locked row cannot be dragged, moved by key or dropped on. Other rows can still pass it.
 - Alt + Shift + Up and Down move the active row, or every selected row with `rowDragMultiple`, one place in the shown order. A locked row is stepped over. The move is announced. This is the keyboard way to move rows.
@@ -1255,7 +1255,7 @@ The switches are not in the element. Use the column options and the attributes t
 
 | Option | Type | Description |
 | --- | --- | --- |
-| `width` | `number` | Width in pixels. 38 for the checkbox column and 30 for the drag column. |
+| `width` | `number` | Width in pixels. 38 for the checkbox column and 30 for the drag column. `0` takes the column away: it has no room and no edge. For the drag column, set `rowDragEntireRow` too, so rows are still dragged, by any part of them. |
 | `position` | `'left' \| 'right'` | The edge the column sits at. Default `'left'`, the start edge. `'right'` is the end edge. |
 | `renderHeader` | function | The checkbox column only. The content of its header cell, in place of the select all box. It gets `RowSelectHeaderParams`: `allSelected`, `indeterminate`, `single`, `selectAll(selected?)` and `checkbox`, the grid's own box (null in single selection), ready to place. |
 | `render` | function | The content of each row's cell, in place of the checkbox or the grip. The cell keeps its width, its position and, for the drag column, its drag source. |

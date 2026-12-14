@@ -158,6 +158,27 @@ describe('row drag', () => {
   });
 });
 
+describe('a row drag handle column with no width', () => {
+  it('takes no room, shows no edge and still drags from the whole row', () => {
+    const m = mount({ rowDragEntireRow: true, rowDragColumn: { width: 0 } });
+    const util = row(m.container, 0).querySelector('.cg-cell-util') as HTMLElement;
+    expect(util.style.width).toMatch(/^0(px)?$/);
+    expect(util.style.borderInlineEndWidth).toMatch(/^0(px)?$/);
+    const head = m.container.querySelector('.cg-header .cg-cell-util') as HTMLElement;
+    expect(head.style.borderInlineEndWidth).toMatch(/^0(px)?$/);
+    expect(row(m.container, 0).getAttribute('draggable')).toBe('true');
+    const dt = newDt();
+    fire(row(m.container, 0), 'dragstart', dt);
+    fire(row(m.container, 3), 'drop', dt, AFTER);
+    expect(order(m)).toBe('r2,r3,r4,r1,r5,r6,r7,r8');
+  });
+
+  it('keeps the edge of a column that has a width', () => {
+    const m = mount({ rowDragEntireRow: true, rowDragColumn: { width: 8 } });
+    expect((row(m.container, 0).querySelector('.cg-cell-util') as HTMLElement).style.borderInlineEndWidth).toBe('');
+  });
+});
+
 describe('row drag between grids', () => {
   function two(propsB: Partial<Props> = {}, propsA: Partial<Props> = {}) {
     const a = mount({ rowDragGroup: 'g', ...propsA }, 'a', 4);

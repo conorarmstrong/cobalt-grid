@@ -22,7 +22,6 @@ export const MAIL_CSS = `
 .mail-grid { flex: 1 1 auto; min-height: 0; }
 .mail-folders .cg-row { cursor: default; }
 .mail-folders .mail-active { background: var(--mail-accent-soft); }
-.mail-folders .mail-drop { background: rgba(46, 196, 182, 0.3); box-shadow: inset 0 0 0 1px var(--mail-accent); }
 .mail-unread .mail-name, .mail-unread .mail-sender, .mail-unread .mail-subject { font-weight: 700; color: #fff; }
 .mail-folder-cell { display: flex; align-items: center; gap: 8px; width: 100%; min-width: 0; }
 .mail-name { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; }

@@ -1,5 +1,5 @@
 import React, { useCallback, useDeferredValue, useMemo, useRef, useState } from 'react';
-import { CobaltGrid, type CobaltGridApi, type CobaltGridColumn, type CobaltGridProps, type SwipeActions } from '@cobalt-grid/react';
+import { CobaltGrid, type CellRendererParams, type CobaltGridApi, type CobaltGridColumn, type GroupRowRendererParams, type RowsReceivedParams, type SwipeActions } from '@cobalt-grid/react';
 import type { GridRow, RowId, SortModelItem } from '@cobalt-grid/core';
 import {
   BUCKETS,
@@ -20,9 +20,6 @@ import { MAIL_CSS } from './mail-styles';
  * left are grids. 50,000 synthesised messages sit in 20 folders, with one list row for each conversation.
  * Drag rows from the list onto a folder to move them, or drag a folder onto another to nest it.
  */
-
-type CellParams<T> = Parameters<NonNullable<CobaltGridProps<T>['renderCell']>>[0];
-type GroupParams<T> = Parameters<NonNullable<CobaltGridProps<T>['renderGroupRow']>>[0];
 
 type SortKey = 'ts' | 'sender' | 'size';
 
@@ -183,13 +180,11 @@ export const MailDemo: React.FC = () => {
   const [selected, setSelected] = useState<RowId[]>([]);
   const [query, setQuery] = useState('');
   const [sort, setSort] = useState<SortModelItem[]>([{ colKey: 'ts', direction: 'desc' }]);
-  const [dropId, setDropId] = useState<string | null>(null);
   const [, setTick] = useState(0);
   const deferredQuery = useDeferredValue(query);
 
   const listApi = useRef<CobaltGridApi<Conversation> | null>(null);
   const folderApi = useRef<CobaltGridApi<FolderRow> | null>(null);
-  const dragFromList = useRef(false);
   const actionPress = useRef(false);
   const actions = useRef<Actions>(null as unknown as Actions);
 
@@ -268,7 +263,7 @@ export const MailDemo: React.FC = () => {
     []
   );
 
-  const renderFolderCell = useCallback((p: CellParams<FolderRow>) => {
+  const renderFolderCell = useCallback((p: CellRendererParams<FolderRow>) => {
     if (p.column.key !== 'name') return undefined;
     const f = p.row.data;
     return (
@@ -280,12 +275,12 @@ export const MailDemo: React.FC = () => {
   }, []);
 
   const renderMessageCell = useCallback(
-    (p: CellParams<Conversation>) => (p.column.key === 'subject' ? <MessageCell conv={p.row.data} now={store.now} actions={actions} /> : undefined),
+    (p: CellRendererParams<Conversation>) => (p.column.key === 'subject' ? <MessageCell conv={p.row.data} now={store.now} actions={actions} /> : undefined),
     [store]
   );
 
   const renderGroupRow = useCallback(
-    (p: GroupParams<Conversation>) => (
+    (p: GroupRowRendererParams<Conversation>) => (
       <button type="button" className="mail-group" aria-expanded={p.expanded} onClick={p.toggle}>
         <span className="mail-chev" aria-hidden="true">{'>'}</span>
         <span className="mail-group-title">{String(p.value)}</span>
@@ -332,34 +327,18 @@ export const MailDemo: React.FC = () => {
     return [row.data.unread > 0 ? 'mail-unread' : '', open?.convId === row.data.id ? 'mail-current' : ''].filter(Boolean).join(' ') || undefined;
   };
   const getFolderRowClass = (row: GridRow<FolderRow>): string | undefined =>
-    [row.data.unread > 0 ? 'mail-unread' : '', row.id === folderId ? 'mail-active' : '', row.id === dropId ? 'mail-drop' : ''].filter(Boolean).join(' ') || undefined;
+    [row.data.unread > 0 ? 'mail-unread' : '', row.id === folderId ? 'mail-active' : ''].filter(Boolean).join(' ') || undefined;
 
-  const folderUnderPointer = (e: React.DragEvent): string | null => {
-    const el = (e.target as Element).closest('[data-ri]');
-    if (!el) return null;
-    const row = folderApi.current?.engine.getState().visibleRows[Number(el.getAttribute('data-ri'))];
-    return row && row.kind !== 'group' ? String(row.id) : null;
-  };
-
-  const onFolderDragOver = (e: React.DragEvent): void => {
-    if (!dragFromList.current) return;
-    const id = folderUnderPointer(e);
-    e.preventDefault();
-    e.stopPropagation();
-    e.dataTransfer.dropEffect = 'move';
-    setDropId(id);
-  };
-
-  const onFolderDrop = (e: React.DragEvent): void => {
-    if (!dragFromList.current) return;
-    const id = folderUnderPointer(e);
-    const ids = e.dataTransfer.getData('text/plain').split('\n').filter(Boolean);
-    e.preventDefault();
-    e.stopPropagation();
-    setDropId(null);
-    // Let the drag finish before the dragged rows leave the list
-    if (id) window.setTimeout(() => moveTo(ids, id), 0);
-  };
+  /** Messages dropped on a folder, on any part of its row, move into it. Only their ids are read, since the rows come from the list grid. */
+  const onFolderReceived = useCallback(
+    ({ rows, targetRowId }: RowsReceivedParams<FolderRow>) => {
+      if (targetRowId === null) return false;
+      // Let the drag finish before the dragged rows leave the list
+      window.setTimeout(() => moveTo(rows.map((r) => String(r.id)), String(targetRowId)), 0);
+      return [];
+    },
+    [moveTo]
+  );
 
   const sortBy = (key: SortKey): void => {
     const cur = sort[0];
@@ -395,17 +374,8 @@ export const MailDemo: React.FC = () => {
         </div>
       </div>
 
-      <div
-        className="mail-frame"
-        onDragStartCapture={(e) => {
-          dragFromList.current = (e.target as Element).closest?.('.mail-list') != null;
-        }}
-        onDragEndCapture={() => {
-          dragFromList.current = false;
-          setDropId(null);
-        }}
-      >
-        <section className="mail-folders" aria-label="Folders" onDragOverCapture={onFolderDragOver} onDropCapture={onFolderDrop} onDragLeave={() => setDropId(null)}>
+      <div className="mail-frame">
+        <section className="mail-folders" aria-label="Folders">
           <div className="mail-pane-head">
             <h3>Folders</h3>
             <span className="mail-sub">Double click to rename, drag to nest</span>
@@ -424,7 +394,9 @@ export const MailDemo: React.FC = () => {
               enableRowDrag
               rowDragEntireRow
               rowDragInto
-              rowDragColumn={{ width: 8, render: () => null }}
+              rowDragGroup="mail"
+              rowDragColumn={{ width: 0 }}
+              onRowsReceived={onFolderReceived}
               rowHeight={32}
               onRowClicked={(row) => row.kind !== 'group' && setFolderId(String(row.id))}
               onCellValueChanged={(changes) => {
@@ -508,7 +480,9 @@ export const MailDemo: React.FC = () => {
               enableRowDrag
               rowDragEntireRow
               rowDragMultiple
-              rowDragColumn={{ width: 8, render: () => null }}
+              rowDragGroup="mail"
+              rowDragColumn={{ width: 0 }}
+              canRowDrop={() => false}
               swipeActions={swipeActions}
               onRowClicked={(row) => {
                 if (actionPress.current) {
