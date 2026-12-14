@@ -10,6 +10,8 @@ export default defineConfig({
   plugins: [react()],
   resolve: {
     alias: {
+      '@cobalt-grid/core/internal/charts': pkg('core/src/internal/charts.ts'),
+      '@cobalt-grid/core/internal/pivot-panel': pkg('core/src/internal/pivot-panel.ts'),
       '@cobalt-grid/core/internal/import-file': pkg('core/src/internal/import-file.ts'),
       '@cobalt-grid/core/internal/lazy': pkg('core/src/internal/lazy.ts'),
       '@cobalt-grid/core/internal/filter-compound': pkg('core/src/internal/filter-compound.ts'),

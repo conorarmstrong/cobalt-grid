@@ -399,6 +399,23 @@ describe('@cobalt-grid/vue v-model, props and events', () => {
     w.unmount();
   });
 
+  it('passes the chart models and the pivot and chart flags, re-emits their events and has the methods on the handle', async () => {
+    const chartModels = [{ type: 'bar' as const, category: 'name', series: ['qty'] }];
+    const w = mount(CobaltGrid, { props: { columns, rows, chartModels, enableCharts: true, enablePivotSwitch: true, pivotPanel: true, pivotTreeMap: true, pivotDrillDown: true }, attachTo: document.body });
+    await ready();
+    const e = w.element as GridEl & { chartModels: unknown };
+    expect(e.chartModels).toBe(chartModels);
+    for (const a of ['enable-charts', 'enable-pivot-switch', 'pivot-panel', 'pivot-tree-map', 'pivot-drill-down']) expect(e.hasAttribute(a), a).toBe(true);
+    for (const m of ['createChart', 'updateChart', 'removeChart', 'openChartBuilder', 'showPivotRecords']) expect(typeof (w.vm as unknown as Record<string, unknown>)[m], m).toBe('function');
+    e.dispatchEvent(new CustomEvent('cobalt-chart-change', { detail: { models: [], change: { type: 'restored' } } }));
+    e.dispatchEvent(new CustomEvent('cobalt-pivot-drill-down', { detail: { records: [] } }));
+    e.dispatchEvent(new CustomEvent('cobalt-pivot-tree-map-click', { detail: { path: ['a'] } }));
+    expect(w.emitted('cobalt-chart-change')).toHaveLength(1);
+    expect(w.emitted('cobalt-pivot-drill-down')).toHaveLength(1);
+    expect(w.emitted('cobalt-pivot-tree-map-click')).toHaveLength(1);
+    w.unmount();
+  });
+
   it('passes the view modes, the chat and the property grid to the element, and re-emits the property event', async () => {
     const cardView = { breakpoint: 500 };
     const chat = { onAsk: async () => ({}) };

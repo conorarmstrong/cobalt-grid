@@ -2,6 +2,7 @@
 
 import React, { useEffect, useId, useMemo, useState } from 'react';
 import { exportPart } from '@cobalt-grid/core/internal';
+import { setPivotFilterValues } from '@cobalt-grid/core/internal/pivot-panel';
 import { deletePivotLayout, getPivotLayoutNames, loadPivotLayout, onPivotChanged, pivotFieldLabels, pivotHeatMap, savePivotLayout, type GridEngine, type GridState, type PivotChangedEvent, type PivotConfig, type PivotLayoutMode } from '@cobalt-grid/core';
 import { ColourScaleLegend } from './ColourScaleLegend.js';
 import type { LocaleKey, Translate } from './grid/locale.js';
@@ -96,13 +97,7 @@ export function PivotFilterValues<T>({ engine, state, fieldKey, title, t }: { en
   const labels = useMemo(() => pivotFieldLabels(state.rawRows, state.columns, fieldKey).slice(0, MAX_LABELS), [state.rawRows, state.columns, fieldKey]);
   const current = state.pivot.filters?.find((f) => f.colKey === fieldKey)?.values;
   const chosen = new Set(current ?? labels);
-  const set = (values: string[] | undefined): void => {
-    const rest = (engine.getState().pivot.filters ?? []).filter((f) => f.colKey !== fieldKey || f.label || f.total || f.top);
-    const own = (engine.getState().pivot.filters ?? []).find((f) => f.colKey === fieldKey);
-    const kept = own ? rest.map((f) => (f === own || f.colKey === fieldKey ? { ...f, values } : f)) : rest;
-    if (!own && values) kept.push({ colKey: fieldKey, values });
-    engine.setPivot({ filters: kept.filter((f) => f.values || f.label || f.total || f.top) });
-  };
+  const set = (values: string[] | undefined): void => setPivotFilterValues(engine, fieldKey, values);
   const toggle = (label: string, on: boolean): void => {
     const next = new Set(chosen);
     if (on) next.add(label);

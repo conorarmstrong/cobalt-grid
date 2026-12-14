@@ -1,4 +1,4 @@
-import type { PivotTreeMapLeaf } from '@cobalt-grid/core';
+import type { PivotTreeMapLeaf } from '../pivot-extras.js';
 
 // The layout of a tree map: squarified rectangles, so cells stay close to square. Plain functions of
 // numbers, so a test can check them without drawing anything.

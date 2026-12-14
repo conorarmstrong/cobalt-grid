@@ -49,6 +49,14 @@
       "types": "./dist/internal/import-file.d.ts",
       "import": "./dist/internal/import-file.js"
     },
+    "./internal/charts": {
+      "types": "./dist/internal/charts.d.ts",
+      "import": "./dist/internal/charts.js"
+    },
+    "./internal/pivot-panel": {
+      "types": "./dist/internal/pivot-panel.d.ts",
+      "import": "./dist/internal/pivot-panel.js"
+    },
     "./internal/lazy": {
       "types": "./dist/internal/lazy.d.ts",
       "import": "./dist/internal/lazy.js"

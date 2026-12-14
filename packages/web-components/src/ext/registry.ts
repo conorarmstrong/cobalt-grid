@@ -41,6 +41,19 @@ export const PARTS: Record<string, PartDef> = {
     attrs: ['always-show-scrollbars', 'scroll-axis-lock', 'hide-focus-outline', 'state-marks', 'tab-behavior'],
     load: () => import('./display.js'),
   },
+  chart: {
+    props: ['chartModels'],
+    attrs: ['enable-charts'],
+    methods: ['createChart', 'updateChart', 'removeChart', 'openChartBuilder'],
+    events: ['cobalt-chart-change'],
+    load: () => import('./chart.js'),
+  },
+  pivot: {
+    attrs: ['enable-pivot-switch', 'pivot-panel', 'pivot-tree-map', 'pivot-drill-down'],
+    methods: ['showPivotRecords'],
+    events: ['cobalt-pivot-drill-down', 'cobalt-pivot-tree-map-click'],
+    load: () => import('./pivot.js'),
+  },
   headerSlots: {
     props: ['renderFloatingFilter'],
     load: () => import('./header-slots.js'),

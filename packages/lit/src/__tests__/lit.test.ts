@@ -100,6 +100,23 @@ describe('@cobalt-grid/lit', () => {
     expect(seen).toEqual(['null', '0']);
   });
 
+  it('types the chart and pivot properties, methods and events on the element', async () => {
+    await defineCobaltGrid();
+    const grid = document.createElement('cobalt-grid');
+    document.body.append(grid);
+    const seen: string[] = [];
+    grid.addEventListener('cobalt-chart-change', (e) => seen.push(e.detail.change.type));
+    grid.addEventListener('cobalt-pivot-drill-down', (e) => seen.push(String(e.detail.records.length)));
+    grid.addEventListener('cobalt-pivot-tree-map-click', (e) => seen.push(e.detail.path.join('/')));
+    grid.chartModels = [{ type: 'pie' }];
+    expect(grid.chartModels[0]?.type).toBe('pie');
+    for (const m of ['createChart', 'updateChart', 'removeChart', 'openChartBuilder', 'showPivotRecords'] as const) expect(typeof grid[m], m).toBe('function');
+    grid.dispatchEvent(new CustomEvent('cobalt-chart-change', { detail: { models: [], change: { type: 'restored' } } }));
+    grid.dispatchEvent(new CustomEvent('cobalt-pivot-drill-down', { detail: { row: {}, column: {}, records: [] } }));
+    grid.dispatchEvent(new CustomEvent('cobalt-pivot-tree-map-click', { detail: { path: ['a', 'b'] } }));
+    expect(seen).toEqual(['restored', '0', 'a/b']);
+  });
+
   it('types the header, find, search and pinned area options, methods and event on the element', async () => {
     await defineCobaltGrid();
     const grid = document.createElement('cobalt-grid');

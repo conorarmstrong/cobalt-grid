@@ -1,7 +1,9 @@
 import type { CellAddress, CellChangeSource, CellRange, CsvExportOptions, ExportShape, JsonExportOptions, PdfExportOptions, XlsxExportOptions, ColumnFilter, RowId, RowsChangedEvent, SortModelItem } from '@cobalt-grid/core';
-import type { CellRendererParams, CobaltGridElement, ContextMenuParams, GridImportOptions, LocaleText, MenuEntry, PasteResult, WebComponentTheme, SwipeActions, CellNotesChangeDetail, MergeChangeDetail, PinnedAreaChangeDetail, PropertyChangeDetail, PartAttrs, PartProps, PartMethods, RowOptions } from '@cobalt-grid/web-components';
+import type { CellRendererParams, CobaltGridElement, ContextMenuParams, GridImportOptions, LocaleText, MenuEntry, PasteResult, WebComponentTheme, SwipeActions, CellNotesChangeDetail, ChartChangeDetail, MergeChangeDetail, PivotDrillDownDetail, PivotTreeMapClickDetail, PartAttrs, PartProps, PartMethods, RowOptions, PropertyChangeDetail, PinnedAreaChangeDetail } from '@cobalt-grid/web-components';
 
-export type { CellRendererParams, CobaltGridElement, ContextMenuParams, GridImportOptions, LocaleText, MenuEntry, PasteResult, WebComponentTheme, SwipeActions, CellNotesChangeDetail, MergeChangeDetail, PinnedAreaChangeDetail, PropertyChangeDetail, PartAttrs, PartProps, PartMethods, RowOptions };
+export type { CellRendererParams, CobaltGridElement, ContextMenuParams, GridImportOptions, LocaleText, MenuEntry, PasteResult, WebComponentTheme, SwipeActions, CellNotesChangeDetail, ChartChangeDetail, MergeChangeDetail, PivotDrillDownDetail, PivotTreeMapClickDetail, PartAttrs, PartProps, PartMethods, RowOptions, PropertyChangeDetail, PinnedAreaChangeDetail };
+
+
 
 
 
@@ -211,6 +213,11 @@ export interface CobaltGridHandle<T extends Data = Data> {
   importFile: CobaltGridElement<T>['importFile'];
   showPopup: CobaltGridElement<T>['showPopup'];
   hidePopup: CobaltGridElement<T>['hidePopup'];
+  createChart: CobaltGridElement<T>['createChart'];
+  updateChart: CobaltGridElement<T>['updateChart'];
+  removeChart: CobaltGridElement<T>['removeChart'];
+  openChartBuilder: CobaltGridElement<T>['openChartBuilder'];
+  showPivotRecords: CobaltGridElement<T>['showPivotRecords'];
   setPinnedArea: CobaltGridElement<T>['setPinnedArea'];
   find: CobaltGridElement<T>['find'];
   findNext: CobaltGridElement<T>['findNext'];
@@ -267,6 +274,9 @@ export interface EventDetails {
   'cobalt-swipe-action': SwipeActionDetail;
   'cobalt-cell-notes-change': CellNotesChangeDetail;
   'cobalt-merge-change': MergeChangeDetail;
+  'cobalt-chart-change': ChartChangeDetail;
+  'cobalt-pivot-drill-down': PivotDrillDownDetail;
+  'cobalt-pivot-tree-map-click': PivotTreeMapClickDetail;
   'cobalt-pinned-area-change': PinnedAreaChangeDetail;
   'cobalt-property-change': PropertyChangeDetail;
   'cobalt-row-resized': RowResizedDetail;

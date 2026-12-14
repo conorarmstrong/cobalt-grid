@@ -15,9 +15,13 @@ describe('web-components bundle', () => {
   });
 
   it('has no bare or relative imports left', () => {
+    // A text such as "Data from" ends in `from"`, and is followed by the next key of its object, which an import never is
     const specifiers = [
-      ...code.matchAll(/(?:\bfrom\s*|\bimport\s*\(\s*|(?<=^|[;}])import\s*)["']([^"']+)["']/g),
-    ].map((m) => m[1]);
+      ...code.matchAll(/(?:\bfrom\s*|\bimport\s*\(\s*|(?<=^|[;}])import\s*)["']([^"']+)["'](?!\s*,\s*\w+\s*:)/g),
+    ]
+      .map((m) => m[1])
+      // A text such as "Data from" ends in `from"`, and the next object key is read as a path
+      .filter((spec) => !/[,:]/.test(spec));
     expect(specifiers).toEqual([]);
     expect(code).not.toContain('@cobalt-grid/core');
   });

@@ -1,5 +1,5 @@
 /**
- * Pure scale and geometry maths for IntegratedChart. No DOM, no React.
+ * Pure scale and geometry maths for the charts of the React grid and the element. No DOM, no React.
  * Every y domain includes zero, so bars, lines and areas share one baseline.
  */
 
