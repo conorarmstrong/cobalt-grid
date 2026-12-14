@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { canGroupColumn as coreCanGroup, canHideColumn as coreCanHide, canPinColumn as coreCanPin, columnStepForKey as coreStep, resolveFilterType as coreType, TEXT_OPS, NUMBER_OPS, DATE_OPS } from '@cobalt-grid/core/internal';
+import { canGroupColumn as coreCanGroup, canHideColumn as coreCanHide, canPinColumn as coreCanPin, columnStepForKey as coreStep, resolveFilterType as coreType } from '@cobalt-grid/core/internal';
+import { TEXT_OPS, NUMBER_OPS, DATE_OPS } from '@cobalt-grid/core/internal/lazy';
 import type { ColumnDef } from '@cobalt-grid/core';
 import type { CobaltGridElement } from '../index';
 import { S } from '../../../../e2e/element-selectors';

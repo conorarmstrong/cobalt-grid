@@ -13,7 +13,12 @@
     serverSide,
     masterDetail,
     contextMenuItems,
+    swipeActions,
+    onRefresh,
     localeText,
+    fileImport,
+    onBeforeExport,
+    onAfterExport,
     cells,
     detail,
     ...rest
@@ -110,7 +115,16 @@
   $effect(() => {
     if (!ready || !el) return;
     el.contextMenuItems = contextMenuItems as never;
+    el.swipeActions = swipeActions;
+    el.onRefresh = onRefresh;
     el.localeText = localeText;
+  });
+
+  $effect(() => {
+    if (!ready || !el) return;
+    el.fileImport = fileImport ?? false;
+    el.onBeforeExport = onBeforeExport;
+    el.onAfterExport = onAfterExport;
   });
 
   $effect(() => {
@@ -157,6 +171,14 @@
   export const exportJSON = (o?: Parameters<CobaltGridElement<Data>['exportJSON']>[0]) => need().exportJSON(o);
   export const exportXLSX = (o?: Parameters<CobaltGridElement<Data>['exportXLSX']>[0]) => need().exportXLSX(o);
   export const exportPDF = (o?: Parameters<CobaltGridElement<Data>['exportPDF']>[0]) => need().exportPDF(o);
+  export const exportJSONL = (o?: Parameters<CobaltGridElement<Data>['exportJSONL']>[0]) => need().exportJSONL(o);
+  export const exportArrow = (o?: Parameters<CobaltGridElement<Data>['exportArrow']>[0]) => need().exportArrow(o);
+  export const exportParquet = (o?: Parameters<CobaltGridElement<Data>['exportParquet']>[0]) => need().exportParquet(o);
+  export const exportXML2003 = (o?: Parameters<CobaltGridElement<Data>['exportXML2003']>[0]) => need().exportXML2003(o);
+  export const exportInBackground = (o: Parameters<CobaltGridElement<Data>['exportInBackground']>[0]) => need().exportInBackground(o);
+  export const exportAs = (f: Parameters<CobaltGridElement<Data>['exportAs']>[0], o?: Parameters<CobaltGridElement<Data>['exportAs']>[1]) => need().exportAs(f, o);
+  export const print = (o?: Parameters<CobaltGridElement<Data>['print']>[0]) => need().print(o);
+  export const importFile = (f: Blob, o?: Parameters<CobaltGridElement<Data>['importFile']>[1]) => need().importFile(f, o);
   export const loadFromUrl = (url: string) => need().loadFromUrl(url);
   export const hydrateFromHtmlTable = (t: HTMLTableElement) => need().hydrateFromHtmlTable(t);
   export const undo = () => need().undo();

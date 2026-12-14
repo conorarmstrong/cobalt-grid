@@ -4,6 +4,7 @@
 // checked against the allow-list in `columns`, every operator against the column's type, and every
 // value is sent as a bound parameter, never written into the SQL.
 
+import { toISODate } from './dates.js';
 import { relativeDateRange } from './filter-match.js';
 import type { ColumnFilter, CompoundFilter, FilterCondition, QuickSearchOptions } from './types.js';
 
@@ -144,7 +145,7 @@ function coerce(type: FilterSqlType, v: unknown, what: string): unknown {
     throw new FilterModelError(`${what} must be true or false`);
   }
   if (type === 'date') {
-    const day = v instanceof Date && !Number.isNaN(v.getTime()) ? v.toISOString().slice(0, 10) : typeof v === 'string' ? v : '';
+    const day = v instanceof Date ? (toISODate(v) ?? '') : typeof v === 'string' ? v : '';
     if (!DAY.test(day) || Number.isNaN(Date.parse(day))) throw new FilterModelError(`${what} must be a day as yyyy-mm-dd`);
     return day;
   }

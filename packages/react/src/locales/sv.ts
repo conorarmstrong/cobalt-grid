@@ -142,6 +142,8 @@ export const sv: LocalePack = {
   announceEdited: '{col} satt till {value}',
   announceEmptyValue: 'tomt',
   announceCellsChanged: '{n} celler ändrade',
+  announcePasted: '{n} celler inklistrade',
+  announceFilled: '{n} celler fyllda',
   announceUndone: 'Ångrat',
   announceRedone: 'Gjort om',
   announceSelection: '{n} celler markerade, {rows} gånger {cols}',

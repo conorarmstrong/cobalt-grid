@@ -1,5 +1,6 @@
 import { getCellValue, isCellEditable, type CellAddress, type ColumnDef, type GridRow, type RowId } from '@cobalt-grid/core';
-import { cellAfterCommit, commitCellEdit, editStartFor, type EditRules, type EditSessionDeps } from '@cobalt-grid/core/internal';
+import { cellAfterCommit, commitCellEdit, type EditRules, type EditSessionDeps } from '@cobalt-grid/core/internal';
+import { editStartFor } from '@cobalt-grid/core/internal/lazy';
 import type { EditorContext, EditorInstance, EditorPlacement, EditorRef, EditorSpec, EditTrigger } from '../contracts/editor.js';
 import type { FeatureHooks, RenderFeature } from '../contracts/feature.js';
 import type { KeyHandler } from '../contracts/view.js';

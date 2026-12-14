@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { touchPart } from '../lazyParts.js';
-import type { TouchInputOptions } from './touchInput.js';
+import type { ReactTouchOptions as TouchInputOptions } from './touchInput.js';
 
 /**
  * Touch and pen input, and edge scrolling. It downloads once the page is quiet, or at once when the first

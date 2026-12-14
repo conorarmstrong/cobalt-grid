@@ -16,7 +16,11 @@ export interface SpreadHost<T> {
   unreadable: string;
 }
 
-const places = (n: number) => (String(n).split('.')[1] ?? '').length;
+/** Digits after the point, counted from the fixed-point value, so 4e-7 has 7 and not 0 */
+export function places(n: number): number {
+  const m = /^-?\d+(?:\.(\d+))?(?:e([+-]?\d+))?$/i.exec(String(n));
+  return m ? Math.max(0, (m[1]?.length ?? 0) - Number(m[2] ?? 0)) : 0;
+}
 
 /**
  * Splits a number into parts in the ratio of `weights`, each rounded to `decimals`. The last part

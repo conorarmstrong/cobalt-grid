@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { ColumnDef, CompoundFilter, GridEngine } from '@cobalt-grid/core';
-import { DATE_OPS, NUMBER_OPS, TEXT_OPS, percentBoxText } from '@cobalt-grid/core/internal';
+import { percentBoxText } from '@cobalt-grid/core/internal';
+import { DATE_OPS, NUMBER_OPS, TEXT_OPS } from '@cobalt-grid/core/internal/lazy';
 import { useEngineState } from '../../hooks/useEngineState.js';
 import { buildFilter } from './ConditionEditor.js';
 import { operatorChoices, type OperatorChoice } from './filterOps.js';
@@ -17,7 +18,7 @@ import {
 } from './filterTree.js';
 import { resolveFilterType } from './layout.js';
 import { createTranslator, type LocalePack, type LocaleCode, useLocaleText } from './locale.js';
-import { filterToText } from '@cobalt-grid/core/internal';
+import { filterToText } from '@cobalt-grid/core/internal/lazy';
 import { ClearButton } from './ClearButton.js';
 
 export interface FilterBuilderProps<T> {

@@ -1,11 +1,11 @@
 import { createEffect, createSignal, on, onCleanup, onMount, untrack, type JSX } from 'solid-js';
 import { isServer, render } from 'solid-js/web';
 import type { ColumnDef, GridRow, MasterDetailConfig, RowId, ServerDataSource } from '@cobalt-grid/core';
-import { EVENTS, FLAG_ATTRS, TAG, VALUE_ATTRS, handlerName, kebab } from './events.js';
-import type { CellRendererParams, CobaltGridElement, CobaltGridHandle, ContextMenuParams, Data, EventDetails, LocaleText, MenuEntry, WebComponentTheme } from './events.js';
+import { ELEMENT_METHODS, EVENTS, FLAG_ATTRS, TAG, VALUE_ATTRS, handlerName, kebab } from './events.js';
+import type { CellRendererParams, CobaltGridElement, CobaltGridHandle, ContextMenuParams, Data, EventDetails, GridImportOptions, LocaleText, MenuEntry, WebComponentTheme, SwipeActions } from './events.js';
 
-export type { CellRendererParams, ContextMenuParams, LocaleText, MenuEntry, PasteResult, WebComponentTheme } from './events.js';
-export type { CellEditDetail, SortChangeDetail, RowClickDetail, RowResizedDetail, FilterChangeDetail, ZoomChangeDetail, CellsChangedDetail, RowSelectionChangeDetail, ExportDetail, CellClickDetail, RowDblClickDetail, SelectionChangeDetail, PageChangeDetail, ColumnChangeDetail, ColumnFilterChangeDetail, GroupToggleDetail, ClipboardDetail, ScrollDetail, LoadDetail, LoadErrorDetail, MenuOpenDetail, CobaltGridHandle } from './events.js';
+export type { CellRendererParams, ContextMenuParams, GridImportOptions, LocaleText, MenuEntry, PasteResult, WebComponentTheme, CellEditDetail, SortChangeDetail, RowClickDetail, RowResizedDetail, FilterChangeDetail, ZoomChangeDetail, CellsChangedDetail, RowSelectionChangeDetail, ExportDetail, ImportDetail, CellClickDetail, RowDblClickDetail, SelectionChangeDetail, PageChangeDetail, ColumnChangeDetail, ColumnFilterChangeDetail, GroupToggleDetail, ClipboardDetail, ScrollDetail, LoadDetail, LoadErrorDetail, MenuOpenDetail, CobaltGridHandle, SwipeActions, RefreshDetail, SwipeActionDetail } from './events.js';
+
 
 type Camel<S extends string> = S extends `${infer A}-${infer B}` ? `${A}${Camel<Capitalize<B>>}` : S;
 /** `cobalt-cell-edit` becomes the callback prop `onCobaltCellEdit`. */
@@ -37,6 +37,18 @@ export interface CobaltGridProps extends Handlers {
   rowSelection?: boolean;
   contextMenu?: boolean;
   contextMenuItems?: (params: ContextMenuParams, defaults: MenuEntry[]) => MenuEntry[];
+  /** Imports a file dropped on the grid. `true`, or the options of `importFile`. */
+  fileImport?: boolean | GridImportOptions<Data>;
+  /** Called before an export from a button, `exportAs` or `print`. Return `false` to stop it. */
+  onBeforeExport?: CobaltGridElement<Data>['onBeforeExport'];
+  /** Called after such an export is written. */
+  onAfterExport?: CobaltGridElement<Data>['onAfterExport'];
+  /** Buttons a row shows when a finger or pen swipes it sideways. `left` shows after a swipe to the left, `right` after a swipe to the right. */
+  swipeActions?: SwipeActions<Data>;
+  /** Called when a finger pulls the grid down at the top and lets go. The busy mark stays until the returned promise settles. */
+  onRefresh?: () => void | Promise<unknown>;
+  /** Turns on pull to refresh with no function: `cobalt-refresh` fires. */
+  pullToRefresh?: boolean;
   formulaBar?: boolean;
   exportMenu?: boolean;
   undoButtons?: boolean;
@@ -167,7 +179,16 @@ export function CobaltGrid(props: CobaltGridProps): JSX.Element {
   createEffect(() => {
     if (!ready()) return;
     grid.contextMenuItems = props.contextMenuItems as never;
+    grid.swipeActions = props.swipeActions;
+    grid.onRefresh = props.onRefresh;
     grid.localeText = props.localeText;
+  });
+
+  createEffect(() => {
+    if (!ready()) return;
+    grid.fileImport = props.fileImport ?? false;
+    grid.onBeforeExport = props.onBeforeExport;
+    grid.onAfterExport = props.onAfterExport;
   });
 
   createEffect(
@@ -196,6 +217,9 @@ export function CobaltGrid(props: CobaltGridProps): JSX.Element {
     onCleanup(() => grid.removeEventListener('cobalt-' + name, listener));
   }
 
+  const passMethods = (g: CobaltGridElement<Data>) =>
+    Object.fromEntries(ELEMENT_METHODS.map((n) => [n, (...a: unknown[]) => (g[n] as (...x: unknown[]) => unknown)(...a)])) as Pick<CobaltGridHandle, (typeof ELEMENT_METHODS)[number]>;
+
   const handle: CobaltGridHandle = {
     get element() {
       return grid;
@@ -211,6 +235,7 @@ export function CobaltGrid(props: CobaltGridProps): JSX.Element {
     exportJSON: (o) => grid.exportJSON(o),
     exportXLSX: (o) => grid.exportXLSX(o),
     exportPDF: (o) => grid.exportPDF(o),
+    ...passMethods(grid),
     loadFromUrl: (url) => grid.loadFromUrl(url),
     hydrateFromHtmlTable: (t) => grid.hydrateFromHtmlTable(t),
     undo: () => grid.undo(),

@@ -3,7 +3,7 @@ import { getCellValue, type CellRange, type GridRow, type GridState, type RowId 
 import type { CobaltGridApi } from '../CobaltGrid.js';
 import type { PasteOptions, PasteResult, PreviewChange } from '../../hooks/useCobaltGrid.js';
 import type { Translate } from './locale.js';
-import type { BulkAction, BulkActionName, PasteMode, PendingPreview, RangeHighlight } from './selectionExtras.js';
+import type { BulkAction, BulkActionName, PasteSpecial, PendingPreview, RangeHighlight } from './selectionExtras.js';
 
 // What `selectionToolsPart` in `lazyParts.ts` loads, the first time one of the opt-in selection features is used:
 // range highlights, the copy outline, the paste preview, the bulk bar and the paste modes.
@@ -98,7 +98,10 @@ export interface PasteHost<T> {
 }
 
 /** The state of the opt-in selection features of one grid. The grid draws again when it calls `tick`. */
-export function createStore<T>(tick: () => void) {
+export function createStore<T>(tick: () => void, say: (text: string) => void, t: () => Translate) {
+  let said = 0;
+  /** Says text through the grid's live region. The mark makes the same text announce again. */
+  const speak = (text: string) => say(text + (++said % 2 ? '' : '\u200b'));
   let added: RangeHighlight[] = [];
   let copied: CellRange | null = null;
   let preview: PendingPreview | null = null;
@@ -134,7 +137,10 @@ export function createStore<T>(tick: () => void) {
       preview = null;
       tick();
       if (apply) pending?.apply();
-      else pending?.cancel?.();
+      else {
+        pending?.cancel?.();
+        if (pending) speak(t()('announcePreviewCancelled'));
+      }
     },
     /** The boxes to draw now. Worked out again only when something they come from changed. */
     marks(s: GridState<T>, highlights: readonly RangeHighlight[] | undefined): readonly Mark[] {
@@ -146,8 +152,10 @@ export function createStore<T>(tick: () => void) {
       return marks;
     },
     /** Pastes `matrix` at the start of `rect` in a mode, and asks first when `preview` is on */
-    paste(h: PasteHost<T>, rect: { r0: number; c0: number }, matrix: string[][], mode?: PasteMode) {
-      const options: PasteOptions = {};
+    paste(h: PasteHost<T>, rect: { r0: number; c0: number }, matrix: string[][], special: PasteSpecial = {}) {
+      const { mode } = special;
+      if (special.transpose) matrix = transpose(matrix);
+      const options: PasteOptions = { skipBlanks: special.skipBlanks };
       let row = rect.r0;
       if (mode === 'insert') {
         options.addRows = true;
@@ -182,6 +190,12 @@ export function createStore<T>(tick: () => void) {
 }
 
 export type SelectionStore<T> = ReturnType<typeof createStore<T>>;
+
+/** The rows of the matrix as its columns. A short row is padded, so a cell that is not there is blank. */
+export function transpose(matrix: string[][]): string[][] {
+  const width = matrix.reduce((n, row) => Math.max(n, row.length), 0);
+  return Array.from({ length: width }, (_, c) => matrix.map((row) => row[c] ?? ''));
+}
 
 const SHOWN_CHANGES = 8;
 
@@ -226,6 +240,12 @@ export function ChangePreview({
           e.preventDefault();
           e.stopPropagation();
           onDone(true);
+        } else if (e.key === 'Tab') {
+          // Focus stays in the panel until the user has chosen
+          const stops: HTMLElement[] = [e.currentTarget, ...Array.from(e.currentTarget.querySelectorAll('button'))];
+          const at = stops.indexOf(e.target as HTMLElement);
+          e.preventDefault();
+          stops[(at + (e.shiftKey ? -1 : 1) + stops.length) % stops.length].focus();
         }
       }}
     >
@@ -272,12 +292,15 @@ export function BulkBar<T>({
   rowIds,
   api,
   readOnly,
+  focus,
   t,
 }: {
   actions: true | readonly (BulkActionName | BulkAction<T>)[];
   rowIds: ReadonlySet<RowId>;
   api: CobaltGridApi<T>;
   readOnly: boolean;
+  /** Gives focus back to the grid */
+  focus: () => void;
   t: Translate;
 }) {
   const list = actions === true ? (['export', 'delete'] as const) : actions;
@@ -291,7 +314,28 @@ export function BulkBar<T>({
     } else buttons.push(a);
   }
   return (
-    <div className="cg-bulk-bar" role="toolbar" aria-label={t('bulkLabel')}>
+    <div
+      className="cg-bulk-bar"
+      role="toolbar"
+      aria-label={t('bulkLabel')}
+      onKeyDown={(e) => {
+        // Arrow keys, Home and End move between the buttons, and Escape or F6 gives focus back to the grid
+        if (e.key === 'Escape' || e.key === 'F6') {
+          e.preventDefault();
+          e.stopPropagation();
+          focus();
+          return;
+        }
+        const rtl = e.currentTarget.closest('[dir]')?.getAttribute('dir') === 'rtl';
+        const way = e.key === 'ArrowRight' ? (rtl ? -1 : 1) : e.key === 'ArrowLeft' ? (rtl ? 1 : -1) : 0;
+        const stops = Array.from(e.currentTarget.querySelectorAll('button'));
+        const at = stops.indexOf(e.target as HTMLButtonElement);
+        if (at < 0 || (way === 0 && e.key !== 'Home' && e.key !== 'End')) return;
+        e.preventDefault();
+        e.stopPropagation();
+        stops[e.key === 'Home' ? 0 : e.key === 'End' ? stops.length - 1 : (at + way + stops.length) % stops.length].focus();
+      }}
+    >
       <span className="cg-bulk-count" role="status">
         {t('bulkSelected', { count: ids.length })}
       </span>
@@ -340,7 +384,7 @@ export function Overlays<T>({
           }}
         />
       )}
-      {bulkActions && state.selectedRowIds.size > 0 && <BulkBar<T> actions={bulkActions} rowIds={state.selectedRowIds} api={api} readOnly={state.readOnly} t={t} />}
+      {bulkActions && state.selectedRowIds.size > 0 && <BulkBar<T> actions={bulkActions} rowIds={state.selectedRowIds} api={api} readOnly={state.readOnly} focus={focus} t={t} />}
     </>
   );
 }

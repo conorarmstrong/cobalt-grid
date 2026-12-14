@@ -9,6 +9,7 @@ export default defineConfig({
   resolve: {
     alias: {
       '@cobalt-grid/core/legacy-excel': path.resolve(__dirname, '../../packages/core/src/legacy-excel.ts'),
+      '@cobalt-grid/core/internal/import-file': path.resolve(__dirname, '../../packages/core/src/internal/import-file.ts'),
       '@cobalt-grid/core/internal/lazy': path.resolve(__dirname, '../../packages/core/src/internal/lazy.ts'),
       '@cobalt-grid/core/internal/filter-compound': path.resolve(__dirname, '../../packages/core/src/internal/filter-compound.ts'),
       '@cobalt-grid/core/internal/filter-expression': path.resolve(__dirname, '../../packages/core/src/internal/filter-expression.ts'),
@@ -29,6 +30,7 @@ export default defineConfig({
       '@cobalt-grid/dom/body-models': path.resolve(__dirname, '../../packages/dom/src/body-models.ts'),
       '@cobalt-grid/dom/row-features': path.resolve(__dirname, '../../packages/dom/src/features/rows.ts'),
       '@cobalt-grid/dom/gestures': path.resolve(__dirname, '../../packages/dom/src/gestures/index.ts'),
+      '@cobalt-grid/dom/touch': path.resolve(__dirname, '../../packages/dom/src/gestures/touch.ts'),
       '@cobalt-grid/dom/selection-marks': path.resolve(__dirname, '../../packages/dom/src/features/selection-marks.ts'),
       '@cobalt-grid/dom/internal': path.resolve(__dirname, '../../packages/dom/src/internal.ts'),
       '@cobalt-grid/dom/header-css': path.resolve(__dirname, '../../packages/dom/src/header-css.ts'),

@@ -3925,6 +3925,21 @@
   justify-content: flex-end;
 }
 
+
+/* Buttons a finger can hit */
+@media (pointer: coarse) {
+  .cg-bulk-bar .cg-btn,
+  .cg-preview-actions .cg-btn {
+    min-block-size: 44px;
+    min-inline-size: 44px;
+  }
+}
+
+.cg-bulk-bar .cg-btn:focus-visible,
+.cg-preview-actions .cg-btn:focus-visible {
+  outline: 2px solid var(--cg-accent);
+  outline-offset: 2px;
+}
 /* ==================== PANELS: icons, tooltips, full screen, side bar ==================== */
 
 /* An icon given through the `icons` prop. It is drawn in a box the size of the built-in one. */

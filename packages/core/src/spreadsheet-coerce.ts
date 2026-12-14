@@ -127,6 +127,26 @@ export function coercePastedValue<T = Record<string, unknown>>(
 }
 
 /**
+ * The value a number editor, the formula bar or a cell input stores for typed text. It reads the text as
+ * `coercePastedValue` does, so accounting parentheses, the Unicode minus and currency marks give the same
+ * number, and text that is not a finite number stays as typed. Blank text is null. On a percent column a
+ * number below 1 with no percent sign is the ratio, and any other is a percentage: 0.125, 12.5 and 12.5% are the same.
+ */
+export function coerceNumberEntry<T = Record<string, unknown>>(text: string, column: ColumnDef<T>): unknown {
+  if (text.trim() === '') return null;
+  if (column.dataType !== 'percent') {
+    const n = coercePastedValue(text, column);
+    return typeof n === 'number' ? n : text;
+  }
+  const n = coercePastedValue(text.replace(/%/g, ''), { ...column, dataType: 'number' });
+  if (typeof n !== 'number') return text;
+  if (!text.includes('%') && Math.abs(n) < 1) return n;
+  // Move the point two places in the decimal text, so 1.1 gives 0.011 and not 0.011000000000000001
+  const m = /^(-?[\d.]+)(?:e([+-]?\d+))?$/i.exec(String(n));
+  return m ? Number(`${m[1]}e${Number(m[2] ?? 0) - 2}`) : n / 100;
+}
+
+/**
  * True when a number or date column holds text that could not be read as one. Such text is kept,
  * since throwing away what someone typed is worse, so this is how a caller can tell it from a value.
  * A formula, an empty string and a value that is not text are never unreadable.

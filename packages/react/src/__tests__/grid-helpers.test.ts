@@ -11,7 +11,7 @@ import {
   resolveFilterType,
   type ColumnLayout,
 } from '../components/grid/layout.js';
-import { parseFloatingFilter } from '@cobalt-grid/core/internal';
+import { parseFloatingFilter } from '@cobalt-grid/core/internal/lazy';
 
 type Rec = Record<string, unknown>;
 const col = (key: string, extra: Partial<ColumnDef<Rec>> = {}): ColumnDef<Rec> => ({ key, title: key, ...extra });
@@ -264,11 +264,7 @@ describe('parseFloatingFilter', () => {
     expect(parseFloatingFilter('abc', num)).toEqual({ colKey: 'n', operator: 'contains', value: 'abc' });
   });
 
-  // BUG: Header.tsx line 51-52. The operator regex backtracks, so a half-typed two-character
-  // operator matches the one-character alternative with the second character as the value:
-  // '>=' becomes {gt, '='}, '<=' becomes {lt, '='} and '<>' becomes {lt, '>'}. The
-  // "operator typed, value pending" guard on line 57 is never reached for them, so a bogus
-  // filter is applied while the user is still typing.
+  // A half-typed two-character operator is pending until a value follows it.
   it('number columns: a half-typed two-character operator is pending, not a filter', () => {
     expect(parseFloatingFilter('>=', num)).toBeNull();
     expect(parseFloatingFilter('<=', num)).toBeNull();

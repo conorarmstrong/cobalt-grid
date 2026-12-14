@@ -11,7 +11,8 @@ export type ShortcutAction =
   | 'startEdit'
   | 'clearCells'
   | 'contextMenu'
-  | 'columnMenu';
+  | 'columnMenu'
+  | 'focusBulkBar';
 
 /**
  * A key or keys for an action, written as `'Ctrl+Shift+Z'`. `false` or an empty list switches the action off.

@@ -142,6 +142,8 @@ export const he: LocalePack = {
   announceEdited: '{col} הוגדר ל-{value}',
   announceEmptyValue: 'ריק',
   announceCellsChanged: '{n} תאים שונו',
+  announcePasted: 'הודבקו {n} תאים',
+  announceFilled: 'מולאו {n} תאים',
   announceUndone: 'בוטל',
   announceRedone: 'בוצע שוב',
   announceSelection: '{n} תאים נבחרו, {rows} על {cols}',
