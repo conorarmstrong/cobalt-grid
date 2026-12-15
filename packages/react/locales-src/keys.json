@@ -612,7 +612,20 @@
     "kanbanLaneLabel",
     "kanbanMoved",
     "calendarLabel",
-    "calMoved"
+    "calMoved",
+    "ganttLinkTo",
+    "ganttLinkTask",
+    "ganttLinkType",
+    "ganttLinkFS",
+    "ganttLinkSS",
+    "ganttLinkFF",
+    "ganttLinkSF",
+    "ganttLinkLabel",
+    "ganttLinkLoop",
+    "ganttLinkExists",
+    "ganttLinkHandle",
+    "ganttResizeStart",
+    "ganttResizeEnd"
   ],
   "element": {
     "keys": [
@@ -980,7 +993,20 @@
       "kanbanLaneLabel",
       "kanbanMoved",
       "calendarLabel",
-      "calMoved"
+      "calMoved",
+      "ganttLinkTo",
+      "ganttLinkTask",
+      "ganttLinkType",
+      "ganttLinkFS",
+      "ganttLinkSS",
+      "ganttLinkFF",
+      "ganttLinkSF",
+      "ganttLinkLabel",
+      "ganttLinkLoop",
+      "ganttLinkExists",
+      "ganttLinkHandle",
+      "ganttResizeStart",
+      "ganttResizeEnd"
     ],
     "overrides": {
       "exportCsv": "CSV",

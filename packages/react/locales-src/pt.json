@@ -609,5 +609,18 @@
   "kanbanLaneLabel": "{lane}, {n} cartões",
   "kanbanMoved": "{title} movido para {lane}",
   "calendarLabel": "Calendário",
-  "calMoved": "{title} movido para {date}"
+  "calMoved": "{title} movido para {date}",
+  "ganttLinkTo": "Ligar {title} a...",
+  "ganttLinkTask": "Tarefa",
+  "ganttLinkType": "Tipo de ligação",
+  "ganttLinkFS": "Fim a início",
+  "ganttLinkSS": "Início a início",
+  "ganttLinkFF": "Fim a fim",
+  "ganttLinkSF": "Início a fim",
+  "ganttLinkLabel": "{from} a {to}, {type}. Prima Delete para a remover.",
+  "ganttLinkLoop": "Essa ligação criaria um ciclo: {path}",
+  "ganttLinkExists": "Essas duas tarefas já estão ligadas",
+  "ganttLinkHandle": "Arraste para outra tarefa para as ligar",
+  "ganttResizeStart": "Arraste para alterar o início",
+  "ganttResizeEnd": "Arraste para alterar o fim"
 }

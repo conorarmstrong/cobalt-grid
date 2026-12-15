@@ -609,5 +609,18 @@
   "kanbanLaneLabel": "{lane}, {n} schede",
   "kanbanMoved": "{title} spostata in {lane}",
   "calendarLabel": "Calendario",
-  "calMoved": "{title} spostato al {date}"
+  "calMoved": "{title} spostato al {date}",
+  "ganttLinkTo": "Collega {title} a...",
+  "ganttLinkTask": "Attività",
+  "ganttLinkType": "Tipo di collegamento",
+  "ganttLinkFS": "Fine a inizio",
+  "ganttLinkSS": "Inizio a inizio",
+  "ganttLinkFF": "Fine a fine",
+  "ganttLinkSF": "Inizio a fine",
+  "ganttLinkLabel": "{from} a {to}, {type}. Premi Canc per rimuoverlo.",
+  "ganttLinkLoop": "Questo collegamento creerebbe un ciclo: {path}",
+  "ganttLinkExists": "Queste due attività sono già collegate",
+  "ganttLinkHandle": "Trascina su un'altra attività per collegarle",
+  "ganttResizeStart": "Trascina per cambiare l'inizio",
+  "ganttResizeEnd": "Trascina per cambiare la fine"
 }

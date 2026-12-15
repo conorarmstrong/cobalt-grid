@@ -609,5 +609,18 @@
   "kanbanLaneLabel": "{lane}, {n} Karten",
   "kanbanMoved": "{title} nach {lane} verschoben",
   "calendarLabel": "Kalender",
-  "calMoved": "{title} auf {date} verschoben"
+  "calMoved": "{title} auf {date} verschoben",
+  "ganttLinkTo": "{title} verknüpfen mit ...",
+  "ganttLinkTask": "Aufgabe",
+  "ganttLinkType": "Verknüpfungstyp",
+  "ganttLinkFS": "Ende-Anfang",
+  "ganttLinkSS": "Anfang-Anfang",
+  "ganttLinkFF": "Ende-Ende",
+  "ganttLinkSF": "Anfang-Ende",
+  "ganttLinkLabel": "{from} zu {to}, {type}. Entf drücken, um sie zu entfernen.",
+  "ganttLinkLoop": "Diese Verknüpfung würde eine Schleife bilden: {path}",
+  "ganttLinkExists": "Diese beiden Aufgaben sind bereits verknüpft",
+  "ganttLinkHandle": "Zum Verknüpfen auf eine andere Aufgabe ziehen",
+  "ganttResizeStart": "Ziehen, um den Beginn zu ändern",
+  "ganttResizeEnd": "Ziehen, um das Ende zu ändern"
 }

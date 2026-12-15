@@ -609,5 +609,18 @@
   "kanbanLaneLabel": "{lane}, карточек: {n}",
   "kanbanMoved": "{title}: перемещено в {lane}",
   "calendarLabel": "Календарь",
-  "calMoved": "{title}: перемещено на {date}"
+  "calMoved": "{title}: перемещено на {date}",
+  "ganttLinkTo": "Связать {title} с...",
+  "ganttLinkTask": "Задача",
+  "ganttLinkType": "Тип связи",
+  "ganttLinkFS": "Окончание-начало",
+  "ganttLinkSS": "Начало-начало",
+  "ganttLinkFF": "Окончание-окончание",
+  "ganttLinkSF": "Начало-окончание",
+  "ganttLinkLabel": "{from} к {to}, {type}. Нажмите Delete, чтобы удалить.",
+  "ganttLinkLoop": "Эта связь создаст цикл: {path}",
+  "ganttLinkExists": "Эти две задачи уже связаны",
+  "ganttLinkHandle": "Перетащите на другую задачу, чтобы связать",
+  "ganttResizeStart": "Перетащите, чтобы изменить начало",
+  "ganttResizeEnd": "Перетащите, чтобы изменить окончание"
 }

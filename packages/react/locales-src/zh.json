@@ -609,5 +609,18 @@
   "kanbanLaneLabel": "{lane}，{n} 张卡片",
   "kanbanMoved": "{title} 已移至 {lane}",
   "calendarLabel": "日历",
-  "calMoved": "{title} 已移至 {date}"
+  "calMoved": "{title} 已移至 {date}",
+  "ganttLinkTo": "将 {title} 链接到...",
+  "ganttLinkTask": "任务",
+  "ganttLinkType": "链接类型",
+  "ganttLinkFS": "完成到开始",
+  "ganttLinkSS": "开始到开始",
+  "ganttLinkFF": "完成到完成",
+  "ganttLinkSF": "开始到完成",
+  "ganttLinkLabel": "{from} 到 {to}，{type}。按 Delete 键删除。",
+  "ganttLinkLoop": "该链接会形成循环：{path}",
+  "ganttLinkExists": "这两个任务已经链接",
+  "ganttLinkHandle": "拖到另一个任务以链接",
+  "ganttResizeStart": "拖动以更改开始",
+  "ganttResizeEnd": "拖动以更改结束"
 }

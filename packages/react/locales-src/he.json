@@ -609,5 +609,18 @@
   "kanbanLaneLabel": "{lane}, {n} כרטיסים",
   "kanbanMoved": "{title} הועבר אל {lane}",
   "calendarLabel": "לוח שנה",
-  "calMoved": "{title} הועבר אל {date}"
+  "calMoved": "{title} הועבר אל {date}",
+  "ganttLinkTo": "קישור של {title} אל...",
+  "ganttLinkTask": "משימה",
+  "ganttLinkType": "סוג קישור",
+  "ganttLinkFS": "סיום להתחלה",
+  "ganttLinkSS": "התחלה להתחלה",
+  "ganttLinkFF": "סיום לסיום",
+  "ganttLinkSF": "התחלה לסיום",
+  "ganttLinkLabel": "{from} אל {to}, {type}. הקש Delete כדי להסיר.",
+  "ganttLinkLoop": "הקישור הזה ייצור לולאה: {path}",
+  "ganttLinkExists": "שתי המשימות כבר מקושרות",
+  "ganttLinkHandle": "גרור למשימה אחרת כדי לקשר",
+  "ganttResizeStart": "גרור כדי לשנות את ההתחלה",
+  "ganttResizeEnd": "גרור כדי לשנות את הסיום"
 }
