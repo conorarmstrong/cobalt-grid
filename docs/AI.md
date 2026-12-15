@@ -43,8 +43,8 @@ The grid can turn a phrase such as "EMEA deals over 100k that closed last month"
 ```
 
 - The function is given the phrase and the column schema: keys, titles, types and options. It is given no cell values unless you set `aiSampleRows` above 0.
-- The reply is checked against the columns and the filter operators. An unknown column or operator, a value a column cannot read, an unsafe regex or anything that is not a plain filter object is refused. Nothing in a reply is run.
-- If the function throws, takes longer than `aiTimeoutMs` (20 seconds unless you set it, and 0 waits for ever) or gives a reply that is refused, the built-in English reader answers instead. It needs no model, so it also works offline. `naturalLanguageFilter={true}` uses the reader alone.
+- The reply is checked against the columns and the filter operators. An unknown column or operator, a value a column cannot read, an unsafe regex, a list or a value that is too long, a relative date that is not a known name or anything that is not a plain filter object is refused. Nothing in a reply is run. A reply with no filters at all counts as refused, so it never clears the user's filters. A good reply replaces the column filters and the compound filter.
+- If the function throws, takes longer than `aiTimeoutMs` (20 seconds unless you set it, and 0 or a value that is not a finite number waits for ever) or gives a reply that is refused, the built-in English reader answers instead. It needs no model, so it also works offline. `naturalLanguageFilter={true}` uses the reader alone.
 - The filters that were applied show as chips, and an Undo button puts the grid back.
 
 The reader understands dates, number ranges, negation, `and` and `or` across columns, values the columns hold and synonyms of column titles. The list is in [Voice, plain-language filters and chat](API.md#voice-plain-language-filters-and-chat). The element, and the Vue, Angular, Svelte, Solid, Preact and Lit packages, take the same property.

@@ -2,6 +2,7 @@ import { generateAISchema, type AIGridSchema } from './ai-and-formatting.js';
 import type { AuditGovernanceManager } from './audit-governance.js';
 import { computeAggregation } from './aggregation.js';
 import { getCellValue } from './data-pipeline.js';
+import { isRelativeDate } from './filter-match.js';
 import { applyFilters, validateFilter } from './filter-apply.js';
 import type { GridEngine } from './grid-engine.js';
 import { canGroupColumn } from './internal/column-locks.js';
@@ -41,6 +42,8 @@ const MAX_FILTERS = 20;
 const MAX_CONDITIONS = 5;
 const MAX_LIST = 100;
 const MAX_TEXT = 500;
+const MAX_LIST_TEXT = 5000;
+const MAX_DELAY = 2 ** 31 - 1;
 const VALUELESS = /* @__PURE__ */ new Set(['isEmpty', 'isNotEmpty']);
 const NUMERIC = /* @__PURE__ */ new Set(['number', 'currency', 'percent', 'bigint', 'progress', 'rating']);
 const DATED = /* @__PURE__ */ new Set(['date', 'datetime']);
@@ -70,13 +73,25 @@ function conditionProblem<T>(c: Record<string, unknown>, col: ColumnDef<T>): str
   const needsNumber = NUMERIC.has(type) && (ORDERED.has(op) || op === 'equals' || op === 'notEquals');
   const needsDate = DATED.has(type) && (ORDERED.has(op) || op === 'equals' || op === 'notEquals');
   const bounds = op === 'between' ? [c.value, c.valueTo] : [c.value];
+  // A second value that is not used is still checked, so nothing odd is kept in the engine's state
+  if (op !== 'between' && c.valueTo !== undefined && c.valueTo !== null) {
+    if (!isScalar(c.valueTo)) return `${op} needs a plain text, number or boolean valueTo`;
+    if (typeof c.valueTo === 'string' && c.valueTo.length > MAX_TEXT) return `the valueTo is longer than ${MAX_TEXT} characters`;
+  }
   if (op === 'in' || op === 'notIn') {
     if (!Array.isArray(c.value) || c.value.length === 0 || c.value.length > MAX_LIST) return `${op} needs a list of 1 to ${MAX_LIST} values`;
     if (!c.value.every((v) => isScalar(v) || v === null)) return `${op} values must be plain text, numbers or booleans`;
+    let chars = 0;
+    for (const v of c.value) {
+      if (typeof v !== 'string') continue;
+      if (v.length > MAX_TEXT) return `a value is longer than ${MAX_TEXT} characters`;
+      chars += v.length;
+    }
+    if (chars > MAX_LIST_TEXT) return `the list is longer than ${MAX_LIST_TEXT} characters in all`;
     if (NUMERIC.has(type) && !c.value.every(readableNumber)) return `${op} values for "${col.key}" must be numbers`;
     return null;
   }
-  if (op === 'relative') return null;
+  if (op === 'relative') return isRelativeDate(c.value) ? null : 'relative needs the name of a relative date';
   for (const v of bounds) {
     if (!isScalar(v)) return `${op} needs a plain text, number or boolean value`;
     if (typeof v === 'string' && v.length > MAX_TEXT) return `the value is longer than ${MAX_TEXT} characters`;
@@ -133,7 +148,7 @@ export function validateFilterModel<T>(model: unknown, columns: ReadonlyArray<Co
     const pick = (c: Record<string, unknown>): FilterCondition => {
       const f: FilterCondition = { operator: c.operator as string };
       if (c.value !== undefined) f.value = Array.isArray(c.value) ? [...c.value] : c.value;
-      if (c.valueTo !== undefined) f.valueTo = c.valueTo;
+      if (c.operator === 'between' && c.valueTo !== undefined) f.valueTo = c.valueTo;
       if (typeof c.caseSensitive === 'boolean') f.caseSensitive = c.caseSensitive;
       return f;
     };
@@ -249,7 +264,8 @@ async function askWithin(ms: number, run: (signal: AbortSignal) => FilterModel |
   const controller = new AbortController();
   let timer: ReturnType<typeof setTimeout> | undefined;
   const answer = Promise.resolve().then(() => run(controller.signal));
-  if (!(ms > 0)) return answer;
+  // 0, a negative, NaN and Infinity wait for ever. A delay past what setTimeout holds would fire at once.
+  if (!(ms > 0) || !Number.isFinite(ms) || ms > MAX_DELAY) return answer;
   const limit = new Promise<never>((_, reject) => {
     timer = setTimeout(() => {
       controller.abort();
@@ -297,21 +313,27 @@ export async function applyNaturalLanguageFilter<T>(
       const schema = generateAISchema(s.columns, s.rawRows, limit);
       const ask = options.ask;
       const answer = await askWithin(options.timeoutMs ?? 20000, (signal) => ask(words, schema, { signal }));
-      const checked = validateFilterModel(answer, s.columns);
-      if (checked.rejected.length === 0) {
+      // The columns may have changed while the model was thinking
+      const columns = engine.getState().columns;
+      const checked = validateFilterModel(answer, columns);
+      // An empty answer is not "clear the filters": the user's filters stay and the reader answers
+      if (checked.rejected.length === 0 && checked.filters.length === 0) {
+        refused = [{ filter: answer, reason: 'the model returned no filters' }];
+      } else if (checked.rejected.length === 0) {
         engine.setFilters(checked.filters);
+        engine.setCompoundFilter(null);
         const n = checked.filters.length;
         return {
           ok: true,
           source: 'model',
           filters: checked.filters,
           rejected: [],
-          summary: n === 0 ? 'Cleared the column filters.' : `Applied ${n} filter${n === 1 ? '' : 's'}.`,
-          chips: checked.filters.map((f) => describeFilter(f, s.columns)),
+          summary: `Applied ${n} filter${n === 1 ? '' : 's'}.`,
+          chips: checked.filters.map((f) => describeFilter(f, columns)),
           undo,
         };
       }
-      refused = checked.rejected;
+      else refused = checked.rejected;
     } catch (e) {
       error = e instanceof Error ? e.message : String(e);
     }
