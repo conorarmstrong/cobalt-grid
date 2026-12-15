@@ -4988,6 +4988,8 @@ Events: `cobalt-cell-notes-change` (`{ notes, change }`, where `change.text` is 
 | `openSideBar(key?)` | method | Opens a side bar panel, or the first one without a key. Returns a promise. |
 | `closeSideBar()` | method | Closes the open side bar panel. Returns a promise. |
 | `getSideBarPanel()` | method | Resolves to the key of the open side bar panel, or `null`. |
+| `kanbanView` | `ElementKanbanView` | Shows the rows as cards in lanes, in place of the table. See [Kanban and calendar views in the element](#kanban-and-calendar-views-in-the-element). |
+| `calendarView` | `ElementCalendarView` | Shows the rows as events in a month, week or day, in place of the table. See [Kanban and calendar views in the element](#kanban-and-calendar-views-in-the-element). |
 
 Events: `cobalt-cell-notes-change` (`{ notes, change }`, where `change.text` is `null` for a removed note), `cobalt-merge-change` (`{ merges }`) and `cobalt-pinned-area-change` (`{ side, width, collapsed }`, where `width` is `null` while the width is left to `pinnedMaxWidth`). The types are `ElementTitleBar`, `ElementPopups`, `ElementEmptyAreaMenu`, `ElementFocusOutlineParams`, `PopupContent`, `CellNotesChangeDetail`, `MergeChangeDetail`, `PartProps` (the properties above), `PartAttrs` (the flags, as the wrappers take them), `PartMethods` (`showPopup`, `hidePopup`, `setPinnedArea`, `find`, `findNext`, `findPrevious` and `closeFind`), `SlotFn`, `ElementFloatingFilterRenderParams`, `ElementFindBarParams`, `ElementFloatingFilterParams`, `ElementHeaderButton` and `PinnedAreaChangeDetail`. The Vue, Svelte, Solid, Preact, Lit and Angular wrappers take every property and flag, re-emit the events, and pass the methods through their handle.
 
@@ -5015,7 +5017,7 @@ With `pinnedMaxWidth` a pinned area takes at most that width. Columns of the are
 `enable-find` turns on the find bar. It has a box, a count such as `2 of 14`, Previous, Next and Close. Enter goes to the next match and Shift+Enter to the previous one. Escape closes the bar and clears the marks. A search that matches more than 10,000 cells stops there, and the count says so. A change to the rows, the columns or the page runs the search again and keeps the current match. The search is the React grid's own and runs in slices, so a large grid is not held up.
 
 `renderFindBar(params, el)` replaces the bar. `params` is `{ query, onQuery, count, index, done, capped, cap, onNext, onPrev, onClose, focusTick, api, defaultNode }`. It runs each time the find changes while the bar is open, so update the nodes you have in place, or the box loses focus while the user types. `focusTick` goes up each time Ctrl+F is pressed, so you can put the cursor back in your box.
-Events: `cobalt-cell-notes-change` (`{ notes, change }`, where `change.text` is `null` for a removed note), `cobalt-merge-change` (`{ merges }`), `cobalt-property-change` (`{ object, key, value, previous }`) and `cobalt-side-bar-change` (`{ open }`). The types are `ElementTitleBar`, `ElementPopups`, `ElementEmptyAreaMenu`, `ElementFocusOutlineParams`, `ElementCardView`, `ElementCardParams`, `ElementAlignedGrid`, `ElementPropertyGrid`, `ElementSideBar`, `ElementSideBarPanel`, `ElementSideBarPanelParams`, `PopupContent`, `CellNotesChangeDetail`, `MergeChangeDetail`, `PropertyChangeDetail`, `SideBarChangeDetail`, `PartProps` (the properties above), `PartAttrs` (the flags, as the wrappers take them) and `PartMethods` (`showPopup`, `hidePopup`, `openChat`, `closeChat`, `openSideBar`, `closeSideBar` and `getSideBarPanel`). The Vue, Svelte, Solid, Preact and Angular wrappers take every property and flag, re-emit the events, and pass the methods through their handle. The Lit types cover the same names.
+Events: `cobalt-cell-notes-change` (`{ notes, change }`, where `change.text` is `null` for a removed note), `cobalt-merge-change` (`{ merges }`), `cobalt-property-change` (`{ object, key, value, previous }`), `cobalt-side-bar-change` (`{ open }`), `cobalt-card-move` (`{ rowId, lane }`), `cobalt-item-edit` (`{ rowId, changes }`), `cobalt-item-create` (`{ values }`) and `cobalt-item-delete` (`{ rowId }`). The types are `ElementTitleBar`, `ElementPopups`, `ElementEmptyAreaMenu`, `ElementFocusOutlineParams`, `ElementCardView`, `ElementCardParams`, `ElementAlignedGrid`, `ElementPropertyGrid`, `ElementSideBar`, `ElementSideBarPanel`, `ElementSideBarPanelParams`, `ElementKanbanView`, `ElementKanbanCardParams`, `ElementCalendarView`, `ElementBoardAllow`, `PopupContent`, `CellNotesChangeDetail`, `MergeChangeDetail`, `PropertyChangeDetail`, `SideBarChangeDetail`, `CardMoveDetail`, `ItemEditDetail`, `ItemCreateDetail`, `ItemDeleteDetail`, `PartProps` (the properties above), `PartAttrs` (the flags, as the wrappers take them) and `PartMethods` (`showPopup`, `hidePopup`, `openChat`, `closeChat`, `openSideBar`, `closeSideBar` and `getSideBarPanel`). The Vue, Svelte, Solid, Preact and Angular wrappers take every property and flag, re-emit the events, and pass the methods through their handle. The Lit types cover the same names.
 
 `STATE_MARKS_CSS` in `@cobalt-grid/dom/feature-css` holds the rules of `state-marks`, and `PIVOT_CSS` the rules of the pivot panel, the records table and the tree map.
 
@@ -5093,6 +5095,51 @@ Each tab is a button with `aria-expanded` and, while its panel is open, `aria-co
 
 Not the same as in React: there is no chat panel in the side bar, because the element's `chat` has its own panel; the strip does not hold its place while the code loads; and the width is set, not dragged.
 
+### Kanban and calendar views in the element
+
+`kanbanView` and `calendarView` show the rows of the grid as a Kanban board or as a calendar, in place of the table. They are parts of `<cobalt-grid>`, not separate tags, and they load the first time one is set. The Kanban board and the calendar are chunks of their own, so a page that uses one does not download the other. They are the React `KanbanView` and `CalendarView` with the same fields and the same rules. The lanes, the colours, the months, the weeks, the plans for a repeating event and what the box writes come from `@cobalt-grid/core`, and the React views run that code too.
+
+```js
+grid.kanbanView = { laneField: 'stage', titleField: 'title', subtitleField: 'owner', progressField: 'done', lanes: ['Todo', 'In Progress', 'Done'] };
+grid.addEventListener('cobalt-card-move', (e) => move(e.detail.rowId, e.detail.lane));
+
+grid.calendarView = { titleField: 'title', dateField: 'start', endField: 'end', year: 2026, month: 11, views: ['month', 'week', 'day'] };
+grid.addEventListener('cobalt-item-edit', (e) => update(e.detail.rowId, e.detail.changes));
+```
+
+The board shows the rows the grid shows, so the quick search, the filters and the sort of the grid decide which cards or events appear, and the toolbar stays. The view does not change your data. It raises an event for what the user asked for, and you write it and set `rows` again, as with the React callbacks. If both properties are set, `kanbanView` is shown. Set the property to `undefined` to go back to the table.
+
+| Event | Detail | When |
+| --- | --- | --- |
+| `cobalt-card-move` | `CardMoveDetail`: `{ rowId, lane }` | A card was dropped on another lane, or moved with Alt and an arrow key. `lane` is the lane as the board names it, so `'Unassigned'` for the lane of cards with no value. |
+| `cobalt-item-edit` | `ItemEditDetail`: `{ rowId, changes }` | The box was saved, or an event was moved or resized. `changes` holds the fields that differ. A `Date` or an ISO date comes back in the form it had, so a time of day is kept. A field the user emptied is `null`. |
+| `cobalt-item-create` | `ItemCreateDetail`: `{ values }` | An item was added. `values` holds the fields filled in. You give it an id. |
+| `cobalt-item-delete` | `ItemDeleteDetail`: `{ rowId }` | An item was deleted, and the user confirmed it. |
+
+`ElementBoardAllow` is `{ move?, edit?, create?, delete? }`. Each is on unless it is `false`, and the `read-only` attribute turns them all off. Without `edit` and `delete` a card or an event cannot be opened.
+
+`ElementKanbanView` is `{ laneField, titleField, subtitleField?, badgeField?, progressField?, lanes?, fieldLabels?, allow?, renderCard? }`.
+
+- A card is in the lane its `laneField` names. `lanes` sets the order. Any other value in the data gets a lane after them, so no card is hidden, and a card with no value is in `Unassigned`.
+- `subtitleField` shows its text with initials, `badgeField` a small badge, and `progressField` a bar from 0 to 100.
+- A card moves by drag, or by Alt and Left or Right Arrow. The arrows are turned round in right-to-left text. A move past the first or last lane does nothing. The move is announced to screen readers with `kanbanMoved`.
+- Without Alt the arrows move focus: Up and Down within a lane, Left and Right to the next lane that has a card. The board has one tab stop. Enter or Space opens the box, and the plus button of a lane adds a card to it.
+- `renderCard(params, host)` fills `host` with the inside of a card, or returns text or a node. Return a function to clean up. `params` is an `ElementKanbanCardParams`: `{ row, lane, title }`. The card keeps its own box, keys and drag.
+- The element board has no WIP limits, no swimlanes and no reordering within a lane. The React `KanbanView` has none either.
+
+`ElementCalendarView` is `{ titleField, dateField, endField?, year?, month?, weekStart?, view?, views?, date?, slotMinutes?, dayStartHour?, dayEndHour?, resourceField?, resources?, recurrenceField?, exceptionField?, occurrenceScope?, locale?, fieldLabels?, allow? }`, which are the props of `CalendarView`. `year` and `month` default to the current month, and `locale` to the `locale` attribute of the element and then its `lang`. The options that set where it opens (`year`, `month`, `view`, `date`) are read once, as with the React props. Setting the property again keeps the month and the view the user is on.
+
+- A date with a time of day makes a timed event, shown by the hour in the week and day views. A date alone is an all day event, shown in a strip.
+- `views` shows a switcher of the views and a Today button. With one view there is no switcher.
+- An event drags to another day in the month. In the week and day it drags to another time or column, and the bottom edge resizes it, in steps of `slotMinutes`. A click on a day, or on the plus button of a day, adds an event. A click on a free slot of the week or day adds one at that time.
+- Keys: Enter or Space opens an event. Alt with Left or Right moves it a day (in the day view with `resourceField`, to the next resource), Alt with Up or Down a week in the month and a slot in the week and day, and Alt, Shift and Up or Down changes its end. The arrows are turned round in right-to-left text. Each move is announced with `calMoved`.
+- With `recurrenceField` an event repeats by its RRULE text, and `exceptionField` lists the occurrences to leave out. A move, a resize or a delete of one occurrence asks which events it reaches: this one, this and following, or all. `occurrenceScope` answers that without asking. A choice the page cannot write, because `edit` or `create` is off, or there is no `exceptionField`, becomes the whole series. The writes arrive as the events above: an exception through `cobalt-item-edit` and the detached event or the new series through `cobalt-item-create`.
+- With `resourceField` the day has a column for each resource, and the week has them under each day. `resources` sets their order.
+
+Each box is a dialog with `aria-modal`. Tab stays in it, Escape closes it, and focus goes back to where it was. The month, the week and the day are named by the `calendarLabel` key, and the lanes by `kanbanLaneLabel`. The words use the `localeText` keys `kanbanUnassigned`, `kanbanBoard`, `kanbanLaneLabel`, `kanbanMoved`, `calendarLabel`, `calMoved`, `itemAdd`, `itemAddOn`, `itemEdit`, `itemSave`, `itemCancel`, `itemDelete`, `itemDeleteConfirm`, `itemRequired`, `itemEndBeforeStart`, `calViewMonth`, `calViewWeek`, `calViewDay`, `calToday`, `calPrev`, `calNext`, `calAllDay`, `calRepeats`, `calUndated`, `calUnassigned` and the five `calScope` keys, in all 15 language packs. The six wrapper packages take both properties and the four events.
+
+Not the same as in React: the box is drawn by the element, and the rows come from the grid's engine and not from a prop.
+
 ### Property grid in the element
 
 `propertyGrid` shows one object as rows of names and values, with an editor for each value by its type, under headings that open and close. It is a part of `<cobalt-grid>` and not a separate tag. The element already has the theme, direction, language, height, `hide-header` and `read-only`, and a second tag would copy all of that and need a component in every wrapper. While it is set, the part draws the object in place of the rows and columns, and the toolbar, pager and status bar are hidden. Set it to `undefined` to get the rows back.
@@ -5128,7 +5175,7 @@ The element does not have these React grid features:
 - `ThemeDesigner`, from `@cobalt-grid/react/designer`, and icon sets made of your own components. `createTheme`, the built-in icon sets by name and the design token files are in the element: see [Themes in code for the element](#themes-in-code-for-the-element).
 - The headless parts (`@cobalt-grid/react/parts`). They are React hooks and components that hold the state of a grid you draw yourself, and the element is the grid, so there is nothing for it to draw. Use `gridEngine` for your own layout.
 - The developer tools panel (`CobaltGridDevtools`). It is a React component that reads the grid through React hooks. `engine.getState()` and `engine.subscribe` give the same data from the element's `gridEngine`.
-- The multi views (`KanbanView`, `GanttView` and `CalendarView`). They are React components that take `rows` as a prop, keep their own edit dialogs and drag state, and are not bound to a grid engine. They stay React only unless someone asks for them.
+- The Gantt view (`GanttView`). It is a React component that takes `rows` as a prop. The Kanban board and the calendar are in the element: see [Kanban and calendar views in the element](#kanban-and-calendar-views-in-the-element).
 - The standalone React components `PivotPanel`, `PivotRecordsDialog` and `PivotTreeMap`, which take an engine and sit anywhere on the page. The element has the same panel, records dialog and tree map inside the grid: see `pivot-panel`, `pivot-drill-down` and `pivot-tree-map`.
 - Undo and redo in a grid that shows a transposed view acting on the source's history. The element makes its own engine and cannot show an engine that you made, so it cannot show a transposed view at all. Call `undo` and `redo` of the source engine.
 - The other keys of `groupHeaders` (`render`, `icon`, `rename`, `names`, `onRename`, `onClick`), which draw React nodes or keep names in the grid. The element has `menu` and `onContextMenu`.
@@ -6034,6 +6081,11 @@ The chart, Kanban, Gantt and calendar keys also apply when those components are 
 | `calScopeOne` | This event |
 | `calScopeFollowing` | This and following events |
 | `calScopeAll` | All events |
+| `kanbanBoard` | Board |
+| `kanbanLaneLabel` | {lane}, {n} cards |
+| `kanbanMoved` | {title} moved to {lane} |
+| `calendarLabel` | Calendar |
+| `calMoved` | {title} moved to {date} |
 | `columnFooter` | Column totals |
 | `calcColumnAdd` | Add calculated column |
 | `calcColumnName` | Name |

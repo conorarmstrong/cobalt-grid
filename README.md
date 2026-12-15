@@ -300,7 +300,7 @@ The packages run on Node 22 or later. The [support policy](docs/SUPPORT.md) list
 
 ## Known limits
 
-- The `<cobalt-grid>` custom element draws with the same renderer as the React grid, and has nearly every React feature, including charts, the pivot panel, row drag, touch gestures and the selection tools. It lacks the side bar, the theme designer, the headless parts and the Kanban, Gantt and calendar views. See [Not in the element](docs/API.md#not-in-the-element).
+- The `<cobalt-grid>` custom element draws with the same renderer as the React grid, and has nearly every React feature, including charts, the pivot panel, row drag, touch gestures and the selection tools. It lacks the side bar, the theme designer, the headless parts and the Gantt view. See [Not in the element](docs/API.md#not-in-the-element).
 - `INDIRECT` reads `A1` text only, not named ranges.
 - PDF export needs a TrueType font from you for text beyond Western European. With one, Hebrew and Arabic are reordered and Arabic is joined, and a right-to-left grid is laid out from the right. Other complex scripts, such as Devanagari and Thai, are not shaped.
 - PDF pictures are PNG without an alpha channel, and JPEG. Parquet files are uncompressed.
