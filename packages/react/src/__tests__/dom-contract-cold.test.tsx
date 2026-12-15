@@ -26,14 +26,9 @@ afterEach(async () => {
   document.body.innerHTML = '';
 });
 
-// KNOWN DIFFERENCE, today. With every part loaded, the grid draws an empty live region for remote cursors,
-// `<div aria-live="polite" class="cg-sr-only" data-remote-cursor-announcer>`, even when no cursor is set. Cold, the part is
-// requested only by a grid that has `remoteCursors`, so the region is not there. The loaded file keeps the line. Here it is
-// left out of the expected text for the fixtures with no cursors, and nowhere else. A refactor must not add other differences.
-const ANNOUNCER = /^ *<div aria-live="polite" class="cg-sr-only" data-remote-cursor-announcer><\/div>\n/m;
-const expected = (name: string, cursors: boolean): string => {
+const expected = (name: string): string => {
   const text = read(name);
-  return (KNOWN[name] ?? ((t: string) => t))(cursors ? text : text.replace(ANNOUNCER, ''));
+  return (KNOWN[name] ?? ((t: string) => t))(text);
 };
 // KNOWN DIFFERENCE, today. A grid with `swipeActions` has `cg-swipe-on` on its root when the touch code is loaded, which the touch
 // module adds to the root itself. Cold, that code loads on the first touch input, so the root has no `cg-swipe-on` until then.
@@ -57,6 +52,6 @@ describe('DOM contract of the whole root, mounted cold', () => {
       normaliseRoot
     );
     cleanup.push(() => React.act(async () => mounted.unmount()) as unknown as Promise<void>);
-    expect(mounted.html).toBe(expected(f.name, Boolean(f.props?.remoteCursors)));
+    expect(mounted.html).toBe(expected(f.name));
   });
 });

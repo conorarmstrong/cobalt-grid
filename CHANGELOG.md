@@ -33,6 +33,7 @@ All notable changes to Cobalt Grid are recorded here. The format follows [Keep a
 
 ### Fixed
 
+- A React server that had rendered one grid with `remoteCursors` wrote an empty live region into every later grid. A page that had not loaded that code then failed to hydrate, and React drew the grid again. The region is now drawn only when `remoteCursors` is set.
 - A React grid with `pageScroll` that loaded its parts after the first render lost the `cg-paged` class, so it scrolled inside itself instead of with the page. The page scroll now moves to the viewport node in the page.
 
 ## [2.5.0] - 2026-12-15

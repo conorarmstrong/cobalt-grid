@@ -127,10 +127,6 @@ async function coldPage() {
   return import('../index');
 }
 
-// A page that has loaded the remote cursors code writes a live region for them, and a cold page does not. Hydrating one with the other
-// is a mismatch that React repairs by drawing the grid again, so the pairs below leave the region out. It is reported apart.
-const withoutCursorRegion = (html: string) => html.replace('<div class="cg-sr-only" aria-live="polite" data-remote-cursor-announcer=""></div>', '');
-
 describe('a page with no part loaded writes the markup of a page with every part loaded', () => {
   it('for the cases with no chrome from a part, and the list of those where it does not yet', async () => {
     const lib = await coldPage();
@@ -138,7 +134,7 @@ describe('a page with no part loaded writes the markup of a page with every part
     for (const [name, props] of Object.entries(CASES)) {
       const warm = renderToStaticMarkup(<CobaltGrid<Row> {...base} {...props} />);
       const cold = renderToStaticMarkup(<lib.CobaltGrid<Row> {...base} {...props} />);
-      if (cold !== withoutCursorRegion(warm)) differ.push(name);
+      if (cold !== warm) differ.push(name);
     }
     // A server that has not loaded a part writes the first frame of its feature, and one that has writes the feature. The first
     // frame becomes the same as the feature when the parts are drawn from the first commit, and this list then goes empty.
@@ -194,7 +190,7 @@ const chromeOf = (el: Element) => [...el.querySelectorAll(CHROME)].map(canon);
 
 async function hydrateCold(name: string) {
   const props = CASES[name]!;
-  const html = withoutCursorRegion(renderToString(<CobaltGrid<Row> {...base} {...props} />));
+  const html = renderToString(<CobaltGrid<Row> {...base} {...props} />);
   const server = chromeOf(openDom(html));
   expect(server.length).toBeGreaterThan(0);
   const lib = await coldPage();

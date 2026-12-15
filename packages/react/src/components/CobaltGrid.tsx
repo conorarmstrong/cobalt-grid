@@ -3468,7 +3468,7 @@ function CobaltGridView<T = Record<string, unknown>>(props: CobaltGridProps<T>) 
       {HeldBar && hook.heldEdits.count > 0 && <HeldBar held={hook.heldEdits} t={t} onSave={() => void hook.saveEdits()} onRevert={hook.revertEdits} />}
       {notice.text !== null && <Notice text={notice.text} action={notice.action} dismissLabel={t('noticeDismiss')} onDismiss={notice.dismiss} />}
       {tools && store && <tools.Overlays<T> store={store} state={state} api={api} bulkActions={bulkActions} focus={focusGrid} t={t} />}
-      {RemoteCursorAnnouncer && <RemoteCursorAnnouncer cursors={remoteCursors} t={t} fromEmpty={cursorsFromEmpty.current} />}
+      {RemoteCursorAnnouncer && remoteCursors !== undefined && <RemoteCursorAnnouncer cursors={remoteCursors} t={t} fromEmpty={cursorsFromEmpty.current} />}
       {sheet.dialog && (
         <SheetDialogHost
           dialog={sheet.dialog}
