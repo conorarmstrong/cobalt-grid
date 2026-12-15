@@ -17,9 +17,12 @@ import {
   ganttScale,
   ganttShiftDates,
   ganttToday,
+  parseLinks,
+  type GanttLinkChange,
   type GanttZoom,
   type ColumnKey,
   type GridRow,
+  type LinkType,
   type RowId,
   type WorkCalendar,
 } from '@cobalt-grid/core';
@@ -29,6 +32,16 @@ import { planOccurrenceDelete, ScopeDialog, type OccurrenceRef, type OccurrenceS
 import { hasTime, wallToLocalText } from './calendarTime.js';
 import {
   dayOf,
+  ganttAddLink,
+  ganttItemChanges,
+  ganttItemRecord,
+  ganttItemSpecs,
+  ganttKeyAction,
+  ganttLinksLoop,
+  ganttLinkType,
+  ganttRemoveLink,
+  ganttResizeDates,
+  ganttSnapDays,
   heldLane,
   isoDay,
   itemChanges,
@@ -45,6 +58,8 @@ import {
   weekFirstDay,
   UNASSIGNED_LANE,
   type CalendarEvent,
+  type GanttEdge,
+  type GanttItemFields,
   type ItemFieldSpec,
 } from '@cobalt-grid/core/internal/lazy';
 import { addLocaleText, createTranslator, type LocalePack, type LocaleCode, type Translate, useLocaleText } from './grid/locale.js';
@@ -105,13 +120,19 @@ interface ViewEditorProps<T> extends ViewEditProps {
   onClose: () => void;
   /** Deletes a repeating event from an occurrence, which may ask which ones. */
   onDeleteOccurrence?: (row: GridRow<T>, occ: OccurrenceRef) => void;
+  /** The values the box shows for an item, where the item keeps them in another form */
+  record?: (rec: Rec) => Rec;
+  /** The changes the box raises, in the form the item keeps them */
+  changed?: (changes: Rec, rec: Rec) => Rec;
+  /** What is wrong with what was typed, as a message that keeps the box open. Called with the item, or nothing for a new one. */
+  check?: (text: Record<string, string>, row?: GridRow<T>) => string | undefined;
 }
 
-function ViewEditor<T>({ target, specs, range, t, onClose, onEditItem, onCreateItem, onDeleteItem, onDeleteOccurrence, fieldLabels }: ViewEditorProps<T>) {
+function ViewEditor<T>({ target, specs, range, t, onClose, onEditItem, onCreateItem, onDeleteItem, onDeleteOccurrence, fieldLabels, record, changed, check }: ViewEditorProps<T>) {
   if (!target) return null;
   const row = target.row;
   const rec = row ? (row.data as Rec) : target.values;
-  const fields = itemFields(specs, rec, fieldLabels);
+  const fields = itemFields(specs, record ? record(rec) : rec, fieldLabels);
   return (
     <ItemEditor
       key={row ? `edit-${String(row.id)}` : 'new'}
@@ -121,15 +142,18 @@ function ViewEditor<T>({ target, specs, range, t, onClose, onEditItem, onCreateI
       t={t}
       onClose={onClose}
       onSave={row && !onEditItem ? undefined : (text) => {
+        const problem = check?.(text, row);
+        if (problem) return problem;
         onClose();
         if (row) {
           const changes = itemChanges(fields, text, rec);
-          if (Object.keys(changes).length > 0) onEditItem?.(row.id, changes);
-          return;
+          if (Object.keys(changes).length > 0) onEditItem?.(row.id, changed ? changed(changes, rec) : changes);
+          return undefined;
         }
         // Everything filled in, with what the item started from
         const typed = itemChanges(fields.map((f) => ({ ...f, value: '' })), text, {});
         onCreateItem?.(Object.fromEntries(Object.entries(typed).filter(([, v]) => v !== null)));
+        return undefined;
       }}
       onDelete={
         row && onDeleteItem
@@ -465,6 +489,19 @@ export interface GanttViewProps<T = Record<string, unknown>> extends ViewLocaleP
   /** First day of the week, 0 (Sunday) to 6. Default from `locale`, else Monday. */
   weekStart?: number;
   onShiftTask?: (rowId: RowId, nextStart: string, nextEnd: string) => void;
+  /**
+   * Called when the user changes the start or the end of a task: by dragging an edge of its bar, which snaps to the
+   * scale and to the working days of `calendar`, or with Alt, Shift and Left or Right Arrow, and with Ctrl as well for the start.
+   * The dates are in the form of `onShiftTask`. Leave it out and the edges cannot be changed.
+   */
+  onResizeTask?: (rowId: RowId, nextStart: string, nextEnd: string, edge: 'start' | 'end') => void;
+  /**
+   * Called when the user adds a link between two tasks, by dragging from the handle at an end of a bar to another bar or with the
+   * Link to box (`L` on a bar), or removes one by selecting it and pressing Delete. The type comes from the ends the link joins, and is
+   * finish to start for a drag from the end of a bar to the start of another. `links` and `value` are all the links the task has now. A
+   * link that makes a loop is refused with a message, and this is not called. Leave it out and links cannot be changed.
+   */
+  onChangeLinks?: (change: GanttLinkChange) => void;
   /** Which days are worked. Without it the weekends are only shaded, and no duration counts working days. */
   calendar?: WorkCalendar;
   /**
@@ -488,6 +525,13 @@ export interface GanttViewProps<T = Record<string, unknown>> extends ViewLocaleP
   onSchedule?: (changes: ScheduleChange[]) => void;
 }
 
+const LINK_TYPE_KEY = { FS: 'ganttLinkFS', SS: 'ganttLinkSS', FF: 'ganttLinkFF', SF: 'ganttLinkSF' } as const;
+
+/** Shows the link handles of a row while the pointer or the focus is in it */
+function showHandles(row: HTMLElement, on: boolean): void {
+  for (const h of row.querySelectorAll<HTMLElement>('[data-link-handle]')) h.style.opacity = on ? '1' : '0';
+}
+
 function signed(n: number): string {
   return n > 0 ? `+${n}` : String(n);
 }
@@ -506,6 +550,26 @@ export function GanttView<T = Record<string, unknown>>(props: GanttViewProps<T>)
   const groups = props.groupField
     ? Array.from(new Set(props.rows.map((r) => (r.data as Rec | undefined)?.[props.groupField as string]).filter(Boolean).map(String)))
     : [];
+  const boxFields: GanttItemFields = {
+    titleField: props.titleField,
+    startField: props.startField,
+    endField: props.endField,
+    groupField: props.groupField,
+    ownerField: props.ownerField,
+    progressField: props.progressField,
+    resourceField: props.resourceField,
+    dependencyField: props.dependencyField,
+  };
+  // What the links typed into the box would make, so a loop is refused with its path
+  const checkLinks = (text: Record<string, string>, row?: GridRow<T>) => {
+    const field = props.dependencyField;
+    if (!row || !field || !(field in text)) return undefined;
+    const known = new Set(props.rows.map((r) => String(r.id)));
+    const linked = props.rows.map((r) => ({ id: String(r.id), links: parseLinks((r.data as Rec)[field], known) }));
+    const loop = ganttLinksLoop(linked, String(row.id), parseLinks(text[field], known));
+    const title = (id: string) => String((props.rows.find((r) => String(r.id) === id)?.data as Rec | undefined)?.[props.titleField] ?? id);
+    return loop ? t('ganttLinkLoop', { path: loop.map(title).join(' → ') }) : undefined;
+  };
   const add = props.onCreateItem && (
     <button
       type="button"
@@ -529,14 +593,10 @@ export function GanttView<T = Record<string, unknown>>(props: GanttViewProps<T>)
         t={t}
         onClose={() => setEditing(null)}
         range={[props.startField, props.endField]}
-        specs={[
-          { field: props.titleField, type: 'text', required: true },
-          { field: props.startField, type: 'date' },
-          { field: props.endField, type: 'date' },
-          { field: props.groupField, type: 'text', options: groups.map((g) => ({ value: g, label: g })) },
-          { field: props.ownerField, type: 'text' },
-          { field: props.progressField, type: 'number' },
-        ]}
+        specs={ganttItemSpecs(boxFields, groups)}
+        record={(rec) => ganttItemRecord(rec, boxFields)}
+        changed={(changes, rec) => ganttItemChanges(changes, rec, boxFields)}
+        check={checkLinks}
         onEditItem={props.onEditItem}
         onCreateItem={props.onCreateItem}
         onDeleteItem={props.onDeleteItem}
@@ -558,6 +618,8 @@ function GanttTimeline<T = Record<string, unknown>>({
   milestoneField,
   todayDate = new Date(localToday()).toISOString().slice(0, 10),
   onShiftTask,
+  onResizeTask,
+  onChangeLinks,
   calendar,
   autoSchedule,
   constraintField,
@@ -642,7 +704,7 @@ function GanttTimeline<T = Record<string, unknown>>({
   };
 
   const handleBarDragStart = (e: React.MouseEvent, task: (typeof parsed)[number]) => {
-    if (!onShiftTask || (e.target as HTMLElement).tagName === 'BUTTON') return;
+    if (!onShiftTask || (e.target as HTMLElement).tagName === 'BUTTON' || (e.target as HTMLElement).closest('[data-edge]')) return;
     e.preventDefault();
     const startX = e.clientX;
     const onUp = (ev: MouseEvent) => {
@@ -651,6 +713,155 @@ function GanttTimeline<T = Record<string, unknown>>({
       if (deltaDays !== 0) shiftByDays(task, deltaDays);
     };
     window.addEventListener('mouseup', onUp);
+  };
+
+  // ---- Resizing a task by an edge, and linking and unlinking tasks ----
+  type Task = (typeof parsed)[number];
+  const [selectedLink, setSelectedLink] = useState<string | null>(null);
+  const [notice, setNotice] = useState('');
+  const [linkFor, setLinkFor] = useState<string | null>(null);
+  const [preview, setPreview] = useState<{ id: string; edge: GanttEdge; delta: number } | null>(null);
+  const [ghost, setGhost] = useState<{ x1: number; y1: number; x2: number; y2: number } | null>(null);
+  const [target, setTarget] = useState<string | null>(null);
+  const [tabId, setTabId] = useState<string | null>(null);
+  const barRefs = useRef(new Map<string, HTMLElement>());
+  const linkRefs = useRef(new Map<string, SVGGElement>());
+  const bodyRef = useRef<HTMLDivElement | null>(null);
+  const titleOf = (id: string) => parsed.find((p) => p.id === id)?.title ?? id;
+  // The bars in the order they are drawn, one of which is in the tab order
+  const barIds = displayItems.flatMap((i) => (i.kind === 'task' && i.task.dated ? [i.task.id] : []));
+  const tabStop = tabId !== null && barIds.includes(tabId) ? tabId : barIds[0];
+
+  const resizeTask = (task: Task, edge: GanttEdge, deltaDays: number) => {
+    if (!onResizeTask) return;
+    const dates = ganttResizeDates(task, edge, deltaDays, hoursMode, calendar);
+    if (!dates) return;
+    setNotice('');
+    onResizeTask(task.row.id, dates.start, dates.end, edge);
+  };
+
+  // A link is raised, or refused with a message
+  const linkTasks = (predecessorId: string, successorId: string, type: LinkType): string | null => {
+    const next = ganttAddLink(parsed, predecessorId, successorId, type);
+    if (!next.ok) return next.reason === 'exists' ? t('ganttLinkExists') : t('ganttLinkLoop', { path: next.path.map(titleOf).join(' → ') });
+    const successor = parsed.find((p) => p.id === successorId)!;
+    setNotice('');
+    onChangeLinks?.({ rowId: successor.row.id, action: 'add', predecessorId, type, links: next.links, value: next.value });
+    return null;
+  };
+  const unlinkTasks = (predecessorId: string, task: Task) => {
+    const type = task.links.find((l) => l.id === predecessorId)?.type ?? 'FS';
+    setSelectedLink(null);
+    setNotice('');
+    onChangeLinks?.({ rowId: task.row.id, action: 'remove', predecessorId, type, ...ganttRemoveLink(parsed, predecessorId, task.id) });
+    barRefs.current.get(task.id)?.focus();
+  };
+
+  const startResize = (e: React.PointerEvent, task: Task, edge: GanttEdge) => {
+    if (!onResizeTask || e.button > 0) return;
+    // A pointer that is not let go to the mouse events, which move the bar
+    e.preventDefault();
+    e.stopPropagation();
+    const startX = e.clientX;
+    const move = (ev: PointerEvent) => setPreview({ id: task.id, edge, delta: ganttSnapDays(ev.clientX - startX, zoom, pxPerDay) });
+    const end = (ev: PointerEvent) => {
+      window.removeEventListener('pointermove', move);
+      window.removeEventListener('pointerup', end);
+      window.removeEventListener('pointercancel', end);
+      setPreview(null);
+      if (ev.type === 'pointerup') resizeTask(task, edge, ganttSnapDays(ev.clientX - startX, zoom, pxPerDay));
+    };
+    window.addEventListener('pointermove', move);
+    window.addEventListener('pointerup', end);
+    window.addEventListener('pointercancel', end);
+  };
+
+  // Dragging from the handle at an end of a bar to another bar. The ends the two touch give the type. A click on the handle opens the Link to box.
+  const startLink = (e: React.PointerEvent, task: Task, from: GanttEdge) => {
+    const origin = taskCoords.get(task.id);
+    if (!onChangeLinks || !origin || e.button > 0) return;
+    e.preventDefault();
+    e.stopPropagation();
+    const x1 = from === 'end' ? origin.x2 : origin.x1;
+    const startX = e.clientX;
+    const startY = e.clientY;
+    let moved = false;
+    let hit: { id: string; edge: GanttEdge } | null = null;
+    const find = (ev: PointerEvent) => {
+      hit = null;
+      const root = bodyRef.current?.getRootNode() as Document | ShadowRoot | undefined;
+      const el = root?.elementFromPoint(ev.clientX, ev.clientY);
+      const handle = el?.closest<HTMLElement>('[data-link-handle]');
+      const bar = el?.closest<HTMLElement>('[data-gantt-bar]');
+      if (handle) hit = { id: handle.dataset.from as string, edge: handle.dataset.linkHandle as GanttEdge };
+      else if (bar) {
+        const box = bar.getBoundingClientRect();
+        hit = { id: bar.dataset.ganttBar as string, edge: ev.clientX < box.left + box.width / 2 ? 'start' : 'end' };
+      }
+      setTarget((hit as { id: string } | null)?.id ?? null);
+    };
+    const move = (ev: PointerEvent) => {
+      if (Math.abs(ev.clientX - startX) + Math.abs(ev.clientY - startY) > 4) moved = true;
+      const rect = bodyRef.current?.getBoundingClientRect();
+      setGhost({ x1, y1: origin.y, x2: ev.clientX - (rect?.left ?? 0), y2: ev.clientY - (rect?.top ?? 0) });
+      find(ev);
+    };
+    const end = (ev: PointerEvent) => {
+      window.removeEventListener('pointermove', move);
+      window.removeEventListener('pointerup', end);
+      window.removeEventListener('pointercancel', end);
+      setGhost(null);
+      setTarget(null);
+      if (ev.type !== 'pointerup') return;
+      const dropped = hit as { id: string; edge: GanttEdge } | null;
+      if (!moved) setLinkFor(task.id);
+      else if (dropped) {
+        const message = linkTasks(task.id, dropped.id, ganttLinkType(from, dropped.edge));
+        if (message) setNotice(message);
+      }
+    };
+    window.addEventListener('pointermove', move);
+    window.addEventListener('pointerup', end);
+    window.addEventListener('pointercancel', end);
+  };
+
+  const onBarKey = (e: React.KeyboardEvent, task: Task) => {
+    if (e.target !== e.currentTarget) return;
+    const action = ganttKeyAction(e);
+    if (!action) return;
+    const at = barIds.indexOf(task.id);
+    const go = { previous: at - 1, next: at + 1, first: 0, last: barIds.length - 1 };
+    const on =
+      action.kind === 'shift' ? Boolean(onShiftTask) : action.kind === 'resize' ? Boolean(onResizeTask) : action.kind === 'link' ? Boolean(onChangeLinks) : action.kind === 'open' ? Boolean(onOpen) : true;
+    if (!on) return;
+    e.preventDefault();
+    e.stopPropagation();
+    if (action.kind === 'shift') shiftByDays(task, action.days);
+    else if (action.kind === 'resize') resizeTask(task, action.edge, action.days);
+    else if (action.kind === 'walk') barRefs.current.get(barIds[Math.max(0, Math.min(barIds.length - 1, go[action.to]))])?.focus();
+    else if (action.kind === 'link') setLinkFor(task.id);
+    else onOpen?.(task.row);
+  };
+
+  // The links in the order they are drawn, one of which is in the tab order
+  const linkList = displayItems.flatMap((item) =>
+    item.kind === 'task' && taskCoords.has(item.task.id) ? item.task.links.filter((l) => taskCoords.has(l.id)).map((link) => ({ key: `${link.id}>${item.task.id}`, link, task: item.task })) : []
+  );
+  const linkStop = linkList.find((l) => l.key === selectedLink)?.key ?? linkList[0]?.key;
+  const onLinkKey = (e: React.KeyboardEvent, at: number) => {
+    const { link, task } = linkList[at];
+    const walk = (to: number) => {
+      const next = linkList[Math.max(0, Math.min(linkList.length - 1, to))];
+      setSelectedLink(next.key);
+      linkRefs.current.get(next.key)?.focus();
+    };
+    if (e.key === 'Delete' || e.key === 'Backspace') unlinkTasks(link.id, task);
+    else if (e.key === 'ArrowUp') walk(at - 1);
+    else if (e.key === 'ArrowDown') walk(at + 1);
+    else if (e.key === 'Escape') barRefs.current.get(task.id)?.focus();
+    else return;
+    e.preventDefault();
+    e.stopPropagation();
   };
 
   return (
@@ -715,6 +926,12 @@ function GanttTimeline<T = Record<string, unknown>>({
       {plan && plan.conflicts.length > 0 && (
         <div role="status" style={{ padding: '6px 12px', fontSize: 12, color: 'var(--cg-warning, #f59e0b)' }}>
           {t('ganttConflicts', { n: plan.conflicts.length, tasks: plan.conflicts.map((c) => parsed.find((p) => p.id === c.id)?.title ?? c.id).join(', ') })}
+        </div>
+      )}
+
+      {notice && (
+        <div role="alert" data-link-error="" style={{ padding: '6px 12px', fontSize: 12, color: 'var(--cg-danger, #f43f5e)' }}>
+          {notice}
         </div>
       )}
 
@@ -925,7 +1142,7 @@ function GanttTimeline<T = Record<string, unknown>>({
             </div>
 
             {/* Grid Background + Weekend Columns + Bars + Dependency SVG */}
-            <div style={{ position: 'relative', height: displayItems.length * rowH }}>
+            <div ref={bodyRef} style={{ position: 'relative', height: displayItems.length * rowH }}>
               {/* Weekend vertical shading */}
               {days.map(
                 (d, i) =>
@@ -966,6 +1183,7 @@ function GanttTimeline<T = Record<string, unknown>>({
               <svg
                 width={timelineW}
                 height={displayItems.length * rowH}
+                aria-hidden={onChangeLinks ? undefined : true}
                 style={{ position: 'absolute', inset: 0, pointerEvents: 'none', zIndex: 3 }}
               >
                 <defs>
@@ -990,20 +1208,46 @@ function GanttTimeline<T = Record<string, unknown>>({
                     if (!from) return null;
                     const path = ganttLinkPath(from, to, link.type);
                     const both = !(planned || timedPlan) || (criticalIds.has(depId) && item.task.critical);
-                    return (
+                    const key = `${depId}>${item.task.id}`;
+                    const picked = selectedLink === key;
+                    const line = (
                       <path
                         key={`${depId}->${item.task.id}`}
-                        data-link={`${depId}>${item.task.id}`}
+                        data-link={key}
                         data-link-type={link.type}
                         d={path}
                         fill="none"
-                        stroke={showCriticalPath && both ? '#f59e0b' : 'rgba(148,163,184,0.45)'}
-                        strokeWidth={showCriticalPath && both ? 1.8 : 1.2}
+                        stroke={picked ? 'var(--cg-accent, #6366f1)' : showCriticalPath && both ? '#f59e0b' : 'rgba(148,163,184,0.45)'}
+                        strokeWidth={picked ? 2.6 : showCriticalPath && both ? 1.8 : 1.2}
                         markerEnd="url(#cg-arrow)"
                       />
                     );
+                    if (!onChangeLinks) return line;
+                    const at = linkList.findIndex((l) => l.key === key);
+                    // A link is a button of its own: it is selected by a click, and Delete removes it
+                    return (
+                      <g
+                        key={`${depId}->${item.task.id}`}
+                        ref={(node) => {
+                          if (node) linkRefs.current.set(key, node);
+                          else linkRefs.current.delete(key);
+                        }}
+                        data-link-item={key}
+                        role="button"
+                        tabIndex={key === linkStop ? 0 : -1}
+                        aria-label={t('ganttLinkLabel', { from: titleOf(depId), to: item.task.title, type: t(LINK_TYPE_KEY[link.type]) })}
+                        style={{ outline: 'none' }}
+                        onPointerDown={() => setSelectedLink(key)}
+                        onFocus={() => setSelectedLink(key)}
+                        onKeyDown={(e) => onLinkKey(e, at)}
+                      >
+                        <path d={path} fill="none" stroke="transparent" strokeWidth={12} pointerEvents="stroke" />
+                        {line}
+                      </g>
+                    );
                   });
                 })}
+                {ghost && <path d={`M ${ghost.x1} ${ghost.y1} L ${ghost.x2} ${ghost.y2}`} fill="none" stroke="var(--cg-accent, #6366f1)" strokeWidth={2} strokeDasharray="4 3" />}
               </svg>
 
               {/* Task & Phase Bars */}
@@ -1076,9 +1320,27 @@ function GanttTimeline<T = Record<string, unknown>>({
                     </div>
                   );
                 }
-                const left = xOf(task.startMs);
-                const width = Math.max(18, xOf(task.endMs) - left);
+                const baseLeft = xOf(task.startMs);
+                const baseWidth = Math.max(18, xOf(task.endMs) - baseLeft);
+                // While an edge is dragged the bar shows where it would end up
+                const dragging = preview?.id === task.id ? preview : null;
+                const left = dragging?.edge === 'start' ? baseLeft + dragging.delta * pxPerDay : baseLeft;
+                const width = dragging ? Math.max(18, baseWidth + (dragging.edge === 'start' ? -1 : 1) * dragging.delta * pxPerDay) : baseWidth;
                 const durationDays = ganttDuration(task, hoursMode, calendar);
+                const barTitle = t('ganttBarTitle', { title: task.title, days: t('ganttDays', { n: durationDays }), pct: task.progress }) + (task.variance ? `. ${t('ganttVariance', { start: signed(task.variance.start), finish: signed(task.variance.finish) })}` : '');
+                const stop = {
+                  role: 'button' as const,
+                  tabIndex: task.id === tabStop ? 0 : -1,
+                  'data-gantt-bar': task.id,
+                  'aria-label': barTitle,
+                  'aria-keyshortcuts': 'Enter L Alt+Shift+ArrowLeft Alt+Shift+ArrowRight',
+                  onFocus: () => setTabId(task.id),
+                  onKeyDown: (e: React.KeyboardEvent) => onBarKey(e, task),
+                  ref: (node: HTMLElement | null) => {
+                    if (node) barRefs.current.set(task.id, node);
+                    else barRefs.current.delete(task.id);
+                  },
+                };
                 const isCritical = showCriticalPath && criticalIds.has(task.id);
                 const base = task.baseline;
                 const late = task.variance ? Math.max(task.variance.start, task.variance.finish) : 0;
@@ -1091,6 +1353,10 @@ function GanttTimeline<T = Record<string, unknown>>({
                     key={`bar-${task.id}`}
                     data-task-bar={task.id}
                     data-critical={criticalIds.has(task.id) ? 'true' : undefined}
+                    onPointerEnter={onChangeLinks ? (e) => showHandles(e.currentTarget, true) : undefined}
+                    onPointerLeave={onChangeLinks ? (e) => showHandles(e.currentTarget, false) : undefined}
+                    onFocus={onChangeLinks ? (e) => showHandles(e.currentTarget, true) : undefined}
+                    onBlur={onChangeLinks ? (e) => showHandles(e.currentTarget, false) : undefined}
                     style={{
                       position: 'absolute',
                       top,
@@ -1102,9 +1368,12 @@ function GanttTimeline<T = Record<string, unknown>>({
                   >
                     {task.isMilestone ? (
                       <div
+                        {...stop}
+                        aria-label={`${t('ganttMilestone')}: ${task.title}`}
                         title={`${t('ganttMilestone')}: ${task.title}`}
                         onDoubleClick={() => onOpen?.(task.row)}
                         style={{
+                          outlineOffset: 4,
                           position: 'absolute',
                           left: left - 8,
                           top: 11,
@@ -1113,14 +1382,15 @@ function GanttTimeline<T = Record<string, unknown>>({
                           transform: 'rotate(45deg)',
                           background: 'linear-gradient(135deg, #fbbf24, #f97316)',
                           border: '2px solid #fff',
-                          boxShadow: '0 0 12px rgba(245, 158, 11, 0.7)',
+                          boxShadow: target === task.id ? '0 0 0 3px var(--cg-accent, #6366f1)' : '0 0 12px rgba(245, 158, 11, 0.7)',
                           zIndex: 5,
                         }}
                       />
                     ) : (
                       <div
+                        {...stop}
                         data-conflict={task.conflict ? 'true' : undefined}
-                        title={t('ganttBarTitle', { title: task.title, days: t('ganttDays', { n: durationDays }), pct: task.progress }) + (varianceText ? `. ${varianceText}` : '')}
+                        title={barTitle}
                         onMouseDown={(e) => handleBarDragStart(e, task)}
                         onDoubleClick={(e) => {
                           if ((e.target as HTMLElement).tagName !== 'BUTTON') onOpen?.(task.row);
@@ -1135,9 +1405,12 @@ function GanttTimeline<T = Record<string, unknown>>({
                           cursor: onShiftTask ? 'grab' : 'default',
                           background: task.palette.soft,
                           border: `1.5px solid ${task.conflict ? 'var(--cg-danger, #f43f5e)' : isCritical ? '#f59e0b' : task.palette.solid}`,
-                          boxShadow: isCritical
-                            ? '0 0 14px rgba(245, 158, 11, 0.4)'
-                            : `0 4px 12px ${task.palette.glow}`,
+                          boxShadow:
+                            target === task.id
+                              ? '0 0 0 3px var(--cg-accent, #6366f1)'
+                              : isCritical
+                                ? '0 0 14px rgba(245, 158, 11, 0.4)'
+                                : `0 4px 12px ${task.palette.glow}`,
                           overflow: 'hidden',
                           display: 'flex',
                           alignItems: 'center',
@@ -1218,8 +1491,49 @@ function GanttTimeline<T = Record<string, unknown>>({
                             </span>
                           )}
                         </div>
+                        {onResizeTask &&
+                          (['start', 'end'] as const).map((edge) => (
+                            <span
+                              key={edge}
+                              data-edge={edge}
+                              aria-hidden="true"
+                              title={t(edge === 'start' ? 'ganttResizeStart' : 'ganttResizeEnd')}
+                              onPointerDown={(e) => startResize(e, task, edge)}
+                              style={{ position: 'absolute', top: 0, bottom: 0, width: 7, zIndex: 3, cursor: 'ew-resize', touchAction: 'none', [edge === 'start' ? 'left' : 'right']: 0 }}
+                            />
+                          ))}
                       </div>
                     )}
+                    {onChangeLinks &&
+                      (['start', 'end'] as const).map((edge) => {
+                        const near = task.isMilestone ? 8 : 0;
+                        const x = edge === 'start' ? left - near - 15 : left + (task.isMilestone ? 0 : width) + near + 5;
+                        return (
+                          <span
+                            key={`handle-${edge}`}
+                            data-link-handle={edge}
+                            data-from={task.id}
+                            aria-hidden="true"
+                            title={t('ganttLinkHandle')}
+                            onPointerDown={(e) => startLink(e, task, edge)}
+                            style={{
+                              position: 'absolute',
+                              left: x,
+                              top: 14,
+                              width: 10,
+                              height: 10,
+                              boxSizing: 'border-box',
+                              borderRadius: '50%',
+                              border: '2px solid var(--cg-accent, #6366f1)',
+                              background: 'var(--cg-bg, #0c0f17)',
+                              cursor: 'crosshair',
+                              zIndex: 6,
+                              touchAction: 'none',
+                              opacity: ghost ? 1 : 0,
+                            }}
+                          />
+                        );
+                      })}
                     {base && (
                       <div
                         data-baseline={task.id}
@@ -1261,6 +1575,30 @@ function GanttTimeline<T = Record<string, unknown>>({
           </div>
         </div>
       </div>
+      {linkFor !== null && parsed.some((p) => p.id !== linkFor) && (
+        <ItemEditor
+          key="link"
+          heading={t('ganttLinkTo', { title: titleOf(linkFor) })}
+          fields={[
+            {
+              key: 'task',
+              label: t('ganttLinkTask'),
+              type: 'select',
+              value: parsed.find((p) => p.id !== linkFor)!.id,
+              options: parsed.filter((p) => p.id !== linkFor).map((p) => ({ value: p.id, label: p.title })),
+            },
+            { key: 'type', label: t('ganttLinkType'), type: 'select', value: 'FS', options: (['FS', 'SS', 'FF', 'SF'] as const).map((k) => ({ value: k, label: t(LINK_TYPE_KEY[k]) })) },
+          ]}
+          t={t}
+          onClose={() => setLinkFor(null)}
+          onSave={(values) => {
+            const message = linkTasks(linkFor, values.task, values.type as LinkType);
+            if (message) return message;
+            setLinkFor(null);
+            return undefined;
+          }}
+        />
+      )}
       {showResourceLoad && resourceField && (
         <Suspense fallback={null}>
           <GanttResources
