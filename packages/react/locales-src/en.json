@@ -632,5 +632,20 @@
   "ganttResizeStart": "Drag to change the start",
   "ganttResizeEnd": "Drag to change the end",
   "ganttProgressHandle": "Drag to set percent complete",
-  "ganttProgressSet": "{title}: {pct}% complete"
+  "ganttProgressSet": "{title}: {pct}% complete",
+  "moveColumnLeft": "Move left",
+  "moveColumnRight": "Move right",
+  "setColumnWidth": "Set width…",
+  "columnWidthLabel": "Width in pixels",
+  "columnWidthApply": "Apply",
+  "fillDown": "Fill down",
+  "fillUp": "Fill up",
+  "fillRight": "Fill right",
+  "fillLeft": "Fill left",
+  "rowTaller": "Make row taller",
+  "rowShorter": "Make row shorter",
+  "rowResetHeight": "Reset row height",
+  "refreshNow": "Refresh",
+  "pinnedAreaWider": "Widen pinned area",
+  "pinnedAreaNarrower": "Narrow pinned area"
 }

@@ -632,5 +632,20 @@
   "ganttResizeStart": "Sleep om het begin te wijzigen",
   "ganttResizeEnd": "Sleep om het einde te wijzigen",
   "ganttProgressHandle": "Sleep om het voltooide percentage in te stellen",
-  "ganttProgressSet": "{title}: {pct}% voltooid"
+  "ganttProgressSet": "{title}: {pct}% voltooid",
+  "moveColumnLeft": "Naar links verplaatsen",
+  "moveColumnRight": "Naar rechts verplaatsen",
+  "setColumnWidth": "Breedte instellen…",
+  "columnWidthLabel": "Breedte in pixels",
+  "columnWidthApply": "Toepassen",
+  "fillDown": "Naar beneden aanvullen",
+  "fillUp": "Naar boven aanvullen",
+  "fillRight": "Naar rechts aanvullen",
+  "fillLeft": "Naar links aanvullen",
+  "rowTaller": "Rij hoger maken",
+  "rowShorter": "Rij lager maken",
+  "rowResetHeight": "Rijhoogte herstellen",
+  "refreshNow": "Vernieuwen",
+  "pinnedAreaWider": "Vastgezet gebied verbreden",
+  "pinnedAreaNarrower": "Vastgezet gebied versmallen"
 }

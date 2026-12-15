@@ -632,5 +632,20 @@
   "ganttResizeStart": "Przeciągnij, aby zmienić początek",
   "ganttResizeEnd": "Przeciągnij, aby zmienić koniec",
   "ganttProgressHandle": "Przeciągnij, aby ustawić procent ukończenia",
-  "ganttProgressSet": "{title}: ukończono {pct}%"
+  "ganttProgressSet": "{title}: ukończono {pct}%",
+  "moveColumnLeft": "Przesuń w lewo",
+  "moveColumnRight": "Przesuń w prawo",
+  "setColumnWidth": "Ustaw szerokość…",
+  "columnWidthLabel": "Szerokość w pikselach",
+  "columnWidthApply": "Zastosuj",
+  "fillDown": "Wypełnij w dół",
+  "fillUp": "Wypełnij w górę",
+  "fillRight": "Wypełnij w prawo",
+  "fillLeft": "Wypełnij w lewo",
+  "rowTaller": "Zwiększ wysokość wiersza",
+  "rowShorter": "Zmniejsz wysokość wiersza",
+  "rowResetHeight": "Przywróć wysokość wiersza",
+  "refreshNow": "Odśwież",
+  "pinnedAreaWider": "Poszerz przypięty obszar",
+  "pinnedAreaNarrower": "Zawęź przypięty obszar"
 }

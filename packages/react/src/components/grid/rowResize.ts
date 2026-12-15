@@ -23,6 +23,8 @@ export interface RowResize<T> {
   version: number;
   start: (row: GridRow<T>, e: React.PointerEvent<HTMLElement>) => void;
   clear: (row: GridRow<T>) => void;
+  /** Makes a row taller or shorter by `by` pixels, or clears its height with `null`. The cell menu uses it, as the keys do. */
+  adjust: (row: GridRow<T>, by: number | null) => void;
   /** Alt + Shift + Page Up, Page Down or Home. Returns true when the key was taken. */
   onKey: (e: React.KeyboardEvent) => boolean;
 }
@@ -64,6 +66,11 @@ export function useRowResize<T>(input: Input<T>): RowResize<T> {
       const m = part();
       if (m) m.clear(row);
       else void rowDragPart.load().then(() => part()?.clear(row), () => undefined);
+    },
+    adjust(row, by) {
+      const m = part();
+      if (m) m.adjust(row, by);
+      else void rowDragPart.load().then(() => part()?.adjust(row, by), () => undefined);
     },
     onKey: (e) => (live.current.props.enableRowResize ? (part()?.onKey(e) ?? false) : false),
   };

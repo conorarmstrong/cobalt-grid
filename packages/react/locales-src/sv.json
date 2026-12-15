@@ -632,5 +632,20 @@
   "ganttResizeStart": "Dra för att ändra starten",
   "ganttResizeEnd": "Dra för att ändra slutet",
   "ganttProgressHandle": "Dra för att ange hur många procent som är klart",
-  "ganttProgressSet": "{title}: {pct} % klart"
+  "ganttProgressSet": "{title}: {pct} % klart",
+  "moveColumnLeft": "Flytta åt vänster",
+  "moveColumnRight": "Flytta åt höger",
+  "setColumnWidth": "Ange bredd…",
+  "columnWidthLabel": "Bredd i pixlar",
+  "columnWidthApply": "Tillämpa",
+  "fillDown": "Fyll nedåt",
+  "fillUp": "Fyll uppåt",
+  "fillRight": "Fyll åt höger",
+  "fillLeft": "Fyll åt vänster",
+  "rowTaller": "Gör raden högre",
+  "rowShorter": "Gör raden lägre",
+  "rowResetHeight": "Återställ radhöjd",
+  "refreshNow": "Uppdatera",
+  "pinnedAreaWider": "Bredda fäst område",
+  "pinnedAreaNarrower": "Smalna av fäst område"
 }

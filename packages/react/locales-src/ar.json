@@ -632,5 +632,20 @@
   "ganttResizeStart": "اسحب لتغيير البداية",
   "ganttResizeEnd": "اسحب لتغيير النهاية",
   "ganttProgressHandle": "اسحب لضبط نسبة الإنجاز",
-  "ganttProgressSet": "{title}: اكتمل {pct}%"
+  "ganttProgressSet": "{title}: اكتمل {pct}%",
+  "moveColumnLeft": "نقل لليسار",
+  "moveColumnRight": "نقل لليمين",
+  "setColumnWidth": "تعيين العرض…",
+  "columnWidthLabel": "العرض بالبكسل",
+  "columnWidthApply": "تطبيق",
+  "fillDown": "تعبئة لأسفل",
+  "fillUp": "تعبئة لأعلى",
+  "fillRight": "تعبئة لليمين",
+  "fillLeft": "تعبئة لليسار",
+  "rowTaller": "زيادة ارتفاع الصف",
+  "rowShorter": "تقليل ارتفاع الصف",
+  "rowResetHeight": "إعادة ضبط ارتفاع الصف",
+  "refreshNow": "تحديث",
+  "pinnedAreaWider": "توسيع المنطقة المثبتة",
+  "pinnedAreaNarrower": "تضييق المنطقة المثبتة"
 }

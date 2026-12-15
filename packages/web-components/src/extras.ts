@@ -3,6 +3,8 @@
 import './locale-late.js';
 import { colIndexToLetter, type ColumnDef, type GridRow, type GridState } from '@cobalt-grid/core';
 import { writeClipboardText } from '@cobalt-grid/core/internal';
+import { clampRowHeight, fillFromEdge, ROW_RESIZE_STEP } from '@cobalt-grid/core/internal/lazy';
+import { normalizeRect } from './selection-util.js';
 import { coerceEditValue } from './editor.js';
 import { el } from './dom.js';
 import type { ContextMenuParams, ExportFormat, ExtrasHost, MenuEntry } from './extras-types.js';
@@ -120,7 +122,29 @@ export class Extras<T extends Record<string, unknown>> {
       { label: t('paste'), shortcut: k('V'), onSelect: () => this.#pasteFromClipboard() },
       { label: t('clearCells'), shortcut: 'Del', onSelect: () => edit.clear(s.selectionRanges.length > 0 ? s.selectionRanges : [range]) },
     ];
+    // A click for what the fill handle drags and Ctrl + D do. Each shows when the selection has more than one row or column along that way.
+    if (this.#h.fillOn() && !s.readOnly) {
+      const block = normalizeRect(range);
+      for (const way of ['down', 'up', 'right', 'left'] as const) {
+        const fill = fillFromEdge(block, way);
+        if (fill) items.push({ label: t(`fill${way[0].toUpperCase()}${way.slice(1)}` as 'fillDown'), shortcut: way === 'down' ? k('D') : undefined, onSelect: () => edit.smartFill(fill.source, fill.target) });
+      }
+    }
     const row = s.visibleRows[rowIndex];
+    // The height of the row, by click, where the drag of its bottom edge sets it
+    if (row && row.kind !== 'group' && row.kind !== 'detail' && row.kind !== 'loading' && !s.serverSide.enabled && this.#h.element.hasAttribute('row-resize')) {
+      const { engine } = ctx;
+      const set = (to: number | null) => {
+        if (engine.setRowHeight(row.id, to === null ? null : clampRowHeight(to))) ctx.emit('cobalt-row-resized', { rowId: row.id, height: engine.getRowHeightOverrides().get(row.id) ?? null });
+      };
+      const now = engine.getVirtualizer().getRowHeight(rowIndex) - engine.getRowSpacing();
+      items.push(
+        { kind: 'separator' },
+        { label: t('rowTaller'), onSelect: () => set(now + ROW_RESIZE_STEP) },
+        { label: t('rowShorter'), onSelect: () => set(now - ROW_RESIZE_STEP) }
+      );
+      if (engine.getRowHeightOverrides().has(row.id)) items.push({ label: t('rowResetHeight'), onSelect: () => set(null) });
+    }
     if (row && row.kind !== 'group' && row.kind !== 'detail' && row.kind !== 'loading' && !s.serverSide.enabled) {
       const rawAt = s.rawRows.findIndex((r) => r.id === row.id);
       const doomed = s.selectedRowIds.has(row.id) ? Array.from(s.selectedRowIds) : [row.id];
@@ -147,6 +171,9 @@ export class Extras<T extends Record<string, unknown>> {
       const acts = [...list(swipe.left), ...list(swipe.right)];
       if (acts.length > 0) items.push({ kind: 'separator' }, { label: t('swipeActionsLabel'), items: acts });
     }
+    // The click for what pulling the grid down does
+    const refresh = this.#h.refresh();
+    if (refresh) items.push({ kind: 'separator' }, { label: t('refreshNow'), onSelect: () => void refresh() });
     items.push(
       { kind: 'separator' },
       { label: `${t('export')} ${t('exportXlsx')}`, onSelect: () => this.#h.exportAs('xlsx') },

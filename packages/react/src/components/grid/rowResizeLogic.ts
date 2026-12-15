@@ -55,6 +55,17 @@ export function createRowResize<T>(live: () => Input<T>, bump: () => void): Omit
     clear(row) {
       commit(row.id, null);
     },
+    adjust(row, by) {
+      const { engine, stateRef, setAnnouncement, announce } = live();
+      const index = stateRef.current.visibleRows.findIndex((r) => r.id === row.id);
+      if (index < 0 || row.kind === 'group' || row.kind === 'detail' || engine.isServerSide()) return;
+      if (by === null) {
+        if (commit(row.id, null)) setAnnouncement(announce(null));
+        return;
+      }
+      const next = clamp(heightOf(index) + by);
+      if (commit(row.id, next)) setAnnouncement(announce(next));
+    },
     onKey(e) {
       const { engine, stateRef, setAnnouncement, announce, props } = live();
       if (!props.enableRowResize || !e.altKey || !e.shiftKey || e.ctrlKey || e.metaKey) return false;

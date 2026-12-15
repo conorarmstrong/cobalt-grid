@@ -2,7 +2,7 @@
 import type React from 'react';
 import { groupBands, groupKeyAt, groupPath } from '@cobalt-grid/core';
 import type { HeaderFocusTarget, HeaderLevel, HeaderNavLayout } from '@cobalt-grid/core/internal';
-import { bandLevelOf, headerLevels, RESIZE_STEP, type HeaderNav } from '@cobalt-grid/core/internal/lazy';
+import { bandLevelOf, headerLevels, headerToolTarget, RESIZE_STEP, type HeaderNav } from '@cobalt-grid/core/internal/lazy';
 import { headerCellId, type HeaderFocusOptions } from './headerFocus.js';
 import { columnStepForKey, type ColumnLayout } from './layout.js';
 import type { ShortcutAction } from './shortcuts.js';
@@ -31,6 +31,11 @@ export function headerTarget<T>(nav: HeaderNav, o: Pick<HeaderFocusOptions<T>, '
   return nav.target(navLayout(o.layout), levelsOf(o));
 }
 
+const swallowKey = (e: React.KeyboardEvent<HTMLElement>): true => {
+  e.preventDefault();
+  return true;
+};
+
 /** A key pressed on the grid body. True when the header took it. */
 export function headerKeyDown<T>(o: HeaderFocusOptions<T>, nav: HeaderNav, e: React.KeyboardEvent<HTMLElement>): boolean {
   if (o.disabled) return false;
@@ -38,6 +43,23 @@ export function headerKeyDown<T>(o: HeaderFocusOptions<T>, nav: HeaderNav, e: Re
   const key = e.key;
 
   if (e.target !== e.currentTarget) {
+    // A header button: Left and Right, Home and End move between the buttons of the cell, and Escape returns to the cell
+    const tool = e.target instanceof Element ? e.target.closest<HTMLElement>('.cg-header-tool') : null;
+    if (tool) {
+      const cell = tool.closest<HTMLElement>('[data-col-key]');
+      const tools = cell ? Array.from(cell.querySelectorAll<HTMLElement>('.cg-header-tool')) : [];
+      const to = headerToolTarget(tools, tool, key, cell ? getComputedStyle(cell).direction === 'rtl' : false);
+      if (to) {
+        to.focus();
+        return swallowKey(e);
+      }
+      if (key === 'Escape' && cell?.dataset.colKey) {
+        nav.set('header', cell.dataset.colKey);
+        o.focusGrid();
+        return swallowKey(e);
+      }
+      return false;
+    }
     // Escape inside a floating filter input returns focus to its cell
     const el = e.target instanceof Element ? e.target.closest<HTMLElement>('[data-filter-col]') : null;
     if (key === 'Escape' && el?.dataset.filterCol) {
@@ -130,7 +152,10 @@ export function headerKeyDown<T>(o: HeaderFocusOptions<T>, nav: HeaderNav, e: Re
 
   // Act on the focused cell
   if (key === 'Enter' || key === ' ' || key === 'F2') {
-    if (target.level === 'header' && key !== 'F2') {
+    if (target.level === 'header' && key === 'F2') {
+      // The buttons of `headerButtons` are not in the tab order. F2 moves focus into the first one.
+      document.getElementById(headerCellId(o.gridId, 'header', target.ci))?.querySelector<HTMLElement>('.cg-header-tool')?.focus();
+    } else if (target.level === 'header') {
       if (col.sortable !== false) o.ctx.engine.toggleSort(col.key, o.ctx.engine.isMultiSortGesture({ shiftKey: e.shiftKey, ctrlKey: mod }));
     } else if (targetBand !== null && key === 'F2') {
       const path = groupPath(col);

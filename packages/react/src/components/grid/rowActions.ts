@@ -55,6 +55,20 @@ export function rowActionItems<T>(host: PopupHost<T>, menuRow: GridRow<T>): Menu
     );
   };
 
+  return [
+    { kind: 'separator', key: 'separatorRowActions' },
+    { key: 'cutRows', label: t('cutRows'), icon: 'cut', onSelect: cut },
+    { key: 'pasteRowsAbove', label: t('pasteRowsAbove'), icon: 'paste', onSelect: () => paste(false) },
+    { key: 'pasteRowsBelow', label: t('pasteRowsBelow'), icon: 'paste', onSelect: () => paste(true) },
+    ...rowMoveItems(host, menuRow),
+  ];
+}
+
+/** Move row up and down, for the row the menu opened on. A click does what a row drag and Alt + Shift + Up and Down do. */
+export function rowMoveItems<T>(host: PopupHost<T>, menuRow: GridRow<T>): MenuEntry[] {
+  const { engine, t } = host;
+  const s = host.latest();
+  const locked = (row: GridRow<T> | undefined) => !row || host.props.isRowLocked?.(row) === true;
   // Stepping a row changes the stored order, which a sort or a group hides, and a server owns
   const free = s.sortModel.length === 0 && s.grouping.columns.length === 0 && !s.serverSide.enabled;
   const here = s.visibleRows.findIndex((r) => r.id === menuRow.id);
@@ -62,13 +76,8 @@ export function rowActionItems<T>(host: PopupHost<T>, menuRow: GridRow<T>): Menu
     const target = s.visibleRows[here + dir];
     if (target && plain(target as GridRow<unknown>)) engine.moveRow(menuRow.id, target.id, 'ui');
   };
-  const can = (dir: -1 | 1) => free && plain(s.visibleRows[here + dir] as GridRow<unknown> | undefined);
-
+  const can = (dir: -1 | 1) => free && !locked(menuRow) && plain(s.visibleRows[here + dir] as GridRow<unknown> | undefined) && !locked(s.visibleRows[here + dir]);
   return [
-    { kind: 'separator', key: 'separatorRowActions' },
-    { key: 'cutRows', label: t('cutRows'), icon: 'cut', onSelect: cut },
-    { key: 'pasteRowsAbove', label: t('pasteRowsAbove'), icon: 'paste', onSelect: () => paste(false) },
-    { key: 'pasteRowsBelow', label: t('pasteRowsBelow'), icon: 'paste', onSelect: () => paste(true) },
     { key: 'moveRowUp', label: t('moveRowUp'), shortcut: 'Alt+Shift+Up', disabled: !can(-1), onSelect: () => step(-1) },
     { key: 'moveRowDown', label: t('moveRowDown'), shortcut: 'Alt+Shift+Down', disabled: !can(1), onSelect: () => step(1) },
   ];

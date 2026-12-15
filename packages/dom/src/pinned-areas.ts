@@ -15,6 +15,22 @@ export function pinnedOverflow<T>(layout: ColumnLayout<T>): { left: number; righ
   return { left: sum(0, layout.leftCount) - layout.leftWidth, right: sum(layout.centerEnd, layout.columns.length) - layout.rightWidth };
 }
 
+/** How far a click on Widen pinned area or Narrow pinned area moves the edge, in pixels. A key moves it by 16, which is too little for a click. */
+export const PINNED_CLICK_STEP = 48;
+
+/**
+ * The pinned area a column is in: its side, the width it takes now, and the most it can take, which is all of its columns.
+ * Null for a column that is not pinned. The cell menu's Widen pinned area and Narrow pinned area use it.
+ */
+export function pinnedAreaOf<T>(layout: ColumnLayout<T>, colKey: string): { side: PinnedSide; size: number; total: number } | null {
+  const i = layout.columns.findIndex((c) => c.key === colKey);
+  if (i < 0) return null;
+  const sum = (from: number, to: number) => layout.widths.slice(from, to).reduce((a, b) => a + b, 0);
+  if (i < layout.leftCount) return { side: 'left', size: layout.leftWidth, total: sum(0, layout.leftCount) };
+  if (i >= layout.centerEnd) return { side: 'right', size: layout.rightWidth, total: sum(layout.centerEnd, layout.columns.length) };
+  return null;
+}
+
 const quote = (v: string) => `"${v.replace(/["\\]/g, '\\$&')}"`;
 
 /**

@@ -632,5 +632,20 @@
   "ganttResizeStart": "Başlangıcı değiştirmek için sürükleyin",
   "ganttResizeEnd": "Bitişi değiştirmek için sürükleyin",
   "ganttProgressHandle": "Tamamlanma yüzdesini ayarlamak için sürükleyin",
-  "ganttProgressSet": "{title}: %{pct} tamamlandı"
+  "ganttProgressSet": "{title}: %{pct} tamamlandı",
+  "moveColumnLeft": "Sola taşı",
+  "moveColumnRight": "Sağa taşı",
+  "setColumnWidth": "Genişliği ayarla…",
+  "columnWidthLabel": "Piksel olarak genişlik",
+  "columnWidthApply": "Uygula",
+  "fillDown": "Aşağı doldur",
+  "fillUp": "Yukarı doldur",
+  "fillRight": "Sağa doldur",
+  "fillLeft": "Sola doldur",
+  "rowTaller": "Satırı yükselt",
+  "rowShorter": "Satırı alçalt",
+  "rowResetHeight": "Satır yüksekliğini sıfırla",
+  "refreshNow": "Yenile",
+  "pinnedAreaWider": "Sabitlenen alanı genişlet",
+  "pinnedAreaNarrower": "Sabitlenen alanı daralt"
 }

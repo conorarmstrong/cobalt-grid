@@ -1969,6 +1969,17 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
       rawAt: (r, c) => this.#rawAt(r, c),
       isEditable: (col, row) => this.#isEditable(col, row),
       focusGrid: () => this.#focusGrid(),
+      fillOn: () => this.#ui?.fillHandleOn() ?? false,
+      refresh: () => {
+        const own = this.#pv.onRefresh;
+        if (!own && !this.hasAttribute('pull-to-refresh')) return null;
+        // The app's function and the event both run, as for a pull
+        return () => {
+          const waits: unknown[] = [own?.()];
+          this.#emit('cobalt-refresh', { waitUntil: (p: Promise<unknown>) => void waits.push(p) });
+          return Promise.all(waits);
+        };
+      },
       swipeActions: () => this.#pv.swipeActions,
     };
   }
@@ -2067,6 +2078,10 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
       this.#menu = new m.MenuController<T>(this.#ctx, this.#shadow, this, {
         autosize: (keys) => this.#autosize(keys),
         canGroup: () => this.hasAttribute('group-panel'),
+        pinnedAreas: () => {
+          const layout = this.#colLayout;
+          return layout && this.hasAttribute('resizable-pinned-areas') ? { layout: layout as ColumnLayout<Record<string, unknown>>, set: (side, change) => void this.setPinnedArea(side, change) } : null;
+        },
         withExtras: (fn) => this.#withX(fn),
       });
     }

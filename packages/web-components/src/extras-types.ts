@@ -59,6 +59,10 @@ export interface ExtrasHost<T extends Record<string, unknown>> {
   rawAt(rowIndex: number, colIndex: number): unknown;
   isEditable(col: ColumnDef<T>, row: GridRow<T>): boolean;
   focusGrid(): void;
+  /** True when the fill handle is on, so the cell menu offers to fill */
+  fillOn(): boolean;
+  /** What pulling the grid down runs: the `onRefresh` function and the `cobalt-refresh` event. Null when pull to refresh is off. */
+  refresh(): (() => unknown) | null;
   /** The `swipeActions` property, whose buttons the cell menu lists */
   swipeActions(): SwipeActions<T> | undefined;
 }

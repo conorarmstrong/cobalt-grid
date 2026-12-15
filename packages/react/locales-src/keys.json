@@ -635,7 +635,22 @@
     "ganttResizeStart",
     "ganttResizeEnd",
     "ganttProgressHandle",
-    "ganttProgressSet"
+    "ganttProgressSet",
+    "moveColumnLeft",
+    "moveColumnRight",
+    "setColumnWidth",
+    "columnWidthLabel",
+    "columnWidthApply",
+    "fillDown",
+    "fillUp",
+    "fillRight",
+    "fillLeft",
+    "rowTaller",
+    "rowShorter",
+    "rowResetHeight",
+    "refreshNow",
+    "pinnedAreaWider",
+    "pinnedAreaNarrower"
   ],
   "element": {
     "keys": [
@@ -1026,7 +1041,22 @@
       "ganttResizeStart",
       "ganttResizeEnd",
       "ganttProgressHandle",
-      "ganttProgressSet"
+      "ganttProgressSet",
+      "moveColumnLeft",
+      "moveColumnRight",
+      "setColumnWidth",
+      "columnWidthLabel",
+      "columnWidthApply",
+      "fillDown",
+      "fillUp",
+      "fillRight",
+      "fillLeft",
+      "rowTaller",
+      "rowShorter",
+      "rowResetHeight",
+      "refreshNow",
+      "pinnedAreaWider",
+      "pinnedAreaNarrower"
     ],
     "overrides": {
       "exportCsv": "CSV",

@@ -1,4 +1,5 @@
 import type { CellRange } from '../types.js';
+import type { FillDirection } from '../smart-fill.js';
 
 /** The edges of a block of cells, both ends included */
 export interface FillRect {
@@ -22,3 +23,23 @@ export function fillDragRect(src: FillRect, ri: number, ci: number): FillRect {
 export const rectToRange = (r: FillRect): CellRange => ({ start: { rowIndex: r.r0, colIndex: r.c0 }, end: { rowIndex: r.r1, colIndex: r.c1 } });
 
 export const sameRect = (a: FillRect, b: FillRect): boolean => a.r0 === b.r0 && a.r1 === b.r1 && a.c0 === b.c0 && a.c1 === b.c1;
+
+/**
+ * Ctrl+D fills a block down from its first row, and the fill entries of the cell menu do the same for every way: down from the
+ * first row, up from the last, right from the first column and left from the last. Null when the block has only one row, or one
+ * column, along that way.
+ */
+export function fillFromEdge(n: FillRect, direction: FillDirection): { source: CellRange; target: CellRange } | null {
+  const cell = (rowIndex: number, colIndex: number) => ({ rowIndex, colIndex });
+  const target: CellRange = { start: cell(n.r0, n.c0), end: cell(n.r1, n.c1) };
+  switch (direction) {
+    case 'down':
+      return n.r1 > n.r0 ? { source: { start: cell(n.r0, n.c0), end: cell(n.r0, n.c1) }, target } : null;
+    case 'up':
+      return n.r1 > n.r0 ? { source: { start: cell(n.r1, n.c0), end: cell(n.r1, n.c1) }, target } : null;
+    case 'right':
+      return n.c1 > n.c0 ? { source: { start: cell(n.r0, n.c0), end: cell(n.r1, n.c0) }, target } : null;
+    case 'left':
+      return n.c1 > n.c0 ? { source: { start: cell(n.r0, n.c1), end: cell(n.r1, n.c1) }, target } : null;
+  }
+}
