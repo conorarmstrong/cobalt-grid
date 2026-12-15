@@ -60,6 +60,22 @@ Positions are `afterKey` values: the key of the row that will sit directly befor
 
 Row data in the engine holds one field per protocol column, named by the column key, plus `id` set to the row key. Pass `rowIdField: null` to leave `id` out. Dotted `field` paths are not supported.
 
+## Row keys
+
+Every row has a string key. A table says in `tableInfo.keyMode` how new rows get theirs.
+
+**Client keys, the default.** The browser makes the key when the row is added and the server stores it as given. Nothing is swapped later, so selection, undo and edits queued behind the add need no follow-up. Use this when the key column can hold a UUID or other text. The client calls `generateKey`, which defaults to `crypto.randomUUID()`. Pass your own to use another scheme:
+
+```ts
+new SyncClient({ ..., generateKey: () => `ord_${crypto.randomUUID()}` });
+```
+
+A key is 1 to 256 characters, must not start with `tmp:`, and is never reused after the row is removed. The `orders` table in `examples/server-node` uses `keyMode: "client"`.
+
+**Temporary keys.** Use these when the database numbers its own rows and cannot hold a text key beside the number. For a table with `keyMode: "server"`, `addRow` gives the row a `tmp:` key. The server stores the row under its own key and returns the mapping. The client then replaces the key in place with `engine.replaceRowId`, and edits queued behind the add follow it. Keys stay strings on the wire, so database id `42` is `"42"`. The `tickets` table in `examples/server-node` uses `keyMode: "server"` and answers each temporary add with the next whole number.
+
+A table with `keyMode: "both"` accepts either way. The client still asks for a client key, so temporary keys are never used on it. The conformance fixture uses `"both"` so the kit can test both paths.
+
 ## Conflicts
 
 Two people can edit the same cell. Three things happen.
@@ -107,6 +123,8 @@ const off = client.subscribe((e) => {
 | `resync` | The history expired or the client was ahead, and the rows are being reloaded. |
 | `invalidate` | Rows held by a server-side row model are out of date. |
 | `error` | A failure that needs attention, such as `unauthorized`. After that, fix credentials and call `resume()`. |
+
+When `status` is `offline`, edits are still accepted. The client keeps the queue and resends it, with the same mutation ids, when the connection comes back. The queue is held in memory only. It is kept and resent while the page stays open, and it is lost on reload. Editing offline for long periods, with merging, is not supported.
 
 ## Transports
 

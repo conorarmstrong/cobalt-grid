@@ -25,6 +25,8 @@ npm run demo:build
 npm start
 ```
 
+The server has two tables. `orders` takes client keys and `tickets` takes temporary keys that the server swaps for integers. See [Row keys](../../packages/sync/README.md#row-keys).
+
 Open <http://127.0.0.1:3000/>. Two `CobaltGrid` components sit side by side on the `orders` table. Each has its own `@cobalt-grid/sync` client, with its own client id, and follows the server over Server-Sent Events. Edit a cell, press Add row, or tick a row and press Remove selected in one grid, and the change appears in the other.
 
 The first start creates `data/cobalt.sqlite` and fills it with 200 demo orders. Run `npm run seed` to throw it away and start again.
