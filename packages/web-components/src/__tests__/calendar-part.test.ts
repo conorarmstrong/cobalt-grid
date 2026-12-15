@@ -252,7 +252,7 @@ describe('calendarView switcher, week and day', () => {
   });
 
   it('opens a new event at the slot that was clicked, with the times in the box', async () => {
-    const { el, log } = await mount({ view: 'week' }, { ready: '[data-time-grid]' });
+    const { el } = await mount({ view: 'week' }, { ready: '[data-time-grid]' });
     const c = col(el, 4);
     c.getBoundingClientRect = () => ({ top: 0 } as DOMRect);
     mouse(c, 'click', { clientY: SLOT * 20 + 3 });

@@ -14,7 +14,7 @@ export function mountKanban(env: BoardEnv, options: () => ElementKanbanView): Bo
   const { host, t } = env;
   let dragId: RowId | null = null;
   let open: (() => void) | null = null;
-  let cleanups: Array<() => void> = [];
+  const cleanups: Array<() => void> = [];
   let current: string | null = null;
 
   const laneName = (lane: string) => (lane === UNASSIGNED_LANE ? t('kanbanUnassigned') : lane);

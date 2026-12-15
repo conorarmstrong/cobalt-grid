@@ -285,7 +285,7 @@ export interface PartProps<T extends Record<string, unknown> = Record<string, un
   /** Shows the rows as cards in lanes, as the React `KanbanView` does, in place of the table. Cards move by drag or by Alt and an arrow key, and the page writes the move. */
   kanbanView: ElementKanbanView<T> | undefined;
   /** Shows the rows as events in a month, week or day, as the React `CalendarView` does, in place of the table. The page writes the changes the user asks for. */
-  calendarView: ElementCalendarView<T> | undefined;
+  calendarView: ElementCalendarView | undefined;
   /** Offers a developer tools button in the toolbar. It opens a panel with the engine's state, how long and how often it recomputed, and a log of changes. */
   devtools: boolean | undefined;
 }
@@ -552,7 +552,7 @@ export interface ElementKanbanView<T extends Record<string, unknown> = Record<st
 }
 
 /** The `calendarView` property, which takes the same fields as the props of the React `CalendarView`. */
-export interface ElementCalendarView<T extends Record<string, unknown> = Record<string, unknown>> {
+export interface ElementCalendarView {
   titleField: string;
   /** The first day of an event. A date with a time of day makes a timed event, which the week and day show by the hour. */
   dateField: string;
