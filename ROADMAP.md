@@ -55,7 +55,6 @@ Goal: do the work that decisions 6.2, 6.5, 6.6 and 6.7 call for. All four were a
 
 | # | Item | Why | Done when |
 | --- | --- | --- | --- |
-| 9.1 | A size budget for core used alone (6.2) | `scripts/size.mjs` measures the React and element first loads, but not a page that uses `GridEngine` from core alone. The size table in `docs/DECISIONS.md` still shows 1.6.5 figures. | `size.mjs` reports a core-alone first load with a budget and a lazy-leak cap that CI enforces, and the sizes in `docs/DECISIONS.md` match a current build. |
 | 9.2 | Client keys lead in the examples and docs (6.5) | The protocol and the sync client default to keys made in the browser, but the Node example's `orders` table uses both modes, and no example shows a real integer key swap. | `orders` uses `keyMode: "client"`, a small table on `keyMode: "server"` issues integer keys and a test follows a queued edit to the real row, and the sync README has a "Row keys" section. |
 | 9.3 | Say what happens offline (6.6) | The sync client keeps unsent edits only in memory, and nothing says so. | The sync README says, next to `status`, that the queue is resent while the page stays open and lost on reload. |
 | 9.4 | Measure who should filter pushed changes (6.7) | Broadcast is the default. The optional `viewport` feature filters on the server but is undocumented and unmeasured. | Stale marks are merged over a short window before an `invalidate`, a load script compares viewport off and on, `viewport` and `viewportDelayMs` are documented, and the default is chosen from the numbers and recorded in `docs/DECISIONS.md`. |
@@ -64,6 +63,7 @@ Goal: do the work that decisions 6.2, 6.5, 6.6 and 6.7 call for. All four were a
 
 | # | Item | Why | Done when |
 | --- | --- | --- | --- |
+| 9.6 | Shrink what core alone loads first | A page that uses `GridEngine` from core alone loads about 16 kB of code that only the lazy parts use. The React and element first loads keep that under 2 kB. The new size row holds it at today's level with a cap of 16.4 kB. | The core-alone lazy-leak cap in `scripts/size-budget.json` is 2,000 bytes or less and CI passes. |
 | 9.5 | Keep the edit queue across a reload (6.6) | A reload loses edits that were not yet sent. | The sync client takes a storage hook, replayed edits go through the usual conflict rules, and a test reloads a client with unsent and in-flight edits and every client converges with the server. |
 
 ## Not planned

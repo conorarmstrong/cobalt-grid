@@ -27,6 +27,7 @@ All notable changes to Cobalt Grid are recorded here. The format follows [Keep a
 - The tooltip logic of the React grid moved to `@cobalt-grid/dom/tooltips`, shared with the element. With `tooltips` on, the element draws `headerTooltipRenderer` tooltips from the new part.
 - The Multi-view demo reorders its Kanban cards when one is moved within a lane.
 - The `web-components` whole-package size budget is raised for the new lazy parts.
+- `scripts/size.mjs` has a first-load row for core used alone, with a size budget and a lazy-leak cap.
 - React tooltips also show for the active cell or header, hide on Escape without moving focus, and stay while the pointer is on them. The element's header tooltip does the same.
 - With `enableRowDrag` alone, Alt + Shift + Up and Down move the active row in the element, as in the React grid.
 - Status badges mix 45% of their colour into the text, not 70%, and the alpine success colour is darker, so both pass contrast on light themes.
