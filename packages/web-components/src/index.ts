@@ -12,6 +12,8 @@ import {
   revalidateGridRows,
   validateGridRows,
   type CellAddress,
+  type CellChangeSource,
+  type CellMutation,
   type CellRange,
   type ArrowExportOptions,
   type BackgroundExportOptions,
@@ -47,7 +49,8 @@ import type { Extras } from './extras.js';
 import type { RowExtras } from './row-extras.js';
 import type { RowExtrasHost, RowOptions } from './row-options.js';
 import type { ElementExportEvent, ElementExportFormat, ElementExportOptions, ElementExportShape, ExportMoreHost, ExportSelect } from './export-more.js';
-import { cellFeaturesPart, columnExtrasPart, editingPart, exportMorePart, extrasPart, gesturesPart, headerPart, menuPart, pagerPart, rowExtrasPart, rowFeaturesPart, selectionPart, themesPart, toolsPart, lazyPart } from './parts.js';
+import type { Announcer } from './announce.js';
+import { announcePart, cellFeaturesPart, columnExtrasPart, editingPart, exportMorePart, extrasPart, gesturesPart, headerPart, menuPart, pagerPart, rowExtrasPart, rowFeaturesPart, selectionPart, themesPart, toolsPart, lazyPart } from './parts.js';
 import { cellsNeeded, rowsNeeded } from './feature-needs.js';
 import { PART_ATTRS, PART_METHODS, PART_PROPS } from './ext/triggers.js';
 import type { PartHost } from './ext/host.js';
@@ -156,6 +159,7 @@ interface Snapshot {
   order: unknown;
   rowSel: unknown;
   groups: unknown;
+  rejectionSeq: number;
 }
 
 function firstChangedKey(a: Record<string, unknown>, b: Record<string, unknown>): string | undefined {
@@ -173,7 +177,7 @@ const ElementBase = (typeof HTMLElement === 'undefined' ? class {} : HTMLElement
  */
 export class CobaltGridElement<T extends Record<string, unknown> = Record<string, unknown>> extends ElementBase {
   public static get observedAttributes(): string[] {
-    return ['theme', 'height', 'quick-search', 'pagination', 'page-size', 'editable', 'src', 'floating-filters', 'hide-header', 'row-height', 'locale', 'currency', 'dir', 'zoom', 'zoom-control', 'row-selection', 'formula-bar', 'export-menu', 'undo-buttons', 'context-menu', 'no-fill-handle', 'group-panel', 'pull-to-refresh', 'read-only', 'row-resize', 'undo-column-changes', 'highlight-hovered-column', 'auto-height', 'track-data-mutations', ...PART_ATTRS];
+    return ['theme', 'height', 'quick-search', 'pagination', 'page-size', 'editable', 'src', 'floating-filters', 'hide-header', 'row-height', 'locale', 'currency', 'dir', 'zoom', 'zoom-control', 'row-selection', 'formula-bar', 'export-menu', 'undo-buttons', 'context-menu', 'no-fill-handle', 'group-panel', 'pull-to-refresh', 'read-only', 'row-resize', 'undo-column-changes', 'highlight-hovered-column', 'auto-height', 'track-data-mutations', 'aria-label', 'aria-labelledby', ...PART_ATTRS];
   }
 
   public get hideHeader(): boolean {
@@ -207,6 +211,8 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
   #unsubRows: (() => void) | null = null;
   #resizeObserver: ResizeObserver | null = null;
   #dirObserver: MutationObserver | null = null;
+  /** Stops watching the elements `aria-labelledby` names */
+  #stopName: (() => void) | null = null;
   #rtl = false;
   #editing: EditingState | null = null;
   /** The shared editors and the in-place edits, once the grid has its editing code. Until then an edit opens the element's own editor. */
@@ -442,6 +448,7 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
     }
 
     this.#syncAttributes();
+    this.#watchName();
     this.#render();
     // A property set just after the element was added, such as `columnDragImage`, is read once the code that set it has finished
     queueMicrotask(() => this.#syncX(this.#engine.getState()));
@@ -502,6 +509,8 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
     this.#resizeObserver = null;
     this.#dirObserver?.disconnect();
     this.#dirObserver = null;
+    this.#stopName?.();
+    this.#stopName = null;
     this.#selection?.touch.stop();
     this.#ph?.stop();
     if (this.#shellMounted) {
@@ -519,9 +528,28 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
       return;
     }
     this.#syncAttributes();
+    if (name === 'aria-labelledby') this.#watchName();
     if (name === 'theme' && this.#shellMounted) this.#loadTheme();
     if (PART_ATTRS.includes(name)) void this.#ask(name);
     this.#render();
+  }
+
+  /** The name of the grid: `aria-label`, or the text of the elements `aria-labelledby` names once the code that reads them has loaded */
+  #gridName(): string | undefined {
+    const m = this.hasAttribute('aria-labelledby') ? announcePart.get() : null;
+    return (m ? m.gridName(this) : this.getAttribute('aria-label')) || undefined;
+  }
+
+  /** Follows the elements `aria-labelledby` names, and draws the grid again with their text */
+  #watchName(): void {
+    this.#stopName?.();
+    this.#stopName = null;
+    if (this.hasAttribute('aria-labelledby')) {
+      void announcePart.load().then((m) => {
+        if (m && this.isConnected) this.#stopName = m.watchName(this, () => this.#paint());
+        this.#paint();
+      });
+    }
   }
 
   #appliedFormat = '|';
@@ -1173,6 +1201,7 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
   }
 
   #emit(name: string, detail: Record<string, unknown>): void {
+    if (name === 'cobalt-cells-changed') this.#announcing((a) => a.changes(detail.changes as CellMutation[], detail.source as CellChangeSource));
     this.dispatchEvent(
       new CustomEvent(name, {
         detail,
@@ -2371,6 +2400,7 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
       dir: this.#rtl ? 'rtl' : 'ltr',
       hideHeader: this.hideHeader,
       testIds: false,
+      hostAttrs: { 'aria-label': this.#gridName() },
       t: this.#ctx.t as ViewOptions<T>['t'],
       rowDrag: false,
       rowDragRight: false,
@@ -2674,6 +2704,13 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
     this.#partNoticeTimer = window.setTimeout(() => bar.setAttribute('role', 'status'), 1000);
   }
 
+  #announcer: Announcer<T> | null = null;
+
+  /** Runs `fn` with the code that says edits, selections and refused changes, which downloads the first time something is said */
+  #announcing(fn: (a: Announcer<T>) => void): void {
+    void announcePart.load().then((m) => m && fn((this.#announcer ??= new m.Announcer<T>(() => this.#liveEl, () => this.#engine, () => this.#ctx.t))));
+  }
+
   #sortText(state: GridState<T>): string {
     const t = this.#ctx.t;
     const first = state.sortModel[0];
@@ -2700,6 +2737,7 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
       order: state.columnOrder,
       rowSel: state.selectedRowIds,
       groups: groupSnapshot(state),
+      rejectionSeq: state.pendingChanges.rejectionSeq,
     };
     const prev = this.#prev;
     this.#prev = snap;
@@ -2733,6 +2771,7 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
     const was = prev.active as CellAddress | null;
     const followed = was && state.activeCell && was.rowId !== undefined && was.rowId === state.activeCell.rowId && was.colKey === state.activeCell.colKey;
     if (prev.active !== snap.active && !followed && this.#headerNav?.target) this.#headerNav.clear();
+    if (prev.ranges !== snap.ranges || prev.rejectionSeq !== snap.rejectionSeq) this.#announcing((a) => a.sync());
     if (prev.ranges !== snap.ranges || prev.active !== snap.active) {
       this.#emit('cobalt-selection-change', { activeCell: state.activeCell, ranges: state.selectionRanges as CellRange[] });
     }

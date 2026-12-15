@@ -103,7 +103,88 @@ describe('tooltips', () => {
     expect(document.querySelector('.cg-tooltip')?.textContent).toBe('x');
     expect(cell.getAttribute('aria-describedby')).toBe(document.querySelector('.cg-tooltip')!.id);
     act(() => void cell.dispatchEvent(new MouseEvent('mouseout', { bubbles: true })));
+    // A short pause, so the pointer can cross the gap to the tooltip
+    expect(document.querySelector('.cg-tooltip')).not.toBeNull();
+    act(() => void vi.advanceTimersByTime(150));
     expect(document.querySelector('.cg-tooltip')).toBeNull();
+  });
+
+  it('stays while the pointer moves onto the tooltip, and goes when it leaves it', () => {
+    vi.useFakeTimers();
+    mount({ tooltips: { showDelay: 0 } });
+    const head = q('.cg-header-cell')!;
+    hover(head);
+    act(() => void vi.advanceTimersByTime(10));
+    const tip = document.querySelector('.cg-tooltip')!;
+    act(() => void head.dispatchEvent(new MouseEvent('mouseout', { bubbles: true, relatedTarget: document.body })));
+    act(() => void tip.dispatchEvent(new MouseEvent('mouseover', { bubbles: true })));
+    act(() => void tip.dispatchEvent(new MouseEvent('mouseover', { bubbles: true })));
+    act(() => void tip.dispatchEvent(new MouseEvent('mouseenter', { bubbles: false })));
+    act(() => void vi.advanceTimersByTime(500));
+    expect(document.querySelector('.cg-tooltip')).not.toBeNull();
+    act(() => void tip.dispatchEvent(new MouseEvent('mouseout', { bubbles: true, relatedTarget: document.body })));
+    act(() => void tip.dispatchEvent(new MouseEvent('mouseleave', { bubbles: false })));
+    expect(document.querySelector('.cg-tooltip')).toBeNull();
+  });
+
+  describe('with the keyboard', () => {
+    const focusOn = (cell: Element) => {
+      const grid = q('.cg-viewport')!;
+      if (!cell.id) cell.id = 'test-active';
+      act(() => {
+        grid.focus();
+        grid.setAttribute('aria-activedescendant', cell.id);
+      });
+      return grid;
+    };
+
+    it('shows the tooltip of the active header and goes when the active cell moves away', async () => {
+      vi.useFakeTimers();
+      mount({ tooltips: { showDelay: 50 } });
+      const head = q('.cg-header-cell')!;
+      const grid = focusOn(head);
+      await act(async () => void (await vi.advanceTimersByTimeAsync(80)));
+      expect(document.querySelector('.cg-tooltip')?.textContent).toBe('Alpha');
+      expect(head.getAttribute('aria-describedby')).toBe(document.querySelector('.cg-tooltip')!.id);
+      act(() => void grid.removeAttribute('aria-activedescendant'));
+      await act(async () => void (await vi.advanceTimersByTimeAsync(10)));
+      expect(document.querySelector('.cg-tooltip')).toBeNull();
+    });
+
+    it('hides on Escape without moving the focus, and does not come back for the same cell', async () => {
+      vi.useFakeTimers();
+      mount({ tooltips: { showDelay: 0 } });
+      const head = q('.cg-header-cell')!;
+      const grid = focusOn(head);
+      await act(async () => void (await vi.advanceTimersByTimeAsync(10)));
+      expect(document.querySelector('.cg-tooltip')).not.toBeNull();
+      act(() => void grid.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })));
+      expect(document.querySelector('.cg-tooltip')).toBeNull();
+      expect(document.activeElement).toBe(grid);
+      act(() => void head.dispatchEvent(new MouseEvent('mouseover', { bubbles: true })));
+      await act(async () => void (await vi.advanceTimersByTimeAsync(10)));
+      expect(document.querySelector('.cg-tooltip')).toBeNull();
+    });
+
+    it('goes when the focus leaves the grid', async () => {
+      vi.useFakeTimers();
+      mount({ tooltips: { showDelay: 0 } });
+      const grid = focusOn(q('.cg-header-cell')!);
+      await act(async () => void (await vi.advanceTimersByTimeAsync(10)));
+      expect(document.querySelector('.cg-tooltip')).not.toBeNull();
+      act(() => void grid.dispatchEvent(new FocusEvent('focusout', { bubbles: true, relatedTarget: document.body })));
+      expect(document.querySelector('.cg-tooltip')).toBeNull();
+    });
+
+    it('shows the tooltip of an active cell whose text is cut off', async () => {
+      vi.useFakeTimers();
+      mount({ tooltips: { showDelay: 0 } });
+      const cell = host.querySelector<HTMLElement>('.cg-cell[data-ci="0"]')!;
+      cutOff(cell);
+      focusOn(cell);
+      await act(async () => void (await vi.advanceTimersByTimeAsync(10)));
+      expect(document.querySelector('.cg-tooltip')?.textContent).toBe('x');
+    });
   });
 
   it('shows a header description only when asked, and hides on Escape', () => {

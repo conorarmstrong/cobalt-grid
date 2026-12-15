@@ -1,11 +1,9 @@
 import { useCallback, useEffect, useRef } from 'react';
-import type { CellMutation, CellRange, ColumnDef } from '@cobalt-grid/core';
+import type { CellChangeSource, CellMutation, CellRange, ColumnDef } from '@cobalt-grid/core';
+import { SELECTION_DELAY, changeAnnouncement, selectionAnnouncement } from '@cobalt-grid/dom/announce';
 import type { LocaleKey } from './locale.js';
 
 type Translate = (key: LocaleKey, vars?: Record<string, string | number>) => string;
-
-const SELECTION_DELAY = 250;
-const MAX_VALUE_CHARS = 60;
 
 interface Options<T> {
   /** Says the text aloud. The same text twice in a row still needs a change of text, which `announce` adds. */
@@ -13,12 +11,6 @@ interface Options<T> {
   t: Translate;
   columns: () => ColumnDef<T>[];
   ranges: CellRange[];
-}
-
-function describe(value: unknown, t: Translate): string {
-  if (value === null || value === undefined || value === '') return t('announceEmptyValue');
-  const text = value instanceof Date ? value.toISOString() : typeof value === 'object' ? JSON.stringify(value) : String(value);
-  return text.length > MAX_VALUE_CHARS ? `${text.slice(0, MAX_VALUE_CHARS)}...` : text;
 }
 
 /**
@@ -44,17 +36,8 @@ export function useAnnounceChanges<T>({ say, t, columns, ranges }: Options<T>) {
   const onChanged = useCallback(
     (changes: CellMutation[], source: string) => {
       if (changes.length === 0) return;
-      const tt = tRef.current;
-      if (source === 'undo') speak(tt('announceUndone'));
-      else if (source === 'redo') speak(tt('announceRedone'));
-      else if (source === 'paste') speak(tt('announcePasted', { n: changes.length }));
-      else if (source === 'fill') speak(tt('announceFilled', { n: changes.length }));
-      else if (changes.length === 1) {
-        const c = changes[0];
-        const col = columnsRef.current().find((x) => x.key === c.colKey);
-        // A masked value is never said aloud
-        speak(tt('announceEdited', { col: col?.title ?? c.colKey, value: col?.dataType === 'masked' ? '' : describe(c.after, tt) }));
-      } else speak(tt('announceCellsChanged', { n: changes.length }));
+      const text = changeAnnouncement(changes, source as CellChangeSource, columnsRef.current(), tRef.current);
+      if (text) speak(text);
     },
     [speak]
   );
@@ -65,13 +48,9 @@ export function useAnnounceChanges<T>({ say, t, columns, ranges }: Options<T>) {
       first.current = false;
       return;
     }
-    const last = ranges[ranges.length - 1];
-    if (!last) return;
-    const rows = Math.abs(last.end.rowIndex - last.start.rowIndex) + 1;
-    const cols = Math.abs(last.end.colIndex - last.start.colIndex) + 1;
-    const n = rows * cols;
-    if (ranges.length > 1 || n <= 1) return;
-    const handle = setTimeout(() => speak(tRef.current('announceSelection', { n, rows, cols })), SELECTION_DELAY);
+    const text = selectionAnnouncement(ranges, tRef.current);
+    if (!text) return;
+    const handle = setTimeout(() => speak(text), SELECTION_DELAY);
     return () => clearTimeout(handle);
   }, [ranges, speak]);
 

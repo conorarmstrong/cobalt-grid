@@ -76,6 +76,7 @@ export function Tooltips({ options, host }: { options: boolean | TooltipOptions;
   const tipRef = useRef<HTMLDivElement | null>(null);
   const [pos, setPos] = useState<{ left: number; top: number } | null>(null);
   const hideNow = useRef<() => void>(() => undefined);
+  const cancelLeave = useRef<() => void>(() => undefined);
 
   useEffect(() => {
     const root = host.rootRef.current;
@@ -87,9 +88,19 @@ export function Tooltips({ options, host }: { options: boolean | TooltipOptions;
     let showTimer: ReturnType<typeof setTimeout> | undefined;
     let hideTimer: ReturnType<typeof setTimeout> | undefined;
 
+    // The cell Escape put away, which stays away until the pointer or the focus has left it
+    let dismissed: HTMLElement | null = null;
+    // True while the tooltip is up because a cell has the focus, so it goes when the focus leaves
+    let viaFocus = false;
+    // True once the tooltip is on screen
+    let visible = false;
+    // A short pause on leaving, so the pointer can cross the gap to the tooltip
+    let leaveTimer: ReturnType<typeof setTimeout> | undefined;
+
     const hide = () => {
       clearTimeout(showTimer);
       clearTimeout(hideTimer);
+      clearTimeout(leaveTimer);
       if (target) {
         if (describedBy !== undefined) {
           if (describedBy === null) target.removeAttribute('aria-describedby');
@@ -100,13 +111,17 @@ export function Tooltips({ options, host }: { options: boolean | TooltipOptions;
       target = null;
       stashed = null;
       describedBy = undefined;
+      viaFocus = false;
+      visible = false;
       setShown(null);
     };
     hideNow.current = hide;
+    cancelLeave.current = () => clearTimeout(leaveTimer);
 
-    const onOver = (e: MouseEvent) => {
-      const el = e.target instanceof Element ? e.target.closest<HTMLElement>(TARGET) : null;
-      if (el === target || !el || !root.contains(el)) return;
+    const begin = (el: HTMLElement, focus: boolean) => {
+      if (el === target) return;
+      if (el !== dismissed) dismissed = null;
+      else return;
       if (target) hide();
       const o = optsRef.current ?? {};
       const title = el.getAttribute('title');
@@ -118,6 +133,7 @@ export function Tooltips({ options, host }: { options: boolean | TooltipOptions;
         el.removeAttribute('title');
       }
       target = el;
+      viaFocus = focus;
       const text = o.onlyWhenTruncated ? (cut ? title || textOf(el) : '') : title || (cut ? textOf(el) : '');
       if (!text) return;
       const key = kind === 'header' ? el.getAttribute('data-col-key') : null;
@@ -126,20 +142,60 @@ export function Tooltips({ options, host }: { options: boolean | TooltipOptions;
         const col = key !== null ? h.columns?.().find((c) => c.key === key) : undefined;
         const custom = col?.headerTooltipRenderer?.({ column: col as never, text, context: h.context });
         setShown({ text, kind, element: el, rect: el.getBoundingClientRect(), custom });
+        visible = true;
         describedBy = el.getAttribute('aria-describedby');
         el.setAttribute('aria-describedby', describedBy ? `${describedBy} ${id}` : id);
         if (o.hideDelay) hideTimer = setTimeout(hide, o.hideDelay);
       }, o.showDelay ?? 400);
     };
+    const onOver = (e: MouseEvent) => {
+      clearTimeout(leaveTimer);
+      const el = e.target instanceof Element ? e.target.closest<HTMLElement>(TARGET) : null;
+      if (el === target || !el || !root.contains(el)) return;
+      begin(el, false);
+    };
     const onOut = (e: MouseEvent) => {
-      if (!target) return;
       const to = e.relatedTarget;
+      if (!target) {
+        // The pointer left the cell Escape put away
+        if (dismissed && !(to instanceof Node && dismissed.contains(to))) dismissed = null;
+        return;
+      }
       if (to instanceof Node && (target.contains(to) || tipRef.current?.contains(to))) return;
-      hide();
+      // Focus keeps its tooltip while the pointer passes over
+      if (viaFocus) return;
+      if (!visible) hide();
+      else leaveTimer = setTimeout(hide, 120);
     };
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && target) hide();
+      if (e.key !== 'Escape' || !target) return;
+      // Put away without moving the focus, and not shown again for this cell until the pointer or the focus has left it
+      dismissed = target;
+      hide();
     };
+    // The cell with the keyboard focus is the one the grid names in `aria-activedescendant`, so that is the one to describe
+    const onFocusMove = () => {
+      const active = document.activeElement;
+      if (!(active instanceof Element) || !root.contains(active)) {
+        if (viaFocus) hide();
+        return;
+      }
+      const ref = active.getAttribute('aria-activedescendant');
+      const node = ref ? (active.getRootNode() as Document | ShadowRoot).getElementById(ref) : null;
+      const el = node ? node.closest<HTMLElement>(TARGET) : null;
+      if (!el || !root.contains(el)) {
+        if (viaFocus) hide();
+        return;
+      }
+      begin(el, true);
+    };
+    const onFocusOut = (e: FocusEvent) => {
+      if (viaFocus && !(e.relatedTarget instanceof Node && root.contains(e.relatedTarget))) hide();
+    };
+    const watcher = typeof MutationObserver === 'undefined' ? null : new MutationObserver(onFocusMove);
+    watcher?.observe(root, { attributes: true, attributeFilter: ['aria-activedescendant'], subtree: true });
+    root.addEventListener('focusin', onFocusMove);
+    root.addEventListener('focusout', onFocusOut);
     root.addEventListener('mouseover', onOver);
     root.addEventListener('mouseout', onOut);
     root.addEventListener('mousedown', hide);
@@ -147,6 +203,9 @@ export function Tooltips({ options, host }: { options: boolean | TooltipOptions;
     // On the document: the pointer may rest on a cell while focus is elsewhere
     document.addEventListener('keydown', onKey, true);
     return () => {
+      watcher?.disconnect();
+      root.removeEventListener('focusin', onFocusMove);
+      root.removeEventListener('focusout', onFocusOut);
       root.removeEventListener('mouseover', onOver);
       root.removeEventListener('mouseout', onOut);
       root.removeEventListener('mousedown', hide);
@@ -183,6 +242,7 @@ export function Tooltips({ options, host }: { options: boolean | TooltipOptions;
         role="tooltip"
         className="cg-tooltip"
         style={{ left: pos?.left ?? 0, top: pos?.top ?? 0, visibility: pos ? 'visible' : 'hidden' }}
+        onMouseEnter={() => cancelLeave.current()}
         onMouseLeave={() => hideNow.current()}
       >
         {shown.custom !== undefined ? shown.custom : o.render ? o.render({ text: shown.text, kind: shown.kind, element: shown.element }) : shown.text}

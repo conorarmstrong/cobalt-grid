@@ -421,6 +421,8 @@ These actions are pointer only. Use the API from your own controls when keyboard
 | Reorder rows by dragging | Alt + Shift + Up or Down, Move row up and Move row down in the cell menu with `enableRowDrag`, or `engine.moveRow`. |
 | Fill by dragging the handle | Ctrl + D fills down. `fillUp`, `fillRight` and `fillLeft` have no key until you set one. The cell menu has Fill down, Fill up, Fill right and Fill left. |
 
+Rows do not need the pointer to move. With `enableRowDrag` or `enableRowActions`, Alt + Shift + Up and Down move the active row, see [Navigation](#navigation). The element does the same with `enableRowActions` in its row options.
+
 The toolbar controls, the floating filter inputs and the formula bar are native inputs and buttons, so they are reachable with Tab.
 
 ## Accessibility semantics
@@ -457,12 +459,12 @@ The attributes below are what the code sets.
 | Progress and rating cells | `role="img"` with `aria-label` such as `72%` or `4 / 5`. |
 | Sparkline | An `<svg>` with `aria-label="Sparkline"`. |
 | Loading, empty and error overlays | `role="status"` for loading and empty, `role="alert"` for a server error. |
-| Live region | A visually hidden `aria-live="polite"` element. It announces "Sorted by <column> <direction>" and "Sort cleared" when the sort changes, and "<n> rows shown" when the filters, the search or the filtered row count change, which includes row count changes from streaming data. It also announces "Moved <column> to position <n>", "<column> width <n> pixels", and "<group> collapsed" or "<group> expanded" for the header keys. The text comes from `announceSorted`, `announceSortCleared`, `announceFiltered`, `announceColumnMoved`, `announceColumnResized`, `announceGroupCollapsed` and `announceGroupExpanded`. |
-| Validation | A cell's message appears as its `title`, and `aria-invalid` marks errors. Errors are not announced. |
+| Live region | A visually hidden `aria-live="polite"` element. It announces "Sorted by <column> <direction>" and "Sort cleared" when the sort changes, and "<n> rows shown" when the filters, the search or the filtered row count change, which includes row count changes from streaming data. It also announces "Moved <column> to position <n>", "<column> width <n> pixels", and "<group> collapsed" or "<group> expanded" for the header keys. It also announces a cell edit ("<column> set to <value>"), "<n> cells changed", "Pasted <n> cells", "Filled <n> cells", "Undone" and "Redone", the size of a selection of several cells, and a change a server refused. The text comes from `announceSorted`, `announceSortCleared`, `announceFiltered`, `announceColumnMoved`, `announceColumnResized`, `announceGroupCollapsed` `announceGroupExpanded`, `announceEdited`, `announceCellsChanged`, `announcePasted`, `announceFilled`, `announceUndone`, `announceRedone`, `announceSelection` and `announceChangeRejected`. The element has the same announcements. |
+| Validation | A cell's message appears as its `title`, and `aria-invalid` marks errors. With `invalidEdits` set to `'block'` or `'revert'`, a value that is refused is shown as a notice and announced through the live region. With the default `'keep'` the value is stored and marked, and the mark is not announced. |
 
 Limits:
 
-- Edits, selection changes and validation results are not announced.
+- A value kept with `invalidEdits: 'keep'` is marked but not announced. Moving the active cell is announced by the cell's own text, through `aria-activedescendant`, and nothing more is said.
 - The toolbar's `aria-label` and the formula input's `aria-label` ("Formula") are fixed English strings and cannot be replaced through `localeText`.
 - The active cell's id exists only while its row is rendered. After the cell scrolls far enough off screen to be removed, `aria-activedescendant` points at nothing until it returns.
 - Header cells are not in the Tab order. They are reached with the arrow keys from the body, as described in [Header navigation](#header-navigation).
@@ -492,10 +494,10 @@ The custom element has the side bar with the same keys: see [Side bar in the ele
 | Enter, Space | A side bar tab button | Open its panel, or close it if it is open. |
 | Escape | Inside an open side bar panel | Close the panel and return focus to its tab button. |
 | Tab, Enter, Space | Columns panel | Each column has buttons to show or hide it, move it up or down, group by it and, in pivot mode, use it as a value or a column label. Each chip in an area has a remove button. Nothing in the panel needs the mouse. |
-| Escape | A tooltip is showing | Hide it. |
+| Escape | A tooltip is showing | Hide it. Focus stays where it was. |
 | Escape | Full screen where the browser has no full screen mode | Leave full screen. The browser's own full screen mode takes Escape itself. |
 
-Tooltips from the `tooltips` prop are for the pointer. A cut-off cell is read in the formula bar, or by widening the column.
+Tooltips from the `tooltips` prop show on hover, and also for the active cell or header while the grid has keyboard focus. The tooltip names itself on that cell with `aria-describedby`. Escape hides it and leaves focus where it was.
 
 ## Hooks for the app
 

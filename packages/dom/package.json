@@ -65,6 +65,10 @@
       "types": "./dist/header-css.d.ts",
       "import": "./dist/header-css.js"
     },
+    "./announce": {
+      "types": "./dist/announce.d.ts",
+      "import": "./dist/announce.js"
+    },
     "./select-summary": {
       "types": "./dist/select-summary.d.ts",
       "import": "./dist/select-summary.js"

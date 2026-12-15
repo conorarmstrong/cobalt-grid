@@ -52,7 +52,7 @@ export const EXTRAS_CSS = `
 .reader{position:absolute;z-index:10000;display:flex;flex-direction:column;gap:8px;width:min(480px,calc(100% - 16px));padding:10px;color:var(--cg-text);background:var(--cg-surface-elevated);border:1px solid var(--cg-border-strong);border-radius:10px;box-shadow:var(--cg-shadow);font-size:12.5px}
 .reader .txt{max-height:min(320px,50vh);overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;user-select:text;line-height:1.45}
 .reader .acts{display:flex;justify-content:flex-end;gap:6px}
-.hdr-tip{position:absolute;z-index:10000;max-width:320px;padding:6px 8px;color:var(--cg-text);background:var(--cg-surface-elevated);border:1px solid var(--cg-border-strong);border-radius:6px;box-shadow:var(--cg-shadow);font-size:12px;pointer-events:none}
+.hdr-tip{position:absolute;z-index:10000;max-width:320px;padding:6px 8px;color:var(--cg-text);background:var(--cg-surface-elevated);border:1px solid var(--cg-border-strong);border-radius:6px;box-shadow:var(--cg-shadow);font-size:12px}
 .clr{position:relative;display:flex;flex:0 1 auto;min-width:0}
 .clr[hidden]{display:none}
 .clr>input{flex:1;min-width:0;padding-inline-end:22px}
@@ -534,33 +534,87 @@ export class ColumnExtras<T extends Record<string, unknown>> {
 
   #tooltips(wrap: HTMLElement): () => void {
     let tip: HTMLElement | null = null;
+    // The header the tooltip is for
+    let source: HTMLElement | null = null;
+    let describedBy: string | null = null;
+    // True while the tooltip is up because the header has the keyboard focus
+    let viaFocus = false;
+    // The header Escape put away, which stays away until the pointer or the focus has left it
+    let dismissed: HTMLElement | null = null;
     const hide = () => {
+      if (source) {
+        if (describedBy === null) source.removeAttribute('aria-describedby');
+        else source.setAttribute('aria-describedby', describedBy);
+      }
       tip?.remove();
       tip = null;
+      source = null;
+      viaFocus = false;
     };
-    const over = (e: Event) => {
-      const cell = (e.target as Element).closest?.<HTMLElement>('.cg-header-cell[data-col-key]');
+    const show = (cell: HTMLElement, focus: boolean) => {
+      if (cell === source) return;
+      if (cell !== dismissed) dismissed = null;
+      else return;
       hide();
-      if (!cell) return;
       const col = this.#engine.getState().visibleColumns.find((c) => c.key === cell.dataset.colKey) as (ColumnDef<T> & { headerTooltipRenderer?: (p: { column: ColumnDef<T>; text: string; context?: unknown }) => string | Node | null | undefined }) | undefined;
       const made = col?.headerTooltipRenderer?.({ column: col, text: cell.getAttribute('title') ?? col.title, context: this.#engine.getContext() });
       if (made === null || made === undefined || made === '') return;
-      tip = el('div', 'hdr-tip', { role: 'tooltip' });
+      tip = el('div', 'hdr-tip', { role: 'tooltip', id: `${cell.id || 'cg-hdr'}-tip` });
       if (typeof made === 'string') tip.textContent = made;
       else tip.appendChild(made);
       const w = wrap.getBoundingClientRect();
       const c = cell.getBoundingClientRect();
       tip.style.left = `${c.left - w.left}px`;
-      tip.style.top = `${c.bottom - w.top + 4}px`;
+      // Touching the header, so the pointer can move onto the tooltip without leaving both
+      tip.style.top = `${c.bottom - w.top}px`;
       wrap.appendChild(tip);
+      source = cell;
+      viaFocus = focus;
+      describedBy = cell.getAttribute('aria-describedby');
+      cell.setAttribute('aria-describedby', describedBy ? `${describedBy} ${tip.id}` : tip.id);
       // The browser's own tooltip would say the same thing twice
       cell.removeAttribute('title');
     };
+    const over = (e: Event) => {
+      const target = e.target as Element;
+      // The pointer is on the tooltip, which is part of the header's
+      if (tip?.contains(target)) return;
+      const cell = target.closest?.<HTMLElement>('.cg-header-cell[data-col-key]') ?? null;
+      if (dismissed && cell !== dismissed) dismissed = null;
+      if (!cell) hide();
+      else show(cell, false);
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape' || !tip) return;
+      // Put away without moving the focus
+      dismissed = source;
+      hide();
+    };
+    // The header with the keyboard focus is the one the grid names in `aria-activedescendant`
+    const onFocusMove = () => {
+      const active = this.#root.activeElement;
+      const ref = active && wrap.contains(active) ? active.getAttribute('aria-activedescendant') : null;
+      const cell = ref ? this.#root.getElementById(ref)?.closest<HTMLElement>('.cg-header-cell[data-col-key]') : null;
+      if (cell) show(cell, true);
+      else if (viaFocus) hide();
+    };
+    const onFocusOut = (e: FocusEvent) => {
+      if (viaFocus && !(e.relatedTarget instanceof Node && wrap.contains(e.relatedTarget))) hide();
+    };
+    const watcher = typeof MutationObserver === 'undefined' ? null : new MutationObserver(onFocusMove);
+    watcher?.observe(wrap, { attributes: true, attributeFilter: ['aria-activedescendant'], subtree: true });
+    wrap.addEventListener('focusin', onFocusMove);
+    wrap.addEventListener('focusout', onFocusOut);
     wrap.addEventListener('mouseover', over);
     wrap.addEventListener('mouseleave', hide);
+    document.addEventListener('keydown', onKey, true);
     return () => {
+      watcher?.disconnect();
+      wrap.removeEventListener('focusin', onFocusMove);
+      wrap.removeEventListener('focusout', onFocusOut);
       wrap.removeEventListener('mouseover', over);
       wrap.removeEventListener('mouseleave', hide);
+      document.removeEventListener('keydown', onKey, true);
       hide();
     };
   }

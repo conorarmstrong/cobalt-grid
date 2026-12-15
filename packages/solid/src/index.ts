@@ -72,6 +72,10 @@ export interface CobaltGridProps extends Handlers, ControlProps, PartAttrs, Part
   columnEvents?: boolean;
   /** `'onRelease'` draws a guide line while a column is resized and sets the width on release. */
   columnResizeMode?: 'live' | 'onRelease';
+  /** The accessible name of the grid. */
+  ariaLabel?: string;
+  /** The id of an element in the page whose text names the grid. */
+  ariaLabelledby?: string;
   /** A picture to show under the pointer while a header is dragged. Text, an element, or null for the browser's. */
   columnDragImage?: (params: { column: ColumnDef<Data> }) => HTMLElement | string | null | undefined;
   /** Hides the header row. */

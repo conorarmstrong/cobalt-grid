@@ -50,6 +50,13 @@ describe('@cobalt-grid/solid', () => {
     expect(el().shadowRoot?.textContent).toContain('Widgets');
   });
 
+  it('passes ariaLabel and ariaLabelledby to the element as attributes', async () => {
+    const { el } = put({ columns, rows, ariaLabel: 'Orders', ariaLabelledby: 'title' });
+    await ready();
+    expect(el().getAttribute('aria-label')).toBe('Orders');
+    expect(el().getAttribute('aria-labelledby')).toBe('title');
+  });
+
   it('updates the element when signals change', async () => {
     const [data, setData] = createSignal<typeof rows>(rows);
     const [theme, setTheme] = createSignal<'alpine' | 'obsidian'>('alpine');

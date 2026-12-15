@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>cobalt-grid focus, reflow and text spacing</title>
+    <style>
+      body { margin: 0; font-family: system-ui, sans-serif; background: #fff; }
+      cobalt-grid { display: block; }
+    </style>
+  </head>
+  <body>
+    <div id="spot"></div>
+
+    <script type="module">
+      import './cobalt-grid.bundle.js';
+
+      const params = new URLSearchParams(location.search);
+      const rows = Array.from({ length: 60 }, (_, i) => ({
+        id: i + 1,
+        name: i === 0 ? 'A rather long name that wants more room than it has' : `Name ${i}`,
+        ...Object.fromEntries(Array.from({ length: 12 }, (_, c) => [`c${c}`, `r${i} c${c}`])),
+        total: i * 7,
+      }));
+      const grid = document.createElement('cobalt-grid');
+      grid.id = 'grid';
+      grid.setAttribute('height', '360px');
+      grid.setAttribute('row-height', params.get('rowHeight') ?? '32');
+      if (params.has('fs')) grid.style.setProperty('--cg-font-size', params.get('fs') + 'px');
+      grid.setAttribute('aria-label', 'Records');
+      if (!params.has('fluid')) grid.style.width = '700px';
+      document.getElementById('spot').append(grid);
+      // A narrow page keeps one pinned column. Three pinned columns would fill a 320 pixel wide screen.
+      const narrow = params.has('fluid');
+      grid.columns = [
+        { key: 'id', title: 'Identifier of the record', width: 90, pinned: 'left' },
+        { key: 'name', title: 'Name', width: 120, pinned: narrow ? undefined : 'left' },
+        ...Array.from({ length: 12 }, (_, c) => ({ key: `c${c}`, title: `Column number ${c}`, width: 150 })),
+        { key: 'total', title: 'Total', width: 100, pinned: narrow ? undefined : 'right', dataType: 'number' },
+      ];
+      grid.rows = rows;
+      grid.sideBar = { open: params.get('open') ?? null };
+      window.grid = grid;
+      window.__ready = true;
+    </script>
+  </body>
+</html>
