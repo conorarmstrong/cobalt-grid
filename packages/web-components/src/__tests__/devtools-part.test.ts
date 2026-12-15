@@ -99,3 +99,24 @@ describe('the developer tools part', () => {
     expect(q(el, '.cg-dt-btn')!.hidden).toBe(true);
   });
 });
+
+describe('devtools focus', () => {
+  it('closeDevtools with focus in the panel puts focus back on the button', async () => {
+    const el = await mount(true);
+    await until(() => expect(q(el, '.cg-dt-btn')).not.toBeNull());
+    q(el, '.cg-dt-btn')!.click();
+    const root = el.shadowRoot!;
+    expect(q(el, '.cg-dt-panel')!.contains(root.activeElement)).toBe(true);
+    el.closeDevtools();
+    expect(root.activeElement).toBe(q(el, '.cg-dt-btn'));
+  });
+
+  it('closeDevtools leaves focus alone when it was not in the panel', async () => {
+    const el = await mount(true);
+    await until(() => expect(q(el, '.cg-dt-btn')).not.toBeNull());
+    q(el, '.cg-dt-btn')!.click();
+    (q(el, '.cg-dt-panel')!.querySelector('button') as HTMLElement).blur();
+    el.closeDevtools();
+    expect(el.shadowRoot!.activeElement).not.toBe(q(el, '.cg-dt-btn'));
+  });
+});

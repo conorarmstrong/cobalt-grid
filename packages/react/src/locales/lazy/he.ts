@@ -472,4 +472,6 @@ export const heLazy: Readonly<Record<string, string>> = {
   ganttLinkHandle: 'גרור למשימה אחרת כדי לקשר',
   ganttResizeStart: 'גרור כדי לשנות את ההתחלה',
   ganttResizeEnd: 'גרור כדי לשנות את הסיום',
+  ganttProgressHandle: 'גררו כדי לקבוע אחוז השלמה',
+  ganttProgressSet: '{title}: {pct}% הושלמו',
 };

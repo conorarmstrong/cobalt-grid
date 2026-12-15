@@ -18,7 +18,7 @@ export function addDefaultLocale(more: Readonly<Partial<Record<LocaleKey, string
 export function createTranslator(overrides?: Partial<Record<string, string>>): Translate {
   return (key, vars) => {
     let text: string = overrides?.[key] ?? DEFAULTS[key] ?? key;
-    if (vars) for (const k of Object.keys(vars)) text = text.split(`{${k}}`).join(String(vars[k]));
+    if (vars) text = text.replace(/\{([^{}]+)\}/g, (m, k: string) => (Object.prototype.hasOwnProperty.call(vars, k) ? String(vars[k]) : m));
     return text;
   };
 }

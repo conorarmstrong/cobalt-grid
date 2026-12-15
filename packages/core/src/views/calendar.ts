@@ -2,7 +2,9 @@ import type { ColumnKey, GridRow } from '../types.js';
 import { DAY_MS, MIN_MS, formatLike, layoutLanes, occurrencesIn, snapToSlot, type Occurrence } from './calendar-time.js';
 import { dataRowsOf, BAR_PALETTE } from './kanban.js';
 import { dayOf, isoDay, moveDate } from './item-fields.js';
-import { planOccurrenceChange, type OccurrenceRef, type OccurrenceScope, type SeriesAction, type SeriesFields } from './series-edit.js';
+import { toWallClockMs } from '../dates.js';
+import { formatRecurrenceRule, parseRecurrenceRule } from '../recurrence.js';
+import { dayShiftOf, planOccurrenceChange, shiftedRule, type OccurrenceRef, type OccurrenceScope, type SeriesAction, type SeriesFields } from './series-edit.js';
 
 // The month, week and day views of the calendar, as numbers and plans of changes. The React view and the element both draw from this.
 
@@ -149,25 +151,79 @@ export interface SeriesAbilities {
 
 /**
  * Which occurrences a change reaches. `{ scope }` when the prop or the abilities settle it, `{ ask }` when the user is to choose.
- * A scope that the callbacks cannot write becomes the whole series.
+ * A scope that the callbacks cannot write becomes the whole series. For a delete, `occ` says which occurrence it is: deleting it and
+ * the ones after it writes an edit of the series, except for the first occurrence, where the whole row is deleted.
  */
 export function scopeChoice(
   kind: 'edit' | 'delete',
   can: SeriesAbilities,
   series: SeriesFields | null,
-  setting: 'ask' | OccurrenceScope
+  setting: 'ask' | OccurrenceScope,
+  occ?: Pick<OccurrenceRef, 'startMs' | 'rowStartMs'>
 ): { scope: OccurrenceScope } | { ask: { canOne: boolean; canFollow: boolean } } {
-  const canFollow = kind === 'edit' ? can.canEdit && can.canCreate : can.canEdit || can.canDelete;
+  const first = occ ? occ.startMs <= occ.rowStartMs : null;
+  const canFollow = kind === 'edit' ? can.canEdit && can.canCreate : first === null ? can.canEdit && can.canDelete : first ? can.canDelete : can.canEdit;
   const canOne = kind === 'edit' ? can.canEdit && can.canCreate && Boolean(series?.exceptionField) : can.canEdit && Boolean(series?.exceptionField);
   if (!series || (!canOne && !canFollow)) return { scope: 'all' };
   if (setting !== 'ask') return { scope: setting === 'one' && !canOne ? 'all' : setting === 'following' && !canFollow ? 'all' : setting };
   return { ask: { canOne, canFollow } };
 }
 
-/** The writes for a change to one occurrence of a repeating event, or null when the change is to the whole series (`all` is what that looks like) */
+/**
+ * The writes for a change to one occurrence of a repeating event, or null when the change is to the whole series with nothing more to write
+ * than `all` (the caller writes that). For `'all'` a rule that names weekdays or days of the month moves with the start, so the moved
+ * occurrence stays on the rule. A rule that cannot move leaves the occurrence moved alone, when the series has an exception field.
+ */
 export function occurrenceEdit(rec: Rec, series: SeriesFields | null, occ: OccurrenceRef, next: { startMs: number; endMs: number }, all: Rec, scope: OccurrenceScope): SeriesAction | null {
-  if (scope === 'all' || !series) return null;
-  return planOccurrenceChange(rec, series, occ, { ...next, extra: Object.fromEntries(Object.entries(all).filter(([k]) => k !== series.dateField && k !== series.endField)) }, scope);
+  if (!series) return null;
+  let use = scope;
+  if (use === 'all') {
+    const days = dayShiftOf(occ.startMs, next.startMs);
+    if (days === 0) return null;
+    let rule;
+    try {
+      rule = parseRecurrenceRule(String(rec[series.recurrenceField]));
+    } catch {
+      return null;
+    }
+    const moved = shiftedRule(rule, days, occ.startMs, next.startMs);
+    if (moved) return moved === rule ? null : { edit: { ...all, [series.recurrenceField]: formatRecurrenceRule(moved) } };
+    if (!series.exceptionField) return null;
+    use = 'one';
+  }
+  return planOccurrenceChange(rec, series, occ, { ...next, extra: Object.fromEntries(Object.entries(all).filter(([k]) => k !== series.dateField && k !== series.endField)) }, use);
+}
+
+/** What the item box shows for an occurrence of a repeating event: the row's values with the date and the end of that occurrence */
+export function occurrenceBoxRecord(rec: Rec, fields: Pick<CalendarFields, 'dateField' | 'endField'>, occ: OccurrenceRef): Rec {
+  if (occ.startMs === occ.rowStartMs) return rec;
+  const out: Rec = { ...rec, [fields.dateField]: formatLike(rec[fields.dateField], occ.startMs) };
+  if (fields.endField) out[fields.endField] = formatLike(rec[fields.endField] ?? rec[fields.dateField], occ.allDay ? occ.startMs + (occ.rowEndMs - occ.rowStartMs) - DAY_MS : occ.startMs + (occ.rowEndMs - occ.rowStartMs));
+  return out;
+}
+
+/**
+ * An item box's changes to one occurrence of a repeating event, as the move of that occurrence (`next`), and as the changes to the row
+ * that write it to the whole series (`all`: the date and end moved by what the occurrence moved, and the other changes as they are).
+ * `series` is true when the changes name the rule, which is a change to the series.
+ */
+export function occurrenceBoxChanges(rec: Rec, fields: Pick<CalendarFields, 'dateField' | 'endField' | 'recurrenceField'>, occ: OccurrenceRef, changes: Rec): { next: { startMs: number; endMs: number }; all: Rec; series: boolean } {
+  const span = occ.rowEndMs - occ.rowStartMs;
+  const endNow = occ.startMs + span;
+  const day = (v: unknown): number | null => (v === null || v === undefined || v === '' ? null : toWallClockMs(v));
+  const start = fields.dateField in changes ? day(changes[fields.dateField]) : null;
+  const end = fields.endField && fields.endField in changes ? day(changes[fields.endField]) : null;
+  const startMs = start ?? occ.startMs;
+  // An all day event ends at the end of the last day, and the field holds that day
+  const endMs = end !== null ? (occ.allDay ? Math.floor(end / DAY_MS) * DAY_MS + DAY_MS : end) : endNow;
+  const all: Rec = {};
+  for (const [k, v] of Object.entries(changes)) if (k !== fields.dateField && k !== fields.endField) all[k] = v;
+  if (startMs !== occ.startMs) all[fields.dateField] = formatLike(rec[fields.dateField], occ.rowStartMs + (startMs - occ.startMs));
+  if (fields.endField && endMs !== endNow) {
+    const last = occ.rowEndMs + (endMs - endNow);
+    all[fields.endField] = formatLike(rec[fields.endField] ?? rec[fields.dateField], occ.allDay ? last - DAY_MS : last);
+  } else if (fields.endField && fields.endField in changes && end === null) all[fields.endField] = changes[fields.endField];
+  return { next: { startMs, endMs: Math.max(occ.allDay ? startMs + DAY_MS : startMs, endMs) }, all, series: fields.recurrenceField !== undefined && fields.recurrenceField in changes };
 }
 
 /** The values a new all day event starts from, on a day */
@@ -230,7 +286,7 @@ export function timeGridColumns<T>(args: {
   for (const o of occs) {
     const r = resourceOf(o.row.data as Rec, resourceField);
     if (!r) unassigned = true;
-    else if (!seen.includes(r) && !resources) seen.push(r);
+    else if (!seen.includes(r)) seen.push(r);
   }
   const names: Array<string | null> = [...seen];
   if (unassigned || names.length === 0) names.push(null);

@@ -472,4 +472,6 @@ export const deLazy: Readonly<Record<string, string>> = {
   ganttLinkHandle: 'Zum Verknüpfen auf eine andere Aufgabe ziehen',
   ganttResizeStart: 'Ziehen, um den Beginn zu ändern',
   ganttResizeEnd: 'Ziehen, um das Ende zu ändern',
+  ganttProgressHandle: 'Ziehen, um den Fortschritt in Prozent zu setzen',
+  ganttProgressSet: '{title}: {pct} % erledigt',
 };

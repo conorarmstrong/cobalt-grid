@@ -80,7 +80,7 @@ export interface CobaltGridProps extends Handlers, ControlProps, PartAttrs, Part
   masterDetail?: Partial<MasterDetailConfig<Data>>;
   /** Row, group and filter options: frozen and sticky rows, captions, row drag, load more, the draft row, filter pills and more. */
   rowOptions?: RowOptions<Data>;
-  /** An engine you made, such as a view from `createTransposedView`. The grid shows it, and never destroys it. Keep it out of `$state`, or use `$state.raw`. Without one the grid makes its own. */
+  /** An engine you made, such as a view from `createTransposedView`. The grid shows it, and never destroys it. Keep it out of `$state`, or use `$state.raw`. Without one the grid makes its own. `rows` and `columns` are ignored while it is given. */
   engine?: GridEngine<Data>;
   /** A snippet per column key. It draws that column's cells. */
   cells?: Record<string, CellSnippet>;

@@ -139,10 +139,39 @@ describe('KanbanView reordering inside a lane', () => {
     expect(onMoveCard).toHaveBeenCalledWith('a', 'Todo', { index: 1, beforeId: 'c', order: 2.5 });
   });
 
-  it('says the new place to a screen reader', () => {
-    mount(<KanbanView {...base} onMoveCard={vi.fn()} />);
+  it('says the new place to a screen reader when an order field keeps it', () => {
+    mount(<KanbanView {...base} orderField="n" onMoveCard={vi.fn()} />);
     key(item('a'), { key: 'ArrowDown', altKey: true });
     expect(host.querySelector('[role="status"]')!.textContent).toBe('Alpha is now number 2 of 3 in Todo');
+  });
+
+  it('does not say a new place in a lane that the board cannot keep without an order field', () => {
+    const onMoveCard = vi.fn();
+    mount(<KanbanView {...base} onMoveCard={onMoveCard} />);
+    key(item('a'), { key: 'ArrowDown', altKey: true });
+    expect(onMoveCard).toHaveBeenCalledTimes(1);
+    expect(host.querySelector('[role="status"]')!.textContent).toBe('');
+  });
+
+  it('puts a card among cards that have no order without sending it to the top', () => {
+    const onMoveCard = vi.fn();
+    const mixed = [{ id: 'a', data: { title: 'A', lane: 'Todo', n: 1 } }, { id: 'b', data: { title: 'B', lane: 'Todo' } }, { id: 'c', data: { title: 'C', lane: 'Todo' } }];
+    mount(<KanbanView {...base} rows={mixed} orderField="n" onMoveCard={onMoveCard} />);
+    key(item('a'), { key: 'ArrowDown', altKey: true });
+    const move = onMoveCard.mock.calls.at(-1)![2];
+    expect(move.order).toBe(2);
+    expect(move.renumber).toEqual([{ id: 'b', order: 1 }, { id: 'c', order: 3 }]);
+  });
+
+  it('keeps the folding the user made when the parent lists the folded lanes in another order', () => {
+    const render = (lanes: string[]) => act(() => root!.render(<KanbanView {...base} collapsible collapsedLanes={lanes} />));
+    mount(<KanbanView {...base} collapsible collapsedLanes={['Todo', 'Done']} />);
+    const toggle = () => [...host.querySelectorAll<HTMLElement>('button[aria-expanded]')].find((b) => b.getAttribute('aria-label')?.includes('Todo'))!;
+    expect(toggle().getAttribute('aria-expanded')).toBe('false');
+    act(() => toggle().click());
+    expect(toggle().getAttribute('aria-expanded')).toBe('true');
+    render(['Done', 'Todo']);
+    expect(toggle().getAttribute('aria-expanded')).toBe('true');
   });
 
   it('gives a card a tab stop and the keys when the page only moves cards', () => {

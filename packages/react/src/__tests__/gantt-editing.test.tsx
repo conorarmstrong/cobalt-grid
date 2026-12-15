@@ -283,3 +283,44 @@ describe('the task box', () => {
     expect(dialog()).not.toBeNull();
   });
 });
+
+describe('a drag and the view that goes', () => {
+  it('raises nothing when the view is removed before the pointer is let go', () => {
+    const onResizeTask = vi.fn();
+    const onShiftTask = vi.fn();
+    mount(<GanttView rows={rowsOf([A, B])} {...base} onResizeTask={onResizeTask} onShiftTask={onShiftTask} />);
+    pointer(q('[data-gantt-bar="a"] [data-edge="end"]'), 'pointerdown', 100);
+    pointer(window, 'pointermove', 100 + 34 * 2);
+    act(() => root!.unmount());
+    root = null;
+    pointer(window, 'pointerup', 100 + 34 * 2);
+    expect(onResizeTask).not.toHaveBeenCalled();
+    expect(onShiftTask).not.toHaveBeenCalled();
+  });
+
+  it('reads the latest rows when a link is dropped, so a link added meanwhile is kept', () => {
+    const onChangeLinks = vi.fn();
+    const rows = rowsOf([A, B, C]);
+    mount(<GanttView rows={rows} {...base} onChangeLinks={onChangeLinks} />);
+    const target = bar('b');
+    target.getBoundingClientRect = () => ({ left: 100, width: 100, top: 0, height: 20, right: 200, bottom: 20, x: 100, y: 0, toJSON: () => ({}) });
+    Object.defineProperty(document, 'elementFromPoint', { configurable: true, value: () => target });
+    pointer(q('[data-from="a"][data-link-handle="end"]'), 'pointerdown', 10, 10);
+    pointer(window, 'pointermove', 110, 30);
+    mount(<GanttView rows={rowsOf([A, { ...B, deps: 'c' }, C])} {...base} onChangeLinks={onChangeLinks} />);
+    pointer(window, 'pointerup', 110, 30);
+    expect(onChangeLinks).toHaveBeenCalledTimes(1);
+    expect(onChangeLinks.mock.calls[0][0]).toMatchObject({ rowId: 'b', value: 'c, a' });
+  });
+});
+
+describe('moving a task that has no end', () => {
+  it('keeps a milestone a milestone and makes no end for a task that had none', () => {
+    const onShiftTask = vi.fn();
+    mount(<GanttView rows={rowsOf([{ id: 'm', title: 'M', start: '2026-12-07', ms: true }, { id: 'n', title: 'N', start: '2026-12-07' }])} {...base} milestoneField="ms" onShiftTask={onShiftTask} />);
+    key(bar('m'), 'ArrowRight');
+    key(bar('n'), 'ArrowRight');
+    expect(onShiftTask).toHaveBeenNthCalledWith(1, 'm', '2026-12-08', '2026-12-08');
+    expect(onShiftTask).toHaveBeenNthCalledWith(2, 'n', '2026-12-08', undefined);
+  });
+});

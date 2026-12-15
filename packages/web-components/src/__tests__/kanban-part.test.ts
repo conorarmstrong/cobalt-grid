@@ -279,7 +279,9 @@ describe('kanbanView order inside a lane', () => {
     const { el, log } = await mount();
     key(cardById(el, '4'), 'ArrowUp', { altKey: true });
     expect(log).toEqual([['cobalt-card-move', { rowId: 4, lane: 'Todo', index: 0, beforeId: 1 }]]);
-    await until(() => expect(q(el, '.cg-board-live')!.textContent).toBe('Plan is now number 1 of 2 in Todo'));
+    // Without an order field the board cannot say the page kept the place
+    await new Promise((r) => setTimeout(r, 10));
+    expect(q(el, '.cg-board-live')!.textContent).toBe('');
     key(cardById(el, '1'), 'ArrowUp', { altKey: true });
     key(cardById(el, '4'), 'ArrowDown', { altKey: true });
     expect(log).toHaveLength(1);
@@ -292,10 +294,26 @@ describe('kanbanView order inside a lane', () => {
     expect(log).toEqual([['cobalt-card-move', { rowId: 4, lane: 'Todo', index: 1, beforeId: null, order: 11 }]]);
   });
 
+  it('announces the place when an order field keeps it', async () => {
+    const { el } = await mount({ orderField: 'done' });
+    key(cardById(el, '4'), 'ArrowDown', { altKey: true });
+    await until(() => expect(q(el, '.cg-board-live')!.textContent).toBe('Plan is now number 2 of 2 in Todo'));
+  });
+
   it('does not reorder when moving is off', async () => {
     const { el, log } = await mount({ allow: { move: false } });
     key(cardById(el, '4'), 'ArrowUp', { altKey: true });
     expect(log).toEqual([]);
+  });
+});
+
+describe('kanbanView with a paged grid', () => {
+  it('shows every card the filters leave, as the pager is hidden', async () => {
+    const { el } = await mount();
+    const before = all(el, '[data-item-id]').length;
+    el.gridEngine.setPagination({ enabled: true, pageSize: 1 });
+    await new Promise((r) => setTimeout(r, 60));
+    expect(all(el, '[data-item-id]')).toHaveLength(before);
   });
 });
 

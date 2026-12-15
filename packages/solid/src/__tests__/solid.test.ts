@@ -216,6 +216,17 @@ describe('@cobalt-grid/solid', () => {
     expect(onLink).toHaveBeenCalledWith({ rowId: 2, action: 'add', predecessorId: '1', type: 'FS', links: [{ id: '1', type: 'FS', lag: 0 }], value: '1' });
   });
 
+  it('calls the handler of the Gantt progress event and takes the allow option of the view', async () => {
+    const ganttView = { titleField: 'name', startField: 'start', endField: 'end', allow: { progress: false, move: true } };
+    const onProgress = vi.fn();
+    const { el: get } = put({ columns, rows, ganttView, onCobaltGanttProgress: onProgress });
+    await ready();
+    const el = get() as unknown as HTMLElement & Record<string, unknown>;
+    expect(el.ganttView).toBe(ganttView);
+    el.dispatchEvent(new CustomEvent('cobalt-gantt-progress', { detail: { rowId: 1, progress: 55 } }));
+    expect(onProgress).toHaveBeenCalledWith({ rowId: 1, progress: 55 });
+  });
+
   it('passes the plain-language filter hook to the element', async () => {
     const naturalLanguageFilter = async () => [];
     const { el: get } = put({ columns, rows, naturalLanguageFilter, aiTimeoutMs: 5000 });
@@ -409,6 +420,20 @@ describe('@cobalt-grid/solid', () => {
     await ready();
     expect((el() as GridEl & { engine: unknown }).engine).toBe(own);
     expect(made.getState().rawRows).toHaveLength(1);
+  });
+
+  it('shows an engine given at mount and leaves its columns and rows alone', async () => {
+    vi.stubEnv('NODE_ENV', 'development');
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const made = new GridEngine({ columns: [{ key: 'only', title: 'Only' }], rows: [{ id: 7, only: 'Made' }] });
+    const { el } = put({ columns, rows, engine: made });
+    await ready();
+    expect((el() as GridEl & { engine: unknown }).engine).toBe(made);
+    expect(made.getState().columns.map((c) => c.key)).toEqual(['only']);
+    expect(made.getState().rawRows).toHaveLength(1);
+    expect(warn.mock.calls.some((c) => String(c[0]).includes('engine'))).toBe(true);
+    warn.mockRestore();
+    vi.unstubAllEnvs();
   });
 
   it('passes rowOptions to the element', async () => {

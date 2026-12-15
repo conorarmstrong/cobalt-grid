@@ -50,6 +50,11 @@
         window.resizes.push(e.detail);
         write((list) => list.map((r) => (r.id === e.detail.rowId ? { ...r, start: e.detail.start, end: e.detail.end } : r)));
       });
+      window.progresses = [];
+      grid.addEventListener('cobalt-gantt-progress', (e) => {
+        window.progresses.push(e.detail);
+        write((list) => list.map((r) => (r.id === e.detail.rowId ? { ...r, done: e.detail.progress } : r)));
+      });
       grid.addEventListener('cobalt-gantt-link', (e) => {
         window.links.push(e.detail);
         write((list) => list.map((r) => (r.id === e.detail.rowId ? { ...r, deps: e.detail.value } : r)));
@@ -66,7 +71,9 @@
         window.items.push(['delete', e.detail]);
         write((list) => list.filter((r) => r.id !== e.detail.rowId));
       });
+      const allow = params.get('noprogress') === '1' ? { progress: false } : undefined;
       grid.ganttView = {
+        allow,
         titleField: 'title',
         startField: 'start',
         endField: 'end',

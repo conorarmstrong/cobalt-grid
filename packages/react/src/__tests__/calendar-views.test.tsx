@@ -337,6 +337,31 @@ describe('changing one occurrence of a repeating event', () => {
     expect(onEditItem).toHaveBeenCalledWith('r', { rule: 'FREQ=WEEKLY;UNTIL=20261209T095959;BYDAY=MO,WE,FR', skip: [] });
     expect(onCreateItem).toHaveBeenCalledWith(expect.objectContaining({ start: '2026-12-09T10:30', rule: 'FREQ=WEEKLY;BYDAY=MO,WE,FR' }));
   });
+  it('shows the date of the occurrence in its box, and asks which ones a title change reaches', async () => {
+    const onEditItem = vi.fn();
+    const onCreateItem = vi.fn();
+    await mount(<CalendarView {...rprops} onEditItem={onEditItem} onCreateItem={onCreateItem} />);
+    key(second(), 'Enter');
+    const field = host.querySelector<HTMLInputElement>('[role="dialog"] [name="start"]')!;
+    expect(field.value).toBe('2026-12-09T10:00');
+    const title = host.querySelector<HTMLInputElement>('[role="dialog"] [name="title"]')!;
+    act(() => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(title, 'Sync 2');
+      title.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    act(() => void host.querySelector('[role="dialog"]')!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })));
+    expect(onEditItem).not.toHaveBeenCalled();
+    expect(dialog()).not.toBeNull();
+    pick('one');
+    expect(onCreateItem).toHaveBeenCalledWith(expect.objectContaining({ title: 'Sync 2', start: '2026-12-09T10:00' }));
+  });
+  it('moves the days of the rule with the series for all', async () => {
+    const onEditItem = vi.fn();
+    const onCreateItem = vi.fn();
+    await mount(<CalendarView {...rprops} occurrenceScope="all" onEditItem={onEditItem} onCreateItem={onCreateItem} />);
+    key(second(), 'ArrowRight', { altKey: true });
+    expect(onEditItem).toHaveBeenCalledWith('r', { start: '2026-12-01T10:00', end: '2026-12-01T11:00', rule: 'FREQ=WEEKLY;BYDAY=TU,TH,SA' });
+  });
   it('follows occurrenceScope without asking', async () => {
     const onEditItem = vi.fn();
     const onCreateItem = vi.fn();

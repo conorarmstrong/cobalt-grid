@@ -21,6 +21,7 @@ import {
 import { isPlatformBrowser } from '@angular/common';
 import type { ElementColumn } from '@cobalt-grid/web-components';
 import type { ColumnDef, GridEngine, GridRow, MasterDetailConfig, RowId, ServerDataSource } from '@cobalt-grid/core';
+import { warnOnce } from '@cobalt-grid/core/internal';
 import { CONTROLLED, FLAG_ATTRS, PART_PROPS, TAG, VALUE_ATTRS, kebab } from './events.js';
 import type {
   CellRendererParams,
@@ -112,6 +113,7 @@ const OUTPUTS: ReadonlyArray<readonly [string, string]> = [
   ['cobalt-gantt-schedule', 'cobaltGanttSchedule'],
   ['cobalt-gantt-resize', 'cobaltGanttResize'],
   ['cobalt-gantt-link', 'cobaltGanttLink'],
+  ['cobalt-gantt-progress', 'cobaltGanttProgress'],
   ['cobalt-card-move', 'cobaltCardMove'],
   ['cobalt-item-edit', 'cobaltItemEdit'],
   ['cobalt-item-create', 'cobaltItemCreate'],
@@ -276,7 +278,7 @@ export class CobaltGridComponent implements AfterViewInit, OnChanges, OnDestroy 
   /** The rows as events in a month, week or day, in place of the table. The changes come through `cobaltItemEdit`, `cobaltItemCreate` and `cobaltItemDelete`. */
   @Input() calendarView: PartProps<Data>['calendarView'];
   /** A developer tools button in the toolbar, which opens a panel with the engine's state, timings and a log of changes. */
-  @Input() devtools: PartProps<Data>['devtools'];
+  @Input({ transform: (value: boolean | '' | undefined) => (value === '' ? true : value) }) devtools: PartProps<Data>['devtools'];
   /** The page scrolls the grid, not the grid itself. */
   @Input({ transform: booleanAttribute }) pageScroll = false;
   /** A write to a row's data refreshes the row. */
@@ -313,7 +315,7 @@ export class CobaltGridComponent implements AfterViewInit, OnChanges, OnDestroy 
   @Input() masterDetail: Partial<MasterDetailConfig<Data>> | undefined;
   /** Row, group and filter options: frozen and sticky rows, captions, row drag, load more, the draft row, filter pills and more. */
   @Input() rowOptions: RowOptions<Data> | undefined;
-  /** An engine you made, such as a view from `createTransposedView`. The grid shows it, and never destroys it. Without one the grid makes its own. */
+  /** An engine you made, such as a view from `createTransposedView`. The grid shows it, and never destroys it. Without one the grid makes its own. `rows` and `columns` are ignored while it is given. */
   @Input() engine: GridEngine<Data> | undefined;
   /** Angular templates for cells, by column key. A column with a template draws it in every cell. */
   @Input() cellTemplates: Record<string, TemplateRef<CellContext>> = {};
@@ -378,6 +380,7 @@ export class CobaltGridComponent implements AfterViewInit, OnChanges, OnDestroy 
   @Output() cobaltGanttResize = new EventEmitter<EventDetails['cobalt-gantt-resize']>();
   /** A link between two tasks was added or removed. */
   @Output() cobaltGanttLink = new EventEmitter<EventDetails['cobalt-gantt-link']>();
+  @Output() cobaltGanttProgress = new EventEmitter<EventDetails['cobalt-gantt-progress']>();
   @Output() cobaltCardMove = new EventEmitter<EventDetails['cobalt-card-move']>();
   @Output() cobaltItemEdit = new EventEmitter<EventDetails['cobalt-item-edit']>();
   @Output() cobaltItemCreate = new EventEmitter<EventDetails['cobalt-item-create']>();
@@ -609,10 +612,13 @@ export class CobaltGridComponent implements AfterViewInit, OnChanges, OnDestroy 
     const el = this.element;
     if (!el) return;
     const changed = (...names: string[]) => !changes || names.some((n) => n in changes);
+    // The engine goes in first. With one, the grid shows its data, so `rows` and `columns` are not applied.
     if (changed('engine') && (this.engine || changes)) el.engine = this.engine;
-    if (changed('columns', 'cellTemplates') && this.columns) el.columns = this.withTemplates(this.columns);
+    const engineOwnsData = Boolean(this.engine);
+    if (engineOwnsData && (this.rows || this.columns)) warnOnce('engine-data', 'The `rows` and `columns` inputs are ignored when `engine` is given. The engine holds the data: set it on the engine.');
+    if (changed('columns', 'cellTemplates', 'engine') && this.columns && !engineOwnsData) el.columns = this.withTemplates(this.columns);
     // Skip the array that was just emitted through rowsChange. It is already in the grid.
-    if (changed('rows') && this.rows && this.rows !== this.lastEmitted) {
+    if (changed('rows', 'engine') && this.rows && !engineOwnsData && this.rows !== this.lastEmitted) {
       this.settingRows = true;
       try {
         el.rows = this.rows;

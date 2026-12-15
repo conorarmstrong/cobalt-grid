@@ -1,6 +1,6 @@
 import path from 'node:path';
 import { describe, it, expect, vi } from 'vitest';
-import { defineComponent, h, nextTick, reactive, ref } from 'vue';
+import { defineComponent, h, nextTick, reactive, ref, toRaw } from 'vue';
 import { FormulaEngine, FormulaSheet, GridEngine } from '@cobalt-grid/core';
 import { mount, flushPromises } from '@vue/test-utils';
 import { renderToString } from 'vue/server-renderer';
@@ -220,6 +220,32 @@ describe('@cobalt-grid/vue', () => {
     expect(el.engine).toBe(own);
     expect(el.shadowRoot?.textContent).toContain('Own');
     expect(engine.getState().rawRows).toHaveLength(1);
+    w.unmount();
+  });
+
+  it('shows an engine given at mount and leaves its columns and rows alone', async () => {
+    vi.stubEnv('NODE_ENV', 'development');
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const engine = new GridEngine({ columns: [{ key: 'only', title: 'Only' }], rows: [{ id: 7, only: 'Made' }] });
+    const w = mount(CobaltGrid, { props: { columns, rows, engine }, attachTo: document.body });
+    await ready();
+    const el = w.element as GridEl & { engine: unknown };
+    expect(el.engine).toBe(engine);
+    expect(engine.getState().columns.map((c) => c.key)).toEqual(['only']);
+    expect(engine.getState().rawRows).toHaveLength(1);
+    expect(warn.mock.calls.some((c) => String(c[0]).includes('engine'))).toBe(true);
+    w.unmount();
+    warn.mockRestore();
+    vi.unstubAllEnvs();
+  });
+
+  it('takes an engine held in a ref, which is a reactive proxy', async () => {
+    const engine = ref(new GridEngine({ columns, rows: [{ id: 7, name: 'Made', qty: 1 }] }));
+    const w = mount(CobaltGrid, { props: { engine: engine.value }, attachTo: document.body });
+    await ready();
+    const el = w.element as GridEl & { engine: unknown };
+    expect(el.engine).toBe(toRaw(engine.value));
+    expect(el.shadowRoot?.textContent).toContain('Made');
     w.unmount();
   });
 
@@ -481,12 +507,30 @@ describe('@cobalt-grid/vue v-model, props and events', () => {
     w.unmount();
   });
 
+  it('re-emits the Gantt progress event and takes the allow option of the view', async () => {
+    const ganttView = { titleField: 'name', startField: 'start', endField: 'end', allow: { progress: false, move: true } };
+    const w = mount(CobaltGrid, { props: { columns, rows, ganttView }, attachTo: document.body });
+    await ready();
+    const el = w.element as GridEl & Record<string, unknown>;
+    expect(el.ganttView).toBe(ganttView);
+    el.dispatchEvent(new CustomEvent('cobalt-gantt-progress', { detail: { rowId: 1, progress: 55 } }));
+    expect(w.emitted('cobalt-gantt-progress')).toEqual([[{ rowId: 1, progress: 55 }]]);
+    w.unmount();
+  });
+
   it('passes the plain-language filter hook to the element', async () => {
     const naturalLanguageFilter = async () => [];
     const w = mount(CobaltGrid, { props: { columns, rows, naturalLanguageFilter, aiTimeoutMs: 5000 }, attachTo: document.body });
     await ready();
     expect((w.element as GridEl & Record<string, unknown>).naturalLanguageFilter).toBe(naturalLanguageFilter);
     expect((w.element as GridEl & Record<string, unknown>).aiTimeoutMs).toBe(5000);
+    w.unmount();
+  });
+
+  it('reads a bare devtools attribute as on', async () => {
+    const w = mount(CobaltGrid, { props: { columns, rows, devtools: '' as unknown as boolean }, attachTo: document.body });
+    await ready();
+    expect((w.element as GridEl & { devtools: unknown }).devtools).toBe(true);
     w.unmount();
   });
 

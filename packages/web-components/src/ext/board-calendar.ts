@@ -8,6 +8,8 @@ import {
   monthModel,
   moveChanges,
   newDayValues,
+  occurrenceBoxChanges,
+  occurrenceBoxRecord,
   occurrenceEdit,
   occurrenceMove,
   planOccurrenceDelete,
@@ -72,9 +74,9 @@ export function mountCalendar(env: BoardEnv, options: () => ElementCalendarView,
   const abilities = () => ({ canEdit: env.can('edit'), canCreate: env.can('create'), canDelete: env.can('delete') });
 
   /** Takes the scope from the option, or asks */
-  const chooseScope = (kind: 'edit' | 'delete', run: (scope: OccurrenceScope) => void) => {
+  const chooseScope = (kind: 'edit' | 'delete', occ: OccurrenceRef, run: (scope: OccurrenceScope) => void) => {
     const o = options();
-    const choice = scopeChoice(kind, abilities(), series(o), o.occurrenceScope ?? 'ask');
+    const choice = scopeChoice(kind, abilities(), series(o), o.occurrenceScope ?? 'ask', occ);
     if ('scope' in choice) return run(choice.scope);
     closeBox();
     closeDialog = env.askScope({
@@ -89,18 +91,28 @@ export function mountCalendar(env: BoardEnv, options: () => ElementCalendarView,
   };
   const changeOccurrence = (row: Row, occ: OccurrenceRef, next: { startMs: number; endMs: number }, all: Rec) => {
     const o = options();
-    chooseScope('edit', (scope) => {
+    chooseScope('edit', occ, (scope) => {
       const plan = occurrenceEdit(row.data, series(o), occ, next, all, scope);
       if (plan) runAction(row, plan);
       else emitEdit(row.id, all);
     });
   };
+  /** The box of one occurrence was saved: a change to the rule is to the series, any other asks which occurrences it reaches */
+  const editOccurrence = (row: Row, occ: OccurrenceRef, changes: Rec) => {
+    const o = options();
+    const { next, all, series: wholeSeries } = occurrenceBoxChanges(row.data, fieldsOf(o), occ, changes);
+    if (wholeSeries) emitEdit(row.id, all);
+    else changeOccurrence(row, occ, next, all);
+  };
   const deleteOccurrence = (row: Row, occ: OccurrenceRef) => {
     const o = options();
-    chooseScope('delete', (scope) => {
+    chooseScope('delete', occ, (scope) => {
       const s = series(o);
       if (scope === 'all' || !s) env.emit('cobalt-item-delete', { rowId: row.id });
-      else runAction(row, planOccurrenceDelete(row.data, s, occ, scope));
+      else {
+        const plan = planOccurrenceDelete(row.data, s, occ, scope);
+        if (plan) runAction(row, plan);
+      }
     });
   };
 
@@ -126,7 +138,9 @@ export function mountCalendar(env: BoardEnv, options: () => ElementCalendarView,
   /** The box for an event, or for a new one */
   const edit = (target: EditTarget) => {
     const o = options();
-    const rec: Rec = target.row ? target.row.data : target.values;
+    const own: Rec = target.row ? target.row.data : target.values;
+    // The box of one occurrence of a repeating event shows that occurrence's own date and end
+    const rec: Rec = target.row && target.occ ? occurrenceBoxRecord(own, fieldsOf(o), target.occ) : own;
     const timeEdit = mode !== 'month' && (!target.row || hasTime(rec[o.dateField]));
     const resourceNames = o.resourceField ? (o.resources ?? Array.from(new Set(env.rows().map((r) => String(r.data[o.resourceField!] ?? '').trim()).filter(Boolean)))) : [];
     const specs: ItemFieldSpec[] = [
@@ -146,8 +160,10 @@ export function mountCalendar(env: BoardEnv, options: () => ElementCalendarView,
       onSave: row && !env.can('edit') ? undefined : (text) => {
         closeBox();
         if (row) {
-          const changes = itemChanges(fields, text, rec);
-          if (Object.keys(changes).length > 0) emitEdit(row.id, changes);
+          const changes = itemChanges(fields, text, own);
+          if (Object.keys(changes).length === 0) return;
+          if (target.occ && o.recurrenceField) editOccurrence(row, target.occ, changes);
+          else emitEdit(row.id, changes);
           return;
         }
         const typed = itemChanges(fields.map((f) => ({ ...f, value: '' })), text, {});

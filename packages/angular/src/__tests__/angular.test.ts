@@ -144,7 +144,7 @@ class EngineHost {
 @Component({
   standalone: true,
   imports: [CobaltGridComponent],
-  template: `<cobalt-grid-ng [columns]="columns" [rows]="rows" [cardView]="cards" [chat]="chatOptions" [propertyGrid]="props" [sideBar]="bar" [ganttView]="gantt" [kanbanView]="board" [calendarView]="cal" (cobaltCardMove)="boardEvents.push(['move', $event])" (cobaltItemEdit)="boardEvents.push(['edit', $event])" (cobaltItemCreate)="boardEvents.push(['create', $event])" (cobaltItemDelete)="boardEvents.push(['delete', $event])" [devtools]="tools" [naturalLanguageFilter]="ask" [aiTimeoutMs]="5000" pageScroll trackDataMutations (cobaltPropertyChange)="propChanges.push($event)" (cobaltSideBarChange)="barChanges.push($event)" (cobaltGanttShift)="ganttShifts.push($event)" (cobaltGanttSchedule)="ganttPlans.push($event)" (cobaltGanttResize)="ganttResizes.push($event)" (cobaltGanttLink)="ganttLinks.push($event)" />`,
+  template: `<cobalt-grid-ng [columns]="columns" [rows]="rows" [cardView]="cards" [chat]="chatOptions" [propertyGrid]="props" [sideBar]="bar" [ganttView]="gantt" [kanbanView]="board" [calendarView]="cal" (cobaltCardMove)="boardEvents.push(['move', $event])" (cobaltItemEdit)="boardEvents.push(['edit', $event])" (cobaltItemCreate)="boardEvents.push(['create', $event])" (cobaltItemDelete)="boardEvents.push(['delete', $event])" [devtools]="tools" [naturalLanguageFilter]="ask" [aiTimeoutMs]="5000" pageScroll trackDataMutations (cobaltPropertyChange)="propChanges.push($event)" (cobaltSideBarChange)="barChanges.push($event)" (cobaltGanttShift)="ganttShifts.push($event)" (cobaltGanttSchedule)="ganttPlans.push($event)" (cobaltGanttResize)="ganttResizes.push($event)" (cobaltGanttLink)="ganttLinks.push($event)" (cobaltGanttProgress)="ganttProgress.push($event)" />`,
 })
 class ModesHost {
   columns = [{ key: 'name', title: 'Name', width: 120 }];
@@ -161,6 +161,7 @@ class ModesHost {
   ganttPlans: unknown[] = [];
   ganttResizes: unknown[] = [];
   ganttLinks: unknown[] = [];
+  ganttProgress: unknown[] = [];
   tools = true;
   board = { laneField: 'stage', titleField: 'title', swimlaneField: 'team', wipLimits: { Done: 3 }, wipBlock: true, orderField: 'n', collapsible: true };
   cal = { titleField: 'title', dateField: 'start' };
@@ -330,6 +331,8 @@ describe('@cobalt-grid/angular', () => {
     el.dispatchEvent(new CustomEvent('cobalt-gantt-resize', { detail: { rowId: 1, edge: 'end', start: '2026-12-08', end: '2026-12-10' } }));
     el.dispatchEvent(new CustomEvent('cobalt-gantt-link', { detail: { rowId: 2, action: 'add', predecessorId: '1', type: 'FS', links: [{ id: '1', type: 'FS', lag: 0 }], value: '1' } }));
     expect(host.ganttResizes).toEqual([{ rowId: 1, edge: 'end', start: '2026-12-08', end: '2026-12-10' }]);
+    el.dispatchEvent(new CustomEvent('cobalt-gantt-progress', { detail: { rowId: 1, progress: 55 } }));
+    expect(host.ganttProgress).toEqual([{ rowId: 1, progress: 55 }]);
     expect(host.ganttLinks).toEqual([{ rowId: 2, action: 'add', predecessorId: '1', type: 'FS', links: [{ id: '1', type: 'FS', lag: 0 }], value: '1' }]);
     expect(e.devtools).toBe(true);
     for (const m of ['openDevtools', 'closeDevtools'] as const) expect(typeof host.grid[m], m).toBe('function');
@@ -599,7 +602,62 @@ describe('controlled notes, merges and chart models', () => {
   });
 });
 
+@Component({
+  standalone: true,
+  imports: [CobaltGridComponent],
+  template: `<cobalt-grid-ng [columns]="columns" [rows]="rows" devtools />`,
+})
+class BareDevtoolsHost {
+  columns = columns;
+  rows = [{ id: 1, name: 'Own', qty: 1 }];
+}
+
+@Component({
+  standalone: true,
+  imports: [CobaltGridComponent],
+  template: `<cobalt-grid-ng [columns]="columns" [rows]="rows" [engine]="engine" />`,
+})
+class EngineAtMountHost {
+  columns = columns;
+  rows = [{ id: 1, name: 'Own', qty: 1 }];
+  engine = new GridEngine<Record<string, unknown>>({ columns: [{ key: 'only', title: 'Only' }], rows: [{ id: 7, only: 'Made' }] });
+}
+
+describe('bare devtools attribute', () => {
+  it('reads as on', async () => {
+    TestBed.configureTestingModule({ providers: [provideZonelessChangeDetection()] });
+    const fixture = TestBed.createComponent(BareDevtoolsHost);
+    document.body.appendChild(fixture.nativeElement);
+    fixture.detectChanges();
+    await customElements.whenDefined('cobalt-grid');
+    await new Promise((r) => setTimeout(r, 40));
+    fixture.detectChanges();
+    expect((fixture.nativeElement.querySelector('cobalt-grid') as HTMLElement & { devtools: unknown }).devtools).toBe(true);
+  });
+});
+
 describe('engine input', () => {
+  it('leaves the columns and rows of an engine given at mount alone', async () => {
+    vi.stubEnv('NODE_ENV', 'development');
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    TestBed.configureTestingModule({ providers: [provideZonelessChangeDetection()] });
+    const fixture = TestBed.createComponent(EngineAtMountHost);
+    document.body.appendChild(fixture.nativeElement);
+    fixture.detectChanges();
+    await customElements.whenDefined('cobalt-grid');
+    await new Promise((r) => setTimeout(r, 40));
+    fixture.detectChanges();
+    const el = fixture.nativeElement.querySelector('cobalt-grid') as HTMLElement & { engine: unknown };
+    const made = fixture.componentInstance.engine;
+    expect(el.engine).toBe(made);
+    expect(made.getState().columns.map((c) => c.key)).toEqual(['only']);
+    expect(made.getState().rawRows).toHaveLength(1);
+    expect(warn.mock.calls.some((c) => String(c[0]).includes('engine'))).toBe(true);
+    warn.mockRestore();
+    vi.unstubAllEnvs();
+  });
+
+
   it('shows an engine the app made and goes back to its own when it is removed', async () => {
     TestBed.configureTestingModule({ providers: [provideZonelessChangeDetection()] });
     const fixture = TestBed.createComponent(EngineHost);

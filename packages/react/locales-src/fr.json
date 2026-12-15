@@ -630,5 +630,7 @@
   "ganttLinkExists": "Ces deux tâches sont déjà liées",
   "ganttLinkHandle": "Glissez vers une autre tâche pour les lier",
   "ganttResizeStart": "Glissez pour changer le début",
-  "ganttResizeEnd": "Glissez pour changer la fin"
+  "ganttResizeEnd": "Glissez pour changer la fin",
+  "ganttProgressHandle": "Faites glisser pour définir le pourcentage d'avancement",
+  "ganttProgressSet": "{title} : {pct} % terminé"
 }

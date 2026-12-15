@@ -19,7 +19,7 @@ async function open(page: Page, query = ''): Promise<void> {
 }
 const bar = (page: Page, id: string) => page.locator(`cobalt-grid [data-task-bar="${id}"]`);
 const shifts = (page: Page) => page.evaluate(() => (window as unknown as { shifts: unknown[] }).shifts);
-const seen = (page: Page, name: 'resizes' | 'links' | 'items') => page.evaluate((n) => (window as unknown as Record<string, unknown[]>)[n], name);
+const seen = (page: Page, name: 'resizes' | 'links' | 'items' | 'progresses') => page.evaluate((n) => (window as unknown as Record<string, unknown[]>)[n], name);
 
 test.describe('element gantt', () => {
   test('draws the tasks, the links, the milestone, the baseline, the phases and the resource load', async ({ page }) => {
@@ -127,6 +127,49 @@ test.describe('element gantt', () => {
     await page.mouse.move(grip.x + 3 + 34 * 2 + 6, y, { steps: 6 });
     await page.mouse.up();
     await expect.poll(() => seen(page, 'resizes')).toEqual([{ rowId: 'a', edge: 'end', start: '2026-12-07', end: '2026-12-13' }]);
+    expect(await shifts(page)).toEqual([]);
+  });
+
+  test('progress is set by 10 with Alt and Up or Down Arrow, announced, and the bar keeps the focus', async ({ page }) => {
+    await open(page, '?group=0');
+    const fill = page.locator('cobalt-grid [data-task-bar="a"] .cg-gantt-fill');
+    await expect(fill).toHaveCSS('width', /./);
+    await bar(page, 'a').focus();
+    await page.keyboard.press('Alt+ArrowUp');
+    expect(await seen(page, 'progresses')).toEqual([{ rowId: 'a', progress: 50 }]);
+    await expect(bar(page, 'a')).toBeFocused();
+    await expect(page.locator('cobalt-grid [data-gantt-live]')).toHaveText('A: 50% complete');
+    await expect(fill).toHaveAttribute('style', /width:\s*50%/);
+    await page.keyboard.press('Alt+ArrowDown');
+    await page.keyboard.press('Alt+ArrowDown');
+    expect((await seen(page, 'progresses')).map((p) => (p as { progress: number }).progress)).toEqual([50, 40, 30]);
+    // Without Alt the arrow still walks to the next bar, and nothing is raised
+    await page.keyboard.press('ArrowDown');
+    await expect(bar(page, 'b')).toBeFocused();
+    expect(await seen(page, 'progresses')).toHaveLength(3);
+  });
+
+  test('allow.progress false leaves no handle and no key', async ({ page }) => {
+    await open(page, '?group=0&noprogress=1');
+    await expect(page.locator('cobalt-grid [data-progress-handle]')).toHaveCount(0);
+    await bar(page, 'a').focus();
+    await page.keyboard.press('Alt+ArrowUp');
+    expect(await seen(page, 'progresses')).toEqual([]);
+  });
+
+  test('the handle on a bar is dragged to a percentage that snaps to 5', async ({ page, browserName }) => {
+    test.skip(browserName === 'webkit', 'Playwright cannot drive a native pointer drag reliably in WebKit. The keyboard path covers it.');
+    await open(page, '?group=0');
+    const width = (await bar(page, 'a').boundingBox())!.width;
+    await bar(page, 'a').hover();
+    const grip = (await page.locator('cobalt-grid [data-progress-handle="a"]').boundingBox())!;
+    const y = grip.y + grip.height / 2;
+    await page.mouse.move(grip.x + grip.width / 2, y);
+    await page.mouse.down();
+    // 35 percent of the bar along takes 40 to 75
+    await page.mouse.move(grip.x + grip.width / 2 + width * 0.35, y, { steps: 6 });
+    await page.mouse.up();
+    await expect.poll(() => seen(page, 'progresses')).toEqual([{ rowId: 'a', progress: 75 }]);
     expect(await shifts(page)).toEqual([]);
   });
 

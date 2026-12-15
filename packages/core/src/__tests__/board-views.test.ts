@@ -172,7 +172,8 @@ describe('which occurrences a change reaches', () => {
     expect(scopeChoice('edit', all, series, 'one')).toEqual({ scope: 'one' });
     expect(scopeChoice('edit', { ...all, canCreate: false }, series, 'following')).toEqual({ scope: 'all' });
     expect(scopeChoice('edit', all, null, 'ask')).toEqual({ scope: 'all' });
-    expect(scopeChoice('delete', { canEdit: false, canCreate: false, canDelete: true }, series, 'ask')).toEqual({ ask: { canOne: false, canFollow: true } });
+    const first = { startMs: 5, rowStartMs: 5 };
+    expect(scopeChoice('delete', { canEdit: false, canCreate: false, canDelete: true }, series, 'ask', first)).toEqual({ ask: { canOne: false, canFollow: true } });
     expect(scopeChoice('delete', { canEdit: true, canCreate: false, canDelete: false }, { dateField: 'd', recurrenceField: 'r' }, 'one')).toEqual({ scope: 'all' });
   });
   it('plans one occurrence as an exception and a detached copy, and the whole series as nothing', () => {

@@ -630,5 +630,7 @@
   "ganttLinkExists": "هاتان المهمتان مرتبطتان بالفعل",
   "ganttLinkHandle": "اسحب إلى مهمة أخرى لربطهما",
   "ganttResizeStart": "اسحب لتغيير البداية",
-  "ganttResizeEnd": "اسحب لتغيير النهاية"
+  "ganttResizeEnd": "اسحب لتغيير النهاية",
+  "ganttProgressHandle": "اسحب لضبط نسبة الإنجاز",
+  "ganttProgressSet": "{title}: اكتمل {pct}%"
 }
