@@ -1298,7 +1298,32 @@
   text-overflow: ellipsis;
 }
 
+/* With the user's text spacing on, a title takes two lines in place of one cut short. The rules after this one keep the wrapped titles, the vertical ones and the group bands as they are */
+[data-cg-spaced] .cg-header-label {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-overflow: clip;
+}
+
+[data-cg-spaced] .cg-header-band .cg-header-label {
+  display: block;
+  -webkit-line-clamp: none;
+  line-clamp: none;
+  white-space: nowrap;
+}
+
+[data-cg-spaced] .cg-header-row:where(:not(.cg-header-row-bands)) {
+  height: max(var(--cg-header-height), 2.9em);
+}
+
 .cg-header-label.cg-header-wrap {
+  display: block;
+  -webkit-line-clamp: none;
+  line-clamp: none;
   white-space: normal;
   overflow-wrap: anywhere;
   line-height: 1.25;
@@ -1306,6 +1331,9 @@
 }
 
 .cg-header-vertical .cg-header-label {
+  display: block;
+  -webkit-line-clamp: none;
+  line-clamp: none;
   flex: 0 1 auto;
   margin-inline: auto;
   max-block-size: 100%;

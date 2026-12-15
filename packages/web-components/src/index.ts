@@ -280,6 +280,7 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
   #toolbarEl!: HTMLDivElement;
   #gridEl!: HTMLDivElement;
   #viewportEl!: HTMLDivElement;
+  #unwatchSpacing: (() => void) | null = null;
   #overlayEl!: HTMLDivElement;
   #retryBtn!: HTMLButtonElement;
   /** What to say once the row feature has loaded: the last sort or filter change made while it was pending */
@@ -466,6 +467,7 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
     if (typeof ResizeObserver !== 'undefined') {
       this.#resizeObserver = new ResizeObserver(() => this.#paint());
       this.#resizeObserver.observe(this.#viewportEl);
+      this.#unwatchSpacing = headerPart.get()?.watchSpacing(this.#viewportEl) ?? null;
     }
 
     const src = this.getAttribute('src');
@@ -507,6 +509,8 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
     this.#unhook = null;
     this.#resizeObserver?.disconnect();
     this.#resizeObserver = null;
+    this.#unwatchSpacing?.();
+    this.#unwatchSpacing = null;
     this.#dirObserver?.disconnect();
     this.#dirObserver = null;
     this.#stopName?.();
@@ -2224,6 +2228,7 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
     const start = (m: NonNullable<ReturnType<typeof headerPart.get>>): void => {
       if (this.#header) return;
       this.#header = m.createHeaderView<T>(this.#headerEl);
+      this.#unwatchSpacing ??= m.watchSpacing(this.#viewportEl);
       if (!this.#headerFeatureCss) {
         this.#headerFeatureCss = true;
         this.#addCss(m.HEADER_FEATURE_CSS);

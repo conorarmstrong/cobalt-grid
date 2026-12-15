@@ -173,6 +173,24 @@
   overflow: auto;
 }
 
+/* On a grid narrower than the panel and the rows together, the panel overlays the rows and leaves the strip and a margin of rows */
+.cg-sidebar-over .cg-sidebar-panel {
+  position: absolute;
+  inset-block: 0;
+  z-index: 30;
+  max-width: calc(100% - 85px);
+  background: var(--cg-surface);
+  box-shadow: 0 0 12px var(--cg-pin-shadow);
+}
+
+.cg-sidebar-over.cg-sidebar-end .cg-sidebar-panel {
+  inset-inline-end: 37px;
+}
+
+.cg-sidebar-over.cg-sidebar-start .cg-sidebar-panel {
+  inset-inline-start: 37px;
+}
+
 .cg-columns-tool {
   display: flex;
   flex-direction: column;
