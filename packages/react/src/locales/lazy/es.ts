@@ -446,4 +446,9 @@ export const esLazy: Readonly<Record<string, string>> = {
   propertyName: 'Propiedad',
   propertyValue: 'Valor',
   chartAuto: 'auto',
+  kanbanBoard: 'Tablero',
+  kanbanLaneLabel: '{lane}, {n} tarjetas',
+  kanbanMoved: '{title} movida a {lane}',
+  calendarLabel: 'Calendario',
+  calMoved: '{title} movido al {date}',
 };

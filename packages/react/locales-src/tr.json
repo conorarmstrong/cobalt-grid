@@ -604,5 +604,10 @@
   "chartBins": "Aralıklar",
   "propertyName": "Özellik",
   "propertyValue": "Değer",
-  "chartAuto": "otomatik"
+  "chartAuto": "otomatik",
+  "kanbanBoard": "Pano",
+  "kanbanLaneLabel": "{lane}, {n} kart",
+  "kanbanMoved": "{title} şuraya taşındı: {lane}",
+  "calendarLabel": "Takvim",
+  "calMoved": "{title} şuraya taşındı: {date}"
 }

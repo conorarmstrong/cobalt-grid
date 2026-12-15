@@ -446,4 +446,9 @@ export const ruLazy: Readonly<Record<string, string>> = {
   propertyName: 'Свойство',
   propertyValue: 'Значение',
   chartAuto: 'авто',
+  kanbanBoard: 'Доска',
+  kanbanLaneLabel: '{lane}, карточек: {n}',
+  kanbanMoved: '{title}: перемещено в {lane}',
+  calendarLabel: 'Календарь',
+  calMoved: '{title}: перемещено на {date}',
 };

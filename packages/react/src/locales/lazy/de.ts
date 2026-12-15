@@ -446,4 +446,9 @@ export const deLazy: Readonly<Record<string, string>> = {
   propertyName: 'Eigenschaft',
   propertyValue: 'Wert',
   chartAuto: 'automatisch',
+  kanbanBoard: 'Board',
+  kanbanLaneLabel: '{lane}, {n} Karten',
+  kanbanMoved: '{title} nach {lane} verschoben',
+  calendarLabel: 'Kalender',
+  calMoved: '{title} auf {date} verschoben',
 };

@@ -604,5 +604,10 @@
   "chartBins": "Klassen",
   "propertyName": "Eigenschaft",
   "propertyValue": "Wert",
-  "chartAuto": "automatisch"
+  "chartAuto": "automatisch",
+  "kanbanBoard": "Board",
+  "kanbanLaneLabel": "{lane}, {n} Karten",
+  "kanbanMoved": "{title} nach {lane} verschoben",
+  "calendarLabel": "Kalender",
+  "calMoved": "{title} auf {date} verschoben"
 }

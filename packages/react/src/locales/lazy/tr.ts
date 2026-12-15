@@ -446,4 +446,9 @@ export const trLazy: Readonly<Record<string, string>> = {
   propertyName: 'Özellik',
   propertyValue: 'Değer',
   chartAuto: 'otomatik',
+  kanbanBoard: 'Pano',
+  kanbanLaneLabel: '{lane}, {n} kart',
+  kanbanMoved: '{title} şuraya taşındı: {lane}',
+  calendarLabel: 'Takvim',
+  calMoved: '{title} şuraya taşındı: {date}',
 };

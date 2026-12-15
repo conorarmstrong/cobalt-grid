@@ -446,4 +446,9 @@ export const svLazy: Readonly<Record<string, string>> = {
   propertyName: 'Egenskap',
   propertyValue: 'Värde',
   chartAuto: 'auto',
+  kanbanBoard: 'Tavla',
+  kanbanLaneLabel: '{lane}, {n} kort',
+  kanbanMoved: '{title} flyttades till {lane}',
+  calendarLabel: 'Kalender',
+  calMoved: '{title} flyttades till {date}',
 };

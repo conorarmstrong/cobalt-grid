@@ -446,4 +446,9 @@ export const LAZY_LOCALE_TEXT = {
   propertyName: 'Property',
   propertyValue: 'Value',
   chartAuto: 'auto',
+  kanbanBoard: 'Board',
+  kanbanLaneLabel: '{lane}, {n} cards',
+  kanbanMoved: '{title} moved to {lane}',
+  calendarLabel: 'Calendar',
+  calMoved: '{title} moved to {date}',
 } as const;

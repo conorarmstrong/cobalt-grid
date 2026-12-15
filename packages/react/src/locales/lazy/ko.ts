@@ -446,4 +446,9 @@ export const koLazy: Readonly<Record<string, string>> = {
   propertyName: '속성',
   propertyValue: '값',
   chartAuto: '자동',
+  kanbanBoard: '보드',
+  kanbanLaneLabel: '{lane}, 카드 {n}장',
+  kanbanMoved: '{title}을(를) {lane}(으)로 이동했습니다',
+  calendarLabel: '캘린더',
+  calMoved: '{title}을(를) {date}(으)로 이동했습니다',
 };

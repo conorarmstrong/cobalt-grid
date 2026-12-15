@@ -98,4 +98,9 @@ export const PARTS: Record<string, PartDef> = {
     events: ['cobalt-side-bar-change', 'cobalt-filter-opened', 'cobalt-filter-closed'],
     load: () => import('./sidebar.js'),
   },
+  boards: {
+    props: ['kanbanView', 'calendarView'],
+    events: ['cobalt-card-move', 'cobalt-item-edit', 'cobalt-item-create', 'cobalt-item-delete'],
+    load: () => import('./boards.js'),
+  },
 };

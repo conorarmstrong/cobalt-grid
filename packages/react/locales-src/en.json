@@ -604,5 +604,10 @@
   "chatAssistant": "Assistant",
   "propertyName": "Property",
   "propertyValue": "Value",
-  "chartAuto": "auto"
+  "chartAuto": "auto",
+  "kanbanBoard": "Board",
+  "kanbanLaneLabel": "{lane}, {n} cards",
+  "kanbanMoved": "{title} moved to {lane}",
+  "calendarLabel": "Calendar",
+  "calMoved": "{title} moved to {date}"
 }

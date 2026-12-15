@@ -446,4 +446,9 @@ export const zhLazy: Readonly<Record<string, string>> = {
   propertyName: '属性',
   propertyValue: '值',
   chartAuto: '自动',
+  kanbanBoard: '看板',
+  kanbanLaneLabel: '{lane}，{n} 张卡片',
+  kanbanMoved: '{title} 已移至 {lane}',
+  calendarLabel: '日历',
+  calMoved: '{title} 已移至 {date}',
 };

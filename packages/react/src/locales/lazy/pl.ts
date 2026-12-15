@@ -446,4 +446,9 @@ export const plLazy: Readonly<Record<string, string>> = {
   propertyName: 'Właściwość',
   propertyValue: 'Wartość',
   chartAuto: 'auto',
+  kanbanBoard: 'Tablica',
+  kanbanLaneLabel: '{lane}, karty: {n}',
+  kanbanMoved: 'Przeniesiono {title} do {lane}',
+  calendarLabel: 'Kalendarz',
+  calMoved: 'Przeniesiono {title} na {date}',
 };

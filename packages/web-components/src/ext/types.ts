@@ -1,5 +1,5 @@
 import type { ChartModel } from '@cobalt-grid/core/internal/charts';
-import type { CellMerge, CellNote, ColourScale, ColumnDef, ConditionalFormat, GridEngine, GridOptions, GridRow, GridState, NaturalLanguageFilterHook, ColumnFilter, QuickSearchOptions } from '@cobalt-grid/core';
+import type { CellMerge, CellNote, ColourScale, ColumnDef, ConditionalFormat, GridEngine, GridOptions, GridRow, GridState, NaturalLanguageFilterHook, RowId, ColumnFilter, QuickSearchOptions } from '@cobalt-grid/core';
 import type { PasteMode, RangeHighlight } from '@cobalt-grid/dom/selection-tools';
 import type { ChatOptions } from '@cobalt-grid/core/internal/lazy';
 import type { AlignedGridLike } from '@cobalt-grid/dom/view-modes';
@@ -282,6 +282,10 @@ export interface PartProps<T extends Record<string, unknown> = Record<string, un
   propertyGrid: ElementPropertyGrid | undefined;
   /** A side bar of panels beside the rows: columns, filters, pivot and groups. `true` shows the panels the grid provides. */
   sideBar: boolean | ElementSideBar<T> | undefined;
+  /** Shows the rows as cards in lanes, as the React `KanbanView` does, in place of the table. Cards move by drag or by Alt and an arrow key, and the page writes the move. */
+  kanbanView: ElementKanbanView<T> | undefined;
+  /** Shows the rows as events in a month, week or day, as the React `CalendarView` does, in place of the table. The page writes the changes the user asks for. */
+  calendarView: ElementCalendarView<T> | undefined;
 }
 
 /** The methods the lazy parts of the element add. Each loads its part first, so each returns a promise. */
@@ -496,4 +500,114 @@ export interface ElementSideBar<T extends Record<string, unknown> = Record<strin
 export interface SideBarChangeDetail {
   /** The key of the panel now open, or `null` */
   open: string | null;
+}
+
+// ==================== BOARDS ====================
+
+/** What a person may do on a board. Each is on unless it is `false`. The `read-only` attribute turns them all off. */
+export interface ElementBoardAllow {
+  /** Move a card to another lane. Kanban only. */
+  move?: boolean;
+  /** Change an item in the box, and move or resize an event. */
+  edit?: boolean;
+  /** Add an item. */
+  create?: boolean;
+  /** Delete an item in the box. */
+  delete?: boolean;
+}
+
+/** What `renderCard` of a Kanban board is given. */
+export interface ElementKanbanCardParams<T extends Record<string, unknown> = Record<string, unknown>> {
+  row: GridRow<T>;
+  /** The lane the card is in. A card with no lane is in `'Unassigned'`. */
+  lane: string;
+  /** The text of the title field */
+  title: string;
+}
+
+/** The `kanbanView` property, which takes the same fields as the props of the React `KanbanView`. */
+export interface ElementKanbanView<T extends Record<string, unknown> = Record<string, unknown>> {
+  /** The column whose value is the lane of a card. A card whose value is empty is in `Unassigned`. */
+  laneField: string;
+  titleField: string;
+  /** Shown at the foot of a card with the initials of the text, such as an owner. */
+  subtitleField?: string;
+  /** Shown as a small badge at the foot of a card. */
+  badgeField?: string;
+  /** A number from 0 to 100, shown as a bar on a card. */
+  progressField?: string;
+  /** The lanes in order. A value in the data that is not here gets a lane after them, so no card is hidden. */
+  lanes?: string[];
+  /** Labels for the box that adds and changes a card, by field. Without one the name of the field is used, as `Start date` for `startDate`. */
+  fieldLabels?: Record<string, string>;
+  allow?: ElementBoardAllow;
+  /** Draws the inside of a card in place of the title, bar and foot. Fill `host`, or return text or a node. Return a function to clean up. The card keeps its own box, keys and drag. */
+  renderCard?: (params: ElementKanbanCardParams<T>, host: HTMLElement) => string | Node | null | void | (() => void);
+}
+
+/** The `calendarView` property, which takes the same fields as the props of the React `CalendarView`. */
+export interface ElementCalendarView<T extends Record<string, unknown> = Record<string, unknown>> {
+  titleField: string;
+  /** The first day of an event. A date with a time of day makes a timed event, which the week and day show by the hour. */
+  dateField: string;
+  /** Last day of an event. With it an event is drawn on every day it covers. */
+  endField?: string;
+  /** The year of the month shown first. Default this year. */
+  year?: number;
+  /** The month shown first, from 0 for January. Default this month. */
+  month?: number;
+  /** First day of the week, 0 (Sunday) to 6. Default from `locale`, else Sunday. */
+  weekStart?: number;
+  /** The view it opens in. Default `'month'`. */
+  view?: 'month' | 'week' | 'day';
+  /** The views the user can switch between. Default only `view`, with no switcher. */
+  views?: Array<'month' | 'week' | 'day'>;
+  /** The day the week and day views open on, as `YYYY-MM-DD`. Default the first of the month shown. */
+  date?: string;
+  /** Minutes in one slot of the week and day views. Events snap to it. Default 30. */
+  slotMinutes?: number;
+  /** First hour shown in the week and day views, 0 to 23. Default 0. */
+  dayStartHour?: number;
+  /** Last hour shown in the week and day views, 1 to 24. Default 24. */
+  dayEndHour?: number;
+  /** Holds the resource of an event, such as a person or a room. The day view gets a column for each. */
+  resourceField?: string;
+  /** The resources, in the order of their columns. Default those the events name, in the order met. */
+  resources?: string[];
+  /** Holds a repeat rule as RRULE text, as `FREQ=WEEKLY;BYDAY=MO,WE`. */
+  recurrenceField?: string;
+  /** Holds the occurrences of a repeating event to leave out, as an array or a comma separated string of dates. */
+  exceptionField?: string;
+  /** Which occurrences a move, a resize or a delete of one occurrence of a repeating event reaches: `'one'`, `'following'` or `'all'`, or `'ask'` to let the user choose. Default `'ask'`. */
+  occurrenceScope?: 'ask' | 'one' | 'following' | 'all';
+  /** BCP 47 locale for month and weekday names, such as `'de-DE'`. Default the `locale` attribute of the element, then its `lang`. */
+  locale?: string;
+  /** Labels for the box that adds and changes an event, by field. */
+  fieldLabels?: Record<string, string>;
+  allow?: Omit<ElementBoardAllow, 'move'>;
+}
+
+/** Detail of `cobalt-card-move`. */
+export interface CardMoveDetail {
+  rowId: RowId;
+  /** The lane the card was moved to, as the board names it. `'Unassigned'` for the lane of cards with no value. */
+  lane: string;
+}
+
+/** Detail of `cobalt-item-edit`. */
+export interface ItemEditDetail {
+  rowId: RowId;
+  /** The fields that differ. A date or an ISO date comes back in the form it had, so a time of day is kept. A field the user emptied is `null`. */
+  changes: Record<string, unknown>;
+}
+
+/** Detail of `cobalt-item-create`. */
+export interface ItemCreateDetail {
+  /** The fields the user filled in. You give the item an id. */
+  values: Record<string, unknown>;
+}
+
+/** Detail of `cobalt-item-delete`. */
+export interface ItemDeleteDetail {
+  rowId: RowId;
 }

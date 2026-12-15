@@ -446,4 +446,9 @@ export const arLazy: Readonly<Record<string, string>> = {
   propertyName: 'الخاصية',
   propertyValue: 'القيمة',
   chartAuto: 'تلقائي',
+  kanbanBoard: 'اللوحة',
+  kanbanLaneLabel: '{lane}، {n} بطاقات',
+  kanbanMoved: 'تم نقل {title} إلى {lane}',
+  calendarLabel: 'التقويم',
+  calMoved: 'تم نقل {title} إلى {date}',
 };

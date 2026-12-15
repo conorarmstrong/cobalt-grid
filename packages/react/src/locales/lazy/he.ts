@@ -446,4 +446,9 @@ export const heLazy: Readonly<Record<string, string>> = {
   propertyName: 'מאפיין',
   propertyValue: 'ערך',
   chartAuto: 'אוטומטי',
+  kanbanBoard: 'לוח',
+  kanbanLaneLabel: '{lane}, {n} כרטיסים',
+  kanbanMoved: '{title} הועבר אל {lane}',
+  calendarLabel: 'לוח שנה',
+  calMoved: '{title} הועבר אל {date}',
 };

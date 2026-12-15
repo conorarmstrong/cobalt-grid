@@ -604,5 +604,10 @@
   "chartBins": "Intervalli",
   "propertyName": "Proprietà",
   "propertyValue": "Valore",
-  "chartAuto": "auto"
+  "chartAuto": "auto",
+  "kanbanBoard": "Bacheca",
+  "kanbanLaneLabel": "{lane}, {n} schede",
+  "kanbanMoved": "{title} spostata in {lane}",
+  "calendarLabel": "Calendario",
+  "calMoved": "{title} spostato al {date}"
 }

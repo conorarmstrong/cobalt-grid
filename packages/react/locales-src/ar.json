@@ -604,5 +604,10 @@
   "chartBins": "الفئات",
   "propertyName": "الخاصية",
   "propertyValue": "القيمة",
-  "chartAuto": "تلقائي"
+  "chartAuto": "تلقائي",
+  "kanbanBoard": "اللوحة",
+  "kanbanLaneLabel": "{lane}، {n} بطاقات",
+  "kanbanMoved": "تم نقل {title} إلى {lane}",
+  "calendarLabel": "التقويم",
+  "calMoved": "تم نقل {title} إلى {date}"
 }

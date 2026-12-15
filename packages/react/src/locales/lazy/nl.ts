@@ -446,4 +446,9 @@ export const nlLazy: Readonly<Record<string, string>> = {
   propertyName: 'Eigenschap',
   propertyValue: 'Waarde',
   chartAuto: 'auto',
+  kanbanBoard: 'Bord',
+  kanbanLaneLabel: '{lane}, {n} kaarten',
+  kanbanMoved: '{title} verplaatst naar {lane}',
+  calendarLabel: 'Agenda',
+  calMoved: '{title} verplaatst naar {date}',
 };

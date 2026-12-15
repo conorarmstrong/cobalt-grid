@@ -446,4 +446,9 @@ export const jaLazy: Readonly<Record<string, string>> = {
   propertyName: 'プロパティ',
   propertyValue: '値',
   chartAuto: '自動',
+  kanbanBoard: 'ボード',
+  kanbanLaneLabel: '{lane}、{n}件のカード',
+  kanbanMoved: '{title}を{lane}に移動しました',
+  calendarLabel: 'カレンダー',
+  calMoved: '{title}を{date}に移動しました',
 };
