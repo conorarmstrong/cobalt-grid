@@ -26,6 +26,7 @@ The docs are Markdown files in the repository. The @cobalt-grid/mcp package serv
 
 - [Accessibility report](https://github.com/conorarmstrong/cobalt-grid/blob/main/docs/ACCESSIBILITY.md): What the checks show against WCAG 2.2 level AA, and what they do not.
 - [Benchmarks](https://github.com/conorarmstrong/cobalt-grid/blob/main/docs/BENCHMARKS.md): The two benchmarks, how to run them and how to read the results.
+- [Accessibility conformance report](https://github.com/conorarmstrong/cobalt-grid/blob/main/docs/CONFORMANCE.md): WCAG 2.2 edition, in the structure of the ITI VPAT 2.5.
 - [Decisions: Phase 6](https://github.com/conorarmstrong/cobalt-grid/blob/main/docs/DECISIONS.md): Open and accepted design decisions for the current phase of the roadmap.
 - [Feature matrix: Cobalt Grid against the mainstream grids](https://github.com/conorarmstrong/cobalt-grid/blob/main/docs/FEATURE_MATRIX.md): Cobalt Grid against AG Grid, MUI X, Handsontable, Syncfusion, DevExtreme, Kendo, TanStack Table and Tabulator: licences, features by area, and where Cobalt Grid is weaker.
 - [Migrating from 1.x to 2.0](https://github.com/conorarmstrong/cobalt-grid/blob/main/docs/MIGRATING-2.md): 2.0.0 draws the React grid, the custom element and the framework wrappers with one renderer, @cobalt-grid/dom.
