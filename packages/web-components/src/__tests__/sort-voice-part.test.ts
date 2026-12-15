@@ -73,11 +73,16 @@ describe('the plain-language filter box', () => {
     await vi.waitFor(() => expect(q(el, '.cg-ask-note').textContent).toContain('Applied'));
     expect(el.gridEngine.getState().filters).toEqual([expect.objectContaining({ colKey: 'price' })]);
     expect(names(el).sort()).toEqual(['b-10', 'c-1']);
+    const chips = Array.from(el.shadowRoot!.querySelectorAll('.cg-ask-chip')).map((c) => c.textContent);
+    expect(chips).toHaveLength(1);
+    expect(chips[0]).toMatch(/> 15$/);
+    expect(q(el, '.cg-ask-chips').getAttribute('aria-hidden')).toBe('true');
     // Undo puts the grid back
     const undo = Array.from(el.shadowRoot!.querySelectorAll<HTMLButtonElement>('.cg-ask button')).find((b) => b.textContent === 'Undo')!;
     expect(undo.hidden).toBe(false);
     undo.click();
     expect(names(el)).toHaveLength(3);
+    expect(el.shadowRoot!.querySelectorAll('.cg-ask-chip')).toHaveLength(0);
   });
 
   it('answers with the built-in parser for true, and for a hook that throws', async () => {

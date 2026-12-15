@@ -20,7 +20,7 @@ import {
 } from '@angular/core';
 import { isPlatformBrowser } from '@angular/common';
 import type { ElementColumn } from '@cobalt-grid/web-components';
-import type { ColumnDef, GridRow, MasterDetailConfig, RowId, ServerDataSource } from '@cobalt-grid/core';
+import type { ColumnDef, GridEngine, GridRow, MasterDetailConfig, RowId, ServerDataSource } from '@cobalt-grid/core';
 import { CONTROLLED, FLAG_ATTRS, PART_PROPS, TAG, VALUE_ATTRS, kebab } from './events.js';
 import type {
   CellRendererParams,
@@ -108,6 +108,8 @@ const OUTPUTS: ReadonlyArray<readonly [string, string]> = [
   ['cobalt-pinned-area-change', 'cobaltPinnedAreaChange'],
   ['cobalt-property-change', 'cobaltPropertyChange'],
   ['cobalt-side-bar-change', 'cobaltSideBarChange'],
+  ['cobalt-gantt-shift', 'cobaltGanttShift'],
+  ['cobalt-gantt-schedule', 'cobaltGanttSchedule'],
   ['cobalt-card-move', 'cobaltCardMove'],
   ['cobalt-item-edit', 'cobaltItemEdit'],
   ['cobalt-item-create', 'cobaltItemCreate'],
@@ -264,6 +266,8 @@ export class CobaltGridComponent implements AfterViewInit, OnChanges, OnDestroy 
   @Input() propertyGrid: PartProps<Data>['propertyGrid'];
   /** A side bar of panels beside the rows: columns, filters, pivot and groups. `true` shows the panels the grid provides. */
   @Input() sideBar: PartProps<Data>['sideBar'];
+  /** The rows as a Gantt chart in place of the table. Moves and plans come through `cobaltGanttShift` and `cobaltGanttSchedule`. */
+  @Input() ganttView: PartProps<Data>['ganttView'];
   /** The rows as cards in lanes, in place of the table. The moves and edits come through `cobaltCardMove`, `cobaltItemEdit`, `cobaltItemCreate` and `cobaltItemDelete`. */
   @Input() kanbanView: PartProps<Data>['kanbanView'];
   /** The rows as events in a month, week or day, in place of the table. The changes come through `cobaltItemEdit`, `cobaltItemCreate` and `cobaltItemDelete`. */
@@ -306,6 +310,8 @@ export class CobaltGridComponent implements AfterViewInit, OnChanges, OnDestroy 
   @Input() masterDetail: Partial<MasterDetailConfig<Data>> | undefined;
   /** Row, group and filter options: frozen and sticky rows, captions, row drag, load more, the draft row, filter pills and more. */
   @Input() rowOptions: RowOptions<Data> | undefined;
+  /** An engine you made, such as a view from `createTransposedView`. The grid shows it, and never destroys it. Without one the grid makes its own. */
+  @Input() engine: GridEngine<Data> | undefined;
   /** Angular templates for cells, by column key. A column with a template draws it in every cell. */
   @Input() cellTemplates: Record<string, TemplateRef<CellContext>> = {};
   /** Template for the panel of an expanded master-detail row. It turns master-detail on. */
@@ -363,6 +369,8 @@ export class CobaltGridComponent implements AfterViewInit, OnChanges, OnDestroy 
   @Output() cobaltPinnedAreaChange = new EventEmitter<EventDetails['cobalt-pinned-area-change']>();
   @Output() cobaltPropertyChange = new EventEmitter<EventDetails['cobalt-property-change']>();
   @Output() cobaltSideBarChange = new EventEmitter<EventDetails['cobalt-side-bar-change']>();
+  @Output() cobaltGanttShift = new EventEmitter<EventDetails['cobalt-gantt-shift']>();
+  @Output() cobaltGanttSchedule = new EventEmitter<EventDetails['cobalt-gantt-schedule']>();
   @Output() cobaltCardMove = new EventEmitter<EventDetails['cobalt-card-move']>();
   @Output() cobaltItemEdit = new EventEmitter<EventDetails['cobalt-item-edit']>();
   @Output() cobaltItemCreate = new EventEmitter<EventDetails['cobalt-item-create']>();
@@ -594,6 +602,7 @@ export class CobaltGridComponent implements AfterViewInit, OnChanges, OnDestroy 
     const el = this.element;
     if (!el) return;
     const changed = (...names: string[]) => !changes || names.some((n) => n in changes);
+    if (changed('engine') && (this.engine || changes)) el.engine = this.engine;
     if (changed('columns', 'cellTemplates') && this.columns) el.columns = this.withTemplates(this.columns);
     // Skip the array that was just emitted through rowsChange. It is already in the grid.
     if (changed('rows') && this.rows && this.rows !== this.lastEmitted) {

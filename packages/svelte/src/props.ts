@@ -1,5 +1,5 @@
 import type { Snippet } from 'svelte';
-import type { ColumnDef, GridRow, MasterDetailConfig, ServerDataSource } from '@cobalt-grid/core';
+import type { ColumnDef, GridEngine, GridRow, MasterDetailConfig, ServerDataSource } from '@cobalt-grid/core';
 import type { CellRendererParams, CobaltGridElement, ContextMenuParams, ControlProps, Data, EventDetails, GridImportOptions, LocaleText, MenuEntry, PartAttrs, PartProps, WebComponentTheme, SwipeActions, RowOptions } from './events.js';
 
 type Camel<S extends string> = S extends `${infer A}-${infer B}` ? `${A}${Camel<Capitalize<B>>}` : S;
@@ -80,6 +80,8 @@ export interface CobaltGridProps extends Handlers, ControlProps, PartAttrs, Part
   masterDetail?: Partial<MasterDetailConfig<Data>>;
   /** Row, group and filter options: frozen and sticky rows, captions, row drag, load more, the draft row, filter pills and more. */
   rowOptions?: RowOptions<Data>;
+  /** An engine you made, such as a view from `createTransposedView`. The grid shows it, and never destroys it. Keep it out of `$state`, or use `$state.raw`. Without one the grid makes its own. */
+  engine?: GridEngine<Data>;
   /** A snippet per column key. It draws that column's cells. */
   cells?: Record<string, CellSnippet>;
   /** Draws the panel of an expanded master-detail row. It turns master-detail on. */

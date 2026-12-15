@@ -15,40 +15,40 @@
     "maxLeak": 1600
   },
   "core": {
-    "minified": 528600,
-    "gzip": 182800
+    "minified": 545800,
+    "gzip": 188900
   },
   "react": {
     "minified": 1340600,
     "gzip": 463400
   },
   "web-components": {
-    "minified": 1174500,
-    "gzip": 400000
+    "minified": 1229500,
+    "gzip": 418600
   },
   "vue": {
-    "minified": 9420,
-    "gzip": 3320
+    "minified": 9630,
+    "gzip": 3375
   },
   "svelte": {
-    "minified": 7900,
-    "gzip": 3060
+    "minified": 8120,
+    "gzip": 3130
   },
   "solid": {
-    "minified": 5720,
-    "gzip": 2550
+    "minified": 5860,
+    "gzip": 2600
   },
   "preact": {
-    "minified": 6980,
-    "gzip": 2870
+    "minified": 7190,
+    "gzip": 2940
   },
   "lit": {
     "minified": 400,
     "gzip": 270
   },
   "angular": {
-    "minified": 23690,
-    "gzip": 6195
+    "minified": 24130,
+    "gzip": 6310
   },
   "dom": {
     "minified": 4200,

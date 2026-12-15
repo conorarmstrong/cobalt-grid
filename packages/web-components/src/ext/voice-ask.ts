@@ -147,7 +147,12 @@ const part: ElementPart = {
         last = null;
         undo.hidden = true;
         note.textContent = '';
+        chips.replaceChildren();
       });
+      const chips = document.createElement('span');
+      chips.className = 'cg-ask-chips';
+      // The note says the same to a screen reader
+      chips.setAttribute('aria-hidden', 'true');
       const note = document.createElement('span');
       note.className = 'cg-ask-note';
       note.setAttribute('role', 'status');
@@ -164,18 +169,26 @@ const part: ElementPart = {
         const aiSampleRows = cx.prop<number>('aiSampleRows');
         applyNaturalLanguageFilter(cx.engine, input.value, { ask: hook === true ? undefined : hook, sampleRows: aiSampleRows }).then(
           (r) => r,
-          (err): NaturalLanguageFilterResult => ({ ok: false, source: 'none', filters: [], rejected: [], summary: err instanceof Error ? err.message : String(err), undo: () => undefined } as unknown as NaturalLanguageFilterResult)
+          (err): NaturalLanguageFilterResult => ({ ok: false, source: 'none', filters: [], rejected: [], summary: err instanceof Error ? err.message : String(err), chips: [], undo: () => undefined } as unknown as NaturalLanguageFilterResult)
         ).then((r) => {
           busy = false;
           run.disabled = false;
           last = r.ok ? r : null;
           undo.hidden = !last;
           note.textContent = r.ok ? t('askApplied', { summary: r.summary }) : t('askFailed', { message: r.summary });
+          chips.replaceChildren(
+            ...(r.ok ? r.chips : []).map((text) => {
+              const chip = document.createElement('span');
+              chip.className = 'cg-ask-chip';
+              chip.textContent = text;
+              return chip;
+            })
+          );
         });
       });
       form.append(input);
       if (voiceOn()) form.append(mic((heard) => (input.value = heard)));
-      form.append(run, undo, note);
+      form.append(run, undo, chips, note);
       ask.append(form);
     };
 

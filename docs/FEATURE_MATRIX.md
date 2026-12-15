@@ -253,11 +253,11 @@ Each table has Cobalt Grid first. A Paid cell names the edition where a page doe
 | Feature | Cobalt Grid | AG Grid | MUI X | Handsontable | Syncfusion | DevExtreme | Kendo | TanStack Table | Tabulator |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | React | Yes | Yes | Yes | Yes | Yes | Yes | Yes | Yes | Yes |
-| Angular | Partial, no Gantt view | Yes | No, React only | Yes | Yes | Yes | Not checked | Yes | Yes |
-| Vue | Partial, no Gantt view | Yes | No, React only | Yes | Yes | Yes | Not checked | Yes | Yes |
-| Svelte | Partial, no Gantt view | Partial | No, React only | No | No | No | Not checked | Yes | Not checked |
-| Solid | Partial, no Gantt view | Partial | No, React only | No | No | No | Not checked | Yes | Not checked |
-| Plain JavaScript or a custom element | Partial, no Gantt view | Yes | No, React only | Yes | Yes | Yes, jQuery | Partial | Yes | Yes |
+| Angular | Partial, no edit box in the Gantt view | Yes | No, React only | Yes | Yes | Yes | Not checked | Yes | Yes |
+| Vue | Partial, no edit box in the Gantt view | Yes | No, React only | Yes | Yes | Yes | Not checked | Yes | Yes |
+| Svelte | Partial, no edit box in the Gantt view | Partial | No, React only | No | No | No | Not checked | Yes | Not checked |
+| Solid | Partial, no edit box in the Gantt view | Partial | No, React only | No | No | No | Not checked | Yes | Not checked |
+| Plain JavaScript or a custom element | Partial, no edit box in the Gantt view | Yes | No, React only | Yes | Yes | Yes, jQuery | Partial | Yes | Yes |
 
 - React: Yes here means supported, whatever the licence.
 - Angular, Cobalt Grid: Partial. Through the element.
@@ -283,11 +283,11 @@ Each table has Cobalt Grid first. A Paid cell names the edition where a page doe
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | MCP server for coding assistants | Yes | Yes | Not checked | Not checked | Partial | Not checked | Not checked | Not checked | Not checked |
 | Chat or prompt panel with your model | Yes | Paid, Enterprise | Paid, Premium | Not checked | Paid | Paid | Paid, Premium | Not checked | Not checked |
-| Filters written in plain language | Partial, a basic phrase reader | Not checked | Paid | Not checked | Paid | Not checked | Not checked | Not checked | Not checked |
+| Filters written in plain language | Yes | Not checked | Paid | Not checked | Paid | Not checked | Not checked | Not checked | Not checked |
 
 - MCP server for coding assistants, Syncfusion: Partial. WebMCP support in Volume 3.
 - Chat or prompt panel with your model: Cobalt edits from an assistant go through a proposal and approval step.
-- Filters written in plain language, Cobalt Grid: Partial. A built-in English parser.
+- Filters written in plain language, Cobalt Grid: your own model through a function you pass, with a built-in English reader as the fallback. The grid ships no model and no key. The reader handles dates, ranges, negation, and and or across columns, and values the columns hold. It is English only.
 
 ## Other grids in the survey
 
@@ -309,7 +309,7 @@ The survey of 11 December 2026 also read these grids. The count is how many of t
 1. It is new. Version 2.0.0 reached npm in December 2026. Version 2.0 is in active use in a production system, but nobody has run it for years at scale, so expect edge cases. Live data and workbooks are not yet confirmed in production use.
 2. It has one maintainer and no support contract. Issues go to GitHub.
 3. The first load is large next to the small cores of TanStack Table and Tabulator. A page that uses `<CobaltGrid />` downloads 386 kB, or 140 kB gzipped. The custom element is 237 kB, or 84 kB gzipped. Formulas, export, menus and charts load when first used.
-4. The custom element has fewer features than the React component. It has no headless parts and no Gantt view. The full list is [Not in the element](API.md#not-in-the-element). The Vue, Angular, Svelte, Solid, Preact and Lit packages sit on the element.
+4. The custom element has fewer features than the React component. It has no headless parts and no edit box in its Gantt. The full list is [Not in the element](API.md#not-in-the-element). The Vue, Angular, Svelte, Solid, Preact and Lit packages sit on the element.
 5. The 15 language packs are machine translations. No native speaker has checked them.
 6. Accessibility is checked by tools only. axe-core scans 14 demos and finds no violations of the rules it knows. Nobody has used the grid with a screen reader, and no conformance report exists. AG Grid publishes one for each release. See [Accessibility](ACCESSIBILITY.md).
 7. The server-side row model is read-only until your data source takes edits. It pages by number or cursor only when the source asks for it.

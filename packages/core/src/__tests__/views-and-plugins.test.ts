@@ -240,7 +240,7 @@ describe('applyNaturalLanguageQuery: filters', () => {
     ['show region equals "APAC"', ['Delta']],
     ['show region APAC', ['Delta']],
     ['region in EMEA, APAC', ['Alpha Cloud', 'Gamma Cloud', 'Delta']],
-    ['region is one of amer or apac', []],
+    ['region is one of amer or apac', ['Beta Rock and Roll', 'Delta', 'Epsilon']],
     ['status is empty', ['Delta']],
     ['status is not empty', ['Alpha Cloud', 'Beta Rock and Roll', 'Gamma Cloud', 'Epsilon']],
     ['filter due date after 2024-02-01', ['Beta Rock and Roll', 'Gamma Cloud', 'Delta']],
@@ -250,7 +250,7 @@ describe('applyNaturalLanguageQuery: filters', () => {
   ])('"%s"', (q, expected) => {
     const { e, res } = run(q);
     expect(res.type).toBe('filter');
-    // "region is one of amer or apac" is case sensitive on equality for the in operator
+    // "amer" and "apac" are read as the values the column holds, AMER and APAC
     expect(names(e).sort()).toEqual([...expected].sort());
   });
 

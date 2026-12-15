@@ -282,9 +282,9 @@ Formulas, Excel and PDF export, menus, charts and the searchable drop-down edito
 | `renderFocusOutline` | `(params: FocusOutlineParams<T>) => ReactNode` | none | Draws the outline of the active cell yourself. The result sits inside the cell, over its content, in a box that ignores the pointer and is hidden from assistive tech. It is added to the cell just after the grid draws it, from a part that loads on first use, so the first paint of the cell has the built-in outline unless `hideFocusOutline` is set. `FocusOutlineParams` has `rowIndex`, `colIndex`, `column`, `row` and `editing`. It is not called for header cells. React only. |
 | `stateMarks` | `boolean` | `false` | Shows selection, errors, warnings, pending changes, live-data flashes, sort and filter state with patterns, lines, arrows and shapes as well as colour, so none depends on colour alone (WCAG 1.4.1). It works with every theme. See [State without colour alone](#state-without-colour-alone). React only. |
 | `enableVoiceInput` | `boolean \| { lang?: string }` | `false` | Adds a microphone to the search box and to the editor of a text cell, for dictation with the browser's speech recognition. The button is disabled, with a reason, in a browser that has none. The grid makes no request itself, but the browser may send the audio to its own speech service, so tell your users. `lang` is a BCP 47 tag, default the page's language. See [Voice, plain-language filters and chat](#voice-plain-language-filters-and-chat). React only. |
-| `naturalLanguageFilter` | `NaturalLanguageFilterHook \| true` | none | Adds a box to the end of the toolbar for filters written in plain words. Your own model turns the words into filters, the grid checks them against the columns, and the built-in English parser answers when the model fails. `true` uses the parser alone. See [Voice, plain-language filters and chat](#voice-plain-language-filters-and-chat). React only. |
+| `naturalLanguageFilter` | `NaturalLanguageFilterHook \| true` | none | Adds a box to the end of the toolbar for filters written in plain words. Your own model turns the words into filters, the grid checks them against the columns, and the built-in reader answers when the model fails, times out or gives something the grid refuses. `true` uses the reader alone. The applied filters show as chips, with an Undo button. See [Voice, plain-language filters and chat](#voice-plain-language-filters-and-chat). The element has the property `naturalLanguageFilter` too. |
 | `chat` | `ChatOptions` | none | Adds a Chat panel to the side bar, in which your own model drives the grid with tools. The side bar opens with just the chat when `sideBar` is not set. See [Voice, plain-language filters and chat](#voice-plain-language-filters-and-chat). The element has the property `chat` too, with a panel the toolbar opens: see [Chat in the element](#chat-in-the-element). |
-| `aiSampleRows` | `number` | `5` | How many rows of sample values go to your model in the schema, 0 to 5. Use `0` to send no data values. |
+| `aiSampleRows` | `number` | `5` for the chat, `0` for the plain-language filter | How many rows of sample values go to your model in the schema, 0 to 5. The plain-language filter sends no data values unless you set this. Use `0` in the chat to send none. |
 | `swipeActions` | `SwipeActions<T>` | none | Buttons a row shows when a finger or pen swipes it sideways. `left` shows at the right edge after a swipe to the left, and `right` at the left edge after a swipe to the right. A swipe is touch and pen only, and the cell menu lists the same buttons for the keyboard. See [Swipe actions and pull to refresh](#swipe-actions-and-pull-to-refresh). The element has the same property. |
 | `onRefresh` | `() => void \| Promise<unknown>` | none | Called when a finger pulls the grid down at the top and lets go past a short distance. A busy mark shows until the promise settles. Touch only. See [Swipe actions and pull to refresh](#swipe-actions-and-pull-to-refresh). The element has the same property and a `cobalt-refresh` event. |
 | `focusCellControls` | `boolean` | `false` | Enter on a cell that holds a link, button or input drawn by `renderCell` or `cellRenderer` moves focus to the first one, and Escape returns focus to the grid with the cell still active. Tab and Shift + Tab then move between the cell's controls and on. A cell you can edit still opens its editor, and group rows still toggle. Controls with `tabindex="-1"` are skipped. |
@@ -496,15 +496,32 @@ None of these ships a model, an API key or a network call. Your code is the only
 
 **Voice.** `enableVoiceInput` adds a microphone button to the search box and beside the editor of a text cell. Press it, speak, and the words go into the box or the editor as they firm up. In an editor they are added after the text already there, and the editor stays open for you to check them and press Enter. The button uses the browser's own speech recognition, so it needs a browser that has one. Without it the button is disabled and says so. The button is a toggle with `aria-pressed`, and a screen reader hears "Listening" while it is on. Chrome and Safari may send the audio to their own speech service: the grid does not and cannot control that.
 
-**Plain-language filters.** `naturalLanguageFilter` adds a box to the end of the toolbar. It is added to the toolbar element after the grid draws it, so it shows only with `showToolbar`. Give it `async (text, schema) => FilterModel`, where `schema` is an `AIGridSchema` (column keys, titles, types, options and up to `aiSampleRows` sample values) and a `FilterModel` is a list of `ColumnFilter`. The answer goes through `validateFilterModel`: unknown columns and operators, text for a number column, dates that are not dates, unsafe regexes, long lists and anything that is not a plain object are refused. If every filter passes they replace the column filters. If any fails, or the hook throws, nothing from it is applied and the English parser (`applyNaturalLanguageQuery`) answers instead. An Undo button puts the grid back. `true` skips the model and uses the parser alone.
+**Plain-language filters.** `naturalLanguageFilter` adds a box to the end of the toolbar. It is added to the toolbar element after the grid draws it, so it shows only with `showToolbar`. Give it `async (text, schema, call) => FilterModel`, where `schema` is an `AIGridSchema` (column keys, titles, types and options), `call.signal` is an `AbortSignal` and a `FilterModel` is a list of `ColumnFilter`. The grid sends the model the phrase and the column schema, and nothing else. It sends no cell values unless you set `aiSampleRows` above 0, and then up to that many sample rows. The answer goes through `validateFilterModel`: unknown columns and operators, text for a number column, dates that are not dates, unsafe regexes, long lists and anything that is not a plain object are refused. The grid never runs anything a reply holds. If every filter passes they replace the column filters. If any fails, if the hook throws, or if it takes longer than 20 seconds, nothing from it is applied, the signal is aborted and the built-in reader (`applyNaturalLanguageQuery`) answers instead. The grid ships no model and no API key: the hook is your code, and it talks to your own model. `true` skips the model and uses the reader alone.
+
+What was applied shows as chips beside the box, such as `Revenue > 100000` and `or Sales Region is EMEA`, and as a line of text that a screen reader announces. The chips are hidden from a screen reader so it hears the text once. An Undo button puts the filters, the search, the sort, the grouping and the selection back as they were. A filter from a model is recorded in the audit log as an AI action. The element has the property `naturalLanguageFilter`, with the same box, chips and Undo button, and the Vue, Angular, Svelte, Solid, Preact and Lit packages pass it through. Its code downloads the first time the property has a value.
+
+What the built-in reader understands, in English. It needs no model and sends nothing anywhere.
+
+| Kind | Examples |
+| --- | --- |
+| Dates | `due today`, `due date last week`, `due date this month`, `last 7 days`, `last 3 months`, `next 2 weeks`, `before 5 March`, `after 2024-03-01`, `since March`, `until Q2`, `on or before today`, `in March`, `in March 2024`, `in 2023`, `Q1 2024`, `between 1 May and 15 May`, `from 1 April to 30 April`. Named ranges such as last week stay live, because they become a `relative` condition. Other dates become `yyyy-mm-dd`. A date without a year is in the current year. Numeric dates such as `3/4/2024` follow the column's `locale`, and month names are English and the locale's own. |
+| Numbers | `over 100k`, `at least 5`, `no more than 20`, `up to 20`, `min 5`, `max 20`, `between 10 and 20`, `from 10 to 20`, `10-20`, `5 or more`, `5+`, `10 or less`, `is positive`, `1.5 million`, `2 thousand`, `100 dollars`. On a percent column `>10`, `>10%` and `>0.1` mean the same. Numbers follow the column's `locale`, so `over 1.234,5` in German is 1234.5. |
+| Negation | `region is not EMEA`, `region isn't EMEA`, `region except EMEA`, `region excluding EMEA`, `not EMEA`, `revenue not over 60k`, `revenue is not between 40k and 70k`, `name does not contain cloud`, `name without cloud`, `status is not empty`, `region not in EMEA, AMER`. |
+| Several columns | `region is EMEA and revenue over 100k`, `region is EMEA, revenue over 100k`, `region is EMEA or revenue over 100k`, `revenue under 10k or over 200k`. `and` binds tighter than `or`. An `or` between columns sets a compound filter, and an `or` on one column adds conditions to that column's filter. |
+| Missing and present | `deals without a status`, `rows with an owner`, `status is empty`. |
+| Column names | A column is found by its title, its key or its field, in any case, in the singular or plural, by any run of words in its title (`region` for `Sales Region`), by the start of its first word (`rev` for a column titled Revenue), and by a few common synonyms (`cost` for a column titled Price, `qty` for Quantity, `town` for City). It does not guess when two columns fit. |
+| Values | A word that is a value in a column is a filter on that column, without naming the column: `EMEA`, `emea or apac`, `not Berlin`, `Berlin except Todo`, `EMEA deals with revenue over 100k`. Only text and select columns whose values repeat are searched, with at most 200 distinct values, and a value that two columns hold is skipped. Values are matched as whole words, in any case, and written as the column holds them. |
+| Other | Sort, top N, group, hide and show columns, clear and search, as before. Words it cannot read become a quick search. |
+
+The commands stay English. A phrase it cannot read changes nothing, or becomes a quick search when no clause was understood.
 
 The same logic is in core for any framework:
 
 | Name | Description |
 | --- | --- |
-| `applyNaturalLanguageFilter(engine, text, options?)` | Async. Runs `options.ask` (a `NaturalLanguageFilterHook`), checks the answer, applies it, or falls back to the parser unless `options.fallback` is `false`. `options.sampleRows` (0 to 5) limits the sample values in the schema. Returns a `NaturalLanguageFilterResult`: `ok`, `source` (`'model'`, `'parser'` or `'none'`), `filters`, `rejected`, `summary`, `error`, `action` and `undo()`. |
+| `applyNaturalLanguageFilter(engine, text, options?)` | Async. Runs `options.ask` (a `NaturalLanguageFilterHook`), checks the answer, applies it, or falls back to the reader unless `options.fallback` is `false`. `options.sampleRows` (0 to 5, default 0) sets how many rows of sample values the model gets. `options.timeoutMs` (default 20000, 0 waits for ever) is how long to wait for the model. Returns a `NaturalLanguageFilterResult`: `ok`, `source` (`'model'`, `'parser'` or `'none'`), `filters`, `rejected`, `summary`, `chips` (one short text for each applied condition), `error`, `action` and `undo()`. |
 | `validateFilterModel(model, columns)` | Returns a `FilterModelCheck`: `filters` that passed, rebuilt from their known fields, and `rejected`, each with its `reason`. Never throws. |
-| `FilterModel`, `NaturalLanguageFilterHook`, `NaturalLanguageFilterOptions`, `RejectedFilter` | Types. |
+| `FilterModel`, `NaturalLanguageFilterHook`, `NaturalLanguageFilterCall`, `NaturalLanguageFilterOptions`, `RejectedFilter` | Types. `NaturalLanguageFilterCall` is `{ signal: AbortSignal }`, the third argument of the hook. |
 
 **Chat.** `chat` takes `{ onAsk }` and adds a Chat panel to the side bar. `onAsk(messages, tools)` gets the conversation as `ChatMessage[]`, which starts with a system message holding your `systemPrompt` (or a default) and the schema, and the `GridToolDefinition[]` it may call. Send both to your own endpoint, and return a `ChatReply`: `content` for the user, `toolCalls` for the grid (each a `ChatToolCall` with `id`, `name` and `arguments`, where `id` may be left out), or both. Each tool call is validated and run, its result goes back to `onAsk` as a `tool` message, and the loop repeats up to `maxToolRounds` times (default 4) until the model answers without a tool call. At most 8 calls from one reply run.
 
@@ -3132,6 +3149,28 @@ const unlink = linkGrids(customers.gridEngine, orders.gridEngine, { match: { fro
 
 Every option and the rules above are the same. `alignedGrids` keeps the columns and the sideways scroll of elements in step: see [Page scroll, cards and aligned grids in the element](#page-scroll-cards-and-aligned-grids-in-the-element).
 
+### An engine you made, in the element
+
+The element makes its own engine. Set `engine` to show one you made instead, such as a transposed view or the engine of a workbook sheet. It works before the element is in the page and after.
+
+```js
+import { createTransposedView } from '@cobalt-grid/core/link';
+
+const view = createTransposedView(main.gridEngine, { labelColumn: 'name' });
+sideways.engine = view.engine; // a second <cobalt-grid>
+// later
+sideways.engine = null; // back to the element's own engine
+view.destroy();
+```
+
+- Who destroys it: you do. The element never destroys an engine it was given. It stops following it when the element leaves the page, and follows it again when it is back. Clear `engine` or give the element another one before you destroy yours, as the element would draw a stopped engine.
+- Switching: setting another engine, or `null`, takes the grid back to a fresh state on the new engine. An open editor closes. The undo history is the new engine's own. The parts that are on, such as the side bar, start again on the new engine. Selection and scroll are not carried over. `null` goes back to the engine the element made, with the rows it had.
+- Attributes and the engine: an attribute that is there is applied to the engine you gave: `locale`, `currency`, `read-only`, `quick-search`, `pagination`, `page-size`, `row-height` and `track-data-mutations`. An attribute that is not there leaves the option of your engine as it is. So `read-only` is not turned off by its absence. Remove an attribute that was there and the element puts back its default.
+- `columns` and `rows` set on the element go to the engine it shows now. Do not set them with an engine you made. Set the data on your engine.
+- `gridEngine` is the same engine as `engine`, and stays read-only.
+- Undo and redo: a grid that shows the `engine` of `createTransposedView` undoes and redoes the source's history. Ctrl+Z and Ctrl+Y, `undo()`, `redo()`, `canUndo`, `canRedo` and the Undo and Redo buttons act on the source, so an undo in the sideways grid takes the edit back in the source grid and in itself. This is the same as the React grid.
+- The wrappers take it as a prop named `engine`: Vue, Preact and Solid as a prop, Svelte as a prop (keep the engine out of `$state`, or use `$state.raw`), Angular as `[engine]`, and Lit as `.engine=${engine}`. Do not give a wrapper both `engine` and `columns` or `rows`, as those would be set on the engine you made. Lit sets an object or array binding again on every render, so with Lit pass `engine` alone.
+
 ### A live sideways grid
 
 `createTransposedView(source, options?)` makes an engine that shows the visible rows of `source` as columns and its visible columns as rows, so a record reads down the page. It is not a copy, as `transposeGrid` makes. It follows the source, and edits go back to it.
@@ -4063,7 +4102,7 @@ These are core utilities. The React component uses `PluginManager` for its `plug
 | `PluginManager<T>` | `new PluginManager(engine)`. `register(plugin)`, `unregister(name)`, `list()`, `destroyAll()`. A `CobaltGridPlugin<T>` has `name`, optional `version`, `pipelineHook`, `onInit(engine)`, `onStateChange(state, engine)`, `onDestroy()`. A plugin whose `onInit` throws is unregistered. |
 | `transposeGrid(rows, columns, labelColumnKey?)` | Returns `{ columns, rows }` where each original column becomes a row. Values are formatted text. |
 | `computeAutoMergeSpans(rows, columns, autoMergeColumns)` | Map of `'row:col'` to `{ rowSpan, covered }`. Used by `autoMergeColumns`. |
-| `applyNaturalLanguageQuery(engine, query)` | Parses plain English into sort, filter, group, search, column and reset operations and applies them. Returns an `NLQueryAction` (`type`, `summary`, optional `actions`). Unrecognised text becomes a quick search. The commands stay English: `sort`, `filter`, `top`, `over`, `between` and the rest are not translated. Column names can be in any script, so `Größe`, `Prénom` and `名前` match. Numbers follow the column's `locale`, so `over 1,5` in German is 1.5. Any currency symbol is accepted before or after a number. Where the comma is the decimal point, list items are separated by a comma and a space. |
+| `applyNaturalLanguageQuery(engine, query)` | Parses plain English into sort, filter, group, search, column and reset operations and applies them. Returns an `NLQueryAction` (`type`, `summary`, optional `actions`, and `chips`, one short text for each condition applied). It reads dates, number ranges, negation, `and` and `or` across columns, values the columns hold and synonyms of column titles: see [Voice, plain-language filters and chat](#voice-plain-language-filters-and-chat) for the list. Unrecognised text becomes a quick search. The commands stay English: `sort`, `filter`, `top`, `over`, `between` and the rest are not translated. Column names can be in any script, so `Größe`, `Prénom` and `名前` match. Numbers follow the column's `locale`, so `over 1,5` in German is 1.5. Any currency symbol is accepted before or after a number. Where the comma is the decimal point, list items are separated by a comma and a space. A date without a year is in the current year, and a named range such as `last week` is counted from the time of the call. |
 | `generateAISchema(columns, rows, sampleLimit?)` | Returns an `AIGridSchema`: column descriptors with sample values and a JSON Schema for a row. `sampleLimit` defaults to 5. |
 | `generateStateSchema(columns)` | Returns a JSON Schema (draft 2020-12) for the part of the grid's state a model may fill in: `sortModel`, `filters`, `quickSearch`, `columnOrder`, `hiddenColumns`, `pinnedColumns`, `grouping.columns` and `pagination`. Column keys are limited to the grid's columns (`anyOf` with a `const` for each), each described as `Column titled "Price", type number`. The title is cut to 60 characters on one line and quoted, because it is data. Filter operators include the columns' own, except a key that is not a letter followed by letters, digits, `_` or `-` (41 characters at most). With no columns, the properties that name a column are left out. The schema uses only the keywords `type`, `enum`, `const`, `anyOf`, `properties`, `required`, `additionalProperties`, `items`, `minimum`, `maximum` and `description`. It makes no claim about any provider's strict mode. Pass the model's answer to `engine.restoreState`. It checks the answer again and returns what it left out in `dropped`, including a column key it was given twice in `columnOrder`, `hiddenColumns` or `grouping.columns`. |
 | `AIPromptActionRegistry<T>` | `register(action)`, `list()`, `execute(actionId, ctx, governance?)`. When a governance manager is passed and the action returns changes, they become a pending proposal. |
@@ -4423,6 +4462,27 @@ With it, `GanttView` counts a task in working minutes. The `startField` and `end
 | `addWorkingMinutes(ms, minutes, calendar?)`, `workingMinutesBetween(from, to, calendar?)` | The moment some working minutes on, and the working minutes between two moments. |
 | `scheduleTimedTasks(tasks, links, options?)` | `scheduleTasks` for working minutes. `tasks` are `TimedScheduleTask` (`id`, `minutes`, optional `start` as wall clock milliseconds, optional `constraint`), `links` and `options` as for `scheduleTasks`. Returns a `TimedScheduleResult` of `TimedScheduledTask` (`start`, `finish`, `lateStart`, `lateFinish`, `totalFloat` in minutes, `critical`), with `conflicts` as `TimedConflict` and the types `TimedConstraintType` and `TimedScheduleOptions`. |
 
+
+#### The Gantt model
+
+`GanttView` and the element's Gantt draw from the same functions in `@cobalt-grid/core`. They hold no DOM and no framework, so you can draw a chart of your own from them.
+
+| Function or type | Description |
+| --- | --- |
+| `planGantt(rows, fields, calendar?)` | Plans the rows from their links. `fields` is `GanttPlanFields`: `startField`, `endField`, `dependencyField?`, `milestoneField?`, `constraintField?`, `constraintDateField?`. Returns a `GanttPlan`: `result` or, with working hours, `timed`, the `cycle` if there is a loop, the `links` used, the `changes` that differ from the rows and the `conflicts`. Rows with no readable start are left out unless links place them. |
+| `endMoment(ms)` | The end of a task as a moment. An end with no time of day is the end of that day, so it is the next midnight. |
+| `ganttModel(rows, fields, options)` | The tasks of a chart as `GanttTask`: the row, `title`, `groupName`, `owner`, `dated`, `startMs`, `endMs`, `lastMs`, `baseline`, `variance`, `resources`, `critical`, `conflict`, `progress`, `colorIndex`, `deps`, `links` and `isMilestone`. `fields` is `GanttFields`, which adds `titleField`, `progressField?`, `groupField?`, `ownerField?`, the two baseline fields and `resourceField?` to `GanttPlanFields`. `options` is `GanttModelOptions`: `calendar?`, `autoSchedule?` and `generalLabel`, the group of a task with none. Returns a `GanttModel`: `plan`, `tasks` and `hoursMode`. |
+| `ganttItems(tasks, grouped, collapsed?)` | The rows of the chart as `GanttItem`: with `grouped`, a `GanttPhase` summary for each group followed by its tasks, unless the group is collapsed by name in `collapsed`. |
+| `ganttScale(tasks, zoom, hoursMode, calendar?)` | A `GanttScale`: `minMs`, `maxMs`, `totalDays`, `pxPerDay`, `timelineW` and `xOf(ms)`, the pixels from the left of the timeline to a moment. `zoom` is a `GanttZoom`, `'day'`, `'week'` or `'month'`. With working hours a day column shows the working time of the day. |
+| `ganttDays(minMs, totalDays, pxPerDay, calendar?)` | The day columns as `GanttDay`: `ms`, `x`, `isWeekend` (also true for a day the calendar does not work) and `label`. |
+| `ganttCriticalIds(tasks, planned)` | The ids drawn as critical: those the plan marks, or without a plan the tasks that end last or have links, and what they wait on. |
+| `ganttAssignments(tasks, hoursMode)` | The tasks' resources as `ResourceAssignment`, for `resourceLoad`. |
+| `ganttLinkPath(from, to, type)` | SVG path text of a link between two bars. `from` and `to` are `GanttPoint`: `x1`, `x2` and `y`. |
+| `ganttShiftDates(task, deltaDays, hoursMode, calendar?)` | The `{ start, end }` of a task moved by some days. With working hours it keeps the working time the task takes and starts at the next working time. |
+| `ganttDuration(task, hoursMode, calendar?)` | The length of a bar in days. |
+| `GANTT_PX_PER_DAY`, `GANTT_ROW_HEIGHT`, `GANTT_DAY_MS`, `GANTT_PALETTE` | The pixels a day takes at each zoom, the height of a row, the milliseconds in a day and the six colours of the bars. |
+| `resolveViewWeekStart(locale, weekStart)`, `safeViewLocale(locale)`, `viewWeekdayNames(locale)`, `viewInitials(name)` | The first day of the week, a locale the browser accepts, the weekday names with Sunday first, and the initials of a name. The three views share them. |
+
 ### Repeating events in core
 
 `expandRecurrence(options)` lists the start of each occurrence of a repeating event as wall clock milliseconds, in order. Times are the wall clock a person sees, with no time zone and no daylight saving shifts, so "every day at 09:00" is 09:00 on each day. A number given as a date is taken as wall clock milliseconds.
@@ -4625,6 +4685,7 @@ What it does not have is listed in [Not in the element](#not-in-the-element). Se
 | `masterDetail` | `Partial<MasterDetailConfig<T>>` | Get or set. `enabled`, `detailHeight` (default 220) and `isRowMaster`, as the React grid's `masterDetail`. |
 | `autoMergeColumns` | `string[]` | Get or set. Column keys whose equal, vertically neighbouring cells draw as one tall cell. Empty cells and group rows never merge. |
 | `gridEngine` | `GridEngine<T>` | Read-only access to the engine, for anything the element does not expose. |
+| `engine` | `GridEngine<T> \| null` | Get or set. The engine the grid shows. Set an engine you made, such as the `engine` of `createTransposedView`, before or after the element is in the page. `null` or `undefined` goes back to the engine the element made. See [An engine you made, in the element](#an-engine-you-made-in-the-element). |
 | `selectedRowIds` | `Set<RowId>` | Get or set the keys of the rows ticked with `row-selection`. Set it from any iterable of keys. |
 | `contextMenuItems` | `(params: ContextMenuParams, defaults: MenuEntry[]) => MenuEntry[]` | Replaces the cell context menu. It gets the cell (`row`, `column`, `rowIndex`, `colIndex` and the `element`) and the default entries, and returns the whole list. An entry is `{ label, onSelect, shortcut?, checked?, disabled?, danger?, items? }` or `{ kind: 'separator' }`. `danger` draws the entry in the danger colour. Entries with `items` show those as an indented group under the label. |
 | `swipeActions` | `SwipeActions<T>` | Buttons a row shows when a finger or pen swipes it sideways. See [Touch and pen in the element](#touch-and-pen-in-the-element). |
@@ -4732,6 +4793,8 @@ All events bubble and are composed, so they cross the shadow boundary. Events th
 | `cobalt-columns-edited` | `{ kind, colKey, copyOf? }` | A column was added, duplicated or removed. `kind` is `'added'`, `'duplicated'` or `'removed'`, and `copyOf` is the source of a duplicate. It follows the menu and `addColumn`, `duplicateColumn` and `removeColumn`. |
 | `cobalt-column-drag-outside` | `{ colKey, clientX, clientY }` | A header is dropped outside the grid. Mouse and pen only. |
 | `cobalt-pinned-area-change` | `{ side, width, collapsed }` | The user, `setPinnedArea` or a handle changes the width of a pinned area or collapses it. `width` is `null` while it is left to `pinnedMaxWidth`. It needs `pinnedMaxWidth`, `resizable-pinned-areas` or a call to `setPinnedArea`. |
+| `cobalt-gantt-shift` | `{ rowId, start, end }` | The user moves a task in the Gantt view, by its bar or its arrow keys. The dates are `YYYY-MM-DD`, or `YYYY-MM-DDTHH:mm` with working hours. The chart does not change the rows: update them, and it draws again. |
+| `cobalt-gantt-schedule` | `{ changes }` | The user presses Apply schedule. `changes` is a `ScheduleChange[]`: the tasks whose planned dates differ from the rows. |
 | `cobalt-row-resized` | `{ rowId, height }` | The user sets the height of a row with `row-resize`, or sets it back with two clicks on its edge. `height` is `null` when it is set back. |
 | `cobalt-refresh` | `{ waitUntil(promise) }` | A pull to refresh is released. See [Touch and pen in the element](#touch-and-pen-in-the-element). |
 | `cobalt-swipe-action` | `{ key, rowId, row, rowIndex }` | A swipe action button is pressed. |
@@ -4930,7 +4993,7 @@ These properties, attributes and methods of the element each belong to a part th
 | `state-marks` | flag | Shows selection, errors, flashes, sort and filter state with patterns and shapes as well as colour. |
 | `tab-behavior` | `'cells' \| 'leave'` | `'leave'` keeps Tab from the grid, so focus moves on to the next control and the arrow keys move between cells. Tab in an editor is not changed. |
 | `sortTypes`, `postSort`, `sortWorker` | as the grid options | Set on the engine through `engine.setSortOptions`, which now takes `sortWorker` as well. Clearing a property takes the setting off. |
-| `naturalLanguageFilter` | `NaturalLanguageFilterHook \| true` | Adds a box to the end of the toolbar for filters written in plain words, checked by `validateFilterModel` and answered by the English parser when the model fails. An Undo button puts the grid back. `aiSampleRows` limits the sample values the model sees. |
+| `naturalLanguageFilter` | `NaturalLanguageFilterHook \| true` | Adds a box to the end of the toolbar for filters written in plain words, checked by `validateFilterModel` and answered by the built-in reader when the model fails or takes more than 20 seconds. The applied filters show as chips, and an Undo button puts the grid back. The model gets the column schema and the phrase, and sample values only when `aiSampleRows` is above 0. The hook gets `(text, schema, { signal })`. |
 | `renderFloatingFilter` | `SlotFn<ElementFloatingFilterRenderParams>` | Replaces the filter box of every column in the floating filter row. See [Your own content in the header](#your-own-content-in-the-header). |
 | `pinnedMaxWidth` | `number \| { left?, right? }` | Holds each pinned area to this width in pixels. A pinned area with more columns than fit scrolls inside it. See [Pinned areas](#pinned-areas-that-scroll-resize-and-collapse). |
 | `resizable-pinned-areas` | flag | Draws a handle on the inner edge of each pinned area. A drag sets the width, a double click collapses the area or opens it again, and Arrow Left and Arrow Right on the handle change the width by 16 pixels. Enter collapses or opens it. |
@@ -4991,6 +5054,7 @@ Events: `cobalt-cell-notes-change` (`{ notes, change }`, where `change.text` is 
 | `devtools` | `boolean` | A Grid devtools button in the toolbar, which opens a panel with the engine's state, timings and a log of changes. See [Developer tools in the element](#developer-tools-in-the-element). |
 | `openDevtools()` | method | Opens the developer tools panel, whatever `devtools` is. Returns a promise. |
 | `closeDevtools()` | method | Closes the developer tools panel. Returns a promise. |
+| `ganttView` | `ElementGanttView \| null` | Shows the rows as a Gantt chart in place of the table. See [Gantt view in the element](#gantt-view-in-the-element). |
 | `kanbanView` | `ElementKanbanView` | Shows the rows as cards in lanes, in place of the table. See [Kanban and calendar views in the element](#kanban-and-calendar-views-in-the-element). |
 | `calendarView` | `ElementCalendarView` | Shows the rows as events in a month, week or day, in place of the table. See [Kanban and calendar views in the element](#kanban-and-calendar-views-in-the-element). |
 
@@ -5183,6 +5247,57 @@ A page with no bundler can load `@cobalt-grid/web-components/designer-bundle`, o
 The tabs follow the tab pattern: a tablist, Left and Right, Home and End move between them, and only the selected tab is in the tab order. Focus stays on a list after it changes. Colours follow the system light or dark scheme and the text sits on its own background. `defineThemeDesignerElement(tagName = 'cobalt-theme-designer')` registers the tag, and runs on import. `CobaltThemeDesignerElement` is the class. The interface is in English only, as the React designer's is.
 
 The shared code is exported from `@cobalt-grid/dom/theme` for anyone who draws a designer of their own: `tokenOverrides(options, tokens)` (the tokens that differ from a theme made without them), `createThemeCode(options, from?)` (a `createTheme` call as source text, importing from `from`), `DESIGNER_GROUPS` (the tokens in groups by part), `contrastChecks(theme)` with `ContrastCheck` and `contrastGrade(ratio)`, `DESIGNER_FORMATS` with `DesignerFormat` and `exportDesignerTheme(format, theme, options, code)`, and `SAMPLE_ROWS` with `SAMPLE_STATUSES`, the rows and statuses of the sample table.
+### Gantt view in the element
+
+`ganttView` shows the rows as a Gantt chart in place of the table, as the React `GanttView` does. It is a view mode of `<cobalt-grid>`, like `cardView`, and not a separate tag. The code loads as the part `'gantt'`, the first time `ganttView` is set. The plan, the dates, the scale and the shape of a link are the React view's, from `@cobalt-grid/core`: see [The Gantt model](#the-gantt-model).
+
+```js
+grid.ganttView = {
+  titleField: 'name',
+  startField: 'start',
+  endField: 'end',
+  dependencyField: 'after',
+  groupField: 'phase',
+  progressField: 'done',
+  autoSchedule: true,
+};
+grid.addEventListener('cobalt-gantt-shift', (e) => {
+  const { rowId, start, end } = e.detail;
+  grid.gridEngine.updateRow(rowId, { start, end });
+});
+```
+
+The table is hidden, not removed, so the grid keeps its place and its state. The tasks are the grid's own visible rows, so sort, filters and search are the grid's. Set `ganttView` to `null` for the table again. The chart never changes your rows: it raises an event for each change, and you update the rows.
+
+| `ElementGanttView` member | Type | Default | Description |
+| --- | --- | --- | --- |
+| `startField` | `string` | required | The column that holds the start of a task. A row with no readable start is listed with a No dates mark and no bar. |
+| `endField` | `string` | required | The column that holds the end of a task, its last day. A task with no end takes four days. |
+| `titleField` | `string` | the first shown column | The column that holds the title of a task. |
+| `progressField` | `string` | none | Holds the progress, 0 to 100. Without it a bar is drawn full. |
+| `groupField` | `string` | none | Holds the phase of a task. Each phase gets a summary bar and a row that collapses its tasks. |
+| `ownerField` | `string` | none | Holds the owner, shown as initials. |
+| `dependencyField` | `string` | none | Holds the tasks a task waits on, as `a`, `bSS`, `cFF+2` or `dSF-1`, or an array. All four link types are drawn from the right sides of the bars. |
+| `milestoneField` | `string` | none | Holds true for a milestone, drawn as a diamond. |
+| `constraintField`, `constraintDateField` | `string` | none | The constraint of a task (`asap`, `snet`, `fnet`, `snlt`, `fnlt`, `mso` or `mfo`) and its date. Used with `autoSchedule`. |
+| `baselineStartField`, `baselineEndField` | `string` | none | The dates the task had when the baseline was set. Drawn as a thin bar under the task, with the days late or early. |
+| `resourceField` | `string` | none | Holds the people or things a task needs, as `Ann, Bob:50%`, or an array. |
+| `showResourceLoad` | `boolean` | `false` | Draws the load of each resource, a day at a time, below the timeline. A day over the hours of a working day is red. |
+| `calendar` | `WorkCalendar` | none | The working week, the holidays and the working hours. Days off are shaded. With `workHours` the bars are drawn in working time. |
+| `autoSchedule` | `boolean` | `false` | Plans the dates from the links, on working days, and works out the critical path. The chart draws the plan. An Apply schedule button raises the changes. A loop in the links, and tasks that cannot meet a constraint, are reported above the chart. |
+| `zoom` | `'day' \| 'week' \| 'month'` | `'day'` | The scale. The three buttons above the chart change it. Setting it again to a new value changes it. |
+| `showCriticalPath` | `boolean` | `true` | Highlights the critical path and its links. The box above the chart changes it. |
+| `todayDate` | `string` | today | The day of the marker, as `YYYY-MM-DD`. |
+| `weekStart` | `number` | from the `locale` attribute, else 1 | First day of the week, 0 (Sunday) to 6, for the day header. |
+| `movable` | `boolean` | `true` | Lets the user move a task. `false` leaves the bars still. |
+
+`cobalt-gantt-shift` has `{ rowId, start, end }`, and `cobalt-gantt-schedule` has `{ changes }`. Their types are `GanttShiftDetail` and `GanttScheduleDetail`. The phase rows collapse and open with a click, or Enter or Space.
+
+Keyboard: the task bars are one tab stop. Up Arrow and Down Arrow move between bars, Home and End go to the first and last, Left Arrow and Right Arrow move the task a day earlier or later, and Shift with an arrow moves it a week. The arrows follow time, not the layout direction, because the timeline is always drawn left to right. A wide bar also has two buttons that move it a day. The mouse moves a bar by dragging it, to whole days. A moved task is raised as `cobalt-gantt-shift` and the chart keeps the focus on it when you update the rows. The scale buttons and the critical path box are ordinary controls.
+
+Each bar is a button named by `ganttBarTitle`, with the length in days, the progress and the baseline variance. The chart is a group named by `ganttTaskPhase`. A loop in the links is a `role="alert"`, and the constraint conflicts a `role="status"`. In a right-to-left grid the task list moves to the end side and the timeline stays left to right. The text uses the `gantt*` keys of `localeText`, which every language pack has.
+
+Not the same as in React: the element has no add, edit and delete box for an item, so there is no `onEditItem`, `onCreateItem` or `onDeleteItem`, and a double click on a bar opens nothing. Dragging an end of a bar to change its length and dragging between bars to make a link are not in either component. Change the dates and the links in the rows.
 
 ### Property grid in the element
 
@@ -5218,9 +5333,7 @@ The element does not have these React grid features:
 
 - Icon sets made of your own components. The element has the theme designer as `<cobalt-theme-designer>`: see [Theme designer in the element](#theme-designer-in-the-element). `createTheme`, the built-in icon sets by name and the design token files are in the element: see [Themes in code for the element](#themes-in-code-for-the-element).
 - The headless parts (`@cobalt-grid/react/parts`). They are React hooks and components that hold the state of a grid you draw yourself, and the element is the grid, so there is nothing for it to draw. Use `gridEngine` for your own layout.
-- The Gantt view (`GanttView`). It is a React component that takes `rows` as a prop. The Kanban board and the calendar are in the element: see [Kanban and calendar views in the element](#kanban-and-calendar-views-in-the-element).
 - The standalone React components `PivotPanel`, `PivotRecordsDialog` and `PivotTreeMap`, which take an engine and sit anywhere on the page. The element has the same panel, records dialog and tree map inside the grid: see `pivot-panel`, `pivot-drill-down` and `pivot-tree-map`.
-- Undo and redo in a grid that shows a transposed view acting on the source's history. The element makes its own engine and cannot show an engine that you made, so it cannot show a transposed view at all. Call `undo` and `redo` of the source engine.
 - The other keys of `groupHeaders` (`render`, `icon`, `rename`, `names`, `onRename`, `onClick`), which draw React nodes or keep names in the grid. The element has `menu` and `onContextMenu`.
 - The grid options `features`, `rowSelectColumn` and `rowDragColumn`. Use the column options and the attributes of the element in place of `features`.
 - `cellRenderer` and `renderCell` as React nodes. The element takes DOM nodes, `mountCell` or the framework slots instead. Its `cellRenderer` property draws every cell, as the React grid's `renderCell` does. Its `headerRenderer` takes a DOM function, as `floatingFilterComponent` does: see [Your own content in the header](#your-own-content-in-the-header).

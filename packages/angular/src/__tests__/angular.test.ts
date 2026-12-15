@@ -4,6 +4,7 @@ import { afterEach, beforeAll, describe, it, expect, vi } from 'vitest';
 import { Component, PLATFORM_ID, provideZonelessChangeDetection, signal, ViewChild } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { BrowserTestingModule, platformBrowserTesting } from '@angular/platform-browser/testing';
+import { GridEngine } from '@cobalt-grid/core';
 import { CobaltGridComponent } from '../index';
 
 const columns = [
@@ -132,7 +133,18 @@ class HostComponent {
 @Component({
   standalone: true,
   imports: [CobaltGridComponent],
-  template: `<cobalt-grid-ng [columns]="columns" [rows]="rows" [cardView]="cards" [chat]="chatOptions" [propertyGrid]="props" [sideBar]="bar" [devtools]="tools" [kanbanView]="board" [calendarView]="cal" (cobaltCardMove)="boardEvents.push(['move', $event])" (cobaltItemEdit)="boardEvents.push(['edit', $event])" (cobaltItemCreate)="boardEvents.push(['create', $event])" (cobaltItemDelete)="boardEvents.push(['delete', $event])" pageScroll trackDataMutations (cobaltPropertyChange)="propChanges.push($event)" (cobaltSideBarChange)="barChanges.push($event)" />`,
+  template: `<cobalt-grid-ng [columns]="columns" [rows]="rows" [engine]="engine()" />`,
+})
+class EngineHost {
+  columns = columns;
+  rows = [{ id: 1, name: 'Own', qty: 1 }];
+  engine = signal<GridEngine<Record<string, unknown>> | undefined>(undefined);
+}
+
+@Component({
+  standalone: true,
+  imports: [CobaltGridComponent],
+  template: `<cobalt-grid-ng [columns]="columns" [rows]="rows" [cardView]="cards" [chat]="chatOptions" [propertyGrid]="props" [sideBar]="bar" [ganttView]="gantt" [kanbanView]="board" [calendarView]="cal" (cobaltCardMove)="boardEvents.push(['move', $event])" (cobaltItemEdit)="boardEvents.push(['edit', $event])" (cobaltItemCreate)="boardEvents.push(['create', $event])" (cobaltItemDelete)="boardEvents.push(['delete', $event])" [devtools]="tools" [naturalLanguageFilter]="ask" pageScroll trackDataMutations (cobaltPropertyChange)="propChanges.push($event)" (cobaltSideBarChange)="barChanges.push($event)" (cobaltGanttShift)="ganttShifts.push($event)" (cobaltGanttSchedule)="ganttPlans.push($event)" />`,
 })
 class ModesHost {
   columns = [{ key: 'name', title: 'Name', width: 120 }];
@@ -142,11 +154,15 @@ class ModesHost {
   props = { object: { a: 1 } };
   propChanges: unknown[] = [];
   bar = { open: 'columns', position: 'start' as const };
+  ask = async () => [];
   barChanges: unknown[] = [];
+  gantt = { titleField: 'name', startField: 'start', endField: 'end' };
+  ganttShifts: unknown[] = [];
+  ganttPlans: unknown[] = [];
+  tools = true;
   board = { laneField: 'stage', titleField: 'title' };
   cal = { titleField: 'title', dateField: 'start' };
   boardEvents: unknown[] = [];
-  tools = true;
   @ViewChild(CobaltGridComponent) grid!: CobaltGridComponent;
 }
 
@@ -292,9 +308,11 @@ describe('@cobalt-grid/angular', () => {
     for (const a of ['page-scroll', 'track-data-mutations']) expect(el.hasAttribute(a), a).toBe(true);
     expect(typeof host.grid.openChat).toBe('function');
     expect(e.sideBar).toBe(host.bar);
+    expect(e.naturalLanguageFilter).toBe(host.ask);
     for (const m of ['openSideBar', 'closeSideBar', 'getSideBarPanel'] as const) expect(typeof host.grid[m], m).toBe('function');
     el.dispatchEvent(new CustomEvent('cobalt-side-bar-change', { detail: { open: 'filters' } }));
     expect(host.barChanges).toEqual([{ open: 'filters' }]);
+    expect(e.ganttView).toBe(host.gantt);
     expect(e.kanbanView).toBe(host.board);
     expect(e.calendarView).toBe(host.cal);
     el.dispatchEvent(new CustomEvent('cobalt-card-move', { detail: { rowId: 1, lane: 'Done' } }));
@@ -302,6 +320,10 @@ describe('@cobalt-grid/angular', () => {
     el.dispatchEvent(new CustomEvent('cobalt-item-create', { detail: { values: { title: 'y' } } }));
     el.dispatchEvent(new CustomEvent('cobalt-item-delete', { detail: { rowId: 2 } }));
     expect(host.boardEvents).toEqual([['move', { rowId: 1, lane: 'Done' }], ['edit', { rowId: 1, changes: { title: 'x' } }], ['create', { values: { title: 'y' } }], ['delete', { rowId: 2 }]]);
+    el.dispatchEvent(new CustomEvent('cobalt-gantt-shift', { detail: { rowId: 1, start: '2026-12-08', end: '2026-12-09' } }));
+    el.dispatchEvent(new CustomEvent('cobalt-gantt-schedule', { detail: { changes: [] } }));
+    expect(host.ganttShifts).toEqual([{ rowId: 1, start: '2026-12-08', end: '2026-12-09' }]);
+    expect(host.ganttPlans).toEqual([{ changes: [] }]);
     expect(e.devtools).toBe(true);
     for (const m of ['openDevtools', 'closeDevtools'] as const) expect(typeof host.grid[m], m).toBe('function');
     el.dispatchEvent(new CustomEvent('cobalt-property-change', { detail: { key: 'a' } }));
@@ -567,5 +589,30 @@ describe('controlled notes, merges and chart models', () => {
     fixture.detectChanges();
     await vi.waitFor(() => expect(els[1].chartModels).toBe(host.twoWay()));
     await vi.waitFor(() => expect(drawer(els[1])).not.toBeNull(), { timeout: 8000 });
+  });
+});
+
+describe('engine input', () => {
+  it('shows an engine the app made and goes back to its own when it is removed', async () => {
+    TestBed.configureTestingModule({ providers: [provideZonelessChangeDetection()] });
+    const fixture = TestBed.createComponent(EngineHost);
+    document.body.appendChild(fixture.nativeElement);
+    fixture.detectChanges();
+    await customElements.whenDefined('cobalt-grid');
+    await new Promise((r) => setTimeout(r, 40));
+    fixture.detectChanges();
+    const el = fixture.nativeElement.querySelector('cobalt-grid') as HTMLElement & { engine: unknown; gridEngine: unknown };
+    const own = el.gridEngine;
+    const made = new GridEngine<Record<string, unknown>>({ columns, rows: [{ id: 7, name: 'Made', qty: 1 }] });
+    fixture.componentInstance.engine.set(made);
+    fixture.detectChanges();
+    await new Promise((r) => setTimeout(r, 40));
+    expect(el.engine).toBe(made);
+    expect(el.shadowRoot?.textContent).toContain('Made');
+    fixture.componentInstance.engine.set(undefined);
+    fixture.detectChanges();
+    await new Promise((r) => setTimeout(r, 40));
+    expect(el.engine).toBe(own);
+    expect(made.getState().rawRows).toHaveLength(1);
   });
 });

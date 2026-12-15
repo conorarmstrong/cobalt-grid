@@ -72,5 +72,7 @@ export * from './server-export.js';
 export * from './sheet-tools.js';
 export * from './colour-scale.js';
 export * from './schedule.js';
+export * from './gantt-plan.js';
+export * from './gantt.js';
 export * from './workHours.js';
 export * from './recurrence.js';

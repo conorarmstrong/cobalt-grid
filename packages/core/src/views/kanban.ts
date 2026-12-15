@@ -1,3 +1,4 @@
+import { GANTT_PALETTE } from '../gantt.js';
 import type { ColumnKey, GridRow } from '../types.js';
 
 // The lanes and cards of a Kanban board. The React view and the element both draw from this.
@@ -15,30 +16,15 @@ export const LANE_COLORS: Record<string, string> = {
   Done: '#22c55e',
 };
 
-/** The colours of bars, events and lanes that have no colour of their own, in the order they are given out */
-export const BAR_PALETTE = [
-  { solid: '#6366f1', soft: 'rgba(99, 102, 241, 0.28)', glow: 'rgba(99, 102, 241, 0.45)' },
-  { solid: '#0ea5e9', soft: 'rgba(14, 165, 233, 0.28)', glow: 'rgba(14, 165, 233, 0.45)' },
-  { solid: '#10b981', soft: 'rgba(16, 185, 129, 0.28)', glow: 'rgba(16, 185, 129, 0.45)' },
-  { solid: '#f59e0b', soft: 'rgba(245, 158, 11, 0.28)', glow: 'rgba(245, 158, 11, 0.45)' },
-  { solid: '#ec4899', soft: 'rgba(236, 72, 153, 0.28)', glow: 'rgba(236, 72, 153, 0.45)' },
-  { solid: '#a855f7', soft: 'rgba(168, 85, 247, 0.28)', glow: 'rgba(168, 85, 247, 0.45)' },
-];
+/** The colours of bars, events and lanes that have no colour of their own, in the order they are given out. They are the Gantt bars' colours. */
+export const BAR_PALETTE = GANTT_PALETTE;
 
 /** The colour of a lane: its stage colour, or one from the palette by its place */
 export function laneAccent(lane: string, index: number): string {
   return LANE_COLORS[lane] ?? BAR_PALETTE[index % BAR_PALETTE.length].solid;
 }
 
-/** The first letters of the first two words of a name */
-export function initials(name: string): string {
-  return name
-    .split(/\s+/)
-    .filter(Boolean)
-    .slice(0, 2)
-    .map((p) => p[0].toUpperCase())
-    .join('');
-}
+export { viewInitials as initials } from '../gantt.js';
 
 /** The data rows of a list, which is all a board shows */
 export function dataRowsOf<T>(rows: GridRow<T>[]): GridRow<T>[] {

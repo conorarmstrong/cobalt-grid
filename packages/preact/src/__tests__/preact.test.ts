@@ -5,6 +5,7 @@ import { act } from 'preact/test-utils';
 import { useState } from 'preact/hooks';
 import { CobaltGrid, type CobaltGridProps } from '../index';
 import type { CobaltGridHandle } from '../events';
+import { GridEngine } from '@cobalt-grid/core';
 
 const columns = [
   { key: 'name', title: 'Name' },
@@ -190,6 +191,27 @@ describe('@cobalt-grid/preact', () => {
     expect(onBar).toHaveBeenCalledWith({ open: 'filters' });
   });
 
+  it('passes the Gantt view to the element and calls the handlers of its events', async () => {
+    const ganttView = { titleField: 'name', startField: 'start', endField: 'end' };
+    const onShift = vi.fn();
+    const onPlan = vi.fn();
+    const t = put({ columns, rows, ganttView, onCobaltGanttShift: onShift, onCobaltGanttSchedule: onPlan });
+    await ready();
+    const e = el(t) as unknown as HTMLElement & Record<string, unknown>;
+    expect(e.ganttView).toBe(ganttView);
+    e.dispatchEvent(new CustomEvent('cobalt-gantt-shift', { detail: { rowId: 1, start: '2026-12-08', end: '2026-12-09' } }));
+    e.dispatchEvent(new CustomEvent('cobalt-gantt-schedule', { detail: { changes: [] } }));
+    expect(onShift).toHaveBeenCalledWith({ rowId: 1, start: '2026-12-08', end: '2026-12-09' });
+    expect(onPlan).toHaveBeenCalledWith({ changes: [] });
+  });
+
+  it('passes the plain-language filter hook to the element', async () => {
+    const naturalLanguageFilter = async () => [];
+    const t = put({ columns, rows, naturalLanguageFilter });
+    await ready();
+    expect((el(t) as unknown as HTMLElement & Record<string, unknown>).naturalLanguageFilter).toBe(naturalLanguageFilter);
+  });
+
   it('passes the Kanban and calendar views to the element and calls the handlers of their events', async () => {
     const kanbanView = { laneField: 'stage', titleField: 'title' };
     const calendarView = { titleField: 'title', dateField: 'start' };
@@ -343,6 +365,22 @@ describe('@cobalt-grid/preact', () => {
     for (const name of ['undo-column-changes', 'highlight-hovered-column', 'auto-height', 'user-columns', 'column-events']) expect(el(t).hasAttribute(name), name).toBe(true);
     expect(el(t).getAttribute('column-resize-mode')).toBe('onRelease');
     expect((el(t) as GridEl & { columnDragImage: unknown }).columnDragImage).toBe(image);
+  });
+
+  it('shows an engine the app made, and goes back to its own when it is removed', async () => {
+    const made = new GridEngine({ columns, rows: [{ id: 7, name: 'Made', qty: 1 }] });
+    const own = [{ id: 1, name: 'Own', qty: 1 }];
+    const t = put({ columns, rows: own });
+    await ready();
+    const own0 = (el(t) as GridEl & { gridEngine: unknown }).gridEngine;
+    act(() => render(h(CobaltGrid, { columns, rows: own, engine: made }), t));
+    await ready();
+    expect((el(t) as GridEl & { engine: unknown }).engine).toBe(made);
+    expect(el(t).shadowRoot?.textContent).toContain('Made');
+    act(() => render(h(CobaltGrid, { columns, rows: own }), t));
+    await ready();
+    expect((el(t) as GridEl & { engine: unknown }).engine).toBe(own0);
+    expect(made.getState().rawRows).toHaveLength(1);
   });
 
   it('passes rowOptions to the element', async () => {

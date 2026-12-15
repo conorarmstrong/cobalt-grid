@@ -103,6 +103,8 @@ export interface PartHost<T extends Record<string, unknown> = Record<string, unk
   render(state: GridState<T>): void;
   /** The element left the page. The parts go after a macrotask, so a move in the page keeps them. They come back with the next render if their triggers are still set. */
   stop(): void;
+  /** The element has another engine. The parts go now and come back with the next render, on the new engine. */
+  reset(): void;
 }
 
 interface Live<T extends Record<string, unknown>> {
@@ -187,16 +189,18 @@ export function createPartHost<T extends Record<string, unknown>>(el: HTMLElemen
     stop() {
       // An element moved in the page leaves and comes back in one task, and keeps what its parts have open
       setTimeout(() => {
-        if (el.isConnected) return;
-        for (const [id, live] of lives) {
-          live.handle?.dispose?.();
-          for (const undo of live.undo.splice(0).reverse()) undo();
-          waiting.add(id);
-        }
-        lives.clear();
-        for (const list of queued.values()) for (const f of list.splice(0)) f(false);
-        host.cells = false;
+        if (!el.isConnected) host.reset();
       });
+    },
+    reset() {
+      for (const [id, live] of lives) {
+        live.handle?.dispose?.();
+        for (const undo of live.undo.splice(0).reverse()) undo();
+        waiting.add(id);
+      }
+      lives.clear();
+      for (const list of queued.values()) for (const f of list.splice(0)) f(false);
+      host.cells = false;
     },
   };
 

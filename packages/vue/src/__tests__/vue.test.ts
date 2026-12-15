@@ -205,6 +205,24 @@ describe('@cobalt-grid/vue', () => {
     }
   });
 
+  it('shows an engine the app made, and goes back to its own when it is removed', async () => {
+    const engine = new GridEngine({ columns, rows: [{ id: 7, name: 'Made', qty: 1 }] });
+    const w = mount(CobaltGrid, { props: { columns, rows: [{ id: 1, name: 'Own', qty: 1 }] }, attachTo: document.body });
+    await ready();
+    const el = w.element as GridEl & { engine: unknown; gridEngine: unknown };
+    const own = el.gridEngine;
+    await w.setProps({ engine });
+    await ready();
+    expect(el.engine).toBe(engine);
+    expect(el.shadowRoot?.textContent).toContain('Made');
+    await w.setProps({ engine: undefined });
+    await ready();
+    expect(el.engine).toBe(own);
+    expect(el.shadowRoot?.textContent).toContain('Own');
+    expect(engine.getState().rawRows).toHaveLength(1);
+    w.unmount();
+  });
+
   it('passes rowOptions to the element', async () => {
     const w = mount(CobaltGrid, { props: { columns, rows, rowOptions: { animationDuration: 100 } }, attachTo: document.body });
     await ready();
@@ -446,6 +464,37 @@ describe('@cobalt-grid/vue v-model, props and events', () => {
     w.unmount();
   });
 
+  it('passes the Gantt view to the element and re-emits its events', async () => {
+    const ganttView = { titleField: 'name', startField: 'start', endField: 'end' };
+    const w = mount(CobaltGrid, { props: { columns, rows, ganttView }, attachTo: document.body });
+    await ready();
+    const el = w.element as GridEl & Record<string, unknown>;
+    expect(el.ganttView).toBe(ganttView);
+    el.dispatchEvent(new CustomEvent('cobalt-gantt-shift', { detail: { rowId: 1, start: '2026-12-08', end: '2026-12-09' } }));
+    el.dispatchEvent(new CustomEvent('cobalt-gantt-schedule', { detail: { changes: [] } }));
+    expect(w.emitted('cobalt-gantt-shift')).toEqual([[{ rowId: 1, start: '2026-12-08', end: '2026-12-09' }]]);
+    expect(w.emitted('cobalt-gantt-schedule')).toEqual([[{ changes: [] }]]);
+    w.unmount();
+  });
+
+  it('passes the plain-language filter hook to the element', async () => {
+    const naturalLanguageFilter = async () => [];
+    const w = mount(CobaltGrid, { props: { columns, rows, naturalLanguageFilter }, attachTo: document.body });
+    await ready();
+    expect((w.element as GridEl & Record<string, unknown>).naturalLanguageFilter).toBe(naturalLanguageFilter);
+    w.unmount();
+  });
+
+  it('passes devtools to the element, and gives the handle its methods', async () => {
+    const w = mount(CobaltGrid, { props: { columns, rows, devtools: true }, attachTo: document.body });
+    await ready();
+    const el = w.element as GridEl & Record<string, unknown>;
+    expect(el.devtools).toBe(true);
+    const handle = w.vm as unknown as CobaltGridHandle;
+    for (const m of ['openDevtools', 'closeDevtools'] as const) expect(typeof handle[m], m).toBe('function');
+    w.unmount();
+  });
+
   it('passes the Kanban and calendar views to the element and re-emits their events', async () => {
     const kanbanView = { laneField: 'stage', titleField: 'title' };
     const calendarView = { titleField: 'title', dateField: 'start' };
@@ -462,16 +511,6 @@ describe('@cobalt-grid/vue v-model, props and events', () => {
     expect(w.emitted('cobalt-item-edit')).toEqual([[{ rowId: 1, changes: { title: 'x' } }]]);
     expect(w.emitted('cobalt-item-create')).toEqual([[{ values: { title: 'y' } }]]);
     expect(w.emitted('cobalt-item-delete')).toEqual([[{ rowId: 2 }]]);
-    w.unmount();
-  });
-
-  it('passes devtools to the element, and gives the handle its methods', async () => {
-    const w = mount(CobaltGrid, { props: { columns, rows, devtools: true }, attachTo: document.body });
-    await ready();
-    const el = w.element as GridEl & Record<string, unknown>;
-    expect(el.devtools).toBe(true);
-    const handle = w.vm as unknown as CobaltGridHandle;
-    for (const m of ['openDevtools', 'closeDevtools'] as const) expect(typeof handle[m], m).toBe('function');
     w.unmount();
   });
 

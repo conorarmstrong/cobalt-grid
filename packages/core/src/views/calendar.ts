@@ -20,41 +20,8 @@ export interface CalendarFields {
   resourceField?: ColumnKey;
 }
 
-/**
- * First day of the week, 0 for Sunday to 6 for Saturday. An explicit value wins,
- * then the locale's own week info where the browser has it. Undefined when neither is known.
- */
-export function resolveWeekStart(locale: string | undefined, weekStart: number | undefined): number | undefined {
-  if (weekStart !== undefined && Number.isFinite(weekStart)) return ((Math.trunc(weekStart) % 7) + 7) % 7;
-  if (!locale) return undefined;
-  try {
-    const l = new Intl.Locale(locale) as Intl.Locale & {
-      getWeekInfo?: () => { firstDay: number };
-      weekInfo?: { firstDay: number };
-    };
-    const info = typeof l.getWeekInfo === 'function' ? l.getWeekInfo() : l.weekInfo;
-    return info ? info.firstDay % 7 : undefined;
-  } catch {
-    return undefined;
-  }
-}
-
-/** A locale the browser accepts, or undefined. */
-export function safeLocale(locale: string | undefined): string | undefined {
-  if (!locale) return undefined;
-  try {
-    return Intl.DateTimeFormat.supportedLocalesOf(locale).length > 0 ? locale : undefined;
-  } catch {
-    return undefined;
-  }
-}
-
-/** Weekday names with Sunday first. */
-export function weekdayNames(locale: string | undefined): string[] {
-  const f = new Intl.DateTimeFormat(safeLocale(locale) ?? 'en-US', { weekday: 'short', timeZone: 'UTC' });
-  // 4 January 2015 is a Sunday
-  return Array.from({ length: 7 }, (_, i) => f.format(new Date(Date.UTC(2015, 0, 4 + i))));
-}
+// The week start, the locale and the weekday names are shared with the Gantt view
+export { resolveViewWeekStart as resolveWeekStart, safeViewLocale as safeLocale, viewWeekdayNames as weekdayNames } from '../gantt.js';
 
 /** Today as milliseconds at midnight, on the wall clock of the user's own zone. */
 export function localToday(): number {

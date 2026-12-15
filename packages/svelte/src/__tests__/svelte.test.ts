@@ -1,6 +1,7 @@
 import path from 'node:path';
 import { afterEach, describe, it, expect, vi } from 'vitest';
 import { flushSync, mount, unmount } from 'svelte';
+import { GridEngine } from '@cobalt-grid/core';
 import CobaltGrid from '../CobaltGrid.svelte';
 import { reactive } from './state.svelte.js';
 import Harness from './Harness.svelte';
@@ -199,6 +200,27 @@ describe('@cobalt-grid/svelte', () => {
     expect(onBar).toHaveBeenCalledWith({ open: 'filters' });
   });
 
+  it('passes the Gantt view to the element and calls the handlers of its events', async () => {
+    const ganttView = { titleField: 'name', startField: 'start', endField: 'end' };
+    const onShift = vi.fn();
+    const onPlan = vi.fn();
+    const { el: get } = put(CobaltGrid, { columns, rows, ganttView, onCobaltGanttShift: onShift, onCobaltGanttSchedule: onPlan });
+    await ready();
+    const el = get() as unknown as HTMLElement & Record<string, unknown>;
+    expect(el.ganttView).toBe(ganttView);
+    el.dispatchEvent(new CustomEvent('cobalt-gantt-shift', { detail: { rowId: 1, start: '2026-12-08', end: '2026-12-09' } }));
+    el.dispatchEvent(new CustomEvent('cobalt-gantt-schedule', { detail: { changes: [] } }));
+    expect(onShift).toHaveBeenCalledWith({ rowId: 1, start: '2026-12-08', end: '2026-12-09' });
+    expect(onPlan).toHaveBeenCalledWith({ changes: [] });
+  });
+
+  it('passes the plain-language filter hook to the element', async () => {
+    const naturalLanguageFilter = async () => [];
+    const { el: get } = put(CobaltGrid, { columns, rows, naturalLanguageFilter });
+    await ready();
+    expect((get() as unknown as HTMLElement & Record<string, unknown>).naturalLanguageFilter).toBe(naturalLanguageFilter);
+  });
+
   it('passes the Kanban and calendar views to the element and calls the handlers of their events', async () => {
     const kanbanView = { laneField: 'stage', titleField: 'title' };
     const calendarView = { titleField: 'title', dateField: 'start' };
@@ -342,6 +364,22 @@ describe('@cobalt-grid/svelte', () => {
     const { el } = put(CobaltGrid, { columns, rows, rowOptions: { animationDuration: 100 } });
     await ready();
     expect((el() as GridEl & { rowOptions: unknown }).rowOptions).toEqual({ animationDuration: 100 });
+  });
+
+  it('shows an engine the app made, and goes back to its own when it is removed', async () => {
+    const made = new GridEngine({ columns, rows: [{ id: 7, name: 'Made', qty: 1 }] });
+    const props = reactive<Record<string, unknown>>({ columns, rows: [{ id: 1, name: 'Own', qty: 1 }], engine: undefined });
+    const { el } = put(CobaltGrid, props as never);
+    await ready();
+    const own = (el() as GridEl & { gridEngine: unknown }).gridEngine;
+    props.engine = made;
+    await ready();
+    expect((el() as GridEl & { engine: unknown }).engine).toBe(made);
+    expect(el().shadowRoot?.textContent).toContain('Made');
+    props.engine = undefined;
+    await ready();
+    expect((el() as GridEl & { engine: unknown }).engine).toBe(own);
+    expect(made.getState().rawRows).toHaveLength(1);
   });
 
   it('throws from a method before the element exists', () => {

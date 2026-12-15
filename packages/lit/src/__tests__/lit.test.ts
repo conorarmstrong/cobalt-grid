@@ -1,6 +1,7 @@
 import path from 'node:path';
 import { afterEach, describe, it, expect, vi } from 'vitest';
 import { html, render } from 'lit';
+import { GridEngine } from '@cobalt-grid/core';
 import { defineCobaltGrid, litCell, litDetail, type CobaltGridEvent } from '../index';
 
 const rows = [
@@ -163,6 +164,44 @@ describe('@cobalt-grid/lit', () => {
     expect(seen).toEqual(['filters']);
   });
 
+  it('types the Gantt view and its events on the element', async () => {
+    await defineCobaltGrid();
+    const grid = document.createElement('cobalt-grid');
+    document.body.append(grid);
+    const seen: string[] = [];
+    grid.addEventListener('cobalt-gantt-shift', (e) => seen.push(`${e.detail.rowId}:${e.detail.start}`));
+    grid.addEventListener('cobalt-gantt-schedule', (e) => seen.push(`plan:${e.detail.changes.length}`));
+    grid.ganttView = { titleField: 'name', startField: 'start', endField: 'end' };
+    expect(grid.ganttView).toEqual({ titleField: 'name', startField: 'start', endField: 'end' });
+    grid.dispatchEvent(new CustomEvent('cobalt-gantt-shift', { detail: { rowId: 1, start: '2026-12-08', end: '2026-12-09' } }));
+    grid.dispatchEvent(new CustomEvent('cobalt-gantt-schedule', { detail: { changes: [] } }));
+    expect(seen).toEqual(['1:2026-12-08', 'plan:0']);
+  });
+
+  it('types the plain-language filter hook on the element', async () => {
+    await defineCobaltGrid();
+    const grid = document.createElement('cobalt-grid');
+    document.body.append(grid);
+    const hook = async (_text: string, schema: { columns: unknown[] }, call: { signal: AbortSignal }) => {
+      void schema.columns;
+      void call.signal;
+      return [{ colKey: 'name', operator: 'contains', value: 'a' }];
+    };
+    grid.naturalLanguageFilter = hook;
+    expect(grid.naturalLanguageFilter).toBe(hook);
+    grid.naturalLanguageFilter = true;
+    expect(grid.naturalLanguageFilter).toBe(true);
+  });
+
+  it('types devtools and its methods on the element', async () => {
+    await defineCobaltGrid();
+    const grid = document.createElement('cobalt-grid');
+    document.body.append(grid);
+    grid.devtools = true;
+    expect(grid.devtools).toBe(true);
+    for (const m of ['openDevtools', 'closeDevtools'] as const) expect(typeof grid[m], m).toBe('function');
+  });
+
   it('types the Kanban and calendar views and their events on the element', async () => {
     await defineCobaltGrid();
     const grid = document.createElement('cobalt-grid');
@@ -178,15 +217,6 @@ describe('@cobalt-grid/lit', () => {
     expect(grid.calendarView?.view).toBe('week');
     for (const [n, detail] of [['cobalt-card-move', { rowId: 1, lane: 'Done' }], ['cobalt-item-edit', { rowId: 2, changes: { title: 'x' } }], ['cobalt-item-create', { values: { title: 'y' } }], ['cobalt-item-delete', { rowId: 3 }]] as const) grid.dispatchEvent(new CustomEvent(n, { detail }));
     expect(seen).toEqual(['move 1 Done', 'edit 2 title', 'create title', 'delete 3']);
-  });
-
-  it('types devtools and its methods on the element', async () => {
-    await defineCobaltGrid();
-    const grid = document.createElement('cobalt-grid');
-    document.body.append(grid);
-    grid.devtools = true;
-    expect(grid.devtools).toBe(true);
-    for (const m of ['openDevtools', 'closeDevtools'] as const) expect(typeof grid[m], m).toBe('function');
   });
 
   it('types hideHeader and nonce on the element', async () => {
@@ -317,5 +347,22 @@ describe('@cobalt-grid/lit', () => {
     const grid = target.querySelector('cobalt-grid')!;
     const made = await grid.createChart({ type: 'bar', category: 'name', series: ['qty'] });
     expect(grid.chartModels).toEqual([expect.objectContaining({ id: made.id })]);
+  });
+
+  it('shows an engine the app made with the engine property, and goes back to its own', async () => {
+    await defineCobaltGrid();
+    const target = document.createElement('div');
+    document.body.append(target);
+    const made = new GridEngine<Record<string, unknown>>({ columns: [{ key: 'name', title: 'Name' }], rows: [{ id: 7, name: 'Made' }] });
+    const draw = (engine: GridEngine<Record<string, unknown>> | undefined) => render(html`<cobalt-grid .engine=${engine}></cobalt-grid>`, target);
+    draw(made);
+    const grid = target.querySelector('cobalt-grid')!;
+    expect(grid.engine).toBe(made);
+    expect(grid.shadowRoot?.textContent).toContain('Made');
+    draw(undefined);
+    expect(grid.engine).not.toBe(made);
+    expect(grid.engine).toBe(grid.gridEngine);
+    expect(grid.shadowRoot?.textContent).not.toContain('Made');
+    expect(made.getState().rawRows).toHaveLength(1);
   });
 });

@@ -12,10 +12,10 @@ import {
   watch,
   type PropType,
 } from 'vue';
-import type { CellAddress, CellChangeSource, CellRange, ColumnDef, CsvExportOptions, ExportShape, JsonExportOptions, PdfExportOptions, XlsxExportOptions, ColumnFilter, GridRow, MasterDetailConfig, RowId, RowsChangedEvent, ServerDataSource, SortModelItem } from '@cobalt-grid/core';
-import type { CellNotesChangeDetail, CellRendererParams, ChartChangeDetail, PivotDrillDownDetail, PivotTreeMapClickDetail, CobaltGridElement, ContextMenuParams, GridImportOptions, LocaleText, MenuEntry, MergeChangeDetail, PartProps, PasteResult, WebComponentTheme, SwipeActions, RowOptions, PropertyChangeDetail, SideBarChangeDetail, CardMoveDetail, ItemEditDetail, ItemCreateDetail, ItemDeleteDetail, PinnedAreaChangeDetail } from '@cobalt-grid/web-components';
+import type { CellAddress, CellChangeSource, CellRange, ColumnDef, CsvExportOptions, ExportShape, JsonExportOptions, PdfExportOptions, XlsxExportOptions, ColumnFilter, GridRow, MasterDetailConfig, RowId, RowsChangedEvent, ServerDataSource, SortModelItem, GridEngine } from '@cobalt-grid/core';
+import type { CellNotesChangeDetail, CellRendererParams, ChartChangeDetail, PivotDrillDownDetail, PivotTreeMapClickDetail, CobaltGridElement, ContextMenuParams, GridImportOptions, LocaleText, MenuEntry, MergeChangeDetail, PartProps, PasteResult, WebComponentTheme, SwipeActions, RowOptions, PropertyChangeDetail, SideBarChangeDetail, GanttShiftDetail, GanttScheduleDetail, PinnedAreaChangeDetail, CardMoveDetail, ItemEditDetail, ItemCreateDetail, ItemDeleteDetail } from '@cobalt-grid/web-components';
 
-export type { CellNotesChangeDetail, CellRendererParams, ChartChangeDetail, PivotDrillDownDetail, PivotTreeMapClickDetail, ContextMenuParams, GridImportOptions, LocaleText, MenuEntry, MergeChangeDetail, PasteResult, WebComponentTheme, SwipeActions, RowOptions, PropertyChangeDetail, SideBarChangeDetail, CardMoveDetail, ItemEditDetail, ItemCreateDetail, ItemDeleteDetail, PinnedAreaChangeDetail };
+export type { CellNotesChangeDetail, CellRendererParams, ChartChangeDetail, PivotDrillDownDetail, PivotTreeMapClickDetail, ContextMenuParams, GridImportOptions, LocaleText, MenuEntry, MergeChangeDetail, PasteResult, WebComponentTheme, SwipeActions, RowOptions, PropertyChangeDetail, SideBarChangeDetail, GanttShiftDetail, GanttScheduleDetail, PinnedAreaChangeDetail, CardMoveDetail, ItemEditDetail, ItemCreateDetail, ItemDeleteDetail };
 
 
 
@@ -302,6 +302,8 @@ interface EventDetails {
   'cobalt-pinned-area-change': PinnedAreaChangeDetail;
   'cobalt-property-change': PropertyChangeDetail;
   'cobalt-side-bar-change': SideBarChangeDetail;
+  'cobalt-gantt-shift': GanttShiftDetail;
+  'cobalt-gantt-schedule': GanttScheduleDetail;
   'cobalt-card-move': CardMoveDetail;
   'cobalt-item-edit': ItemEditDetail;
   'cobalt-item-create': ItemCreateDetail;
@@ -354,6 +356,8 @@ const EVENTS = [
   'pinned-area-change',
   'property-change',
   'side-bar-change',
+  'gantt-shift',
+  'gantt-schedule',
   'card-move',
   'item-edit',
   'item-create',
@@ -376,7 +380,7 @@ const CONTROLLED = [
   ['chartModels', 'chart-change', 'models', 'controlled-chart-models'],
 ] as const;
 
-const PART_PROPS = ['conditionalFormats', 'colourScales', 'cellNotes', 'cellMerges', 'titleBar', 'popups', 'emptyAreaMenu', 'sortTypes', 'postSort', 'sortWorker', 'naturalLanguageFilter', 'aiSampleRows', 'enableVoiceInput', 'renderFocusOutline', 'chartModels', 'cardView', 'alignedGrids', 'chat', 'propertyGrid', 'renderFloatingFilter', 'pinnedMaxWidth', 'renderFindBar', 'searchOptions', 'rangeHighlights', 'rangeHandle', 'copyOutline', 'pasteMode', 'pasteKey', 'pasteSkipBlanks', 'bulkActions', 'previewChanges', 'clipboardJson', 'namedRanges', 'validateFormula', 'formulaHelp', 'overlays', 'groupHeaders', 'sideBar', 'devtools', 'kanbanView', 'calendarView'] as const;
+const PART_PROPS = ['conditionalFormats', 'colourScales', 'cellNotes', 'cellMerges', 'titleBar', 'popups', 'emptyAreaMenu', 'sortTypes', 'postSort', 'sortWorker', 'naturalLanguageFilter', 'aiSampleRows', 'enableVoiceInput', 'renderFocusOutline', 'chartModels', 'cardView', 'alignedGrids', 'chat', 'propertyGrid', 'renderFloatingFilter', 'pinnedMaxWidth', 'renderFindBar', 'searchOptions', 'rangeHighlights', 'rangeHandle', 'copyOutline', 'pasteMode', 'pasteKey', 'pasteSkipBlanks', 'bulkActions', 'previewChanges', 'clipboardJson', 'namedRanges', 'validateFormula', 'formulaHelp', 'overlays', 'groupHeaders', 'sideBar', 'devtools', 'ganttView', 'kanbanView', 'calendarView'] as const;
 
 /** The same props as Vue declares them: any type, no default */
 const partProp = <K extends (typeof PART_PROPS)[number]>() => ({ type: null as unknown as PropType<PartProps<Data>[K]>, default: undefined });
@@ -546,6 +550,7 @@ export const CobaltGrid = defineComponent({
     propertyGrid: partProp<'propertyGrid'>(),
     /** A side bar of panels beside the rows: columns, filters, pivot and groups. `true` shows the panels the grid provides. */
     sideBar: partProp<'sideBar'>(),
+    ganttView: partProp<'ganttView'>(),
     /** The rows as cards in lanes, in place of the table. The moves and edits come through `cobalt-card-move`, `cobalt-item-edit`, `cobalt-item-create` and `cobalt-item-delete`. */
     kanbanView: partProp<'kanbanView'>(),
     /** The rows as events in a month, week or day, in place of the table. The changes come through `cobalt-item-edit`, `cobalt-item-create` and `cobalt-item-delete`. */
@@ -586,6 +591,8 @@ export const CobaltGrid = defineComponent({
     tabBehavior: { type: String as PropType<'cells' | 'leave'>, default: undefined },
     /** Row, group and filter options: frozen and sticky rows, captions, row drag, load more, the draft row, filter pills and more. */
     rowOptions: { type: Object as PropType<RowOptions<Data>>, default: undefined },
+    /** An engine you made, such as a view from `createTransposedView`. The grid shows it, and never destroys it. Without one the grid makes its own. */
+    engine: { type: Object as PropType<GridEngine<Data>>, default: undefined },
   },
   emits: {
     'update:rows': (_rows: GridRow<Data>[]) => true,
@@ -661,6 +668,16 @@ export const CobaltGrid = defineComponent({
       () => {
         const grid = el.value;
         if (ready.value && grid && (props.rowOptions || grid.rowOptions)) grid.rowOptions = props.rowOptions;
+      },
+      { flush: 'post' },
+    );
+    let engineSet: GridEngine<Data> | undefined;
+    watch(
+      [ready, () => props.engine],
+      () => {
+        const grid = el.value;
+        if (!ready.value || !grid || (!props.engine && !engineSet)) return;
+        grid.engine = engineSet = props.engine;
       },
       { flush: 'post' },
     );

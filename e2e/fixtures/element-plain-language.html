@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>cobalt-grid plain-language filter</title>
+    <style>
+      body { margin: 0; padding: 16px; font-family: system-ui, sans-serif; background: #fff; }
+      cobalt-grid { display: block; width: 1100px; }
+    </style>
+  </head>
+  <body>
+    <div id="spot"></div>
+
+    <script type="module">
+      import './cobalt-grid.bundle.js';
+
+      const params = new URLSearchParams(location.search);
+      const rows = [
+        { id: 1, name: 'Alpha', region: 'EMEA', revenue: 120000, due: '2024-03-10' },
+        { id: 2, name: 'Beta', region: 'AMER', revenue: 45000, due: '2024-03-25' },
+        { id: 3, name: 'Gamma', region: 'EMEA', revenue: 250000, due: '2024-05-20' },
+        { id: 4, name: 'Delta', region: 'APAC', revenue: 9000, due: '2024-04-02' },
+        { id: 5, name: 'Epsilon', region: 'AMER', revenue: 60000, due: '2023-12-31' },
+        { id: 6, name: 'Zeta', region: 'EMEA', revenue: 75000, due: '2024-06-10' },
+      ];
+      const grid = document.createElement('cobalt-grid');
+      grid.setAttribute('height', '360px');
+      grid.setAttribute('row-height', '30');
+      if (params.get('dir')) grid.setAttribute('dir', params.get('dir'));
+      document.getElementById('spot').append(grid);
+      grid.columns = [
+        { key: 'name', title: 'Name', width: 150 },
+        { key: 'region', title: 'Region', width: 120 },
+        { key: 'revenue', title: 'Revenue', dataType: 'number', width: 120 },
+        { key: 'due', title: 'Due Date', dataType: 'date', width: 140 },
+      ];
+      grid.rows = rows;
+      window.asked = [];
+      const hook = params.get('hook');
+      if (hook === 'good') {
+        grid.naturalLanguageFilter = async (text, schema) => {
+          window.asked.push({ text, schema: JSON.stringify(schema) });
+          return [{ colKey: 'region', operator: 'equals', value: 'APAC' }];
+        };
+      } else if (hook === 'bad') {
+        grid.naturalLanguageFilter = async (text, schema) => {
+          window.asked.push({ text, schema: JSON.stringify(schema) });
+          return [{ colKey: 'secret', operator: 'equals', value: 1 }];
+        };
+      } else {
+        grid.naturalLanguageFilter = true;
+      }
+      window.grid = grid;
+      window.__ready = true;
+    </script>
+  </body>
+</html>
