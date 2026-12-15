@@ -91,7 +91,7 @@ import type { GridView, ViewOptions, ViewportSnapshot } from '@cobalt-grid/dom/i
 import { useHeaderFocus } from './grid/headerFocus.js';
 import { escapeHtml, formulaBarText, formulasPart, inferPart as coreInferPart, textPart } from '@cobalt-grid/core/internal';
 import { useSheetTools, type SheetToolProps } from '../hooks/useSheetTools.js';
-import { SheetDialogHost } from './grid/sheetDialogHost.js';
+import { usePartSlots } from '../hooks/usePartSlots.js';
 import { FormulaRefsHost, LazyFormulaPreview, createFormulaDraft, type FormulaAssistContext, type FormulaPointHost } from './grid/formulaPoint.js';
 import { useClipboardKeys } from './grid/clipboardKeys.js';
 import { selectedRowsText } from './grid/copyRows.js';
@@ -1342,6 +1342,7 @@ function CobaltGridView<T = Record<string, unknown>>(props: CobaltGridProps<T>) 
     engine,
   });
 
+  usePartSlots(props);
   const sheet = useSheetTools<T>({
     props,
     stateRef,
@@ -3469,8 +3470,8 @@ function CobaltGridView<T = Record<string, unknown>>(props: CobaltGridProps<T>) 
       {notice.text !== null && <Notice text={notice.text} action={notice.action} dismissLabel={t('noticeDismiss')} onDismiss={notice.dismiss} />}
       {tools && store && <tools.Overlays<T> store={store} state={state} api={api} bulkActions={bulkActions} focus={focusGrid} t={t} />}
       {RemoteCursorAnnouncer && remoteCursors !== undefined && <RemoteCursorAnnouncer cursors={remoteCursors} t={t} fromEmpty={cursorsFromEmpty.current} />}
-      {sheet.dialog && (
-        <SheetDialogHost
+      {sheet.dialog && sheet.lib && (
+        <sheet.lib.SheetDialogs
           dialog={sheet.dialog}
           columns={state.visibleColumns as unknown as ColumnDef<unknown>[]}
           formats={sheet.formats}

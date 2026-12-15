@@ -1,12 +1,12 @@
 {
   "react grid, first load": {
-    "minified": 393900,
-    "gzip": 142800,
+    "minified": 390250,
+    "gzip": 141560,
     "maxLeak": 2000
   },
   "react grid + de, first load": {
-    "minified": 399600,
-    "gzip": 145300,
+    "minified": 397140,
+    "gzip": 144430,
     "maxLeak": 2000
   },
   "core alone, first load": {
@@ -29,8 +29,8 @@
     "gzip": 191900
   },
   "react": {
-    "minified": 1377600,
-    "gzip": 473900
+    "minified": 1382000,
+    "gzip": 475000
   },
   "web-components": {
     "minified": 1274300,

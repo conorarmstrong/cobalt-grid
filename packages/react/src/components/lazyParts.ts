@@ -1,6 +1,7 @@
 import { preload as preloadCore } from '@cobalt-grid/core';
 import { createLazyPart } from '@cobalt-grid/core/internal';
 import { withLocaleText } from './grid/localeParts.js';
+import { PARTS } from './partRegistry.js';
 
 // The parts of the React grid that load when first used
 
@@ -104,8 +105,8 @@ const loaders: Record<GridPart | 'fill' | 'input' | 'remoteCursors' | 'extras' |
  */
 export async function preload(...parts: GridPart[]): Promise<void> {
   const names = parts.length > 0 ? parts : (Object.keys(loaders) as (keyof typeof loaders)[]);
-  // The live views of the body and the header have no name to give, and load with the rest
-  await Promise.all([...names.map((name) => loaders[name]()), ...(parts.length === 0 ? [domLivePart.preload(), domHeaderLivePart.preload()] : [])]);
+  // The live views of the body and the header, and the parts of the registry, have no name to give and load with the rest
+  await Promise.all([...names.map((name) => loaders[name]()), ...(parts.length === 0 ? [domLivePart.preload(), domHeaderLivePart.preload(), ...Object.values(PARTS).map((p) => p.preload())] : [])]);
 }
 
 /**
