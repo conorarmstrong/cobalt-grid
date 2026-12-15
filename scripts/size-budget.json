@@ -10,9 +10,14 @@
     "maxLeak": 2000
   },
   "core alone, first load": {
-    "minified": 189700,
-    "gzip": 66100,
-    "maxLeak": 16400
+    "minified": 174100,
+    "gzip": 60800,
+    "maxLeak": 1000
+  },
+  "core alone, lazy hook": {
+    "minified": 114800,
+    "gzip": 37450,
+    "maxLeak": 1000
   },
   "element, first load": {
     "minified": 241600,

@@ -1,4 +1,4 @@
-import type { EnterpriseLabels, createEnterprisePipelineHook } from './enterprise-engine.js';
+import type { EnterpriseLabels, createEnterprisePipelineHook } from './enterprise-rows.js';
 import type { RowPipelineHook } from './grid-engine.js';
 import { enterprisePart, pipelinePart } from './internal/lazy-parts.js';
 import type { GridState } from './types.js';

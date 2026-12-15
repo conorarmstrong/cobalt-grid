@@ -37,7 +37,8 @@ import {
   type ChangeReason,
   type ChangeTarget,
 } from './pending-changes.js';
-import type { EnterpriseLabels, ServerSideRowModel } from './enterprise-engine.js';
+import type { EnterpriseLabels } from './enterprise-rows.js';
+import type { ServerSideRowModel } from './server-model.js';
 import type { ServerHost } from './server-engine.js';
 import { querySignature } from './server-total.js';
 import { columnEditsPart, enterprisePart, inferPart, pipelinePart, queuePart } from './internal/lazy-parts.js';

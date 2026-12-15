@@ -1,4 +1,4 @@
-import { buildGroupedRows, buildTreeRows } from './enterprise-engine.js';
+import { buildGroupedRows, buildTreeRows } from './enterprise-rows.js';
 import { groupMemberKey, type GroupMembers, type GroupMembersKey } from './group-member-key.js';
 import type { GridRow } from './types.js';
 

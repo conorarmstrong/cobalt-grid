@@ -1,4 +1,4 @@
-import { applyFilters } from '../filter-apply.js';
+import { applyFilters } from '../filter-compile.js';
 import { sortRows } from '../sort-rows.js';
 import type { FilterRowsOptions } from '../data-pipeline.js';
 import type { ColumnDef, ColumnFilter, ColumnKey, CompoundFilter, GridRow, SortCollationOptions, SortModelItem } from '../types.js';

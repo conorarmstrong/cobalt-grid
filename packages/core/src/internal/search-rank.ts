@@ -1,5 +1,5 @@
 import { getCellValue, type FilterRowsOptions } from '../data-pipeline.js';
-import { foldCase } from '../filter-apply.js';
+import { foldCase } from '../filter-compile.js';
 import { sortRows } from '../sort-rows.js';
 import { foldAccents, parseSearchTerms } from '../filter-match.js';
 import { cellText } from '../rich-types.js';

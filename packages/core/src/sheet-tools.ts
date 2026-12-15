@@ -1,4 +1,4 @@
-import { compileColumnFilter } from './filter-apply.js';
+import { compileColumnFilter } from './filter-compile.js';
 import { blockedRow, placeMerges } from './internal/merge-walk.js';
 import type { CellSpanInfo } from './cell-spans.js';
 import type { ColumnDef, ColumnKey, FilterCondition, GridRow, RowId } from './types.js';

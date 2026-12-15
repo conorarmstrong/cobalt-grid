@@ -1,5 +1,5 @@
 import { GridEngine } from './grid-engine.js';
-import { createEnterprisePipelineHook } from './enterprise-engine.js';
+import { createEnterprisePipelineHook } from './enterprise-rows.js';
 import {
   exportWorkbookToXlsxBytes,
   importFromXlsx,

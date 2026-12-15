@@ -1,5 +1,5 @@
 import { filterConditions } from './data-pipeline.js';
-import type { ServerSideRowModel } from './enterprise-engine.js';
+import type { ServerSideRowModel } from './server-model.js';
 import { querySignature } from './server-total.js';
 import type {
   ColumnFilter,
