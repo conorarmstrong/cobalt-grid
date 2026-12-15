@@ -1,4 +1,7 @@
 {
+  "_meta": {
+    "review": "unreviewed"
+  },
   "searchPlaceholder": "在所有列中搜索",
   "clearFilters": "清除筛选",
   "clearInput": "清除文本",

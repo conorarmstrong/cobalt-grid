@@ -1,4 +1,7 @@
 {
+  "_meta": {
+    "review": "unreviewed"
+  },
   "searchPlaceholder": "すべての列を検索",
   "clearFilters": "フィルターをクリア",
   "clearInput": "テキストをクリア",

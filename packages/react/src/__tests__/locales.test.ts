@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { DEFAULT_LOCALE_TEXT, createTranslator, type LocalePack, type LocaleText } from '../components/grid/locale';
 import { LAZY_PACK } from '../components/grid/locale';
+import { LOCALE_REVIEW } from '../components/grid/localeReview';
 import { readdirSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
@@ -18,9 +19,14 @@ for (const f of files) {
 const placeholders = (s: string) => (s.match(/\{[a-zA-Z]+\}/g) ?? []).sort();
 
 describe('locale packs', () => {
-  it('ships at least fifteen, with right-to-left Arabic and Hebrew', () => {
-    expect(Object.keys(packs).length).toBeGreaterThanOrEqual(15);
+  it('ships at least thirty-three, with right-to-left Arabic and Hebrew', () => {
+    expect(Object.keys(packs).length).toBeGreaterThanOrEqual(33);
     expect(Object.keys(packs)).toEqual(expect.arrayContaining(['ar', 'he']));
+  });
+
+  it('states the review status of every pack', () => {
+    expect(Object.keys(LOCALE_REVIEW).sort()).toEqual(Object.keys(packs).sort());
+    for (const status of Object.values(LOCALE_REVIEW)) expect(['unreviewed', 'reviewed']).toContain(status);
   });
 
   it('exports each pack from package.json under locales/<code>', () => {

@@ -1,4 +1,7 @@
 {
+  "_meta": {
+    "review": "unreviewed"
+  },
   "searchPlaceholder": "모든 열에서 검색",
   "clearFilters": "필터 지우기",
   "clearInput": "텍스트 지우기",

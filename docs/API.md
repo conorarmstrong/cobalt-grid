@@ -5256,7 +5256,7 @@ The board shows the rows the grid shows, so the quick search, the filters and th
 - With `recurrenceField` an event repeats by its RRULE text, and `exceptionField` lists the occurrences to leave out. A move, a resize or a delete of one occurrence asks which events it reaches: this one, this and following, or all. `occurrenceScope` answers that without asking. A choice the page cannot write, because `edit` or `create` is off, or there is no `exceptionField`, becomes the whole series. The writes arrive as the events above: an exception through `cobalt-item-edit` and the detached event or the new series through `cobalt-item-create`.
 - With `resourceField` the day has a column for each resource, and the week has them under each day. `resources` sets their order.
 
-Each box is a dialog with `aria-modal`. Tab stays in it, Escape closes it, and focus goes back to where it was. The month, the week and the day are named by the `calendarLabel` key, and the lanes by `kanbanLaneLabel`. The words use the `localeText` keys `kanbanUnassigned`, `kanbanBoard`, `kanbanLaneLabel`, `kanbanMoved`, `kanbanLaneLimit`, `kanbanLaneOver`, `kanbanLaneFull`, `kanbanCollapse`, `kanbanExpand`, `kanbanSwimlaneLabel`, `kanbanReordered`, `kanbanMovedSwimlane`, `calendarLabel`, `calMoved`, `itemAdd`, `itemAddOn`, `itemEdit`, `itemSave`, `itemCancel`, `itemDelete`, `itemDeleteConfirm`, `itemRequired`, `itemEndBeforeStart`, `calViewMonth`, `calViewWeek`, `calViewDay`, `calToday`, `calPrev`, `calNext`, `calAllDay`, `calRepeats`, `calUndated`, `calUnassigned` and the five `calScope` keys, in all 15 language packs. The six wrapper packages take both properties and the four events.
+Each box is a dialog with `aria-modal`. Tab stays in it, Escape closes it, and focus goes back to where it was. The month, the week and the day are named by the `calendarLabel` key, and the lanes by `kanbanLaneLabel`. The words use the `localeText` keys `kanbanUnassigned`, `kanbanBoard`, `kanbanLaneLabel`, `kanbanMoved`, `kanbanLaneLimit`, `kanbanLaneOver`, `kanbanLaneFull`, `kanbanCollapse`, `kanbanExpand`, `kanbanSwimlaneLabel`, `kanbanReordered`, `kanbanMovedSwimlane`, `calendarLabel`, `calMoved`, `itemAdd`, `itemAddOn`, `itemEdit`, `itemSave`, `itemCancel`, `itemDelete`, `itemDeleteConfirm`, `itemRequired`, `itemEndBeforeStart`, `calViewMonth`, `calViewWeek`, `calViewDay`, `calToday`, `calPrev`, `calNext`, `calAllDay`, `calRepeats`, `calUndated`, `calUnassigned` and the five `calScope` keys, in all 33 language packs. The six wrapper packages take both properties and the four events.
 
 Not the same as in React: the box is drawn by the element, and the rows come from the grid's engine and not from a prop.
 
@@ -5508,7 +5508,7 @@ The bar is a toolbar. F6 in the grid moves focus to it, and the `focusBulkBar` s
 
 ### Screen readers, undo and direction
 
-A paste says "Pasted 3 cells" and a fill says "Filled 3 cells" through the grid's live region, and the notice for cells that were skipped is read as well. A cancelled preview is read out. Every paste and every fill is one undo step, with or without a preview, and so is a paste that adds rows. The marks, the preview and the bar follow `dir`. All the text is in `localeText` and the 15 languages of the catalogue.
+A paste says "Pasted 3 cells" and a fill says "Filled 3 cells" through the grid's live region, and the notice for cells that were skipped is read as well. A cancelled preview is read out. Every paste and every fill is one undo step, with or without a preview, and so is a paste that adds rows. The marks, the preview and the bar follow `dir`. All the text is in `localeText` and the 33 languages of the catalogue.
 
 The props take their value as given: `rangeHighlights`, `pasteMode`, `pasteKey`, `pasteSkipBlanks`, `bulkActions`, `previewChanges`, `copyOutline` and `rangeHandle` apply on mount and when they change. None holds state the user can change, so none has a callback. `onPasteResult` reports what a paste did, and `onCellValueChanged` reports the cells of a paste or fill with the source `'paste'` or `'fill'`.
 
@@ -6346,20 +6346,47 @@ The chart, Kanban, Gantt and calendar keys also apply when those components are 
 
 ### Locale packs
 
-Fifteen packs ship as separate subpath exports. They are not exported from the main entry, so a pack you do not import is not bundled.
+Thirty-three packs ship as separate subpath exports. They are not exported from the main entry, so a pack you do not import is not bundled.
 
 A pack is in two halves. The core half holds the strings the grid shows before any part has loaded. The lazy half holds the strings only the lazy parts show, such as the column menu, the filter panel and the chart. The lazy half is a separate file that loads with the first lazy part, the same way the English text of the parts does. A German app's first load carries the German core strings only, about 2.8 KB gzip, and the English core text the grid has anyway. The old whole pack added about 6.7 KB gzip, and Russian about 8.4 KB.
 
-| Code | Language | Code | Language |
-| --- | --- | --- | --- |
-| `ar` | Arabic, right to left | `pl` | Polish |
-| `de` | German | `pt` | Portuguese |
-| `es` | Spanish | `ru` | Russian |
-| `fr` | French | `sv` | Swedish |
-| `he` | Hebrew, right to left | `tr` | Turkish |
-| `it` | Italian | `zh` | Simplified Chinese |
-| `ja` | Japanese | `nl` | Dutch |
-| `ko` | Korean | | |
+Every pack is a machine translation that no native speaker has checked. The status is in each pack's source file, under `_meta.review` in `packages/react/locales-src/<code>.json`, and the constant `LOCALE_REVIEW` exports it as `{ de: 'unreviewed', ... }`. A status is `unreviewed` or `reviewed`. [TRANSLATING.md](TRANSLATING.md) says how a native speaker checks a pack and changes its status.
+
+| Code | Language | Review status |
+| --- | --- | --- |
+| `ar` | Arabic, right to left | Unreviewed |
+| `bg` | Bulgarian | Unreviewed |
+| `ca` | Catalan | Unreviewed |
+| `cs` | Czech | Unreviewed |
+| `da` | Danish | Unreviewed |
+| `de` | German | Unreviewed |
+| `el` | Greek | Unreviewed |
+| `es` | Spanish | Unreviewed |
+| `et` | Estonian | Unreviewed |
+| `fi` | Finnish | Unreviewed |
+| `fr` | French | Unreviewed |
+| `ga` | Irish | Unreviewed |
+| `he` | Hebrew, right to left | Unreviewed |
+| `hr` | Croatian | Unreviewed |
+| `hu` | Hungarian | Unreviewed |
+| `it` | Italian | Unreviewed |
+| `ja` | Japanese | Unreviewed |
+| `ko` | Korean | Unreviewed |
+| `lt` | Lithuanian | Unreviewed |
+| `lv` | Latvian | Unreviewed |
+| `mt` | Maltese | Unreviewed |
+| `nb` | Norwegian Bokmål | Unreviewed |
+| `nl` | Dutch | Unreviewed |
+| `pl` | Polish | Unreviewed |
+| `pt` | Portuguese | Unreviewed |
+| `ro` | Romanian | Unreviewed |
+| `ru` | Russian | Unreviewed |
+| `sk` | Slovak | Unreviewed |
+| `sl` | Slovenian | Unreviewed |
+| `sv` | Swedish | Unreviewed |
+| `tr` | Turkish | Unreviewed |
+| `uk` | Ukrainian | Unreviewed |
+| `zh` | Simplified Chinese | Unreviewed |
 
 There are two ways to use a pack. Both load the lazy half with the parts.
 
@@ -6374,7 +6401,7 @@ import { de } from '@cobalt-grid/react/locales/de';
 <CobaltGrid columns={columns} rows={rows} localeText="de" />;
 ```
 
-By import, `de` is the core strings plus a hidden loader for the lazy half, kept under a symbol so `Object.keys(de)` lists only the core keys. The type is `LocalePack`, which is `Partial<LocaleText>` with that loader. A bundler puts the lazy half in its own chunk. By code, the type is `LocaleCode`, `'ar' | 'de' | 'es' | 'fr' | 'he' | 'it' | 'ja' | 'ko' | 'nl' | 'pl' | 'pt' | 'ru' | 'sv' | 'tr' | 'zh'`, and nothing of the pack is in your first load. A code that is not a pack warns in development and the grid shows English. A new code loads its pack and the grid changes language.
+By import, `de` is the core strings plus a hidden loader for the lazy half, kept under a symbol so `Object.keys(de)` lists only the core keys. The type is `LocalePack`, which is `Partial<LocaleText>` with that loader. A bundler puts the lazy half in its own chunk. By code, the type is `LocaleCode`, which is the union of the codes in the table, and nothing of the pack is in your first load. A code that is not a pack warns in development and the grid shows English. A new code loads its pack and the grid changes language.
 
 Each pack is imported by its code: `@cobalt-grid/react/locales/fr` exports `fr`, and so on. To change a few strings, spread the pack: `localeText={{ ...de, noRows: 'Nichts da' }}`. The spread keeps the lazy half. Your strings win over the pack. Every pack keeps the `{n}`, `{col}`, `{dir}`, `{name}` and `{names}` placeholders.
 

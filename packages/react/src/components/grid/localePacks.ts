@@ -2,23 +2,41 @@
 import type { LocalePack } from './locale.js';
 
 /** The language packs that `localeText` takes by code. */
-export type LocaleCode = 'ar' | 'de' | 'es' | 'fr' | 'he' | 'it' | 'ja' | 'ko' | 'nl' | 'pl' | 'pt' | 'ru' | 'sv' | 'tr' | 'zh';
+export type LocaleCode = 'ar' | 'bg' | 'ca' | 'cs' | 'da' | 'de' | 'el' | 'es' | 'et' | 'fi' | 'fr' | 'ga' | 'he' | 'hr' | 'hu' | 'it' | 'ja' | 'ko' | 'lt' | 'lv' | 'mt' | 'nb' | 'nl' | 'pl' | 'pt' | 'ro' | 'ru' | 'sk' | 'sl' | 'sv' | 'tr' | 'uk' | 'zh';
 
 /** Loads the core half of each pack. Only the pack that is asked for downloads. */
 export const LOCALE_LOADERS: Record<LocaleCode, () => Promise<LocalePack>> = {
   ar: () => import('../../locales/ar.js').then((m) => m.ar),
+  bg: () => import('../../locales/bg.js').then((m) => m.bg),
+  ca: () => import('../../locales/ca.js').then((m) => m.ca),
+  cs: () => import('../../locales/cs.js').then((m) => m.cs),
+  da: () => import('../../locales/da.js').then((m) => m.da),
   de: () => import('../../locales/de.js').then((m) => m.de),
+  el: () => import('../../locales/el.js').then((m) => m.el),
   es: () => import('../../locales/es.js').then((m) => m.es),
+  et: () => import('../../locales/et.js').then((m) => m.et),
+  fi: () => import('../../locales/fi.js').then((m) => m.fi),
   fr: () => import('../../locales/fr.js').then((m) => m.fr),
+  ga: () => import('../../locales/ga.js').then((m) => m.ga),
   he: () => import('../../locales/he.js').then((m) => m.he),
+  hr: () => import('../../locales/hr.js').then((m) => m.hr),
+  hu: () => import('../../locales/hu.js').then((m) => m.hu),
   it: () => import('../../locales/it.js').then((m) => m.it),
   ja: () => import('../../locales/ja.js').then((m) => m.ja),
   ko: () => import('../../locales/ko.js').then((m) => m.ko),
+  lt: () => import('../../locales/lt.js').then((m) => m.lt),
+  lv: () => import('../../locales/lv.js').then((m) => m.lv),
+  mt: () => import('../../locales/mt.js').then((m) => m.mt),
+  nb: () => import('../../locales/nb.js').then((m) => m.nb),
   nl: () => import('../../locales/nl.js').then((m) => m.nl),
   pl: () => import('../../locales/pl.js').then((m) => m.pl),
   pt: () => import('../../locales/pt.js').then((m) => m.pt),
+  ro: () => import('../../locales/ro.js').then((m) => m.ro),
   ru: () => import('../../locales/ru.js').then((m) => m.ru),
+  sk: () => import('../../locales/sk.js').then((m) => m.sk),
+  sl: () => import('../../locales/sl.js').then((m) => m.sl),
   sv: () => import('../../locales/sv.js').then((m) => m.sv),
   tr: () => import('../../locales/tr.js').then((m) => m.tr),
+  uk: () => import('../../locales/uk.js').then((m) => m.uk),
   zh: () => import('../../locales/zh.js').then((m) => m.zh),
 };
