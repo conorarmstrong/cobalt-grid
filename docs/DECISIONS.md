@@ -2,22 +2,31 @@
 
 > **Status.** Decision 6.1 was accepted by the project owner on 13 December 2026 and is implemented in 2.0.0. Decision 6.3 was accepted earlier, and decision 6.4 was accepted on 15 December 2026. The other sections, 6.2 and 6.5 to 6.7, are still proposals. The project owner decides each one. When a decision is made, mark it here as accepted or rejected, with the date, and update the roadmap.
 
-Every number on this page was measured on 13 December 2026, at release 1.6.5. Sizes come from `npm run build` and `node scripts/size.mjs`, which bundle with esbuild, minify and treat React as external. The extra breakdowns used the same esbuild settings on a single import. Line counts are `wc -l`. Test counts are lines that open an `it` or `test` call. 1 kB is 1,000 bytes, as in the README.
+The size tables at the top of this page were measured at two releases, and each table says which. The rows of the first table come from `node scripts/size.mjs` at release 2.4.0, run on 15 December 2026. The other size tables, the line counts and the test counts were measured on 13 December 2026, at release 1.6.5, and the sections below keep their own labels. Sizes come from `npm run build` and `node scripts/size.mjs`, which bundle with esbuild, minify and treat React as external. The extra breakdowns used the same esbuild settings on a single import. Line counts are `wc -l`. Test counts are lines that open an `it` or `test` call. 1 kB is 1,000 bytes, as in the README.
 
 Formulas, export, row features and text helpers now load on demand, so most rows below come in two kinds. A first load is what a page downloads before anything asks for a lazy part. A whole package includes every lazy part.
 
 ## The facts the proposals rest on
 
+Rows measured at release 2.4.0, from `node scripts/size.mjs`:
+
 | Measure | Minified | Gzipped |
 | --- | ---: | ---: |
-| `@cobalt-grid/core`, whole, every lazy part included | 383.7 kB | 130.7 kB |
-| `@cobalt-grid/react` with core, whole | 792.1 kB | 268.4 kB |
-| React grid first load, `CobaltGrid` with core | 351.0 kB | 124.7 kB |
-| `@cobalt-grid/web-components` with core, whole, same as `dist/cobalt-grid.bundle.js` | 453.7 kB | 151.0 kB |
-| Element first load, with core | 230.3 kB | 80.4 kB |
-| `@cobalt-grid/vue` | 4.2 kB | 1.7 kB |
-| Budgets in `scripts/size-budget.json`: core / react / web-components | 386.0 / 800.0 / 455.0 kB | 132.0 / 270.0 / 152.0 kB |
-| First-load budgets: React grid / element | 360.0 / 236.0 kB | 126.0 / 81.0 kB |
+| `@cobalt-grid/core`, whole, every lazy part included | 545.2 kB | 188.9 kB |
+| `@cobalt-grid/react` with core, whole | 1,368.3 kB | 470.4 kB |
+| React grid first load, `CobaltGrid` with core | 386.7 kB | 139.9 kB |
+| React grid first load with the German pack | 393.5 kB | 142.7 kB |
+| `@cobalt-grid/web-components` with core, whole | 1,244.5 kB | 423.3 kB |
+| Element first load, with core | 238.8 kB | 85.2 kB |
+| Core alone, first load: `GridEngine` and `createEnterprisePipelineHook` from the root entry | 186.0 kB | 64.8 kB |
+| `@cobalt-grid/vue` | 9.9 kB | 3.5 kB |
+| Budgets in `scripts/size-budget.json`: core / react / web-components | 554.0 / 1,377.6 / 1,249.0 kB | 191.9 / 473.9 / 427.0 kB |
+| First-load budgets: React grid / element / core alone | 393.9 / 241.6 / 189.7 kB | 142.8 / 86.1 / 66.1 kB |
+
+Rows measured at release 1.6.5, not re-measured at 2.4.0. `size.mjs` has no line for them, so they stand as they were:
+
+| Measure | Minified | Gzipped |
+| --- | ---: | ---: |
 | React package's own code, core external, whole | 427.2 kB | 145.1 kB |
 | `CobaltGrid` alone, core external, first load | 204.9 kB | 74.2 kB |
 | `CobaltGrid` alone, core external, with every lazy part | 386.4 kB | 131.4 kB |
@@ -28,9 +37,9 @@ Formulas, export, row features and text helpers now load on demand, so most rows
 | `@cobalt-grid/sync`, core external | 39.9 kB | 13.1 kB |
 | React stylesheet `cobalt-grid.css`, minified | 62.1 kB | 10.5 kB |
 
-The size check also fails when code that only lazy parts use reaches a first load beyond `maxLeak`. Today that is 1,292 bytes in the React grid, against 2,000 allowed, and 1,161 bytes in the element, against 1,600 allowed.
+The size check also fails when code that only lazy parts use reaches a first load beyond `maxLeak`. At 2.4.0 that is 1,736 bytes in the React grid, against 2,000 allowed, 1,476 bytes in the element, against 1,600 allowed, and 16,078 bytes in core alone, against 16,400 allowed.
 
-| Core subset, bundled from the root entry | Minified | Gzipped |
+| Core subset, bundled from the root entry, at 1.6.5 | Minified | Gzipped |
 | --- | ---: | ---: |
 | `GridEngine`, the lazy enterprise hook, cell helpers: first load | 117.6 kB | 38.3 kB |
 | The same with `FormulaEngine` imported statically | 184.1 kB | 60.4 kB |
@@ -331,7 +340,7 @@ The sizes here are from release 2.4.0, not the 1.6.5 table at the top of this pa
 - `packages/core/package.json` has 16 entries in `exports`. Six are public: `.`, `./link`, `./data-worker`, `./export-worker`, `./filter-sql` and `./legacy-excel`. Ten sit under `./internal` for the other packages, and API.md says they are not public. `sideEffects` is `false`.
 - `filter-sql` and `legacy-excel` are not re-exported from the root. A page that never imports them never bundles them. They show what a subpath has to offer to earn its place.
 - `packages/core/src/index.ts` is 77 `export *` lines. `packages/core/src/internal/lazy-parts.ts` defines nine lazy parts: formulas, export, enterprise, pipeline, infer, queue, plugins, text and column edits. `preload` in `packages/core/src/lazy.ts` names six of them.
-- `scripts/size.mjs` fails when code that only lazy parts use reaches a first load beyond `maxLeak`: 2,000 bytes for the React grid and 1,600 for the element. It measures core only as a whole package. It has no line for a page that uses core alone. The last such figure is the 117.6 kB first load at 1.6.5, in the table at the top of this page.
+- `scripts/size.mjs` fails when code that only lazy parts use reaches a first load beyond `maxLeak`: 2,000 bytes for the React grid and 1,600 for the element. It also has a line for a page that uses core alone, `GridEngine` and `createEnterprisePipelineHook` from the root entry. At 2.4.0 it is 186.0 kB, or 64.8 kB gzipped, with 16,078 bytes of leak. The 117.6 kB figure at 1.6.5 in the table at the top of this page was a different import set, with the cell helpers.
 - Core builds with plain `tsc -p tsconfig.json`, so every source file is already in `dist`. A new subpath needs one `exports` entry and one entry file. `scripts/check-packages.mjs` runs publint and attw and checks every `exports` target is in the tarball, so it covers a new entry with no change. `scripts/check-api-docs.mjs` makes every exported name appear in API.md.
 
 ### Options and their real costs

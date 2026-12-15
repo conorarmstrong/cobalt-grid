@@ -21,6 +21,8 @@ const packages = {
   'react grid, first load': { code: "export { CobaltGrid } from './packages/react/src/index.ts';", firstLoad: true },
   // An app that passes the German pack: the pack's core half is in the first load, its lazy half is not
   'react grid + de, first load': { code: "export { CobaltGrid } from './packages/react/src/index.ts'; export { de } from './packages/react/src/locales/de.ts';", firstLoad: true },
+  // A page that uses core alone: the engine and the enterprise hook, from the root entry
+  'core alone, first load': { code: "export { GridEngine, createEnterprisePipelineHook } from './packages/core/src/index.ts';", firstLoad: true },
   'element, first load': { entry: 'packages/web-components/src/index.ts', firstLoad: true },
   core: { entry: 'packages/core/src/index.ts' },
   react: { entry: 'packages/react/src/index.ts' },

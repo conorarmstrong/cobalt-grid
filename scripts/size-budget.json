@@ -9,6 +9,11 @@
     "gzip": 145300,
     "maxLeak": 2000
   },
+  "core alone, first load": {
+    "minified": 189700,
+    "gzip": 66100,
+    "maxLeak": 16400
+  },
   "element, first load": {
     "minified": 241600,
     "gzip": 86100,

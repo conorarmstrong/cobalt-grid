@@ -296,7 +296,7 @@ npm run typecheck  # strict TypeScript across all packages
 npm run build      # build packages and the demo site
 npm run bench      # engine benchmarks (run build:packages first)
 npm run bench:vs   # Cobalt Grid next to AG Grid Community, MUI X and TanStack Table
-npm run size       # bundle sizes against their budgets
+npm run size       # bundle sizes against their budgets in scripts/size-budget.json, including core alone
 ```
 
 The packages run on Node 22 or later. The [support policy](docs/SUPPORT.md) lists the React, Node and browser versions and how long a major version gets fixes. Working on them needs Node 20.19, 22.13, or 24 and later, and the browser tests need 22.13 or later.
