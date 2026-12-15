@@ -248,6 +248,8 @@ export interface CobaltGridHandle<T extends Data = Data> {
   openSideBar: CobaltGridElement<T>['openSideBar'];
   closeSideBar: CobaltGridElement<T>['closeSideBar'];
   getSideBarPanel: CobaltGridElement<T>['getSideBarPanel'];
+  openDevtools: CobaltGridElement<T>['openDevtools'];
+  closeDevtools: CobaltGridElement<T>['closeDevtools'];
   loadFromUrl(url: string): Promise<boolean>;
   hydrateFromHtmlTable(table: HTMLTableElement): void;
   undo(): void;
@@ -356,7 +358,7 @@ const handlerName = (name: string) => 'onCobalt' + name.replace(/(^|-)(\w)/g, (_
 const accept = () => true;
 
 /** The element methods of the extra exports and the file import, which the handle passes on. */
-const ELEMENT_METHODS = ['exportJSONL', 'exportArrow', 'exportParquet', 'exportXML2003', 'exportInBackground', 'exportAs', 'print', 'importFile', 'showPopup', 'hidePopup', 'createChart', 'updateChart', 'removeChart', 'openChartBuilder', 'showPivotRecords', 'openChat', 'closeChat', 'openSideBar', 'closeSideBar', 'getSideBarPanel', 'setPinnedArea', 'find', 'findNext', 'findPrevious', 'closeFind', 'addRangeHighlight', 'removeRangeHighlight', 'clearRangeHighlights'] as const;
+const ELEMENT_METHODS = ['exportJSONL', 'exportArrow', 'exportParquet', 'exportXML2003', 'exportInBackground', 'exportAs', 'print', 'importFile', 'showPopup', 'hidePopup', 'createChart', 'updateChart', 'removeChart', 'openChartBuilder', 'showPivotRecords', 'openChat', 'closeChat', 'openSideBar', 'closeSideBar', 'getSideBarPanel', 'openDevtools', 'closeDevtools', 'setPinnedArea', 'find', 'findNext', 'findPrevious', 'closeFind', 'addRangeHighlight', 'removeRangeHighlight', 'clearRangeHighlights'] as const;
 
 /** Properties of the element's lazy parts, passed on as they are. Each loads its part when it is first given a value. */
 /** A part property, its `v-model` update, its event, the event's detail key and the element attribute that makes it controlled. */
@@ -366,7 +368,7 @@ const CONTROLLED = [
   ['chartModels', 'chart-change', 'models', 'controlled-chart-models'],
 ] as const;
 
-const PART_PROPS = ['conditionalFormats', 'colourScales', 'cellNotes', 'cellMerges', 'titleBar', 'popups', 'emptyAreaMenu', 'sortTypes', 'postSort', 'sortWorker', 'naturalLanguageFilter', 'aiSampleRows', 'enableVoiceInput', 'renderFocusOutline', 'chartModels', 'cardView', 'alignedGrids', 'chat', 'propertyGrid', 'renderFloatingFilter', 'pinnedMaxWidth', 'renderFindBar', 'searchOptions', 'rangeHighlights', 'rangeHandle', 'copyOutline', 'pasteMode', 'pasteKey', 'pasteSkipBlanks', 'bulkActions', 'previewChanges', 'clipboardJson', 'namedRanges', 'validateFormula', 'formulaHelp', 'overlays', 'groupHeaders', 'sideBar'] as const;
+const PART_PROPS = ['conditionalFormats', 'colourScales', 'cellNotes', 'cellMerges', 'titleBar', 'popups', 'emptyAreaMenu', 'sortTypes', 'postSort', 'sortWorker', 'naturalLanguageFilter', 'aiSampleRows', 'enableVoiceInput', 'renderFocusOutline', 'chartModels', 'cardView', 'alignedGrids', 'chat', 'propertyGrid', 'renderFloatingFilter', 'pinnedMaxWidth', 'renderFindBar', 'searchOptions', 'rangeHighlights', 'rangeHandle', 'copyOutline', 'pasteMode', 'pasteKey', 'pasteSkipBlanks', 'bulkActions', 'previewChanges', 'clipboardJson', 'namedRanges', 'validateFormula', 'formulaHelp', 'overlays', 'groupHeaders', 'sideBar', 'devtools'] as const;
 
 /** The same props as Vue declares them: any type, no default */
 const partProp = <K extends (typeof PART_PROPS)[number]>() => ({ type: null as unknown as PropType<PartProps<Data>[K]>, default: undefined });
@@ -536,6 +538,8 @@ export const CobaltGrid = defineComponent({
     propertyGrid: partProp<'propertyGrid'>(),
     /** A side bar of panels beside the rows: columns, filters, pivot and groups. `true` shows the panels the grid provides. */
     sideBar: partProp<'sideBar'>(),
+    /** A developer tools button in the toolbar, which opens a panel with the engine's state, timings and a log of changes. */
+    devtools: partProp<'devtools'>(),
     /** The page scrolls the grid, not the grid itself. */
     pageScroll: Boolean,
     /** A write to a row's data refreshes the row. */

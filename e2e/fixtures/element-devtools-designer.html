@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>cobalt-grid devtools and theme designer</title>
+    <style>
+      body { margin: 0; padding: 16px; font-family: system-ui, sans-serif; background: #fff; }
+      cobalt-grid { display: block; width: 900px; }
+    </style>
+  </head>
+  <body>
+    <div id="spot"></div>
+
+    <script type="module">
+      const params = new URLSearchParams(location.search);
+      const mode = params.get('mode') ?? 'devtools';
+      if (mode === 'devtools') await import('./cobalt-grid.bundle.js');
+      else await import('./cobalt-theme-designer.bundle.js');
+
+      const spot = document.getElementById('spot');
+      const rows = Array.from({ length: 30 }, (_, i) => ({ id: i + 1, name: `name ${i}`, qty: i }));
+      const columns = [
+        { key: 'name', title: 'Name', width: 200 },
+        { key: 'qty', title: 'Qty', dataType: 'number', width: 120 },
+      ];
+      window.changes = [];
+      if (mode === 'devtools' || mode === 'for') {
+        const grid = document.createElement('cobalt-grid');
+        grid.id = 'grid';
+        grid.setAttribute('height', '320px');
+        if (params.get('dir')) grid.setAttribute('dir', params.get('dir'));
+        if (mode === 'for') grid.setAttribute('theme', 'paper');
+        spot.append(grid);
+        grid.columns = columns;
+        grid.rows = rows;
+        if (mode === 'devtools') grid.devtools = true;
+        window.grid = grid;
+      }
+      if (mode !== 'devtools') {
+        const designer = document.createElement('cobalt-theme-designer');
+        if (mode === 'for') designer.setAttribute('for', 'grid');
+        else designer.initial = { base: 'alpine' };
+        if (params.get('dir')) designer.setAttribute('dir', params.get('dir'));
+        designer.addEventListener('cobalt-theme-change', (e) => window.changes.push(e.detail.theme.base));
+        spot.append(designer);
+        window.designer = designer;
+      }
+      window.__ready = true;
+    </script>
+  </body>
+</html>

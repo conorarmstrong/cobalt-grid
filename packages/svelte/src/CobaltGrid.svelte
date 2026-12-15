@@ -230,6 +230,8 @@
   export const openSideBar = (...a: Parameters<CobaltGridElement<Data>['openSideBar']>) => need().openSideBar(...a);
   export const closeSideBar = (...a: Parameters<CobaltGridElement<Data>['closeSideBar']>) => need().closeSideBar(...a);
   export const getSideBarPanel = (...a: Parameters<CobaltGridElement<Data>['getSideBarPanel']>) => need().getSideBarPanel(...a);
+  export const openDevtools = (...a: Parameters<CobaltGridElement<Data>['openDevtools']>) => need().openDevtools(...a);
+  export const closeDevtools = (...a: Parameters<CobaltGridElement<Data>['closeDevtools']>) => need().closeDevtools(...a);
   export const setPinnedArea = (...a: Parameters<CobaltGridElement<Data>['setPinnedArea']>) => need().setPinnedArea(...a);
   export const find = (...a: Parameters<CobaltGridElement<Data>['find']>) => need().find(...a);
   export const findNext = (...a: Parameters<CobaltGridElement<Data>['findNext']>) => need().findNext(...a);

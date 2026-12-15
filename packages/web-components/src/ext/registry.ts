@@ -91,6 +91,7 @@ export const PARTS: Record<string, PartDef> = {
   },
   overlays: { props: ['overlays'], load: () => import('./overlays.js') },
   groupMenu: { props: ['groupHeaders'], load: () => import('./group-menu.js') },
+  devtools: { props: ['devtools'], methods: ['openDevtools', 'closeDevtools'], load: () => import('./devtools.js') },
   sidebar: {
     props: ['sideBar'],
     attrs: ['side-bar'],
