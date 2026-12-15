@@ -208,8 +208,11 @@ describe('<cobalt-grid> rows that wait for the filter and sort code', () => {
     el.rows = [{ id: 1, a: 3 }, { id: 2, a: 1 }, { id: 3, a: 2 }];
     const engine = (el as unknown as { engine: { setSortModel(s: object[]): void; getState(): { visibleRows: Array<{ data: { a: number } }> } } }).engine;
     engine.setSortModel([{ colKey: 'a', direction: 'asc' }]);
-    await vi.advanceTimersByTimeAsync(6000);
+    // Step through the retries in small steps, so the bar is read as soon as it shows,
+    // before its own one-second timer turns it from an alert into a status
     const root = el.shadowRoot!;
+    const shown = () => root.querySelector<HTMLElement>('.part-notice')?.hidden === false;
+    for (let waited = 0; waited < 60_000 && !shown(); waited += 100) await vi.advanceTimersByTimeAsync(100);
     const bar = root.querySelector<HTMLElement>('.part-notice')!;
     expect(bar.hidden).toBe(false);
     expect(bar.textContent).toContain('could not be loaded');

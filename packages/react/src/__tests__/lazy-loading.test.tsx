@@ -1143,9 +1143,13 @@ describe('rows that wait for the filter and sort code', () => {
     await React.act(async () =>
       root.render(<lib.CobaltGrid rows={many} columns={cols} getRowId={(r: { id: number }) => r.id} sortModel={[{ colKey: 'a', direction: 'asc' }]} />)
     );
-    await React.act(async () => {
-      await vi.advanceTimersByTimeAsync(60_000);
-    });
+    // Step through the retries in small steps, so the bar is read as soon as it shows,
+    // before its own one-second timer turns it from an alert into a status
+    for (let waited = 0; waited < 60_000 && !host.querySelector('.cg-part-notice'); waited += 100) {
+      await React.act(async () => {
+        await vi.advanceTimersByTimeAsync(100);
+      });
+    }
     const bar = host.querySelector<HTMLElement>('.cg-part-notice')!;
     expect(bar).not.toBeNull();
     expect(bar.textContent).toContain('could not be loaded');
