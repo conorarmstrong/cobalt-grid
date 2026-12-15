@@ -4,6 +4,7 @@ import { afterEach, beforeAll, describe, it, expect, vi } from 'vitest';
 import { Component, PLATFORM_ID, provideZonelessChangeDetection, signal, ViewChild } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { BrowserTestingModule, platformBrowserTesting } from '@angular/platform-browser/testing';
+import { GridEngine } from '@cobalt-grid/core';
 import { CobaltGridComponent } from '../index';
 
 const columns = [
@@ -127,6 +128,17 @@ class HostComponent {
   sorts: Array<{ sortModel: unknown[] }> = [];
   clicks: Array<{ rowId: unknown }> = [];
   @ViewChild(CobaltGridComponent) grid!: CobaltGridComponent;
+}
+
+@Component({
+  standalone: true,
+  imports: [CobaltGridComponent],
+  template: `<cobalt-grid-ng [columns]="columns" [rows]="rows" [engine]="engine()" />`,
+})
+class EngineHost {
+  columns = columns;
+  rows = [{ id: 1, name: 'Own', qty: 1 }];
+  engine = signal<GridEngine<Record<string, unknown>> | undefined>(undefined);
 }
 
 @Component({
@@ -554,5 +566,30 @@ describe('controlled notes, merges and chart models', () => {
     fixture.detectChanges();
     await vi.waitFor(() => expect(els[1].chartModels).toBe(host.twoWay()));
     await vi.waitFor(() => expect(drawer(els[1])).not.toBeNull(), { timeout: 8000 });
+  });
+});
+
+describe('engine input', () => {
+  it('shows an engine the app made and goes back to its own when it is removed', async () => {
+    TestBed.configureTestingModule({ providers: [provideZonelessChangeDetection()] });
+    const fixture = TestBed.createComponent(EngineHost);
+    document.body.appendChild(fixture.nativeElement);
+    fixture.detectChanges();
+    await customElements.whenDefined('cobalt-grid');
+    await new Promise((r) => setTimeout(r, 40));
+    fixture.detectChanges();
+    const el = fixture.nativeElement.querySelector('cobalt-grid') as HTMLElement & { engine: unknown; gridEngine: unknown };
+    const own = el.gridEngine;
+    const made = new GridEngine<Record<string, unknown>>({ columns, rows: [{ id: 7, name: 'Made', qty: 1 }] });
+    fixture.componentInstance.engine.set(made);
+    fixture.detectChanges();
+    await new Promise((r) => setTimeout(r, 40));
+    expect(el.engine).toBe(made);
+    expect(el.shadowRoot?.textContent).toContain('Made');
+    fixture.componentInstance.engine.set(undefined);
+    fixture.detectChanges();
+    await new Promise((r) => setTimeout(r, 40));
+    expect(el.engine).toBe(own);
+    expect(made.getState().rawRows).toHaveLength(1);
   });
 });

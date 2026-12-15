@@ -13,6 +13,7 @@
     serverSide,
     masterDetail,
     rowOptions,
+    engine,
     contextMenuItems,
     columnDragImage,
     swipeActions,
@@ -102,6 +103,14 @@
   $effect(() => {
     const grid = el;
     if (ready && grid && (rowOptions || grid.rowOptions)) grid.rowOptions = rowOptions;
+  });
+
+  // The engine goes in before the rows and columns, which would otherwise land in the element's own engine
+  let engineSet: unknown;
+  $effect(() => {
+    const grid = el;
+    if (!ready || !grid || (!engine && !engineSet)) return;
+    grid.engine = engineSet = engine;
   });
 
   $effect(() => {

@@ -205,6 +205,24 @@ describe('@cobalt-grid/vue', () => {
     }
   });
 
+  it('shows an engine the app made, and goes back to its own when it is removed', async () => {
+    const engine = new GridEngine({ columns, rows: [{ id: 7, name: 'Made', qty: 1 }] });
+    const w = mount(CobaltGrid, { props: { columns, rows: [{ id: 1, name: 'Own', qty: 1 }] }, attachTo: document.body });
+    await ready();
+    const el = w.element as GridEl & { engine: unknown; gridEngine: unknown };
+    const own = el.gridEngine;
+    await w.setProps({ engine });
+    await ready();
+    expect(el.engine).toBe(engine);
+    expect(el.shadowRoot?.textContent).toContain('Made');
+    await w.setProps({ engine: undefined });
+    await ready();
+    expect(el.engine).toBe(own);
+    expect(el.shadowRoot?.textContent).toContain('Own');
+    expect(engine.getState().rawRows).toHaveLength(1);
+    w.unmount();
+  });
+
   it('passes rowOptions to the element', async () => {
     const w = mount(CobaltGrid, { props: { columns, rows, rowOptions: { animationDuration: 100 } }, attachTo: document.body });
     await ready();

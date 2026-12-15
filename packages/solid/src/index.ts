@@ -1,6 +1,6 @@
 import { createEffect, createSignal, on, onCleanup, onMount, untrack, type JSX } from 'solid-js';
 import { isServer, render } from 'solid-js/web';
-import type { ColumnDef, GridRow, MasterDetailConfig, RowId, ServerDataSource } from '@cobalt-grid/core';
+import type { ColumnDef, GridEngine, GridRow, MasterDetailConfig, RowId, ServerDataSource } from '@cobalt-grid/core';
 import { CONTROLLED, ELEMENT_METHODS, EVENTS, FLAG_ATTRS, PART_PROPS, TAG, VALUE_ATTRS, handlerName, kebab } from './events.js';
 import type { CellRendererParams, CobaltGridElement, CobaltGridHandle, ContextMenuParams, ControlProps, Data, EventDetails, GridImportOptions, LocaleText, MenuEntry, PartAttrs, PartProps, WebComponentTheme, SwipeActions, RowOptions } from './events.js';
 
@@ -87,6 +87,8 @@ export interface CobaltGridProps extends Handlers, ControlProps, PartAttrs, Part
   masterDetail?: Partial<MasterDetailConfig<Data>>;
   /** Row, group and filter options: frozen and sticky rows, captions, row drag, load more, the draft row, filter pills and more. */
   rowOptions?: RowOptions<Data>;
+  /** An engine you made, such as a view from `createTransposedView`. The grid shows it, and never destroys it. Without one the grid makes its own. */
+  engine?: GridEngine<Data>;
   /** A component per column key. It draws that column's cells. */
   cells?: Record<string, CellComponent>;
   /** Draws the panel of an expanded master-detail row. It turns master-detail on. */
@@ -163,6 +165,14 @@ export function CobaltGrid(props: CobaltGridProps): JSX.Element {
     hosts.set(host, { slot, set: (a) => set(() => a), dispose: render(() => draw(value), host) });
   };
   onCleanup(() => [...hosts.keys()].forEach(disown));
+
+  // The engine goes in before the rows and columns, which would otherwise land in the element's own engine
+  let engineSet: GridEngine<Data> | undefined;
+  createEffect(() => {
+    const engine = props.engine;
+    if (!ready() || (!engine && !engineSet)) return;
+    grid.engine = engineSet = engine;
+  });
 
   createEffect(() => {
     if (!ready() || !props.columns) return;

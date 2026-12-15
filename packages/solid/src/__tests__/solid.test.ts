@@ -2,6 +2,7 @@ import path from 'node:path';
 import { afterEach, describe, it, expect, vi } from 'vitest';
 import { createComponent, createSignal } from 'solid-js';
 import { render } from 'solid-js/web';
+import { GridEngine } from '@cobalt-grid/core';
 import { CobaltGrid, type CellComponent, type CobaltGridProps, type DetailComponent } from '../index';
 import type { CobaltGridHandle } from '../events';
 
@@ -334,6 +335,22 @@ describe('@cobalt-grid/solid', () => {
     for (const name of ['undo-column-changes', 'highlight-hovered-column', 'auto-height', 'user-columns', 'column-events']) expect(el().hasAttribute(name), name).toBe(true);
     expect(el().getAttribute('column-resize-mode')).toBe('onRelease');
     expect((el() as GridEl & { columnDragImage: unknown }).columnDragImage).toBe(image);
+  });
+
+  it('shows an engine the app made, and goes back to its own when it is removed', async () => {
+    const made = new GridEngine({ columns, rows: [{ id: 7, name: 'Made', qty: 1 }] });
+    const [engine, setEngine] = createSignal<GridEngine<Record<string, unknown>> | undefined>(undefined);
+    const { el } = put({ columns, rows: [{ id: 1, name: 'Own', qty: 1 }], get engine() { return engine(); } });
+    await ready();
+    const own = (el() as GridEl & { gridEngine: unknown }).gridEngine;
+    setEngine(made);
+    await ready();
+    expect((el() as GridEl & { engine: unknown }).engine).toBe(made);
+    expect(el().shadowRoot?.textContent).toContain('Made');
+    setEngine(undefined);
+    await ready();
+    expect((el() as GridEl & { engine: unknown }).engine).toBe(own);
+    expect(made.getState().rawRows).toHaveLength(1);
   });
 
   it('passes rowOptions to the element', async () => {
