@@ -1,6 +1,6 @@
 {
   "name": "@cobalt-grid/dom",
-  "version": "2.4.0",
+  "version": "2.5.0",
   "description": "Shared DOM layer of Cobalt Grid: column layout, row scale maths, class names and the base stylesheet used by the React and Web Components packages.",
   "keywords": [
     "data-grid",
@@ -168,7 +168,7 @@
     "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.testing.json"
   },
   "dependencies": {
-    "@cobalt-grid/core": "2.4.0"
+    "@cobalt-grid/core": "2.5.0"
   },
   "publishConfig": {
     "access": "public"

@@ -22,7 +22,7 @@
 
 ## What it is
 
-Cobalt Grid is used in production. The current version is 2.4.0.
+Cobalt Grid is used in production. The current version is 2.5.0.
 
 Cobalt Grid is one headless core with packages built on it:
 
@@ -52,7 +52,7 @@ Install from npm. React apps use `@cobalt-grid/react`:
 npm install @cobalt-grid/react
 ```
 
-For the custom element, use `@cobalt-grid/web-components`. For the engine alone, use `@cobalt-grid/core`. Every package is on npm at 2.4.0 with provenance.
+For the custom element, use `@cobalt-grid/web-components`. For the engine alone, use `@cobalt-grid/core`. Every package is on npm at 2.5.0 with provenance.
 
 To run the demos on your own machine:
 
@@ -213,14 +213,14 @@ Measured with `npm run size`. Each figure is one minified ES module.
 | Package | Minified | Gzipped |
 | --- | ---: | ---: |
 | `@cobalt-grid/core` | 545 kB | 189 kB |
-| `@cobalt-grid/react`, with core, React external | 1,359 kB | 467 kB |
-| `@cobalt-grid/web-components`, with core | 1,233 kB | 419 kB |
+| `@cobalt-grid/react`, with core, React external | 1,370 kB | 471 kB |
+| `@cobalt-grid/web-components`, with core | 1,251 kB | 425 kB |
 
-These are the whole packages. A page downloads less to begin with: 386 kB, or 140 kB gzipped, for an app that uses `<CobaltGrid />`, and 237 kB, or 85 kB gzipped, for `<cobalt-grid>`. Formulas, Excel and PDF export, menus and charts [load when first used](docs/GETTING_STARTED.md#loading-on-demand). The React stylesheet is 89 kB, or 15 kB gzipped.
+These are the whole packages. A page downloads less to begin with: 386 kB, or 140 kB gzipped, for an app that uses `<CobaltGrid />`, and 239 kB, or 85 kB gzipped, for `<cobalt-grid>`. Formulas, Excel and PDF export, menus and charts [load when first used](docs/GETTING_STARTED.md#loading-on-demand). The React stylesheet is 91 kB, or 15 kB gzipped.
 
 ## How it compares on licensing
 
-Cobalt Grid is new. Version 2.4.0 is current, and the grid is used in production, but its track record is short next to the grids below. What it offers is a different licence line: features that AG Grid lists under its Enterprise licence are MIT licensed here.
+Cobalt Grid is new. Version 2.5.0 is current, and the grid is used in production, but its track record is short next to the grids below. What it offers is a different licence line: features that AG Grid lists under its Enterprise licence are MIT licensed here.
 
 The AG Grid column below comes from AG Grid's own [pricing page](https://www.ag-grid.com/license-pricing/) and [Community vs Enterprise page](https://www.ag-grid.com/react-data-grid/community-vs-enterprise/), read on 10 December 2026. Check those pages for the current position.
 

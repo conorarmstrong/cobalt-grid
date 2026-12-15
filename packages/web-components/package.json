@@ -1,6 +1,6 @@
 {
   "name": "@cobalt-grid/web-components",
-  "version": "2.4.0",
+  "version": "2.5.0",
   "description": "The <cobalt-grid> custom element: Cobalt Grid for Vue, Angular, Svelte, HTMX and plain HTML.",
   "keywords": [
     "data-grid",
@@ -60,8 +60,8 @@
     "typecheck": "tsc -p tsconfig.json --noEmit"
   },
   "dependencies": {
-    "@cobalt-grid/core": "2.4.0",
-    "@cobalt-grid/dom": "2.4.0"
+    "@cobalt-grid/core": "2.5.0",
+    "@cobalt-grid/dom": "2.5.0"
   },
   "publishConfig": {
     "access": "public"

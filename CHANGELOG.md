@@ -4,6 +4,8 @@ All notable changes to Cobalt Grid are recorded here. The format follows [Keep a
 
 ## [Unreleased]
 
+## [2.5.0] - 2026-12-15
+
 ### Added
 
 - `docs/CONFORMANCE.md`, a self-rated WCAG 2.2 AA conformance report for the React grid and the custom element, in the structure of the VPAT 2.5.

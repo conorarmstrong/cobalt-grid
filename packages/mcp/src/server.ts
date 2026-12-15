@@ -20,7 +20,7 @@ export interface JsonRpcResponse {
 /** The protocol versions this server can speak. The first is the newest. */
 export const PROTOCOL_VERSIONS = ['2025-06-18', '2025-03-26', '2024-11-05'];
 
-export const SERVER_INFO = { name: 'cobalt-grid-docs', version: '2.4.0' };
+export const SERVER_INFO = { name: 'cobalt-grid-docs', version: '2.5.0' };
 
 const URI_PREFIX = 'cobalt-grid-docs:///';
 

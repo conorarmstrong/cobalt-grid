@@ -7,7 +7,7 @@ This is a self-assessment by the maintainer. It is not an audit and not a certif
 
 | | |
 | --- | --- |
-| Product | Cobalt Grid, the code on `main` after 2.4.0. These changes ship in the next release. |
+| Product | Cobalt Grid 2.5.0 |
 | Parts covered | The React grid, `@cobalt-grid/react`. The custom element, `@cobalt-grid/web-components`, which the Vue, Angular, Svelte, Solid, Preact and Lit wrappers use. Both draw with one renderer, `@cobalt-grid/dom`. |
 | Report date | 15 December 2026 |
 | Standard | WCAG 2.2, levels A and AA |
@@ -164,7 +164,7 @@ These are the gaps that apply to the ratings above. Report new ones through the 
 
 ## Legal disclaimer
 
-This report is a self-assessment by the maintainer of Cobalt Grid. It is not a certification, an audit or legal advice. No independent party has verified it. It describes the code on `main` after version 2.4.0 on the report date, and the software is provided as is, with no warranty. It does not say that an app built with Cobalt Grid is accessible. How an app uses the grid, the data it shows and the theme it sets all affect that. Check your own app before you rely on this report for a legal or procurement purpose.
+This report is a self-assessment by the maintainer of Cobalt Grid. It is not a certification, an audit or legal advice. No independent party has verified it. It describes version 2.5.0 on the report date, and the software is provided as is, with no warranty. It does not say that an app built with Cobalt Grid is accessible. How an app uses the grid, the data it shows and the theme it sets all affect that. Check your own app before you rely on this report for a legal or procurement purpose.
 
 ## How to report a problem
 

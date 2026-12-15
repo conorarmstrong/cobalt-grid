@@ -12,7 +12,7 @@ To propose a change to this page, open an issue. See [CONTRIBUTING.md](CONTRIBUT
 
 | Area | State |
 | --- | --- |
-| Release | 2.4.0, on npm. 2.0.0 was the first release on npm, on 13 December 2026. |
+| Release | 2.5.0, on npm. 2.0.0 was the first release on npm, on 13 December 2026. |
 | Tests | About 8,955 unit and component tests in jsdom, run in three time zones in CI, 1,599 Playwright tests across three browsers, 121 protocol conformance checks and the reference servers' own tests. |
 | CI | Lint, build, size budget, typecheck, coverage, benchmarks, package checks, and consumer smoke tests for Vite and Next.js. A release workflow runs on each tag. It builds and tests, and publishes to npm with provenance. |
 | Packages | Thirteen, ESM only: core, dom, react, web-components, vue, svelte, solid, preact, lit, angular, sync, codemod and mcp. The custom element also ships as one bundled file. |
@@ -27,13 +27,7 @@ No person has reviewed the code yet. Native speakers have reviewed all 33 langua
 
 The remaining items are grouped into sprints, in order. A sprint has no fixed length or date. The next starts when the last one's goal is met. Item numbers are the ones used before, so links and the changelog still match.
 
-### Sprint 1: Release 2.5.0
-
-Goal: publish the accessibility, language and live data work on `main` as 2.5.0. Every code item of this sprint is merged with tests, and `docs/CONFORMANCE.md` is updated for it.
-
-Done when 2.5.0 is on npm.
-
-### Sprint 2: Screen reader pass
+### Sprint 1: Screen reader pass
 
 Goal: test the grid with real screen readers, fix what the pass finds, and raise the report's ratings where the results support it. This sprint needs a person to run VoiceOver and NVDA. The script for the pass is written first, so the session is short.
 
