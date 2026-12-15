@@ -229,6 +229,7 @@ for (let run = 1; run <= maxRuns; run++) {
   for (const n of SIZES) {
     if (run > RUNS(n)) continue;
     for (const grid of ['baseline', ...GRIDS]) {
+      if (grid === 'mui' && n > 10_000) continue; // one page of 100 rows, not compared at large sizes
       const rec = await session(grid, n);
       rec.run = run;
       sessions.push(rec);

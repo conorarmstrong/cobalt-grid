@@ -71,7 +71,7 @@ out.push(table(['Grid', ...SIZES.map(sizeName)], GRIDS.map((g) => [NAMES[g], ...
 })])));
 out.push('');
 
-if (GRIDS.some((g) => PAGED.has(g))) out.push('', 'MUI X Data Grid (MIT) allows at most 100 rows a page, so it draws 100 rows at every size. Its 10,000 row time is for one page and is not like for like with the virtualised grids. At 100,000 and 1,000,000 rows it is left out, because it does not render that many rows.');
+if (GRIDS.some((g) => PAGED.has(g))) out.push('', 'MUI X Data Grid (MIT) allows at most 100 rows a page, so it draws 100 rows at every size. Its 10,000 row time is for one page and is not like for like with the virtualised grids. At 100,000 and 1,000,000 rows it is left out of every table, because it does not render that many rows.');
 out.push('');
 out.push('#### Memory after load');
 out.push('');
@@ -80,6 +80,7 @@ out.push('');
 out.push(table(['Grid', ...SIZES.flatMap((n) => [`${sizeName(n)}: heap`, 'over rows alone'])], [
   ['Rows and React only', ...SIZES.flatMap((n) => [cell(get('baseline', n, (s) => s.heapMB), mb, pick('baseline', n).length), '0'])],
   ...GRIDS.map((g) => [NAMES[g], ...SIZES.flatMap((n) => {
+    if (PAGED.has(g) && n > LARGE) return ['not compared, one page of 100 rows', '']
     const h = median(get(g, n, (s) => s.heapMB));
     const b = median(get('baseline', n, (s) => s.heapMB));
     return [cell(get(g, n, (s) => s.heapMB), mb, pick(g, n).length), h == null || b == null ? 'n/a' : mb(h - b)];
@@ -96,7 +97,7 @@ for (const n of SIZES) {
   out.push('');
   out.push(table(['Grid', 'p50 (ms)', 'p95 (ms)', 'Worst (ms)', 'Frames over 25 ms'], GRIDS.map((g) => {
     const sc = pick(g, n).map((s) => s.scroll).filter(Boolean);
-    if (PAGED.has(g)) return [NAMES[g], 'not run', '', '', 'one page of 100 rows, so a scroll is per page'];
+    if (PAGED.has(g)) return [NAMES[g], 'not run', '', '', n > LARGE ? 'not compared, one page of 100 rows' : 'one page of 100 rows, so a scroll is per page'];
     if (sc.length && sc.every((x) => x.skipped)) return [NAMES[g], 'not run', '', '', sc[0].skipped];
     const ok = sc.filter((x) => x.p50 != null);
     const f = (k) => cell(ok.map((x) => x[k]), msOnly, pick(g, n).length);
@@ -113,6 +114,7 @@ const action = (title, key, note) => {
   if (GRIDS.some((g) => PAGED.has(g))) out.push('MUI X Data Grid numbers are per page of 100 rows. The other grids draw the rows in view of the whole data set.', '');
   out.push(table(['Grid', ...SIZES.flatMap((n) => [`${sizeName(n)}: first`, 'repeat'])], GRIDS.map((g) => [NAMES[g], ...SIZES.flatMap((n) => {
     const runs = pick(g, n);
+    if (PAGED.has(g) && n > LARGE) return ['not compared, one page of 100 rows', '']
     const v = (f) => cell(runs.map((s) => s[key]?.[f]), ms, runs.length);
     const bad = runs.filter((s) => s[key] && s[key].verified === false).length;
     const first = v('first');
