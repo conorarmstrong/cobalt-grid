@@ -27,20 +27,20 @@
     "gzip": 396000
   },
   "vue": {
-    "minified": 9370,
-    "gzip": 3300
+    "minified": 9400,
+    "gzip": 3330
   },
   "svelte": {
-    "minified": 7900,
-    "gzip": 3060
+    "minified": 8120,
+    "gzip": 3130
   },
   "solid": {
-    "minified": 5720,
-    "gzip": 2550
+    "minified": 5860,
+    "gzip": 2600
   },
   "preact": {
-    "minified": 6980,
-    "gzip": 2870
+    "minified": 7190,
+    "gzip": 2940
   },
   "lit": {
     "minified": 400,

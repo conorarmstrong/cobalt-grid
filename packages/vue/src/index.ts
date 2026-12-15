@@ -12,7 +12,7 @@ import {
   watch,
   type PropType,
 } from 'vue';
-import type { CellAddress, CellChangeSource, CellRange, ColumnDef, CsvExportOptions, ExportShape, JsonExportOptions, PdfExportOptions, XlsxExportOptions, ColumnFilter, GridRow, MasterDetailConfig, RowId, RowsChangedEvent, ServerDataSource, SortModelItem } from '@cobalt-grid/core';
+import type { CellAddress, CellChangeSource, CellRange, ColumnDef, CsvExportOptions, ExportShape, JsonExportOptions, PdfExportOptions, XlsxExportOptions, ColumnFilter, GridRow, MasterDetailConfig, RowId, RowsChangedEvent, ServerDataSource, SortModelItem, GridEngine } from '@cobalt-grid/core';
 import type { CellNotesChangeDetail, CellRendererParams, ChartChangeDetail, PivotDrillDownDetail, PivotTreeMapClickDetail, CobaltGridElement, ContextMenuParams, GridImportOptions, LocaleText, MenuEntry, MergeChangeDetail, PartProps, PasteResult, WebComponentTheme, SwipeActions, RowOptions, PropertyChangeDetail, SideBarChangeDetail, GanttShiftDetail, GanttScheduleDetail, PinnedAreaChangeDetail } from '@cobalt-grid/web-components';
 
 export type { CellNotesChangeDetail, CellRendererParams, ChartChangeDetail, PivotDrillDownDetail, PivotTreeMapClickDetail, ContextMenuParams, GridImportOptions, LocaleText, MenuEntry, MergeChangeDetail, PasteResult, WebComponentTheme, SwipeActions, RowOptions, PropertyChangeDetail, SideBarChangeDetail, GanttShiftDetail, GanttScheduleDetail, PinnedAreaChangeDetail };
@@ -579,6 +579,8 @@ export const CobaltGrid = defineComponent({
     tabBehavior: { type: String as PropType<'cells' | 'leave'>, default: undefined },
     /** Row, group and filter options: frozen and sticky rows, captions, row drag, load more, the draft row, filter pills and more. */
     rowOptions: { type: Object as PropType<RowOptions<Data>>, default: undefined },
+    /** An engine you made, such as a view from `createTransposedView`. The grid shows it, and never destroys it. Without one the grid makes its own. */
+    engine: { type: Object as PropType<GridEngine<Data>>, default: undefined },
   },
   emits: {
     'update:rows': (_rows: GridRow<Data>[]) => true,
@@ -654,6 +656,16 @@ export const CobaltGrid = defineComponent({
       () => {
         const grid = el.value;
         if (ready.value && grid && (props.rowOptions || grid.rowOptions)) grid.rowOptions = props.rowOptions;
+      },
+      { flush: 'post' },
+    );
+    let engineSet: GridEngine<Data> | undefined;
+    watch(
+      [ready, () => props.engine],
+      () => {
+        const grid = el.value;
+        if (!ready.value || !grid || (!props.engine && !engineSet)) return;
+        grid.engine = engineSet = props.engine;
       },
       { flush: 'post' },
     );

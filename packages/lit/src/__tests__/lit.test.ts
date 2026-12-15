@@ -1,6 +1,7 @@
 import path from 'node:path';
 import { afterEach, describe, it, expect, vi } from 'vitest';
 import { html, render } from 'lit';
+import { GridEngine } from '@cobalt-grid/core';
 import { defineCobaltGrid, litCell, litDetail, type CobaltGridEvent } from '../index';
 
 const rows = [
@@ -314,5 +315,22 @@ describe('@cobalt-grid/lit', () => {
     const grid = target.querySelector('cobalt-grid')!;
     const made = await grid.createChart({ type: 'bar', category: 'name', series: ['qty'] });
     expect(grid.chartModels).toEqual([expect.objectContaining({ id: made.id })]);
+  });
+
+  it('shows an engine the app made with the engine property, and goes back to its own', async () => {
+    await defineCobaltGrid();
+    const target = document.createElement('div');
+    document.body.append(target);
+    const made = new GridEngine<Record<string, unknown>>({ columns: [{ key: 'name', title: 'Name' }], rows: [{ id: 7, name: 'Made' }] });
+    const draw = (engine: GridEngine<Record<string, unknown>> | undefined) => render(html`<cobalt-grid .engine=${engine}></cobalt-grid>`, target);
+    draw(made);
+    const grid = target.querySelector('cobalt-grid')!;
+    expect(grid.engine).toBe(made);
+    expect(grid.shadowRoot?.textContent).toContain('Made');
+    draw(undefined);
+    expect(grid.engine).not.toBe(made);
+    expect(grid.engine).toBe(grid.gridEngine);
+    expect(grid.shadowRoot?.textContent).not.toContain('Made');
+    expect(made.getState().rawRows).toHaveLength(1);
   });
 });

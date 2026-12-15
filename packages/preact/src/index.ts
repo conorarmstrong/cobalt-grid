@@ -1,7 +1,7 @@
 import { h, render, type ComponentChildren, type Ref, type VNode } from 'preact';
 import { forwardRef } from 'preact/compat';
 import { useEffect, useImperativeHandle, useLayoutEffect, useRef, useState } from 'preact/hooks';
-import type { ColumnDef, GridRow, MasterDetailConfig, ServerDataSource } from '@cobalt-grid/core';
+import type { ColumnDef, GridEngine, GridRow, MasterDetailConfig, ServerDataSource } from '@cobalt-grid/core';
 import { CONTROLLED, CONTROL_PROPS, ELEMENT_METHODS, EVENTS, FLAG_ATTRS, PART_PROPS, TAG, VALUE_ATTRS, handlerName, kebab } from './events.js';
 import type { CellRendererParams, CobaltGridElement, CobaltGridHandle, ContextMenuParams, ControlProps, Data, EventDetails, GridImportOptions, LocaleText, MenuEntry, PartAttrs, PartProps, WebComponentTheme, SwipeActions, RowOptions } from './events.js';
 
@@ -88,6 +88,8 @@ export interface CobaltGridProps extends Handlers, ControlProps, PartAttrs, Part
   masterDetail?: Partial<MasterDetailConfig<Data>>;
   /** Row, group and filter options: frozen and sticky rows, captions, row drag, load more, the draft row, filter pills and more. */
   rowOptions?: RowOptions<Data>;
+  /** An engine you made, such as a view from `createTransposedView`. The grid shows it, and never destroys it. Without one the grid makes its own. */
+  engine?: GridEngine<Data>;
   /** A component per column key. It draws that column's cells. */
   cells?: Record<string, CellComponent>;
   /** Draws the panel of an expanded master-detail row. It turns master-detail on. */
@@ -158,6 +160,14 @@ function CobaltGridImpl(props: CobaltGridProps, ref: Ref<CobaltGridHandle>): VNo
       else grid.removeAttribute(attr);
     }
   });
+
+  // The engine goes in before the rows and columns, which would otherwise land in the element's own engine
+  const engineSet = useRef<GridEngine<Data> | undefined>(undefined);
+  useEffect(() => {
+    const grid = el.current;
+    if (!ready || !grid || (!props.engine && !engineSet.current)) return;
+    grid.engine = engineSet.current = props.engine;
+  }, [ready, props.engine]);
 
   useEffect(() => {
     if (!ready || !el.current || !props.columns) return;
@@ -286,7 +296,7 @@ function CobaltGridImpl(props: CobaltGridProps, ref: Ref<CobaltGridHandle>): VNo
   );
 
   // Anything that is not a grid prop, such as `id`, `style` or `data-*`, falls through to the element
-  const ownProps = new Set<string>([...VALUE_ATTRS, ...FLAG_ATTRS, 'rows', 'columns', 'autoMergeColumns', 'serverSide', 'masterDetail', 'rowOptions', 'contextMenuItems', 'columnDragImage', 'localeText', 'cells', 'detail', 'onRowsChange', 'fileImport', 'onBeforeExport', 'onAfterExport', 'swipeActions', 'onRefresh', ...PART_PROPS, ...CONTROL_PROPS]);
+  const ownProps = new Set<string>([...VALUE_ATTRS, ...FLAG_ATTRS, 'rows', 'columns', 'autoMergeColumns', 'serverSide', 'masterDetail', 'rowOptions', 'engine', 'contextMenuItems', 'columnDragImage', 'localeText', 'cells', 'detail', 'onRowsChange', 'fileImport', 'onBeforeExport', 'onAfterExport', 'swipeActions', 'onRefresh', ...PART_PROPS, ...CONTROL_PROPS]);
   const attrs: Record<string, unknown> = { ref: el };
   for (const [key, value] of Object.entries(props)) {
     if (!ownProps.has(key) && !key.startsWith('onCobalt')) attrs[key] = value;

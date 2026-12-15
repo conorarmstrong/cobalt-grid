@@ -20,7 +20,7 @@ import {
 } from '@angular/core';
 import { isPlatformBrowser } from '@angular/common';
 import type { ElementColumn } from '@cobalt-grid/web-components';
-import type { ColumnDef, GridRow, MasterDetailConfig, RowId, ServerDataSource } from '@cobalt-grid/core';
+import type { ColumnDef, GridEngine, GridRow, MasterDetailConfig, RowId, ServerDataSource } from '@cobalt-grid/core';
 import { CONTROLLED, FLAG_ATTRS, PART_PROPS, TAG, VALUE_ATTRS, kebab } from './events.js';
 import type {
   CellRendererParams,
@@ -302,6 +302,8 @@ export class CobaltGridComponent implements AfterViewInit, OnChanges, OnDestroy 
   @Input() masterDetail: Partial<MasterDetailConfig<Data>> | undefined;
   /** Row, group and filter options: frozen and sticky rows, captions, row drag, load more, the draft row, filter pills and more. */
   @Input() rowOptions: RowOptions<Data> | undefined;
+  /** An engine you made, such as a view from `createTransposedView`. The grid shows it, and never destroys it. Without one the grid makes its own. */
+  @Input() engine: GridEngine<Data> | undefined;
   /** Angular templates for cells, by column key. A column with a template draws it in every cell. */
   @Input() cellTemplates: Record<string, TemplateRef<CellContext>> = {};
   /** Template for the panel of an expanded master-detail row. It turns master-detail on. */
@@ -588,6 +590,7 @@ export class CobaltGridComponent implements AfterViewInit, OnChanges, OnDestroy 
     const el = this.element;
     if (!el) return;
     const changed = (...names: string[]) => !changes || names.some((n) => n in changes);
+    if (changed('engine') && (this.engine || changes)) el.engine = this.engine;
     if (changed('columns', 'cellTemplates') && this.columns) el.columns = this.withTemplates(this.columns);
     // Skip the array that was just emitted through rowsChange. It is already in the grid.
     if (changed('rows') && this.rows && this.rows !== this.lastEmitted) {

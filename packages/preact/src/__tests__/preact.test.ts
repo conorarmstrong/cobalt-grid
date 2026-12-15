@@ -5,6 +5,7 @@ import { act } from 'preact/test-utils';
 import { useState } from 'preact/hooks';
 import { CobaltGrid, type CobaltGridProps } from '../index';
 import type { CobaltGridHandle } from '../events';
+import { GridEngine } from '@cobalt-grid/core';
 
 const columns = [
   { key: 'name', title: 'Name' },
@@ -335,6 +336,22 @@ describe('@cobalt-grid/preact', () => {
     for (const name of ['undo-column-changes', 'highlight-hovered-column', 'auto-height', 'user-columns', 'column-events']) expect(el(t).hasAttribute(name), name).toBe(true);
     expect(el(t).getAttribute('column-resize-mode')).toBe('onRelease');
     expect((el(t) as GridEl & { columnDragImage: unknown }).columnDragImage).toBe(image);
+  });
+
+  it('shows an engine the app made, and goes back to its own when it is removed', async () => {
+    const made = new GridEngine({ columns, rows: [{ id: 7, name: 'Made', qty: 1 }] });
+    const own = [{ id: 1, name: 'Own', qty: 1 }];
+    const t = put({ columns, rows: own });
+    await ready();
+    const own0 = (el(t) as GridEl & { gridEngine: unknown }).gridEngine;
+    act(() => render(h(CobaltGrid, { columns, rows: own, engine: made }), t));
+    await ready();
+    expect((el(t) as GridEl & { engine: unknown }).engine).toBe(made);
+    expect(el(t).shadowRoot?.textContent).toContain('Made');
+    act(() => render(h(CobaltGrid, { columns, rows: own }), t));
+    await ready();
+    expect((el(t) as GridEl & { engine: unknown }).engine).toBe(own0);
+    expect(made.getState().rawRows).toHaveLength(1);
   });
 
   it('passes rowOptions to the element', async () => {

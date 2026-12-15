@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>cobalt-grid engine</title>
+    <style>
+      body { margin: 0; padding: 16px; font-family: system-ui, sans-serif; background: #fff; }
+      cobalt-grid { display: block; width: 700px; margin-bottom: 16px; }
+    </style>
+  </head>
+  <body>
+    <cobalt-grid id="main" height="200px" row-height="30" undo-buttons></cobalt-grid>
+    <cobalt-grid id="side" height="200px" row-height="30" undo-buttons></cobalt-grid>
+
+    <script type="module">
+      import './cobalt-grid.bundle.js';
+      // The engines are made by the page, with core's own modules, as an app would
+      const { GridEngine } = await import('./core/grid-engine.js');
+      const { createTransposedView } = await import('./core/grid-link.js');
+
+      const source = new GridEngine({
+        columns: [
+          { key: 'name', title: 'Name', width: 160, editable: true },
+          { key: 'qty', title: 'Qty', dataType: 'number', width: 100, editable: true },
+        ],
+        rows: [
+          { id: 1, name: 'Ann', qty: 1 },
+          { id: 2, name: 'Bob', qty: 2 },
+        ],
+      });
+      const view = createTransposedView(source, { labelColumn: 'name' });
+      const main = document.getElementById('main');
+      const side = document.getElementById('side');
+      main.engine = source;
+      side.engine = view.engine;
+      Object.assign(window, { main, side, source, view, GridEngine });
+      window.__ready = true;
+    </script>
+  </body>
+</html>
