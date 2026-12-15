@@ -473,7 +473,7 @@ export function KanbanView<T = Record<string, unknown>>({
 
 // ==================== STUDIO GANTT TIMELINE VIEW ====================
 
-export type { GanttZoom };
+export type { GanttZoom, GanttLinkChange };
 
 export interface GanttViewProps<T = Record<string, unknown>> extends ViewLocaleProps, ViewEditProps {
   rows: GridRow<T>[];

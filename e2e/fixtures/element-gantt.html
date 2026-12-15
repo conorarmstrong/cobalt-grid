@@ -38,6 +38,34 @@
         grid.rows = rows;
       });
       grid.addEventListener('cobalt-gantt-schedule', (e) => window.plans.push(e.detail));
+      // The app owns the rows: every change the chart asks for is written here, and the chart draws again
+      window.resizes = [];
+      window.links = [];
+      window.items = [];
+      const write = (fn) => {
+        rows = fn(rows);
+        grid.rows = rows;
+      };
+      grid.addEventListener('cobalt-gantt-resize', (e) => {
+        window.resizes.push(e.detail);
+        write((list) => list.map((r) => (r.id === e.detail.rowId ? { ...r, start: e.detail.start, end: e.detail.end } : r)));
+      });
+      grid.addEventListener('cobalt-gantt-link', (e) => {
+        window.links.push(e.detail);
+        write((list) => list.map((r) => (r.id === e.detail.rowId ? { ...r, deps: e.detail.value } : r)));
+      });
+      grid.addEventListener('cobalt-item-edit', (e) => {
+        window.items.push(['edit', e.detail]);
+        write((list) => list.map((r) => (r.id === e.detail.rowId ? { ...r, ...e.detail.changes } : r)));
+      });
+      grid.addEventListener('cobalt-item-create', (e) => {
+        window.items.push(['create', e.detail]);
+        write((list) => [...list, { id: `n${list.length}`, ...e.detail.values }]);
+      });
+      grid.addEventListener('cobalt-item-delete', (e) => {
+        window.items.push(['delete', e.detail]);
+        write((list) => list.filter((r) => r.id !== e.detail.rowId));
+      });
       grid.ganttView = {
         titleField: 'title',
         startField: 'start',

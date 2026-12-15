@@ -3,6 +3,7 @@ import {
   applyNaturalLanguageQuery,
   transposeGrid,
   type ColumnDef,
+  type GanttLinkChange,
   type RowId,
 } from '@cobalt-grid/core';
 import {
@@ -197,6 +198,16 @@ export const MultiViewStudioDemo: React.FC = () => {
     );
   };
 
+  const handleResizeTask = (rowId: RowId, nextStart: string, nextEnd: string, edge: 'start' | 'end') => {
+    setLastChange(`Gantt: "${titleOf(rowId)}" now ${edge === 'start' ? `starts ${nextStart}` : `ends ${nextEnd}`}.`);
+    setTasks((prev) => prev.map((t) => (t.id === rowId ? { ...t, startDate: nextStart, endDate: nextEnd } : t)));
+  };
+
+  const handleChangeLinks = (change: GanttLinkChange) => {
+    setLastChange(`Gantt: ${change.action === 'add' ? 'linked' : 'unlinked'} "${titleOf(change.predecessorId)}" and "${titleOf(change.rowId)}".`);
+    setTasks((prev) => prev.map((t) => (t.id === change.rowId ? { ...t, dependsOn: change.links.length ? change.value.split(', ') : undefined } : t)));
+  };
+
   const handleEdit = (rowId: RowId, changes: Record<string, unknown>) => {
     setLastChange(`Changed "${titleOf(rowId)}".`);
     setTasks((prev) => prev.map((t) => (t.id === rowId ? { ...t, ...changes } : t)));
@@ -355,6 +366,8 @@ export const MultiViewStudioDemo: React.FC = () => {
           milestoneField="milestone"
           todayDate={TODAY}
           onShiftTask={handleShiftTask}
+          onResizeTask={handleResizeTask}
+          onChangeLinks={handleChangeLinks}
           {...editProps}
         />
         // snippet:end

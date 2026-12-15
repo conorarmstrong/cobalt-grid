@@ -154,6 +154,8 @@ const part: ElementPart = {
     let focusId: string | null = null;
     // The link the user selected, as `predecessor>successor`, and what to tell them when a link is refused
     let selectedLink: string | null = null;
+    // A bar to give the focus to when the chart is drawn again
+    let refocus: string | null = null;
     let notice = '';
     // The chart as it was last drawn, which the boxes read when they save
     let current: GanttModel<Record<string, unknown>> | null = null;
@@ -546,8 +548,11 @@ const part: ElementPart = {
         focusId = task.id;
         selectedLink = null;
         notice = '';
+        // The chart may be drawn again as the event is raised, so the focus is given back by the draw when it is
+        refocus = task.id;
         emit('cobalt-gantt-link', { rowId: task.row.id, action: 'remove', predecessorId, type, links: next.links, value: next.value });
-        bars.find((b) => b.dataset.taskBar === task.id)?.focus();
+        if (refocus) bars.find((b) => b.dataset.taskBar === task.id)?.focus();
+        refocus = null;
       };
       const linkKeys = (e: KeyboardEvent, node: SVGGElement, predecessorId: string, task: GanttTask<Record<string, unknown>>) => {
         const at = linkItems.indexOf(node);
@@ -870,7 +875,10 @@ const part: ElementPart = {
         if (loads.length > 0) chart.append(resources(loads, calendar, minMs, totalDays, pxPerDay));
       }
       // The user moved a task by keyboard, and the chart was drawn again
-      if (focused) bars.find((b) => b.dataset.taskBar === focused)?.focus();
+      if (refocus) {
+        bars.find((b) => b.dataset.taskBar === refocus)?.focus();
+        refocus = null;
+      } else if (focused) bars.find((b) => b.dataset.taskBar === focused)?.focus();
       else if (focusedLink) linkItems.find((g) => g.getAttribute('data-link-item') === focusedLink)?.focus();
     };
 
