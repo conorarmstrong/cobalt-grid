@@ -633,7 +633,9 @@
     "ganttLinkExists",
     "ganttLinkHandle",
     "ganttResizeStart",
-    "ganttResizeEnd"
+    "ganttResizeEnd",
+    "ganttProgressHandle",
+    "ganttProgressSet"
   ],
   "element": {
     "keys": [
@@ -1022,7 +1024,9 @@
       "ganttLinkExists",
       "ganttLinkHandle",
       "ganttResizeStart",
-      "ganttResizeEnd"
+      "ganttResizeEnd",
+      "ganttProgressHandle",
+      "ganttProgressSet"
     ],
     "overrides": {
       "exportCsv": "CSV",

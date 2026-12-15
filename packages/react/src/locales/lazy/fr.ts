@@ -472,4 +472,6 @@ export const frLazy: Readonly<Record<string, string>> = {
   ganttLinkHandle: 'Glissez vers une autre tâche pour les lier',
   ganttResizeStart: 'Glissez pour changer le début',
   ganttResizeEnd: 'Glissez pour changer la fin',
+  ganttProgressHandle: 'Faites glisser pour définir le pourcentage d\'avancement',
+  ganttProgressSet: '{title} : {pct} % terminé',
 };

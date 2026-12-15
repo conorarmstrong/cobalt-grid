@@ -472,4 +472,6 @@ export const ruLazy: Readonly<Record<string, string>> = {
   ganttLinkHandle: 'Перетащите на другую задачу, чтобы связать',
   ganttResizeStart: 'Перетащите, чтобы изменить начало',
   ganttResizeEnd: 'Перетащите, чтобы изменить окончание',
+  ganttProgressHandle: 'Перетащите, чтобы задать процент выполнения',
+  ganttProgressSet: '{title}: выполнено {pct}%',
 };
