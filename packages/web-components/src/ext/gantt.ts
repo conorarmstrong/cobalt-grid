@@ -168,6 +168,7 @@ const part: ElementPart = {
     // The chart as it was last drawn, which the boxes read when they save
     let current: GanttModel<Record<string, unknown>> | null = null;
     let closeBox: (() => void) | null = null;
+    const drags = new Set<() => void>();
     const layer = cx.slot('popups');
 
     const options = (): ElementGanttView | null => {
@@ -647,6 +648,20 @@ const part: ElementPart = {
         else if (action.kind === 'link') openLink(task);
         else openBox(task);
       };
+      // Window listeners of a drag in progress, which go when the chart does
+      const listen = (move: (e: PointerEvent) => void, end: (e: PointerEvent) => void): (() => void) => {
+        window.addEventListener('pointermove', move);
+        window.addEventListener('pointerup', end);
+        window.addEventListener('pointercancel', end);
+        const off = (): void => {
+          window.removeEventListener('pointermove', move);
+          window.removeEventListener('pointerup', end);
+          window.removeEventListener('pointercancel', end);
+          drags.delete(off);
+        };
+        drags.add(off);
+        return off;
+      };
       const drag = (e: PointerEvent, task: GanttTask<Record<string, unknown>>, node: HTMLElement) => {
         if (!movable || e.button > 0 || (e.target as HTMLElement).closest('button, [data-edge]')) return;
         e.preventDefault();
@@ -656,16 +671,13 @@ const part: ElementPart = {
           delta = Math.round((ev.clientX - startX) / pxPerDay);
           node.style.transform = delta === 0 ? '' : `translateX(${delta * pxPerDay}px)`;
         };
+        let off = (): void => {};
         const end = (ev: PointerEvent) => {
-          window.removeEventListener('pointermove', move);
-          window.removeEventListener('pointerup', end);
-          window.removeEventListener('pointercancel', end);
+          off();
           node.style.transform = '';
           if (ev.type === 'pointerup') shiftBy(task, delta);
         };
-        window.addEventListener('pointermove', move);
-        window.addEventListener('pointerup', end);
-        window.addEventListener('pointercancel', end);
+        off = listen(move, end);
       };
       // Dragging an edge of a bar: the edge snaps to the unit of the scale
       const resizeDrag = (e: PointerEvent, task: GanttTask<Record<string, unknown>>, edge: GanttEdge, node: HTMLElement) => {
@@ -683,17 +695,14 @@ const part: ElementPart = {
             node.style.width = `${Math.max(18, width0 - delta * pxPerDay)}px`;
           }
         };
+        let off = (): void => {};
         const end = (ev: PointerEvent) => {
-          window.removeEventListener('pointermove', move);
-          window.removeEventListener('pointerup', end);
-          window.removeEventListener('pointercancel', end);
+          off();
           node.style.left = `${left0}px`;
           node.style.width = `${width0}px`;
           if (ev.type === 'pointerup') resizeBy(task, edge, ganttSnapDays(ev.clientX - startX, zoom, pxPerDay));
         };
-        window.addEventListener('pointermove', move);
-        window.addEventListener('pointerup', end);
-        window.addEventListener('pointercancel', end);
+        off = listen(move, end);
       };
       // Dragging the handle on a bar sets how much of it is done, in steps of 5
       const progressDrag = (e: PointerEvent, task: GanttTask<Record<string, unknown>>, fill: HTMLElement, grip: HTMLElement, left: number, width: number) => {
@@ -756,10 +765,9 @@ const part: ElementPart = {
           ghost.setAttribute('d', `M ${sx} ${origin.y} L ${ev.clientX - rect.left} ${ev.clientY - rect.top}`);
           find(ev);
         };
+        let off = (): void => {};
         const end = (ev: PointerEvent) => {
-          window.removeEventListener('pointermove', move);
-          window.removeEventListener('pointerup', end);
-          window.removeEventListener('pointercancel', end);
+          off();
           const hit = target as { id: string; edge: GanttEdge; node: HTMLElement } | null;
           hit?.node.classList.remove('cg-gantt-target');
           ghost.remove();
@@ -771,9 +779,7 @@ const part: ElementPart = {
             if (message) refuse(message);
           }
         };
-        window.addEventListener('pointermove', move);
-        window.addEventListener('pointerup', end);
-        window.addEventListener('pointercancel', end);
+        off = listen(move, end);
       };
 
       // The small circles at the ends of a bar that a link is dragged from
@@ -1000,6 +1006,7 @@ const part: ElementPart = {
       dirty = true;
     };
     const close = (): void => {
+      for (const off of [...drags]) off();
       dropBox();
       chart?.remove();
       live.remove();
