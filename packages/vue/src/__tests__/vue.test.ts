@@ -446,6 +446,16 @@ describe('@cobalt-grid/vue v-model, props and events', () => {
     w.unmount();
   });
 
+  it('passes devtools to the element, and gives the handle its methods', async () => {
+    const w = mount(CobaltGrid, { props: { columns, rows, devtools: true }, attachTo: document.body });
+    await ready();
+    const el = w.element as GridEl & Record<string, unknown>;
+    expect(el.devtools).toBe(true);
+    const handle = w.vm as unknown as CobaltGridHandle;
+    for (const m of ['openDevtools', 'closeDevtools'] as const) expect(typeof handle[m], m).toBe('function');
+    w.unmount();
+  });
+
   it('re-emits every event the element fires', async () => {
     const w = mount(CobaltGrid, { props: { columns, rows }, attachTo: document.body });
     await ready();
