@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>cobalt-grid gantt</title>
+    <style>
+      body { margin: 0; padding: 16px; font-family: system-ui, sans-serif; background: #fff; }
+      cobalt-grid { display: block; width: 1100px; }
+    </style>
+  </head>
+  <body>
+    <div id="spot"></div>
+
+    <script type="module">
+      import './cobalt-grid.bundle.js';
+
+      const params = new URLSearchParams(location.search);
+      const t = (id, start, end, extra = {}) => ({ id, title: id.toUpperCase(), start, end, ...extra });
+      let rows = [
+        t('a', '2026-12-07', '2026-12-11', { phase: 'Build', done: 40, owner: 'Ann Lee', who: 'Ann:100%, Bob' }),
+        t('b', params.get('plan') === '1' ? '2026-12-09' : '2026-12-14', params.get('plan') === '1' ? '2026-12-10' : '2026-12-16', { phase: 'Build', deps: 'a', bs: '2026-12-12', be: '2026-12-15', who: 'Ann:100%' }),
+        t('c', '2026-12-17', '2026-12-17', { phase: 'Ship', deps: 'b', milestone: true }),
+        t('d', '', '', { phase: 'Ship' }),
+      ];
+      const grid = document.createElement('cobalt-grid');
+      grid.id = 'grid';
+      grid.setAttribute('height', '420px');
+      if (params.get('dir')) grid.setAttribute('dir', params.get('dir'));
+      document.getElementById('spot').append(grid);
+      grid.columns = ['title', 'start', 'end', 'deps', 'done', 'owner', 'phase'].map((key) => ({ key, title: key, width: 100 }));
+      grid.rows = rows;
+      window.shifts = [];
+      window.plans = [];
+      grid.addEventListener('cobalt-gantt-shift', (e) => {
+        window.shifts.push(e.detail);
+        // The app updates its rows, and the chart draws again
+        rows = rows.map((r) => (r.id === e.detail.rowId ? { ...r, start: e.detail.start, end: e.detail.end } : r));
+        grid.rows = rows;
+      });
+      grid.addEventListener('cobalt-gantt-schedule', (e) => window.plans.push(e.detail));
+      grid.ganttView = {
+        titleField: 'title',
+        startField: 'start',
+        endField: 'end',
+        dependencyField: 'deps',
+        progressField: 'done',
+        ownerField: 'owner',
+        groupField: params.get('group') === '0' ? undefined : 'phase',
+        milestoneField: 'milestone',
+        baselineStartField: 'bs',
+        baselineEndField: 'be',
+        resourceField: 'who',
+        showResourceLoad: true,
+        autoSchedule: params.get('plan') === '1',
+        todayDate: '2026-12-09',
+      };
+      window.grid = grid;
+      window.__ready = true;
+    </script>
+  </body>
+</html>
