@@ -29,7 +29,6 @@ The element and the five framework packages now have every view React has: Kanba
 
 ### Fixed
 - Element: an engine swap could leave a second set of shared editors in the view, which lost the first typed key or opened two editors in one cell.
-
 - The Gantt loop check reads every row, not the shown page.
 - Kanban and calendar boards show every filtered row.
 - Kanban order among cards that have none is stable.
