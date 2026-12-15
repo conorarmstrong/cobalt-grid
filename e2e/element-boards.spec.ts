@@ -66,6 +66,102 @@ test.describe('element Kanban board', () => {
     await expect(lane(page, 'Done').locator('.cg-kb-card')).toHaveCount(2);
   });
 
+  test('shows count and limit, marks a lane over its limit, and refuses a move into a full lane with a message', async ({ page }) => {
+    await open(page, `?kb=${encodeURIComponent(JSON.stringify({ wipLimits: { Todo: 1, Done: 1 }, wipBlock: true }))}`);
+    await expect(lane(page, 'Todo').locator('.cg-kb-count')).toHaveText('2/1');
+    await expect(lane(page, 'Todo')).toHaveAttribute('data-over-limit', 'true');
+    await expect(lane(page, 'Todo')).toHaveAttribute('aria-label', 'Todo, 2 of 1 cards, over the limit');
+    await expect(lane(page, 'In Progress').locator('.cg-kb-count')).toHaveText('1');
+    await card(page, '2').focus();
+    await page.keyboard.press('Alt+ArrowRight');
+    expect(await log(page)).toEqual([]);
+    await expect(page.locator('cobalt-grid .cg-kb-refused')).toHaveText('Done is full. The limit is 1.');
+    await expect(page.locator('cobalt-grid .cg-kb-refused')).toHaveAttribute('role', 'alert');
+    await expect(lane(page, 'Done').locator('.cg-kb-card')).toHaveCount(1);
+  });
+
+  test('changes the place of a card in its lane with Alt and Up or Down, and reports the place', async ({ page }) => {
+    await open(page);
+    await card(page, '1').focus();
+    await page.keyboard.press('Alt+ArrowDown');
+    expect(await page.evaluate(() => (window as unknown as { details: unknown[] }).details)).toEqual([{ rowId: 1, lane: 'Todo', index: 1, beforeId: null }]);
+    await expect(lane(page, 'Todo').locator('.cg-kb-title')).toHaveText(['Plan', 'Write docs']);
+    await expect(card(page, '1')).toBeFocused();
+    await page.keyboard.press('Alt+ArrowUp');
+    await expect(lane(page, 'Todo').locator('.cg-kb-title')).toHaveText(['Write docs', 'Plan']);
+  });
+
+  test('changes the place of a card by dragging it lower in its lane', async ({ page, browserName }) => {
+    await open(page);
+    if (browserName === 'webkit') {
+      await page.evaluate(() => {
+        const root = document.querySelector('cobalt-grid')!.shadowRoot!;
+        const c = root.querySelector('.cg-kb-card[data-item-id="1"]')!;
+        const target = root.querySelector('.cg-kb-lane[data-lane="Todo"]')!;
+        const bottom = target.getBoundingClientRect().bottom - 2;
+        c.dispatchEvent(new Event('dragstart', { bubbles: true }));
+        target.dispatchEvent(new Event('dragover', { bubbles: true, cancelable: true }));
+        const drop = new Event('drop', { bubbles: true, cancelable: true });
+        Object.assign(drop, { clientY: bottom });
+        target.dispatchEvent(drop);
+      });
+    } else {
+      const box = (await lane(page, 'Todo').boundingBox())!;
+      await card(page, '1').dragTo(lane(page, 'Todo'), { targetPosition: { x: box.width / 2, y: box.height - 4 } });
+    }
+    await expect(lane(page, 'Todo').locator('.cg-kb-title')).toHaveText(['Plan', 'Write docs']);
+  });
+
+  test('sorts by an order field and reports the number of the new place', async ({ page }) => {
+    await open(page, `?kb=${encodeURIComponent(JSON.stringify({ orderField: 'done' }))}`);
+    await expect(lane(page, 'Todo').locator('.cg-kb-title')).toHaveText(['Plan', 'Write docs']);
+    await card(page, '4').focus();
+    await page.keyboard.press('Alt+ArrowDown');
+    expect(await page.evaluate(() => (window as unknown as { details: unknown[] }).details)).toEqual([{ rowId: 4, lane: 'Todo', index: 1, beforeId: null, order: 11 }]);
+  });
+
+  test('draws swimlanes and moves a card between them by keyboard, and by drag', async ({ page, browserName }) => {
+    await open(page, `?kb=${encodeURIComponent(JSON.stringify({ swimlaneField: 'owner', swimlanes: ['Ada Lovelace', 'Grace Hopper'] }))}`);
+    const cell = (l: string, s: string) => page.locator(`cobalt-grid .cg-kb-lane[data-lane="${l}"][data-swimlane="${s}"]`);
+    await expect(page.locator('cobalt-grid .cg-kb-swimlane')).toHaveCount(4);
+    await expect(page.locator('cobalt-grid .cg-kb-lanehead')).toHaveCount(3);
+    await expect(cell('Todo', 'Ada Lovelace').locator('.cg-kb-card')).toHaveCount(1);
+    await card(page, '1').focus();
+    await page.keyboard.press('Alt+Shift+ArrowDown');
+    expect(await page.evaluate(() => (window as unknown as { details: unknown[] }).details)).toEqual([{ rowId: 1, lane: 'Todo', index: 0, beforeId: null, swimlane: 'Grace Hopper' }]);
+    await expect(cell('Todo', 'Grace Hopper').locator('.cg-kb-card')).toHaveCount(1);
+    await expect(card(page, '1')).toBeFocused();
+    if (browserName === 'webkit') {
+      await page.evaluate(() => {
+        const root = document.querySelector('cobalt-grid')!.shadowRoot!;
+        const c = root.querySelector('.cg-kb-card[data-item-id="4"]')!;
+        const target = root.querySelector('.cg-kb-lane[data-lane="Done"][data-swimlane="Unassigned"]')!;
+        c.dispatchEvent(new Event('dragstart', { bubbles: true }));
+        target.dispatchEvent(new Event('dragover', { bubbles: true, cancelable: true }));
+        target.dispatchEvent(new Event('drop', { bubbles: true, cancelable: true }));
+      });
+    } else {
+      await card(page, '4').dragTo(cell('Done', 'Unassigned'));
+    }
+    await expect(cell('Done', 'Unassigned').locator('.cg-kb-card')).toHaveCount(2);
+  });
+
+  test('folds a lane and a swimlane away with the keyboard, and tells the page', async ({ page }) => {
+    await open(page, `?kb=${encodeURIComponent(JSON.stringify({ swimlaneField: 'owner', collapsible: true }))}`);
+    const fold = page.locator('cobalt-grid [data-fold="lane:Todo"]');
+    await expect(fold).toHaveAttribute('aria-expanded', 'true');
+    await expect(fold).toHaveAttribute('aria-label', 'Collapse Todo');
+    await fold.focus();
+    await page.keyboard.press('Enter');
+    await expect(page.locator('cobalt-grid [data-fold="lane:Todo"]')).toHaveAttribute('aria-expanded', 'false');
+    await expect(card(page, '1')).toHaveCount(0);
+    await expect(card(page, '2')).toHaveCount(1);
+    await page.locator('cobalt-grid [data-fold="swimlane:Linus"]').focus();
+    await page.keyboard.press('Space');
+    await expect(page.locator('cobalt-grid [data-swimlane="Linus"] .cg-kb-card')).toHaveCount(0);
+    expect(await page.evaluate(() => (window as unknown as { collapses: unknown[] }).collapses)).toEqual([{ lane: 'Todo', collapsed: true }, { swimlane: 'Linus', collapsed: true }]);
+  });
+
   test('moves focus with the arrow keys and turns Alt and the arrows round in right-to-left text', async ({ page }) => {
     await open(page, '?dir=rtl');
     await card(page, '2').focus();
@@ -247,6 +343,14 @@ test.describe('element boards accessibility', () => {
       expect(result.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(' ')).slice(0, 2).join(' | ')}`)).toEqual([]);
     });
   }
+
+  test('axe finds no violations in a board with swimlanes, limits and folded lanes', async ({ page }) => {
+    const kb = { swimlaneField: 'owner', wipLimits: { Todo: 1 }, wipBlock: true, collapsible: true, collapsedLanes: ['Done'] };
+    await open(page, `?kb=${encodeURIComponent(JSON.stringify(kb))}`);
+    await expect(page.locator('cobalt-grid .cg-kb-swimlane').first()).toBeVisible();
+    const result = await new AxeBuilder({ page }).include('cobalt-grid').analyze();
+    expect(result.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(' ')).slice(0, 2).join(' | ')}`)).toEqual([]);
+  });
 
   test('axe finds no violations in the open item box', async ({ page }) => {
     await open(page);

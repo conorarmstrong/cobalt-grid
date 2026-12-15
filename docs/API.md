@@ -285,6 +285,7 @@ Formulas, Excel and PDF export, menus, charts and the searchable drop-down edito
 | `naturalLanguageFilter` | `NaturalLanguageFilterHook \| true` | none | Adds a box to the end of the toolbar for filters written in plain words. Your own model turns the words into filters, the grid checks them against the columns, and the built-in reader answers when the model fails, times out or gives something the grid refuses. `true` uses the reader alone. The applied filters show as chips, with an Undo button. See [Voice, plain-language filters and chat](#voice-plain-language-filters-and-chat). The element has the property `naturalLanguageFilter` too. |
 | `chat` | `ChatOptions` | none | Adds a Chat panel to the side bar, in which your own model drives the grid with tools. The side bar opens with just the chat when `sideBar` is not set. See [Voice, plain-language filters and chat](#voice-plain-language-filters-and-chat). The element has the property `chat` too, with a panel the toolbar opens: see [Chat in the element](#chat-in-the-element). |
 | `aiSampleRows` | `number` | `5` for the chat, `0` for the plain-language filter | How many rows of sample values go to your model in the schema, 0 to 5. The plain-language filter sends no data values unless you set this. Use `0` in the chat to send none. |
+| `aiTimeoutMs` | `number` | `20000` | Milliseconds the plain-language filter waits for your model before the built-in reader answers. `0` waits for ever. The element has the property too. |
 | `swipeActions` | `SwipeActions<T>` | none | Buttons a row shows when a finger or pen swipes it sideways. `left` shows at the right edge after a swipe to the left, and `right` at the left edge after a swipe to the right. A swipe is touch and pen only, and the cell menu lists the same buttons for the keyboard. See [Swipe actions and pull to refresh](#swipe-actions-and-pull-to-refresh). The element has the same property. |
 | `onRefresh` | `() => void \| Promise<unknown>` | none | Called when a finger pulls the grid down at the top and lets go past a short distance. A busy mark shows until the promise settles. Touch only. See [Swipe actions and pull to refresh](#swipe-actions-and-pull-to-refresh). The element has the same property and a `cobalt-refresh` event. |
 | `focusCellControls` | `boolean` | `false` | Enter on a cell that holds a link, button or input drawn by `renderCell` or `cellRenderer` moves focus to the first one, and Escape returns focus to the grid with the cell still active. Tab and Shift + Tab then move between the cell's controls and on. A cell you can edit still opens its editor, and group rows still toggle. Controls with `tabindex="-1"` are skipped. |
@@ -4275,7 +4276,7 @@ The chart models are part of `serializeState` (as `chartModels`) and of `persist
 
 ### KanbanView
 
-Cards grouped into lanes by a field. The component does not change your data. Update `rows` in `onMoveCard`. It also takes the [editing props](#editing-in-the-views). Alt with Left or Right moves the focused card a lane, when cards can be opened.
+Cards grouped into lanes by a field. The component does not change your data. Update `rows` in `onMoveCard`. It also takes the [editing props](#editing-in-the-views). Alt with Left or Right moves the focused card to the next lane, Alt with Up or Down moves it up or down in its lane, and Alt with Shift and Up or Down moves it to the next swimlane. The keys work when the card can be opened or `onMoveCard` is set. The arrows are turned round in right-to-left text. See [Limits, swimlanes, order and folding](#limits-swimlanes-order-and-folding-in-the-kanbanview).
 
 | Prop | Type | Default | Description |
 | --- | --- | --- | --- |
@@ -4286,8 +4287,36 @@ Cards grouped into lanes by a field. The component does not change your data. Up
 | `badgeField` | `ColumnKey` | none | Small badge. |
 | `progressField` | `ColumnKey` | none | Progress bar. |
 | `lanes` | `string[]` | in order of first appearance | Lane order. |
-| `onMoveCard` | `(rowId: RowId, nextLane: string) => void` | none | Called when a card is dropped on a lane. |
+| `onMoveCard` | `(rowId: RowId, nextLane: string, move: KanbanMove) => void` | none | Called when a card is dropped on a lane, or put in another place in its lane or another swimlane, by drag or by keyboard. `move` says where. A move that changes nothing is not reported. |
+| `wipLimits` | `Record<string, number>` | none | The most cards a lane should hold, by lane name. The count shows as `count/limit`. A lane with more cards than its limit is marked and its label says it is over the limit. |
+| `wipBlock` | `boolean` | `false` | Refuses a move into a lane that already holds its limit, and shows a message. A move inside a lane is never refused. `onMoveCard` is not called for a refused move. |
+| `swimlaneField` | `ColumnKey` | none | A second field whose value is the swimlane of a card, a row of lanes. A card with no value is in `Unassigned`. |
+| `swimlanes` | `string[]` | in order of first appearance | Swimlane order. A value in the data that is not here gets a swimlane after them. |
+| `orderField` | `ColumnKey` | none | A number field that sets the order of the cards in a lane. A card without a number comes last. `move.order` is then a number that puts the card between its new neighbours. |
+| `collapsible` | `boolean` | `false` | Adds a button to each lane, and to each swimlane, that folds it away. A folded lane shows its name and count and takes no drop. |
+| `collapsedLanes` | `string[]` | none | The lanes that start folded. Pass another list to start the folding again from it. |
+| `collapsedSwimlanes` | `string[]` | none | The swimlanes that start folded. |
+| `onCollapse` | `(change: KanbanCollapse) => void` | none | Called when a lane or a swimlane is folded or opened. `change` is `{ lane, collapsed }` or `{ swimlane, collapsed }`. |
 | `localeText` | `Partial<LocaleText> \| LocaleCode` | none | Overrides for the view's text. The unassigned lane shows the `kanbanUnassigned` text. `onMoveCard` still receives `Unassigned`. |
+
+#### Limits, swimlanes, order and folding in the KanbanView
+
+`KanbanMove` is `{ index, beforeId, swimlane?, order? }`. `index` is the place of the card among the cards of its new lane and swimlane, counted without the card itself, so 0 is first. `beforeId` is the id of the card it now stands before, or `null` when it is last. `swimlane` is set when the board has `swimlaneField`. `order` is set when it has `orderField`. The view never changes your data: write the lane, the swimlane and the order, or move the row in your array by `beforeId`, and pass `rows` again. `KanbanCollapse` is `{ lane?, swimlane?, collapsed }`.
+
+```tsx
+<KanbanView
+  rows={rows} laneField="stage" titleField="title" lanes={['Todo', 'Doing', 'Done']}
+  wipLimits={{ Doing: 3 }} wipBlock
+  swimlaneField="team" orderField="rank" collapsible
+  onMoveCard={(id, lane, move) => update(id, { stage: lane, ...(move.swimlane && { team: move.swimlane }), rank: move.order })}
+/>
+```
+
+- The count of a lane is every card in it, across the swimlanes. The count of a swimlane shows beside its name.
+- Dropping on a lane puts the card where it was dropped. A drop with no sizes to measure puts it last.
+- Alt and Shift with Up or Down skips folded swimlanes, and Alt with Left or Right skips folded lanes.
+- A refused move shows its message above the board with `role="alert"`. Moves, and changes of place, are announced through a polite live region with `kanbanMoved`, `kanbanMovedSwimlane` and `kanbanReordered`.
+- Each lane and swimlane is a group named by `kanbanLaneLabel`, `kanbanLaneLimit`, `kanbanLaneOver` or `kanbanSwimlaneLabel`. A fold button has `aria-expanded` and is named by `kanbanCollapse` or `kanbanExpand`.
 
 ### GanttView
 
@@ -4994,6 +5023,7 @@ These properties, attributes and methods of the element each belong to a part th
 | `tab-behavior` | `'cells' \| 'leave'` | `'leave'` keeps Tab from the grid, so focus moves on to the next control and the arrow keys move between cells. Tab in an editor is not changed. |
 | `sortTypes`, `postSort`, `sortWorker` | as the grid options | Set on the engine through `engine.setSortOptions`, which now takes `sortWorker` as well. Clearing a property takes the setting off. |
 | `naturalLanguageFilter` | `NaturalLanguageFilterHook \| true` | Adds a box to the end of the toolbar for filters written in plain words, checked by `validateFilterModel` and answered by the built-in reader when the model fails or takes more than 20 seconds. The applied filters show as chips, and an Undo button puts the grid back. The model gets the column schema and the phrase, and sample values only when `aiSampleRows` is above 0. The hook gets `(text, schema, { signal })`. |
+| `aiTimeoutMs` | `number` | Milliseconds the plain-language filter waits for your model before the built-in reader answers. Default 20000. `0` waits for ever. |
 | `renderFloatingFilter` | `SlotFn<ElementFloatingFilterRenderParams>` | Replaces the filter box of every column in the floating filter row. See [Your own content in the header](#your-own-content-in-the-header). |
 | `pinnedMaxWidth` | `number \| { left?, right? }` | Holds each pinned area to this width in pixels. A pinned area with more columns than fit scrolls inside it. See [Pinned areas](#pinned-areas-that-scroll-resize-and-collapse). |
 | `resizable-pinned-areas` | flag | Draws a handle on the inner edge of each pinned area. A drag sets the width, a double click collapses the area or opens it again, and Arrow Left and Arrow Right on the handle change the width by 16 pixels. Enter collapses or opens it. |
@@ -5178,21 +5208,24 @@ The board shows the rows the grid shows, so the quick search, the filters and th
 
 | Event | Detail | When |
 | --- | --- | --- |
-| `cobalt-card-move` | `CardMoveDetail`: `{ rowId, lane }` | A card was dropped on another lane, or moved with Alt and an arrow key. `lane` is the lane as the board names it, so `'Unassigned'` for the lane of cards with no value. |
+| `cobalt-card-move` | `CardMoveDetail`: `{ rowId, lane, index, beforeId, swimlane?, order? }` | A card was dropped on a lane, or moved with Alt and an arrow key, to another lane, another swimlane or another place in its lane. `lane` is the lane as the board names it, so `'Unassigned'` for the lane of cards with no value. `index`, `beforeId`, `swimlane` and `order` are the `KanbanMove` of the React view. |
 | `cobalt-item-edit` | `ItemEditDetail`: `{ rowId, changes }` | The box was saved, or an event was moved or resized. `changes` holds the fields that differ. A `Date` or an ISO date comes back in the form it had, so a time of day is kept. A field the user emptied is `null`. |
 | `cobalt-item-create` | `ItemCreateDetail`: `{ values }` | An item was added. `values` holds the fields filled in. You give it an id. |
 | `cobalt-item-delete` | `ItemDeleteDetail`: `{ rowId }` | An item was deleted, and the user confirmed it. |
 
 `ElementBoardAllow` is `{ move?, edit?, create?, delete? }`. Each is on unless it is `false`, and the `read-only` attribute turns them all off. Without `edit` and `delete` a card or an event cannot be opened.
 
-`ElementKanbanView` is `{ laneField, titleField, subtitleField?, badgeField?, progressField?, lanes?, fieldLabels?, allow?, renderCard? }`.
+`ElementKanbanView` is `{ laneField, titleField, subtitleField?, badgeField?, progressField?, lanes?, wipLimits?, wipBlock?, swimlaneField?, swimlanes?, orderField?, collapsible?, collapsedLanes?, collapsedSwimlanes?, onCollapse?, fieldLabels?, allow?, renderCard? }`. The new fields are those of the React `KanbanView` with the same meaning. See [Limits, swimlanes, order and folding](#limits-swimlanes-order-and-folding-in-the-kanbanview).
 
 - A card is in the lane its `laneField` names. `lanes` sets the order. Any other value in the data gets a lane after them, so no card is hidden, and a card with no value is in `Unassigned`.
 - `subtitleField` shows its text with initials, `badgeField` a small badge, and `progressField` a bar from 0 to 100.
-- A card moves by drag, or by Alt and Left or Right Arrow. The arrows are turned round in right-to-left text. A move past the first or last lane does nothing. The move is announced to screen readers with `kanbanMoved`.
+- A card moves by drag, or by Alt and Left or Right Arrow to the next lane that is open. Alt and Up or Down Arrow move it up or down in its lane, and Alt, Shift and Up or Down Arrow move it to the next swimlane that is open. The arrows are turned round in right-to-left text. A move past the first or last lane, or one that changes nothing, raises no event. The move is announced to screen readers with `kanbanMoved`, `kanbanMovedSwimlane` or `kanbanReordered`.
 - Without Alt the arrows move focus: Up and Down within a lane, Left and Right to the next lane that has a card. The board has one tab stop. Enter or Space opens the box, and the plus button of a lane adds a card to it.
 - `renderCard(params, host)` fills `host` with the inside of a card, or returns text or a node. Return a function to clean up. `params` is an `ElementKanbanCardParams`: `{ row, lane, title }`. The card keeps its own box, keys and drag.
-- The element board has no WIP limits, no swimlanes and no reordering within a lane. The React `KanbanView` has none either.
+- `wipLimits` shows `count/limit` on a lane and marks a lane over its limit, in its border and in its label (`kanbanLaneOver`). With `wipBlock` a move into a full lane raises no event, and a message with `role="alert"` shows above the board and is announced (`kanbanLaneFull`).
+- `swimlaneField` draws a row of lanes for each swimlane, under one row of lane headings. The count in a lane heading is over every swimlane. A swimlane can be folded when `collapsible` is set, and so can a lane. A folded lane shows its name and count and takes no drop.
+- `orderField` sorts the cards of a lane by a number column, and `cobalt-card-move` holds `order` for the card's new place. Without it the order of the rows is kept and `beforeId` says where the card went.
+- `onCollapse({ lane, collapsed })` or `onCollapse({ swimlane, collapsed })` is called when the user folds or opens one. It is a function in the property, like `renderCard`, so the wrappers need no event for it.
 
 `ElementCalendarView` is `{ titleField, dateField, endField?, year?, month?, weekStart?, view?, views?, date?, slotMinutes?, dayStartHour?, dayEndHour?, resourceField?, resources?, recurrenceField?, exceptionField?, occurrenceScope?, locale?, fieldLabels?, allow? }`, which are the props of `CalendarView`. `year` and `month` default to the current month, and `locale` to the `locale` attribute of the element and then its `lang`. The options that set where it opens (`year`, `month`, `view`, `date`) are read once, as with the React props. Setting the property again keeps the month and the view the user is on.
 
@@ -5203,7 +5236,7 @@ The board shows the rows the grid shows, so the quick search, the filters and th
 - With `recurrenceField` an event repeats by its RRULE text, and `exceptionField` lists the occurrences to leave out. A move, a resize or a delete of one occurrence asks which events it reaches: this one, this and following, or all. `occurrenceScope` answers that without asking. A choice the page cannot write, because `edit` or `create` is off, or there is no `exceptionField`, becomes the whole series. The writes arrive as the events above: an exception through `cobalt-item-edit` and the detached event or the new series through `cobalt-item-create`.
 - With `resourceField` the day has a column for each resource, and the week has them under each day. `resources` sets their order.
 
-Each box is a dialog with `aria-modal`. Tab stays in it, Escape closes it, and focus goes back to where it was. The month, the week and the day are named by the `calendarLabel` key, and the lanes by `kanbanLaneLabel`. The words use the `localeText` keys `kanbanUnassigned`, `kanbanBoard`, `kanbanLaneLabel`, `kanbanMoved`, `calendarLabel`, `calMoved`, `itemAdd`, `itemAddOn`, `itemEdit`, `itemSave`, `itemCancel`, `itemDelete`, `itemDeleteConfirm`, `itemRequired`, `itemEndBeforeStart`, `calViewMonth`, `calViewWeek`, `calViewDay`, `calToday`, `calPrev`, `calNext`, `calAllDay`, `calRepeats`, `calUndated`, `calUnassigned` and the five `calScope` keys, in all 15 language packs. The six wrapper packages take both properties and the four events.
+Each box is a dialog with `aria-modal`. Tab stays in it, Escape closes it, and focus goes back to where it was. The month, the week and the day are named by the `calendarLabel` key, and the lanes by `kanbanLaneLabel`. The words use the `localeText` keys `kanbanUnassigned`, `kanbanBoard`, `kanbanLaneLabel`, `kanbanMoved`, `kanbanLaneLimit`, `kanbanLaneOver`, `kanbanLaneFull`, `kanbanCollapse`, `kanbanExpand`, `kanbanSwimlaneLabel`, `kanbanReordered`, `kanbanMovedSwimlane`, `calendarLabel`, `calMoved`, `itemAdd`, `itemAddOn`, `itemEdit`, `itemSave`, `itemCancel`, `itemDelete`, `itemDeleteConfirm`, `itemRequired`, `itemEndBeforeStart`, `calViewMonth`, `calViewWeek`, `calViewDay`, `calToday`, `calPrev`, `calNext`, `calAllDay`, `calRepeats`, `calUndated`, `calUnassigned` and the five `calScope` keys, in all 15 language packs. The six wrapper packages take both properties and the four events.
 
 Not the same as in React: the box is drawn by the element, and the rows come from the grid's engine and not from a prop.
 
@@ -6240,6 +6273,14 @@ The chart, Kanban, Gantt and calendar keys also apply when those components are 
 | `kanbanBoard` | Board |
 | `kanbanLaneLabel` | {lane}, {n} cards |
 | `kanbanMoved` | {title} moved to {lane} |
+| `kanbanLaneLimit` | {lane}, {n} of {limit} cards |
+| `kanbanLaneOver` | {lane}, {n} of {limit} cards, over the limit |
+| `kanbanLaneFull` | {lane} is full. The limit is {limit}. |
+| `kanbanCollapse` | Collapse {name} |
+| `kanbanExpand` | Expand {name} |
+| `kanbanSwimlaneLabel` | {swimlane}, {n} cards |
+| `kanbanReordered` | {title} is now number {pos} of {n} in {lane} |
+| `kanbanMovedSwimlane` | {title} moved to {swimlane} |
 | `calendarLabel` | Calendar |
 | `calMoved` | {title} moved to {date} |
 | `columnFooter` | Column totals |

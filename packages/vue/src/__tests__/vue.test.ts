@@ -483,9 +483,10 @@ describe('@cobalt-grid/vue v-model, props and events', () => {
 
   it('passes the plain-language filter hook to the element', async () => {
     const naturalLanguageFilter = async () => [];
-    const w = mount(CobaltGrid, { props: { columns, rows, naturalLanguageFilter }, attachTo: document.body });
+    const w = mount(CobaltGrid, { props: { columns, rows, naturalLanguageFilter, aiTimeoutMs: 5000 }, attachTo: document.body });
     await ready();
     expect((w.element as GridEl & Record<string, unknown>).naturalLanguageFilter).toBe(naturalLanguageFilter);
+    expect((w.element as GridEl & Record<string, unknown>).aiTimeoutMs).toBe(5000);
     w.unmount();
   });
 
@@ -500,18 +501,18 @@ describe('@cobalt-grid/vue v-model, props and events', () => {
   });
 
   it('passes the Kanban and calendar views to the element and re-emits their events', async () => {
-    const kanbanView = { laneField: 'stage', titleField: 'title' };
+    const kanbanView = { laneField: 'stage', titleField: 'title', swimlaneField: 'team', wipLimits: { Done: 3 }, wipBlock: true, orderField: 'n', collapsible: true };
     const calendarView = { titleField: 'title', dateField: 'start' };
     const w = mount(CobaltGrid, { props: { columns, rows, kanbanView, calendarView }, attachTo: document.body });
     await ready();
     const el = w.element as GridEl & Record<string, unknown>;
     expect(el.kanbanView).toBe(kanbanView);
     expect(el.calendarView).toBe(calendarView);
-    el.dispatchEvent(new CustomEvent('cobalt-card-move', { detail: { rowId: 1, lane: 'Done' } }));
+    el.dispatchEvent(new CustomEvent('cobalt-card-move', { detail: { rowId: 1, lane: 'Done', index: 0, beforeId: null, swimlane: 'Red', order: 2 } }));
     el.dispatchEvent(new CustomEvent('cobalt-item-edit', { detail: { rowId: 1, changes: { title: 'x' } } }));
     el.dispatchEvent(new CustomEvent('cobalt-item-create', { detail: { values: { title: 'y' } } }));
     el.dispatchEvent(new CustomEvent('cobalt-item-delete', { detail: { rowId: 2 } }));
-    expect(w.emitted('cobalt-card-move')).toEqual([[{ rowId: 1, lane: 'Done' }]]);
+    expect(w.emitted('cobalt-card-move')).toEqual([[{ rowId: 1, lane: 'Done', index: 0, beforeId: null, swimlane: 'Red', order: 2 }]]);
     expect(w.emitted('cobalt-item-edit')).toEqual([[{ rowId: 1, changes: { title: 'x' } }]]);
     expect(w.emitted('cobalt-item-create')).toEqual([[{ values: { title: 'y' } }]]);
     expect(w.emitted('cobalt-item-delete')).toEqual([[{ rowId: 2 }]]);

@@ -17,6 +17,7 @@
     "bench": "node scripts/benchmark.mjs",
     "bench:compare": "node scripts/bench-compare.mjs",
     "bench:baseline": "node scripts/bench-compare.mjs --update --attempts 5",
+    "bench:vs": "npm ci --prefix bench/compare && npm run bench --prefix bench/compare",
     "bench:render": "npm run build --workspace=@cobalt-grid/demos && node bench/render-bench.mjs",
     "test:conformance": "node --test \"tools/protocol-conformance/*.test.mjs\"",
     "preview": "npm run preview --workspace=@cobalt-grid/demos",

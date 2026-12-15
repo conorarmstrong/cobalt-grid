@@ -103,6 +103,16 @@ describe('the plain-language filter box', () => {
     await vi.waitFor(() => expect(names(el)).toEqual(['b-10']));
   });
 
+  it('waits for the model as long as aiTimeoutMs, then the built-in parser answers', async () => {
+    const el = mount();
+    el.naturalLanguageFilter = () => new Promise<never>(() => undefined);
+    el.aiTimeoutMs = 40;
+    await vi.waitFor(() => expect(q(el, 'form.cg-ask input')).not.toBeNull());
+    (q(el, 'form.cg-ask input') as HTMLInputElement).value = 'price over 15';
+    (q(el, 'form.cg-ask') as HTMLFormElement).dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+    await vi.waitFor(() => expect(names(el).sort()).toEqual(['b-10', 'c-1']));
+  });
+
   it('refuses an answer that names a column the grid does not have', async () => {
     const el = mount();
     el.naturalLanguageFilter = async () => [{ colKey: 'secret', operator: 'equals', value: 1 }];

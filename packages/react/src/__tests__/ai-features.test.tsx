@@ -94,6 +94,19 @@ describe('plain-language filter box', () => {
     expect(g.container.querySelectorAll('.cg-ask-chip')).toHaveLength(0);
   });
 
+  it('waits for the model as long as aiTimeoutMs, then the built-in reader answers', async () => {
+    const hook = vi.fn(() => new Promise<never>(() => undefined));
+    const g = await mount({ naturalLanguageFilter: hook, aiTimeoutMs: 40 });
+    type(g.container.querySelector<HTMLInputElement>('.cg-ask-input')!, 'qty > 30');
+    await act(async () => {
+      g.container.querySelector<HTMLButtonElement>('.cg-ask button[type="submit"]')!.click();
+      await new Promise((r) => setTimeout(r, 120));
+    });
+    expect(hook).toHaveBeenCalledTimes(1);
+    expect(g.api().state.filters).toHaveLength(1);
+    expect(g.container.querySelector('.cg-ask-note')!.textContent).toMatch(/Applied/);
+  });
+
   it('shows a chip for each part of a phrase the parser read, and sends the model no rows', async () => {
     const hook = vi.fn(async () => {
       throw new Error('offline');

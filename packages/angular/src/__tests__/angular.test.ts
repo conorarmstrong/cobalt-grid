@@ -144,7 +144,7 @@ class EngineHost {
 @Component({
   standalone: true,
   imports: [CobaltGridComponent],
-  template: `<cobalt-grid-ng [columns]="columns" [rows]="rows" [cardView]="cards" [chat]="chatOptions" [propertyGrid]="props" [sideBar]="bar" [ganttView]="gantt" [kanbanView]="board" [calendarView]="cal" (cobaltCardMove)="boardEvents.push(['move', $event])" (cobaltItemEdit)="boardEvents.push(['edit', $event])" (cobaltItemCreate)="boardEvents.push(['create', $event])" (cobaltItemDelete)="boardEvents.push(['delete', $event])" [devtools]="tools" [naturalLanguageFilter]="ask" pageScroll trackDataMutations (cobaltPropertyChange)="propChanges.push($event)" (cobaltSideBarChange)="barChanges.push($event)" (cobaltGanttShift)="ganttShifts.push($event)" (cobaltGanttSchedule)="ganttPlans.push($event)" (cobaltGanttResize)="ganttResizes.push($event)" (cobaltGanttLink)="ganttLinks.push($event)" />`,
+  template: `<cobalt-grid-ng [columns]="columns" [rows]="rows" [cardView]="cards" [chat]="chatOptions" [propertyGrid]="props" [sideBar]="bar" [ganttView]="gantt" [kanbanView]="board" [calendarView]="cal" (cobaltCardMove)="boardEvents.push(['move', $event])" (cobaltItemEdit)="boardEvents.push(['edit', $event])" (cobaltItemCreate)="boardEvents.push(['create', $event])" (cobaltItemDelete)="boardEvents.push(['delete', $event])" [devtools]="tools" [naturalLanguageFilter]="ask" [aiTimeoutMs]="5000" pageScroll trackDataMutations (cobaltPropertyChange)="propChanges.push($event)" (cobaltSideBarChange)="barChanges.push($event)" (cobaltGanttShift)="ganttShifts.push($event)" (cobaltGanttSchedule)="ganttPlans.push($event)" (cobaltGanttResize)="ganttResizes.push($event)" (cobaltGanttLink)="ganttLinks.push($event)" />`,
 })
 class ModesHost {
   columns = [{ key: 'name', title: 'Name', width: 120 }];
@@ -162,7 +162,7 @@ class ModesHost {
   ganttResizes: unknown[] = [];
   ganttLinks: unknown[] = [];
   tools = true;
-  board = { laneField: 'stage', titleField: 'title' };
+  board = { laneField: 'stage', titleField: 'title', swimlaneField: 'team', wipLimits: { Done: 3 }, wipBlock: true, orderField: 'n', collapsible: true };
   cal = { titleField: 'title', dateField: 'start' };
   boardEvents: unknown[] = [];
   @ViewChild(CobaltGridComponent) grid!: CobaltGridComponent;
@@ -311,17 +311,18 @@ describe('@cobalt-grid/angular', () => {
     expect(typeof host.grid.openChat).toBe('function');
     expect(e.sideBar).toBe(host.bar);
     expect(e.naturalLanguageFilter).toBe(host.ask);
+    expect(e.aiTimeoutMs).toBe(5000);
     for (const m of ['openSideBar', 'closeSideBar', 'getSideBarPanel'] as const) expect(typeof host.grid[m], m).toBe('function');
     el.dispatchEvent(new CustomEvent('cobalt-side-bar-change', { detail: { open: 'filters' } }));
     expect(host.barChanges).toEqual([{ open: 'filters' }]);
     expect(e.ganttView).toBe(host.gantt);
     expect(e.kanbanView).toBe(host.board);
     expect(e.calendarView).toBe(host.cal);
-    el.dispatchEvent(new CustomEvent('cobalt-card-move', { detail: { rowId: 1, lane: 'Done' } }));
+    el.dispatchEvent(new CustomEvent('cobalt-card-move', { detail: { rowId: 1, lane: 'Done', index: 0, beforeId: null, swimlane: 'Red', order: 2 } }));
     el.dispatchEvent(new CustomEvent('cobalt-item-edit', { detail: { rowId: 1, changes: { title: 'x' } } }));
     el.dispatchEvent(new CustomEvent('cobalt-item-create', { detail: { values: { title: 'y' } } }));
     el.dispatchEvent(new CustomEvent('cobalt-item-delete', { detail: { rowId: 2 } }));
-    expect(host.boardEvents).toEqual([['move', { rowId: 1, lane: 'Done' }], ['edit', { rowId: 1, changes: { title: 'x' } }], ['create', { values: { title: 'y' } }], ['delete', { rowId: 2 }]]);
+    expect(host.boardEvents).toEqual([['move', { rowId: 1, lane: 'Done', index: 0, beforeId: null, swimlane: 'Red', order: 2 }], ['edit', { rowId: 1, changes: { title: 'x' } }], ['create', { values: { title: 'y' } }], ['delete', { rowId: 2 }]]);
     el.dispatchEvent(new CustomEvent('cobalt-gantt-shift', { detail: { rowId: 1, start: '2026-12-08', end: '2026-12-09' } }));
     el.dispatchEvent(new CustomEvent('cobalt-gantt-schedule', { detail: { changes: [] } }));
     expect(host.ganttShifts).toEqual([{ rowId: 1, start: '2026-12-08', end: '2026-12-09' }]);

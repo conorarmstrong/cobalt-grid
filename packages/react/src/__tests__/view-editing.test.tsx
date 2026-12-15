@@ -227,7 +227,7 @@ describe('kanban', () => {
     press('Confirm delete');
     expect(h.onDeleteItem.mock.calls).toEqual([['b']]);
     key(item('a'), { key: 'ArrowRight', altKey: true });
-    expect(h.onMoveCard.mock.calls).toEqual([['a', 'Done']]);
+    expect(h.onMoveCard.mock.calls).toEqual([['a', 'Done', { index: 1, beforeId: null }]]);
   });
 
   it('lets an item be deleted but not changed', () => {

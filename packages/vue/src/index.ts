@@ -384,7 +384,7 @@ const CONTROLLED = [
   ['chartModels', 'chart-change', 'models', 'controlled-chart-models'],
 ] as const;
 
-const PART_PROPS = ['conditionalFormats', 'colourScales', 'cellNotes', 'cellMerges', 'titleBar', 'popups', 'emptyAreaMenu', 'sortTypes', 'postSort', 'sortWorker', 'naturalLanguageFilter', 'aiSampleRows', 'enableVoiceInput', 'renderFocusOutline', 'chartModels', 'cardView', 'alignedGrids', 'chat', 'propertyGrid', 'renderFloatingFilter', 'pinnedMaxWidth', 'renderFindBar', 'searchOptions', 'rangeHighlights', 'rangeHandle', 'copyOutline', 'pasteMode', 'pasteKey', 'pasteSkipBlanks', 'bulkActions', 'previewChanges', 'clipboardJson', 'namedRanges', 'validateFormula', 'formulaHelp', 'overlays', 'groupHeaders', 'sideBar', 'devtools', 'ganttView', 'kanbanView', 'calendarView'] as const;
+const PART_PROPS = ['conditionalFormats', 'colourScales', 'cellNotes', 'cellMerges', 'titleBar', 'popups', 'emptyAreaMenu', 'sortTypes', 'postSort', 'sortWorker', 'naturalLanguageFilter', 'aiSampleRows', 'aiTimeoutMs', 'enableVoiceInput', 'renderFocusOutline', 'chartModels', 'cardView', 'alignedGrids', 'chat', 'propertyGrid', 'renderFloatingFilter', 'pinnedMaxWidth', 'renderFindBar', 'searchOptions', 'rangeHighlights', 'rangeHandle', 'copyOutline', 'pasteMode', 'pasteKey', 'pasteSkipBlanks', 'bulkActions', 'previewChanges', 'clipboardJson', 'namedRanges', 'validateFormula', 'formulaHelp', 'overlays', 'groupHeaders', 'sideBar', 'devtools', 'ganttView', 'kanbanView', 'calendarView'] as const;
 
 /** The same props as Vue declares them: any type, no default */
 const partProp = <K extends (typeof PART_PROPS)[number]>() => ({ type: null as unknown as PropType<PartProps<Data>[K]>, default: undefined });
@@ -502,6 +502,7 @@ export const CobaltGrid = defineComponent({
     naturalLanguageFilter: partProp<'naturalLanguageFilter'>(),
     /** Sample values in the schema the model is given, 0 to 5. */
     aiSampleRows: partProp<'aiSampleRows'>(),
+    aiTimeoutMs: partProp<'aiTimeoutMs'>(),
     /** Adds a microphone to the search box and to the editor of a cell. */
     enableVoiceInput: partProp<'enableVoiceInput'>(),
     /** Draws the outline of the active cell yourself. */

@@ -667,6 +667,8 @@ export interface CobaltGridProps<T = Record<string, unknown>>
   chat?: ChatOptions;
   /** How many rows of sample values go to your model in the schema, 0 to 5. Default 5. Use 0 to send none. */
   aiSampleRows?: number;
+  /** Milliseconds the plain-language filter waits for your model before the built-in reader answers. 0 waits for ever. Default 20000. */
+  aiTimeoutMs?: number;
   /** Replaces the find bar. Gets the find's state and its controls. Shows while find is open. */
   renderFindBar?: (params: FindBarRenderParams<T>) => React.ReactNode;
   /** Replaces the filter box of a column in the floating filter row. */
