@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Icon } from './icons.js';
 import type { Translate } from './locale.js';
 
@@ -33,6 +33,16 @@ export function FindBar({ query, onQuery, count, index, done, capped, cap, onNex
     input.current?.select();
   }, [focusTick]);
 
+  // The bar sits over the top of the grid. Start it below the toolbar, so it never covers a toolbar button
+  const bar = useRef<HTMLDivElement>(null);
+  const [top, setTop] = useState<number | undefined>(undefined);
+  useLayoutEffect(() => {
+    const root = bar.current?.parentElement;
+    const toolbar = root?.querySelector(':scope > .cg-toolbar');
+    const next = root && toolbar ? Math.round(toolbar.getBoundingClientRect().bottom - root.getBoundingClientRect().top) + 8 : undefined;
+    setTop(next);
+  }, [focusTick]);
+
   const n = (v: number) => v.toLocaleString(locale);
   let status = '';
   if (query !== '') {
@@ -44,7 +54,7 @@ export function FindBar({ query, onQuery, count, index, done, capped, cap, onNex
   }
 
   return (
-    <div className="cg-find-bar" role="search" aria-label={t('findLabel')}>
+    <div ref={bar} className="cg-find-bar" role="search" aria-label={t('findLabel')} style={top === undefined ? undefined : { insetBlockStart: top }}>
       <input
         ref={input}
         className="cg-input cg-find-input"

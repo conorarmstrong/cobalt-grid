@@ -11,7 +11,7 @@ import { formulaBarText } from '@cobalt-grid/core/internal';
 const EXTRAS_CSS = `
 .mi[aria-disabled=true]{opacity:.45;cursor:default}
 .mi[aria-disabled=true]:hover{background:none}
-.mi .sc{margin-inline-start:auto;padding-inline-start:16px;color:var(--cg-text-muted)}
+.mi .sc{margin-inline-start:auto;padding-inline-start:16px;color:var(--cg-text)}
 .mi.danger{color:var(--cg-danger)}
 .mgrp{padding:4px 10px 2px;color:var(--cg-text-muted);font-size:11px}
 .mgrp+.mi,.mi.ind{padding-inline-start:22px}

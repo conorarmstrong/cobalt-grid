@@ -69,6 +69,20 @@ function setValue(el: HTMLInputElement, value: string) {
 const status = (m: ReturnType<typeof mount>) => q(m.container, '.cg-find-count')?.textContent ?? '';
 
 describe('find', () => {
+  it('starts below the toolbar so it never covers a toolbar button, and at the top without one', async () => {
+    const withToolbar = mount({ showToolbar: true });
+    keydown(q(withToolbar.container, '.cg-viewport') as HTMLElement, 'f', { ctrl: true });
+    await wait();
+    const bar = q(withToolbar.container, '.cg-find-bar') as HTMLElement;
+    expect(bar).not.toBeNull();
+    // jsdom has no layout, so the toolbar is 0 high and the gap alone is left
+    expect(bar.getAttribute('style')).toContain('inset-block-start: 8px');
+    const plain = mount({ showToolbar: false });
+    keydown(q(plain.container, '.cg-viewport') as HTMLElement, 'f', { ctrl: true });
+    await wait();
+    expect((q(plain.container, '.cg-find-bar') as HTMLElement).hasAttribute('style')).toBe(false);
+  });
+
   it('Ctrl+F opens the bar, finds, steps and closes', async () => {
     const m = mount();
     expect(q(m.container, '.cg-find-bar')).toBeNull();

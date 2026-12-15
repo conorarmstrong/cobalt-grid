@@ -89,6 +89,13 @@ const part: ElementPart<Data> = {
     next.addEventListener('click', () => snap.bar.onNext());
     close.addEventListener('click', () => snap.bar.onClose());
 
+    // The bar sits over the top of the grid. Start it below the toolbar, so it never covers a toolbar button
+    const place = (): void => {
+      const toolbar = cx.el.shadowRoot?.querySelector('.toolbar');
+      const host = bar.offsetParent;
+      bar.style.insetBlockStart = toolbar && host ? `${Math.round(toolbar.getBoundingClientRect().bottom - host.getBoundingClientRect().top) + 8}px` : '';
+    };
+
     const draw = (b: FindSnapshot['bar']) => {
       const label = t('findLabel');
       bar.setAttribute('aria-label', label);
@@ -126,6 +133,7 @@ const part: ElementPart<Data> = {
         custom?.dispose();
         custom = null;
         if (bar.parentNode !== layer) layer.append(bar);
+        place();
         if (focusSeen !== snap.bar.focusTick) {
           focusSeen = snap.bar.focusTick;
           input.focus();

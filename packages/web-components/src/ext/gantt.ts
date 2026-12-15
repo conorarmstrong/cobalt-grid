@@ -86,6 +86,7 @@ const CSS = `
 .cg-gantt-days{display:flex;height:100%}
 .cg-gantt-day{flex:none;box-sizing:border-box;border-inline-end:1px solid var(--cg-border);display:flex;flex-direction:column;align-items:center;justify-content:center;font-size:10.5px}
 .cg-gantt-day small{font-size:9px;opacity:.65}
+.cg-gantt-off small{opacity:1}
 .cg-gantt-off{background:rgba(148,163,184,.08);color:var(--cg-text-muted)}
 .cg-gantt-body{position:relative}
 .cg-gantt-shade{position:absolute;top:0;bottom:0;background:rgba(148,163,184,.055);pointer-events:none}
@@ -102,7 +103,7 @@ const CSS = `
 .cg-gantt-label{position:relative;z-index:2;display:flex;align-items:center;justify-content:space-between;width:100%;padding:0 7px;font-size:11px;font-weight:600;color:var(--cg-text);text-shadow:0 1px 2px rgba(0,0,0,.45)}
 .cg-gantt-label>span:first-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;background:var(--cg-surface-elevated,rgba(0,0,0,.28));border-radius:4px;padding:0 5px}
 .cg-gantt-shift{display:inline-flex;gap:2px}
-.cg-gantt-shift button{background:var(--cg-surface-elevated,rgba(0,0,0,.28));border:none;color:var(--cg-text);border-radius:3px;cursor:pointer;font-size:10px;padding:0 4px}
+.cg-gantt-shift span{background:var(--cg-surface-elevated,rgba(0,0,0,.28));border:none;color:var(--cg-text);border-radius:3px;cursor:pointer;font-size:10px;padding:0 4px}
 .cg-gantt-milestone{position:absolute;top:11px;width:16px;height:16px;transform:rotate(45deg);background:linear-gradient(135deg,#fbbf24,#f97316);border:2px solid #fff;box-shadow:0 0 12px rgba(245,158,11,.7);z-index:5;box-sizing:border-box;outline:none}
 .cg-gantt-base{position:absolute;top:34px;height:4px;border-radius:2px;background:var(--cg-text-muted);opacity:.7;pointer-events:none}
 .cg-gantt-var{position:absolute;top:12px;font-size:10.5px;font-weight:600;white-space:nowrap;pointer-events:none}
@@ -673,7 +674,7 @@ const part: ElementPart = {
         return off;
       };
       const drag = (e: PointerEvent, task: GanttTask<Record<string, unknown>>, node: HTMLElement) => {
-        if (!movable || e.button > 0 || (e.target as HTMLElement).closest('button, [data-edge]')) return;
+        if (!movable || e.button > 0 || (e.target as HTMLElement).closest('.cg-gantt-shift, [data-edge]')) return;
         e.preventDefault();
         const startX = e.clientX;
         let delta = 0;
@@ -868,7 +869,7 @@ const part: ElementPart = {
           b.addEventListener('keydown', (e) => keys(e, task, b));
           b.addEventListener('pointerdown', (e) => drag(e, task, b));
           b.addEventListener('dblclick', (e) => {
-            if (!(e.target as HTMLElement).closest('button')) openBox(task);
+            if (!(e.target as HTMLElement).closest('.cg-gantt-shift')) openBox(task);
           });
           if (resizable) {
             for (const edge of ['start', 'end'] as const) {
@@ -885,11 +886,12 @@ const part: ElementPart = {
           const text = el('div', 'cg-gantt-label');
           text.append(el('span', undefined, `${task.title} (${t('ganttDays', { n: days })})`));
           if (movable && width > 85) {
+            // Pointer shortcuts only: the bar is the keyboard control (arrow keys move it), so these stay out of the tab order
+            // and the accessibility tree, inside a role=button bar
             const shift = el('span', 'cg-gantt-shift');
+            shift.setAttribute('aria-hidden', 'true');
             for (const [sign, key, glyph] of [[-1, 'ganttShiftEarlier', '‹'], [1, 'ganttShiftLater', '›']] as const) {
-              const sb = el('button', undefined, glyph);
-              sb.type = 'button';
-              sb.tabIndex = -1;
+              const sb = el('span', undefined, glyph);
               sb.title = t(key);
               sb.setAttribute('aria-label', t(key));
               sb.addEventListener('click', () => shiftBy(task, sign));
@@ -963,6 +965,8 @@ const part: ElementPart = {
       wrap.setAttribute('aria-label', t('ganttResources'));
       wrap.dataset.resourceLoad = '';
       const names = el('div', 'cg-gantt-res-names');
+      // It scrolls, so the keyboard needs to reach it
+      names.tabIndex = 0;
       names.append(el('div', 'cg-gantt-res-head', t('ganttResources')));
       const gridBox = el('div', 'cg-gantt-res-grid');
       const inner = el('div');
