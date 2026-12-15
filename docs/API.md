@@ -6350,7 +6350,7 @@ Thirty-three packs ship as separate subpath exports. They are not exported from 
 
 A pack is in two halves. The core half holds the strings the grid shows before any part has loaded. The lazy half holds the strings only the lazy parts show, such as the column menu, the filter panel and the chart. The lazy half is a separate file that loads with the first lazy part, the same way the English text of the parts does. A German app's first load carries the German core strings only, about 2.8 KB gzip, and the English core text the grid has anyway. The old whole pack added about 6.7 KB gzip, and Russian about 8.4 KB.
 
-Every pack is a machine translation that no native speaker has checked. The status is in each pack's source file, under `_meta.review` in `packages/react/locales-src/<code>.json`, and the constant `LOCALE_REVIEW` exports it as `{ de: 'unreviewed', ... }`. A status is `unreviewed` or `reviewed`. [TRANSLATING.md](TRANSLATING.md) says how a native speaker checks a pack and changes its status.
+Every pack is a machine translation that no native speaker has checked. The status is in each pack's source file, under `_meta.review` in `packages/react/locales-src/<code>.json`, and the constant `LOCALE_REVIEW` exports it as `{ de: 'unreviewed', ... }`. A status is the type `LocaleReview`, which is `'unreviewed'` or `'reviewed'`. [TRANSLATING.md](TRANSLATING.md) says how a native speaker checks a pack and changes its status.
 
 | Code | Language | Review status |
 | --- | --- | --- |

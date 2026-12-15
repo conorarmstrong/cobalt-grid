@@ -69,6 +69,7 @@ describe('a split pack', () => {
   it.each(codes)('is the old whole pack when the two halves are joined: %s', async (code) => {
     const keys = json('keys.json');
     const whole = json(`${code}.json`);
+    delete whole._meta;
     const pack = (await import(`../locales/${code}.ts`))[code];
     const { LAZY_PACK } = await import('../components/grid/locale.js');
     const lazy = await pack[LAZY_PACK]();
