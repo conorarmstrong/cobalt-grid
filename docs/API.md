@@ -4423,6 +4423,27 @@ With it, `GanttView` counts a task in working minutes. The `startField` and `end
 | `addWorkingMinutes(ms, minutes, calendar?)`, `workingMinutesBetween(from, to, calendar?)` | The moment some working minutes on, and the working minutes between two moments. |
 | `scheduleTimedTasks(tasks, links, options?)` | `scheduleTasks` for working minutes. `tasks` are `TimedScheduleTask` (`id`, `minutes`, optional `start` as wall clock milliseconds, optional `constraint`), `links` and `options` as for `scheduleTasks`. Returns a `TimedScheduleResult` of `TimedScheduledTask` (`start`, `finish`, `lateStart`, `lateFinish`, `totalFloat` in minutes, `critical`), with `conflicts` as `TimedConflict` and the types `TimedConstraintType` and `TimedScheduleOptions`. |
 
+
+#### The Gantt model
+
+`GanttView` and the element's Gantt draw from the same functions in `@cobalt-grid/core`. They hold no DOM and no framework, so you can draw a chart of your own from them.
+
+| Function or type | Description |
+| --- | --- |
+| `planGantt(rows, fields, calendar?)` | Plans the rows from their links. `fields` is `GanttPlanFields`: `startField`, `endField`, `dependencyField?`, `milestoneField?`, `constraintField?`, `constraintDateField?`. Returns a `GanttPlan`: `result` or, with working hours, `timed`, the `cycle` if there is a loop, the `links` used, the `changes` that differ from the rows and the `conflicts`. Rows with no readable start are left out unless links place them. |
+| `endMoment(ms)` | The end of a task as a moment. An end with no time of day is the end of that day, so it is the next midnight. |
+| `ganttModel(rows, fields, options)` | The tasks of a chart as `GanttTask`: the row, `title`, `groupName`, `owner`, `dated`, `startMs`, `endMs`, `lastMs`, `baseline`, `variance`, `resources`, `critical`, `conflict`, `progress`, `colorIndex`, `deps`, `links` and `isMilestone`. `fields` is `GanttFields`, which adds `titleField`, `progressField?`, `groupField?`, `ownerField?`, the two baseline fields and `resourceField?` to `GanttPlanFields`. `options` is `GanttModelOptions`: `calendar?`, `autoSchedule?` and `generalLabel`, the group of a task with none. Returns a `GanttModel`: `plan`, `tasks` and `hoursMode`. |
+| `ganttItems(tasks, grouped, collapsed?)` | The rows of the chart as `GanttItem`: with `grouped`, a `GanttPhase` summary for each group followed by its tasks, unless the group is collapsed by name in `collapsed`. |
+| `ganttScale(tasks, zoom, hoursMode, calendar?)` | A `GanttScale`: `minMs`, `maxMs`, `totalDays`, `pxPerDay`, `timelineW` and `xOf(ms)`, the pixels from the left of the timeline to a moment. `zoom` is a `GanttZoom`, `'day'`, `'week'` or `'month'`. With working hours a day column shows the working time of the day. |
+| `ganttDays(minMs, totalDays, pxPerDay, calendar?)` | The day columns as `GanttDay`: `ms`, `x`, `isWeekend` (also true for a day the calendar does not work) and `label`. |
+| `ganttCriticalIds(tasks, planned)` | The ids drawn as critical: those the plan marks, or without a plan the tasks that end last or have links, and what they wait on. |
+| `ganttAssignments(tasks, hoursMode)` | The tasks' resources as `ResourceAssignment`, for `resourceLoad`. |
+| `ganttLinkPath(from, to, type)` | SVG path text of a link between two bars. `from` and `to` are `GanttPoint`: `x1`, `x2` and `y`. |
+| `ganttShiftDates(task, deltaDays, hoursMode, calendar?)` | The `{ start, end }` of a task moved by some days. With working hours it keeps the working time the task takes and starts at the next working time. |
+| `ganttDuration(task, hoursMode, calendar?)` | The length of a bar in days. |
+| `GANTT_PX_PER_DAY`, `GANTT_ROW_HEIGHT`, `GANTT_DAY_MS`, `GANTT_PALETTE` | The pixels a day takes at each zoom, the height of a row, the milliseconds in a day and the six colours of the bars. |
+| `resolveViewWeekStart(locale, weekStart)`, `safeViewLocale(locale)`, `viewWeekdayNames(locale)`, `viewInitials(name)` | The first day of the week, a locale the browser accepts, the weekday names with Sunday first, and the initials of a name. The three views share them. |
+
 ### Repeating events in core
 
 `expandRecurrence(options)` lists the start of each occurrence of a repeating event as wall clock milliseconds, in order. Times are the wall clock a person sees, with no time zone and no daylight saving shifts, so "every day at 09:00" is 09:00 on each day. A number given as a date is taken as wall clock milliseconds.
@@ -4732,6 +4753,8 @@ All events bubble and are composed, so they cross the shadow boundary. Events th
 | `cobalt-columns-edited` | `{ kind, colKey, copyOf? }` | A column was added, duplicated or removed. `kind` is `'added'`, `'duplicated'` or `'removed'`, and `copyOf` is the source of a duplicate. It follows the menu and `addColumn`, `duplicateColumn` and `removeColumn`. |
 | `cobalt-column-drag-outside` | `{ colKey, clientX, clientY }` | A header is dropped outside the grid. Mouse and pen only. |
 | `cobalt-pinned-area-change` | `{ side, width, collapsed }` | The user, `setPinnedArea` or a handle changes the width of a pinned area or collapses it. `width` is `null` while it is left to `pinnedMaxWidth`. It needs `pinnedMaxWidth`, `resizable-pinned-areas` or a call to `setPinnedArea`. |
+| `cobalt-gantt-shift` | `{ rowId, start, end }` | The user moves a task in the Gantt view, by its bar or its arrow keys. The dates are `YYYY-MM-DD`, or `YYYY-MM-DDTHH:mm` with working hours. The chart does not change the rows: update them, and it draws again. |
+| `cobalt-gantt-schedule` | `{ changes }` | The user presses Apply schedule. `changes` is a `ScheduleChange[]`: the tasks whose planned dates differ from the rows. |
 | `cobalt-row-resized` | `{ rowId, height }` | The user sets the height of a row with `row-resize`, or sets it back with two clicks on its edge. `height` is `null` when it is set back. |
 | `cobalt-refresh` | `{ waitUntil(promise) }` | A pull to refresh is released. See [Touch and pen in the element](#touch-and-pen-in-the-element). |
 | `cobalt-swipe-action` | `{ key, rowId, row, rowIndex }` | A swipe action button is pressed. |
@@ -4988,6 +5011,7 @@ Events: `cobalt-cell-notes-change` (`{ notes, change }`, where `change.text` is 
 | `openSideBar(key?)` | method | Opens a side bar panel, or the first one without a key. Returns a promise. |
 | `closeSideBar()` | method | Closes the open side bar panel. Returns a promise. |
 | `getSideBarPanel()` | method | Resolves to the key of the open side bar panel, or `null`. |
+| `ganttView` | `ElementGanttView \| null` | Shows the rows as a Gantt chart in place of the table. See [Gantt view in the element](#gantt-view-in-the-element). |
 
 Events: `cobalt-cell-notes-change` (`{ notes, change }`, where `change.text` is `null` for a removed note), `cobalt-merge-change` (`{ merges }`) and `cobalt-pinned-area-change` (`{ side, width, collapsed }`, where `width` is `null` while the width is left to `pinnedMaxWidth`). The types are `ElementTitleBar`, `ElementPopups`, `ElementEmptyAreaMenu`, `ElementFocusOutlineParams`, `PopupContent`, `CellNotesChangeDetail`, `MergeChangeDetail`, `PartProps` (the properties above), `PartAttrs` (the flags, as the wrappers take them), `PartMethods` (`showPopup`, `hidePopup`, `setPinnedArea`, `find`, `findNext`, `findPrevious` and `closeFind`), `SlotFn`, `ElementFloatingFilterRenderParams`, `ElementFindBarParams`, `ElementFloatingFilterParams`, `ElementHeaderButton` and `PinnedAreaChangeDetail`. The Vue, Svelte, Solid, Preact, Lit and Angular wrappers take every property and flag, re-emit the events, and pass the methods through their handle.
 
@@ -5093,6 +5117,58 @@ Each tab is a button with `aria-expanded` and, while its panel is open, `aria-co
 
 Not the same as in React: there is no chat panel in the side bar, because the element's `chat` has its own panel; the strip does not hold its place while the code loads; and the width is set, not dragged.
 
+### Gantt view in the element
+
+`ganttView` shows the rows as a Gantt chart in place of the table, as the React `GanttView` does. It is a view mode of `<cobalt-grid>`, like `cardView`, and not a separate tag. The code loads as the part `'gantt'`, the first time `ganttView` is set. The plan, the dates, the scale and the shape of a link are the React view's, from `@cobalt-grid/core`: see [The Gantt model](#the-gantt-model).
+
+```js
+grid.ganttView = {
+  titleField: 'name',
+  startField: 'start',
+  endField: 'end',
+  dependencyField: 'after',
+  groupField: 'phase',
+  progressField: 'done',
+  autoSchedule: true,
+};
+grid.addEventListener('cobalt-gantt-shift', (e) => {
+  const { rowId, start, end } = e.detail;
+  grid.gridEngine.updateRow(rowId, { start, end });
+});
+```
+
+The table is hidden, not removed, so the grid keeps its place and its state. The tasks are the grid's own visible rows, so sort, filters and search are the grid's. Set `ganttView` to `null` for the table again. The chart never changes your rows: it raises an event for each change, and you update the rows.
+
+| `ElementGanttView` member | Type | Default | Description |
+| --- | --- | --- | --- |
+| `startField` | `string` | required | The column that holds the start of a task. A row with no readable start is listed with a No dates mark and no bar. |
+| `endField` | `string` | required | The column that holds the end of a task, its last day. A task with no end takes four days. |
+| `titleField` | `string` | the first shown column | The column that holds the title of a task. |
+| `progressField` | `string` | none | Holds the progress, 0 to 100. Without it a bar is drawn full. |
+| `groupField` | `string` | none | Holds the phase of a task. Each phase gets a summary bar and a row that collapses its tasks. |
+| `ownerField` | `string` | none | Holds the owner, shown as initials. |
+| `dependencyField` | `string` | none | Holds the tasks a task waits on, as `a`, `bSS`, `cFF+2` or `dSF-1`, or an array. All four link types are drawn from the right sides of the bars. |
+| `milestoneField` | `string` | none | Holds true for a milestone, drawn as a diamond. |
+| `constraintField`, `constraintDateField` | `string` | none | The constraint of a task (`asap`, `snet`, `fnet`, `snlt`, `fnlt`, `mso` or `mfo`) and its date. Used with `autoSchedule`. |
+| `baselineStartField`, `baselineEndField` | `string` | none | The dates the task had when the baseline was set. Drawn as a thin bar under the task, with the days late or early. |
+| `resourceField` | `string` | none | Holds the people or things a task needs, as `Ann, Bob:50%`, or an array. |
+| `showResourceLoad` | `boolean` | `false` | Draws the load of each resource, a day at a time, below the timeline. A day over the hours of a working day is red. |
+| `calendar` | `WorkCalendar` | none | The working week, the holidays and the working hours. Days off are shaded. With `workHours` the bars are drawn in working time. |
+| `autoSchedule` | `boolean` | `false` | Plans the dates from the links, on working days, and works out the critical path. The chart draws the plan. An Apply schedule button raises the changes. A loop in the links, and tasks that cannot meet a constraint, are reported above the chart. |
+| `zoom` | `'day' \| 'week' \| 'month'` | `'day'` | The scale. The three buttons above the chart change it. Setting it again to a new value changes it. |
+| `showCriticalPath` | `boolean` | `true` | Highlights the critical path and its links. The box above the chart changes it. |
+| `todayDate` | `string` | today | The day of the marker, as `YYYY-MM-DD`. |
+| `weekStart` | `number` | from the `locale` attribute, else 1 | First day of the week, 0 (Sunday) to 6, for the day header. |
+| `movable` | `boolean` | `true` | Lets the user move a task. `false` leaves the bars still. |
+
+`cobalt-gantt-shift` has `{ rowId, start, end }`, and `cobalt-gantt-schedule` has `{ changes }`. Their types are `GanttShiftDetail` and `GanttScheduleDetail`. The phase rows collapse and open with a click, or Enter or Space.
+
+Keyboard: the task bars are one tab stop. Up Arrow and Down Arrow move between bars, Home and End go to the first and last, Left Arrow and Right Arrow move the task a day earlier or later, and Shift with an arrow moves it a week. The arrows follow time, not the layout direction, because the timeline is always drawn left to right. A wide bar also has two buttons that move it a day. The mouse moves a bar by dragging it, to whole days. A moved task is raised as `cobalt-gantt-shift` and the chart keeps the focus on it when you update the rows. The scale buttons and the critical path box are ordinary controls.
+
+Each bar is a button named by `ganttBarTitle`, with the length in days, the progress and the baseline variance. The chart is a group named by `ganttTaskPhase`. A loop in the links is a `role="alert"`, and the constraint conflicts a `role="status"`. In a right-to-left grid the task list moves to the end side and the timeline stays left to right. The text uses the `gantt*` keys of `localeText`, which every language pack has.
+
+Not the same as in React: the element has no add, edit and delete box for an item, so there is no `onEditItem`, `onCreateItem` or `onDeleteItem`, and a double click on a bar opens nothing. Dragging an end of a bar to change its length and dragging between bars to make a link are not in either component. Change the dates and the links in the rows.
+
 ### Property grid in the element
 
 `propertyGrid` shows one object as rows of names and values, with an editor for each value by its type, under headings that open and close. It is a part of `<cobalt-grid>` and not a separate tag. The element already has the theme, direction, language, height, `hide-header` and `read-only`, and a second tag would copy all of that and need a component in every wrapper. While it is set, the part draws the object in place of the rows and columns, and the toolbar, pager and status bar are hidden. Set it to `undefined` to get the rows back.
@@ -5128,7 +5204,7 @@ The element does not have these React grid features:
 - `ThemeDesigner`, from `@cobalt-grid/react/designer`, and icon sets made of your own components. `createTheme`, the built-in icon sets by name and the design token files are in the element: see [Themes in code for the element](#themes-in-code-for-the-element).
 - The headless parts (`@cobalt-grid/react/parts`). They are React hooks and components that hold the state of a grid you draw yourself, and the element is the grid, so there is nothing for it to draw. Use `gridEngine` for your own layout.
 - The developer tools panel (`CobaltGridDevtools`). It is a React component that reads the grid through React hooks. `engine.getState()` and `engine.subscribe` give the same data from the element's `gridEngine`.
-- The multi views (`KanbanView`, `GanttView` and `CalendarView`). They are React components that take `rows` as a prop, keep their own edit dialogs and drag state, and are not bound to a grid engine. They stay React only unless someone asks for them.
+- The multi views `KanbanView` and `CalendarView`. They are React components that take `rows` as a prop, keep their own edit dialogs and drag state, and are not bound to a grid engine. They stay React only unless someone asks for them. The Gantt is in the element: see [Gantt view in the element](#gantt-view-in-the-element), which has no edit box.
 - The standalone React components `PivotPanel`, `PivotRecordsDialog` and `PivotTreeMap`, which take an engine and sit anywhere on the page. The element has the same panel, records dialog and tree map inside the grid: see `pivot-panel`, `pivot-drill-down` and `pivot-tree-map`.
 - Undo and redo in a grid that shows a transposed view acting on the source's history. The element makes its own engine and cannot show an engine that you made, so it cannot show a transposed view at all. Call `undo` and `redo` of the source engine.
 - The other keys of `groupHeaders` (`render`, `icon`, `rename`, `names`, `onRename`, `onClick`), which draw React nodes or keep names in the grid. The element has `menu` and `onContextMenu`.
