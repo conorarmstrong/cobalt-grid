@@ -15,21 +15,24 @@ const rows: Row[] = Array.from({ length: 60 }, (_, i) => ({
 const params = new URLSearchParams(location.search);
 
 function Page() {
+  // A narrow page keeps one pinned column. Three pinned columns would fill a 320 pixel wide screen.
+  const narrow = params.has('fluid');
   const columns = [
     { key: 'id', title: 'Identifier of the record', width: 90, pinned: 'left' as const },
-    { key: 'name', title: 'Name', width: 120, pinned: 'left' as const },
+    { key: 'name', title: 'Name', width: 120, pinned: narrow ? undefined : ('left' as const) },
     ...Array.from({ length: 12 }, (_, c) => ({ key: `c${c}`, title: `Column number ${c}`, width: 150 })),
-    { key: 'total', title: 'Total', width: 100, pinned: 'right' as const, dataType: 'number' as const },
+    { key: 'total', title: 'Total', width: 100, pinned: narrow ? undefined : ('right' as const), dataType: 'number' as const },
   ];
   return (
-    <div style={params.has('fluid') ? undefined : { width: 700 }}>
+    <div style={{ ...(params.has('fluid') ? {} : { width: 700 }) }}>
       <CobaltGrid<Row>
         rows={rows}
         columns={columns}
         getRowId={(r) => r.id as number}
         height={360}
-        rowHeight={params.has('autoRow') ? undefined : 32}
+        rowHeight={Number(params.get('rowHeight') ?? 32)}
         aria-label="Records"
+        rootProps={params.has('fs') ? { style: { '--cg-font-size': `${params.get('fs')}px` } as React.CSSProperties } : undefined}
         sideBar={{ open: params.has('open') ? 'columns' : null }}
       />
     </div>
