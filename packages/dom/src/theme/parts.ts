@@ -27,6 +27,7 @@ export const TOKEN_PART: Record<ThemeTokenName, ThemePart> = {
   '--cg-pinned-bg': 'colours',
   '--cg-border': 'colours',
   '--cg-border-strong': 'colours',
+  '--cg-border-control': 'colours',
   '--cg-text': 'colours',
   '--cg-text-muted': 'colours',
   '--cg-accent': 'colours',

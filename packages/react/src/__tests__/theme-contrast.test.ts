@@ -10,11 +10,33 @@ import { describe, expect, it } from 'vitest';
  * obsidian exactly as they do in the browser. Translucent colours are
  * composited over the surface they sit on.
  *
- * Liquid glass is only checked where both colours are opaque (accent text, the
- * primary button and the focus ring on the row background). Its surfaces are
- * translucent and sit on a backdrop blur of whatever is behind the grid, so a
- * text-on-surface ratio depends on the page and cannot be measured honestly
- * from the stylesheet.
+ * Liquid glass text pairs are only checked where both colours are opaque
+ * (the primary button text). Its surfaces are translucent and sit on a backdrop
+ * blur of whatever is behind the grid, so a text-on-surface ratio depends on the
+ * page and cannot be measured honestly from the stylesheet. Its non-text pairs
+ * (WCAG 1.4.11) are measured over one reference backdrop, the dark slate
+ * #0f172a the theme is designed for. A mid grey or light page behind the grid is
+ * not covered: the sky blue accent drops to about 2 to 1 on its own tints there.
+ *
+ * Non-text pairs (3 to 1, WCAG 1.4.11): the borders that identify inputs,
+ * selects, the search box and buttons, the fills of checked boxes and primary
+ * buttons, icons that carry meaning, the state marks, the fill handle, the
+ * selection range edge, the active cell outline, the resize handle in its hover
+ * state and the chart series colours.
+ *
+ * Exempt from 1.4.11, and so not measured:
+ * - Disabled controls (opacity 0.38 on `.cg-btn:disabled` and inputs).
+ * - Row, cell, toolbar, panel and header dividers (`--cg-border`). They separate
+ *   regions and do not identify a control.
+ * - The resting resize handle. It has no visible state and the cursor is the
+ *   cue. Its hover state is measured.
+ * - Ghost buttons and the header menu button at rest. They have no border and
+ *   are identified by their icon, which is measured.
+ * - The selected row hatch. It repeats the selection bar, which is measured.
+ * - The unchecked border of native checkboxes and radios. The browser draws it,
+ *   not a theme token. The checked fill (`accent-color`) is measured.
+ * - Toggle tracks. The grid has no custom track. Switches are native checkboxes.
+ * - Grid lines and gridlines in charts, which are decoration beside the data.
  */
 
 const css = readFileSync(resolve(__dirname, '../styles/cobalt-grid.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
@@ -90,6 +112,8 @@ interface Pair {
   min: number;
   /** Variable the background sits on when it is translucent. */
   under?: string;
+  /** Also measured for liquid glass, over the reference backdrops. */
+  glass?: boolean;
 }
 
 const TEXT = 4.5;
@@ -120,7 +144,54 @@ const PAIRS: Pair[] = [
   { name: 'focus ring on surface', fg: '--cg-accent', bg: '--cg-surface', min: NON_TEXT, under: '--cg-bg' },
 ];
 
-/** Liquid glass pairs that stay opaque. Every other one depends on the backdrop. */
+const UI = NON_TEXT;
+const CONTROL = '--cg-border-control';
+
+/** A pair on each background a control can sit on. */
+function onBackgrounds(name: string, fg: string, glass = true): Pair[] {
+  return [
+    { name: `${name} on rows`, fg, bg: '--cg-bg', min: UI, glass },
+    { name: `${name} on surface`, fg, bg: '--cg-surface', min: UI, under: '--cg-bg', glass },
+    { name: `${name} on elevated surface`, fg, bg: '--cg-surface-elevated', min: UI, under: '--cg-bg', glass },
+    { name: `${name} on header`, fg, bg: '--cg-header-bg', min: UI, under: '--cg-bg', glass },
+  ];
+}
+
+const NON_TEXT_PAIRS: Pair[] = [
+  // Inputs, selects, the search box, the filter menu inputs, the floating filter and buttons: the border identifies them.
+  ...onBackgrounds('control border', CONTROL),
+  // Checked checkboxes, radios and switches are native controls filled with accent-color. Primary buttons are filled with the accent.
+  ...onBackgrounds('accent fill', '--cg-accent'),
+  // Icons and marks that carry meaning.
+  { name: 'sort arrow on header', fg: '--cg-accent', bg: '--cg-header-bg', min: UI, under: '--cg-bg', glass: true },
+  { name: 'menu button and filter icon on header', fg: '--cg-text-muted', bg: '--cg-header-bg', min: UI, under: '--cg-bg', glass: true },
+  { name: 'expand chevron on group rows', fg: '--cg-text', bg: '--cg-group-bg', min: UI, under: '--cg-bg', glass: true },
+  { name: 'expand chevron on rows', fg: '--cg-text', bg: '--cg-bg', min: UI, glass: true },
+  { name: 'resize handle on hover', fg: '--cg-accent', bg: '--cg-header-bg', min: UI, under: '--cg-bg', glass: true },
+  // stateMarks: the selection bar, the dashed range edge, the warning line and the danger line.
+  { name: 'state mark selection bar', fg: '--cg-text', bg: '--cg-row-selected', min: UI, under: '--cg-bg', glass: true },
+  { name: 'state mark range edge', fg: '--cg-text', bg: '--cg-range-bg', min: UI, under: '--cg-bg', glass: true },
+  { name: 'state mark warning line', fg: '--cg-warning', bg: '--cg-bg', min: UI, glass: true },
+  { name: 'state mark error line', fg: '--cg-danger', bg: '--cg-bg', min: UI, glass: true },
+  // The fill handle, the range edge and the active cell outline, on each cell background.
+  { name: 'fill handle on rows', fg: '--cg-accent', bg: '--cg-bg', min: UI, glass: true },
+  { name: 'fill handle on selected row', fg: '--cg-accent', bg: '--cg-row-selected', min: UI, under: '--cg-bg', glass: true },
+  { name: 'fill handle on range', fg: '--cg-accent', bg: '--cg-range-bg', min: UI, under: '--cg-bg', glass: true },
+  { name: 'range edge on rows', fg: '--cg-accent', bg: '--cg-bg', min: UI, glass: true },
+  { name: 'range edge on range fill', fg: '--cg-accent', bg: '--cg-range-bg', min: UI, under: '--cg-bg', glass: true },
+  { name: 'active cell on hovered row', fg: '--cg-accent', bg: '--cg-row-hover', min: UI, under: '--cg-bg', glass: true },
+  { name: 'active cell on striped row', fg: '--cg-accent', bg: '--cg-row-stripe', min: UI, under: '--cg-bg', glass: true },
+  { name: 'active cell on selected row', fg: '--cg-accent', bg: '--cg-row-selected', min: UI, under: '--cg-bg', glass: true },
+  // Chart series against the chart background. Series 1 is the accent.
+  ...[1, 2, 3, 4, 5, 6, 7, 8].map((n): Pair => ({ name: `chart series ${n}`, fg: `--cg-chart-${n}`, bg: '--cg-chart-bg', min: UI, under: '--cg-bg', glass: true })),
+  { name: 'chart positive colour', fg: '--cg-chart-positive', bg: '--cg-chart-bg', min: UI, under: '--cg-bg', glass: true },
+  { name: 'chart negative colour', fg: '--cg-chart-negative', bg: '--cg-chart-bg', min: UI, under: '--cg-bg', glass: true },
+];
+
+/** Reference backdrop behind liquid glass: a dark page. */
+const GLASS_BACKDROPS = ['#0f172a'];
+
+/** Liquid glass text pairs that stay opaque. Every other one depends on the backdrop. */
 const LIQUID_GLASS_CHECKED = new Set(['primary button text']);
 
 /**
@@ -130,9 +201,10 @@ const LIQUID_GLASS_CHECKED = new Set(['primary button text']);
  */
 const KNOWN_FAILURES: Record<string, number> = {};
 
-function measure(theme: Theme, pair: Pair): number {
+function measure(theme: Theme, pair: Pair, backdrop = '#000000'): number {
   const vars = themeVars(theme);
-  const under = pair.under ? resolveVar(vars, pair.under) : { r: 0, g: 0, b: 0, a: 1 };
+  const page = parseColour(backdrop);
+  const under = over(pair.under ? resolveVar(vars, pair.under) : { r: 0, g: 0, b: 0, a: 1 }, page);
   const bg = over(resolveVar(vars, pair.bg), under);
   const fg = over(resolveVar(vars, pair.fg), bg);
   return ratio(fg, bg);
@@ -166,6 +238,31 @@ describe('theme contrast (WCAG 2 AA)', () => {
             expect(floor2(got), `${key} now passes at ${got.toFixed(2)}: remove it from KNOWN_FAILURES`).toBeLessThan(pair.min);
           }
         });
+      }
+    });
+  }
+
+  it('draws the borders of inputs, selects, the search box and buttons with the control border token', () => {
+    const controls = ['.cg-btn', '.cg-input', '.cg-search', '.cg-formula-input', '.cg-floating-filter-input', '.cg-pivot-select', '.cg-pivot-input', '.cg-segmented', '.cg-chat-input'];
+    for (const selector of controls) {
+      const escaped = selector.replace(/[.-]/g, '\\$&');
+      const match = new RegExp(`(?:^|\\n)${escaped}\\s*\\{([^}]*)\\}`).exec(css);
+      expect(match, `no rule for ${selector}`).not.toBeNull();
+      expect(match![1], selector).toMatch(/border:\s*1px solid var\(--cg-border-control\)/);
+    }
+  });
+
+  for (const theme of THEMES) {
+    describe(`${theme} non-text (WCAG 1.4.11)`, () => {
+      for (const pair of NON_TEXT_PAIRS) {
+        const backdrops = theme === 'liquid-glass' ? (pair.glass ? GLASS_BACKDROPS : []) : [undefined];
+        for (const backdrop of backdrops) {
+          const key = `${theme}: ${pair.name}`;
+          it(`${pair.name}${backdrop ? ` over ${backdrop}` : ''}`, () => {
+            const got = measure(theme, pair, backdrop);
+            expect(got, `${key} measured ${got.toFixed(2)}`).toBeGreaterThanOrEqual(pair.min);
+          });
+        }
       }
     });
   }
