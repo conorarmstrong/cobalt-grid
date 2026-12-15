@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { CobaltGridElement, defineCobaltGridElement } from '../index';
 
 defineCobaltGridElement();
@@ -15,7 +15,8 @@ function mount(attrs: Record<string, string> = {}): CobaltGridElement<Row> {
 }
 
 const grid = (el: CobaltGridElement<Row>) => el.shadowRoot!.querySelector<HTMLElement>('[role="grid"], [role="treegrid"]')!;
-const tick = () => new Promise((r) => setTimeout(r, 0));
+const tick = () => new Promise((r) => setTimeout(r, 20));
+const named = (el: CobaltGridElement<Row>, name: string) => vi.waitFor(() => expect(grid(el).getAttribute('aria-label')).toBe(name));
 
 afterEach(() => {
   document.body.innerHTML = '';
@@ -35,41 +36,50 @@ describe('the name of the grid', () => {
     expect(grid(el).hasAttribute('aria-label')).toBe(false);
   });
 
-  it('comes from the text of the elements aria-labelledby names, joined, and wins over aria-label', () => {
+  it('comes from the text of the elements aria-labelledby names, joined, and wins over aria-label', async () => {
     document.body.insertAdjacentHTML('beforeend', '<h2 id="a">Open  orders</h2><span id="b" aria-label="for May"></span>');
     const el = mount({ 'aria-labelledby': 'a b', 'aria-label': 'ignored' });
-    expect(grid(el).getAttribute('aria-label')).toBe('Open orders for May');
+    await named(el, 'Open orders for May');
   });
 
   it('follows a change to the text of the named element', async () => {
     document.body.insertAdjacentHTML('beforeend', '<h2 id="a">Orders</h2>');
     const el = mount({ 'aria-labelledby': 'a' });
+    await named(el, 'Orders');
     document.getElementById('a')!.textContent = 'Invoices';
-    await tick();
-    expect(grid(el).getAttribute('aria-label')).toBe('Invoices');
+    await named(el, 'Invoices');
   });
 
   it('follows a change of the aria-labelledby attribute', async () => {
     document.body.insertAdjacentHTML('beforeend', '<h2 id="a">Orders</h2><h2 id="b">Invoices</h2>');
     const el = mount({ 'aria-labelledby': 'a' });
+    await named(el, 'Orders');
     el.setAttribute('aria-labelledby', 'b');
-    expect(grid(el).getAttribute('aria-label')).toBe('Invoices');
+    await named(el, 'Invoices');
     document.getElementById('b')!.textContent = 'Credit notes';
-    await tick();
-    expect(grid(el).getAttribute('aria-label')).toBe('Credit notes');
+    await named(el, 'Credit notes');
   });
 
   it('is found when the named element comes after the grid', async () => {
     const el = mount({ 'aria-labelledby': 'late', 'aria-label': 'Fallback' });
     expect(grid(el).getAttribute('aria-label')).toBe('Fallback');
-    document.body.insertAdjacentHTML('beforeend', '<h2 id="late">Shipments</h2>');
     await tick();
-    expect(grid(el).getAttribute('aria-label')).toBe('Shipments');
+    document.body.insertAdjacentHTML('beforeend', '<h2 id="late">Shipments</h2>');
+    await named(el, 'Shipments');
+  });
+
+  it('goes back to aria-label when aria-labelledby is removed', async () => {
+    document.body.insertAdjacentHTML('beforeend', '<h2 id="a">Orders</h2>');
+    const el = mount({ 'aria-labelledby': 'a', 'aria-label': 'Fallback' });
+    await named(el, 'Orders');
+    el.removeAttribute('aria-labelledby');
+    await named(el, 'Fallback');
   });
 
   it('stops watching when the element leaves the page', async () => {
     document.body.insertAdjacentHTML('beforeend', '<h2 id="a">Orders</h2>');
     const el = mount({ 'aria-labelledby': 'a' });
+    await named(el, 'Orders');
     el.remove();
     document.getElementById('a')!.textContent = 'Changed';
     await tick();

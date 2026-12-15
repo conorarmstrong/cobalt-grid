@@ -364,6 +364,8 @@ describe('panels, keys, tooltips and drag select', () => {
       act(() => void vi.advanceTimersByTime(10));
       expect(head.getAttribute('aria-describedby')).toContain('mine');
       act(() => void head.dispatchEvent(new MouseEvent('mouseout', { bubbles: true })));
+      // A short pause after leaving, so the pointer can reach the tooltip
+      act(() => void vi.advanceTimersByTime(150));
       expect(head.getAttribute('aria-describedby')).toBe('mine');
     });
   });

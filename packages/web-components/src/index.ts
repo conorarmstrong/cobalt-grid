@@ -49,6 +49,7 @@ import type { Extras } from './extras.js';
 import type { RowExtras } from './row-extras.js';
 import type { RowExtrasHost, RowOptions } from './row-options.js';
 import type { ElementExportEvent, ElementExportFormat, ElementExportOptions, ElementExportShape, ExportMoreHost, ExportSelect } from './export-more.js';
+import type { Announcer } from './announce.js';
 import { announcePart, cellFeaturesPart, columnExtrasPart, editingPart, exportMorePart, extrasPart, gesturesPart, headerPart, menuPart, pagerPart, rowExtrasPart, rowFeaturesPart, selectionPart, themesPart, toolsPart, lazyPart } from './parts.js';
 import { cellsNeeded, rowsNeeded } from './feature-needs.js';
 import { PART_ATTRS, PART_METHODS, PART_PROPS } from './ext/triggers.js';
@@ -210,8 +211,8 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
   #unsubRows: (() => void) | null = null;
   #resizeObserver: ResizeObserver | null = null;
   #dirObserver: MutationObserver | null = null;
-  /** Watches the elements `aria-labelledby` names, so the grid's name follows their text */
-  #nameObserver: MutationObserver | null = null;
+  /** Stops watching the elements `aria-labelledby` names */
+  #stopName: (() => void) | null = null;
   #rtl = false;
   #editing: EditingState | null = null;
   /** The shared editors and the in-place edits, once the grid has its editing code. Until then an edit opens the element's own editor. */
@@ -508,8 +509,8 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
     this.#resizeObserver = null;
     this.#dirObserver?.disconnect();
     this.#dirObserver = null;
-    this.#nameObserver?.disconnect();
-    this.#nameObserver = null;
+    this.#stopName?.();
+    this.#stopName = null;
     this.#selection?.touch.stop();
     this.#ph?.stop();
     if (this.#shellMounted) {
@@ -527,50 +528,28 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
       return;
     }
     this.#syncAttributes();
-    if (name === 'aria-labelledby' && this.isConnected) this.#watchName();
+    if (name === 'aria-labelledby') this.#watchName();
     if (name === 'theme' && this.#shellMounted) this.#loadTheme();
     if (PART_ATTRS.includes(name)) void this.#ask(name);
     this.#render();
   }
 
-  /**
-   * The name of the grid. The role is inside the shadow root, where an id in the page cannot be reached, so the text of the
-   * elements `aria-labelledby` names is read here and put on the grid as `aria-label`. `aria-labelledby` wins over `aria-label`.
-   */
+  /** The name of the grid: `aria-label`, or the text of the elements `aria-labelledby` names once the code that reads them has loaded */
   #gridName(): string | undefined {
-    const ids = this.getAttribute('aria-labelledby')?.split(/\s+/).filter(Boolean);
-    if (ids?.length) {
-      const root = this.getRootNode() as Document | ShadowRoot;
-      const text = ids
-        .map((id) => root.getElementById?.(id))
-        .map((node) => (node?.getAttribute('aria-label') || node?.textContent || '').replace(/\s+/g, ' ').trim())
-        .filter(Boolean)
-        .join(' ');
-      if (text) return text;
-    }
-    return this.getAttribute('aria-label')?.trim() || undefined;
+    const m = this.hasAttribute('aria-labelledby') ? announcePart.get() : null;
+    return (m ? m.gridName(this) : this.getAttribute('aria-label')) || undefined;
   }
 
-  /** Draws the grid again when the text of an element that names it changes, or turns up late in the page */
+  /** Follows the elements `aria-labelledby` names, and draws the grid again with their text */
   #watchName(): void {
-    this.#nameObserver?.disconnect();
-    this.#nameObserver = null;
-    const ids = this.getAttribute('aria-labelledby')?.split(/\s+/).filter(Boolean);
-    if (!ids?.length || typeof MutationObserver === 'undefined') return;
-    const root = this.getRootNode() as Document | ShadowRoot;
-    const observer = new MutationObserver(() => {
-      if (this.#shellMounted) this.#paint();
-      // An element that was not there yet may have come: look again
-      if (ids.every((id) => root.getElementById?.(id))) this.#watchName();
-    });
-    this.#nameObserver = observer;
-    let missing = false;
-    for (const id of ids) {
-      const node = root.getElementById?.(id);
-      if (node) observer.observe(node, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ['aria-label'] });
-      else missing = true;
+    this.#stopName?.();
+    this.#stopName = null;
+    if (this.hasAttribute('aria-labelledby')) {
+      void announcePart.load().then((m) => {
+        if (m && this.isConnected) this.#stopName = m.watchName(this, () => this.#paint());
+        this.#paint();
+      });
     }
-    if (missing) observer.observe(root, { subtree: true, childList: true });
   }
 
   #appliedFormat = '|';
@@ -1222,10 +1201,7 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
   }
 
   #emit(name: string, detail: Record<string, unknown>): void {
-    if (name === 'cobalt-cells-changed') {
-      const { changes, source } = detail as { changes: CellMutation[]; source: CellChangeSource };
-      this.#whenAnnouncing((m) => this.#say(m.changeAnnouncement(changes, source, this.#engine.getState().columns, this.#ctx.t)));
-    }
+    if (name === 'cobalt-cells-changed') this.#announcing((a) => a.changes(detail.changes as CellMutation[], detail.source as CellChangeSource));
     this.dispatchEvent(
       new CustomEvent(name, {
         detail,
@@ -2723,30 +2699,11 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
     this.#partNoticeTimer = window.setTimeout(() => bar.setAttribute('role', 'status'), 1000);
   }
 
-  #saidMark = 0;
-  #selectionTimer: ReturnType<typeof setTimeout> | undefined;
+  #announcer: Announcer<T> | null = null;
 
-  /** Says text through the live region. The same text twice in a row still needs a change of text, so every other one ends in a zero-width space. */
-  #say(text: string | null): void {
-    if (!text || !this.#shellMounted) return;
-    this.#saidMark++;
-    this.#liveEl.textContent = text + (this.#saidMark % 2 ? '' : '\u200b');
-  }
-
-  /** Runs `fn` with the announcing code, which downloads the first time something is announced */
-  #whenAnnouncing(fn: (m: NonNullable<ReturnType<typeof announcePart.get>>) => void): void {
-    const m = announcePart.get();
-    if (m) fn(m);
-    else void announcePart.load().then((loaded) => loaded && fn(loaded));
-  }
-
-  /** Says the size of a selection of several cells once it has stopped changing, so a drag does not read out every size */
-  #announceSelection(ranges: CellRange[]): void {
-    clearTimeout(this.#selectionTimer);
-    const last = ranges.length === 1 ? ranges[0] : undefined;
-    // One cell, or several ranges, says nothing, and the code is not loaded for it
-    if (!last || (last.start.rowIndex === last.end.rowIndex && last.start.colIndex === last.end.colIndex)) return;
-    this.#selectionTimer = setTimeout(() => this.#whenAnnouncing((m) => this.#say(m.selectionAnnouncement(this.#engine.getState().selectionRanges, this.#ctx.t))), 250);
+  /** Runs `fn` with the code that says edits, selections and refused changes, which downloads the first time something is said */
+  #announcing(fn: (a: Announcer<T>) => void): void {
+    void announcePart.load().then((m) => m && fn((this.#announcer ??= new m.Announcer<T>(() => this.#liveEl, () => this.#engine, () => this.#ctx.t))));
   }
 
   #sortText(state: GridState<T>): string {
@@ -2809,11 +2766,7 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
     const was = prev.active as CellAddress | null;
     const followed = was && state.activeCell && was.rowId !== undefined && was.rowId === state.activeCell.rowId && was.colKey === state.activeCell.colKey;
     if (prev.active !== snap.active && !followed && this.#headerNav?.target) this.#headerNav.clear();
-    if (prev.ranges !== snap.ranges) this.#announceSelection(state.selectionRanges as CellRange[]);
-    if (prev.rejectionSeq !== snap.rejectionSeq) {
-      const latest = Object.values(state.pendingChanges.rejections).find((r) => r.seq === state.pendingChanges.rejectionSeq);
-      if (latest) this.#whenAnnouncing((m) => this.#say(m.rejectionAnnouncement(latest, this.#ctx.t)));
-    }
+    if (prev.ranges !== snap.ranges || prev.rejectionSeq !== snap.rejectionSeq) this.#announcing((a) => a.sync());
     if (prev.ranges !== snap.ranges || prev.active !== snap.active) {
       this.#emit('cobalt-selection-change', { activeCell: state.activeCell, ranges: state.selectionRanges as CellRange[] });
     }
