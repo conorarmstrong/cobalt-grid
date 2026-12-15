@@ -2,24 +2,25 @@
 
 import React, { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  addWorkingMinutes,
-  baselineVariance,
-  hasWorkHours,
-  isWorkingDay,
-  parseLinks,
-  parseResources,
-  snapToWorkingTime,
+  ganttAssignments,
+  ganttCriticalIds,
+  ganttDays,
+  ganttDuration,
+  ganttItems,
+  ganttLinkPath,
+  ganttModel,
+  ganttScale,
+  ganttShiftDates,
+  ganttToday,
+  type GanttZoom,
   toWallClockMs,
-  workingMinutesBetween,
-  workingMinutesPerDay,
   type ColumnKey,
   type GridRow,
-  type ResourceAssignment,
   type RowId,
   type WorkCalendar,
 } from '@cobalt-grid/core';
 import type { CalendarTimeGridProps } from './CalendarTimeGrid.js';
-import { endMoment, planGantt, type ScheduleChange } from './ganttPlan.js';
+import type { ScheduleChange } from './ganttPlan.js';
 import { planOccurrenceChange, planOccurrenceDelete, ScopeDialog, type OccurrenceRef, type OccurrenceScope, type SeriesAction, type SeriesFields } from './recurringEdit.js';
 import { DAY_MS as CAL_DAY, formatLike, hasTime, occurrencesIn, wallToLocalText, type Occurrence } from './calendarTime.js';
 import { addLocaleText, createTranslator, type LocalePack, type LocaleCode, type Translate, useLocaleText } from './grid/locale.js';
@@ -559,7 +560,7 @@ export function KanbanView<T = Record<string, unknown>>({
 
 // ==================== STUDIO GANTT TIMELINE VIEW ====================
 
-export type GanttZoom = 'day' | 'week' | 'month';
+export type { GanttZoom };
 
 export interface GanttViewProps<T = Record<string, unknown>> extends ViewLocaleProps, ViewEditProps {
   rows: GridRow<T>[];
@@ -607,11 +608,7 @@ function signed(n: number): string {
   return n > 0 ? `+${n}` : String(n);
 }
 
-/** Midnight today on the user's calendar, as milliseconds whose UTC fields hold it. */
-function localToday(): number {
-  const d = new Date();
-  return Date.UTC(d.getFullYear(), d.getMonth(), d.getDate());
-}
+const localToday = ganttToday;
 
 /**
  * Gantt timeline. The empty state is handled here so the timeline component
@@ -705,178 +702,38 @@ function GanttTimeline<T = Record<string, unknown>>({
 
   const dataRows = useMemo(() => rows.filter((r) => !r.kind || r.kind === 'data'), [rows]);
 
-  const plan = useMemo(
+  const model = useMemo(
     () =>
-      autoSchedule
-        ? planGantt(dataRows, { startField, endField, dependencyField, milestoneField, constraintField, constraintDateField }, calendar)
-        : null,
-    [autoSchedule, dataRows, startField, endField, dependencyField, milestoneField, constraintField, constraintDateField, calendar]
+      ganttModel(
+        dataRows,
+        { titleField, startField, endField, progressField, groupField, ownerField, dependencyField, milestoneField, constraintField, constraintDateField, baselineStartField, baselineEndField, resourceField },
+        { calendar, autoSchedule, generalLabel: t('ganttGeneral') }
+      ),
+    [dataRows, autoSchedule, calendar, titleField, startField, endField, progressField, groupField, ownerField, dependencyField, milestoneField, constraintField, constraintDateField, baselineStartField, baselineEndField, resourceField, t]
   );
+  const { plan, hoursMode } = model;
   const planned = plan?.result ?? null;
   const timedPlan = plan?.timed ?? null;
-  const hoursMode = hasWorkHours(calendar);
 
-  const parsed = useMemo(() => {
-    const groupColorIdx = new Map<string, number>();
-    const known = new Set(dataRows.map((r) => String(r.id)));
-    return dataRows.map((row, idx) => {
-      const rec = row.data as Record<string, unknown>;
-      const sched = planned?.byId.get(String(row.id));
-      const timed = timedPlan?.byId.get(String(row.id));
-      const rawStart = toWallClockMs(rec[startField]);
-      const rawEnd = toWallClockMs(rec[endField]);
-      // With working hours a bar starts when work next starts and ends when it last stops
-      const startMs = timed
-        ? timed.start
-        : sched
-          ? sched.start * DAY_MS
-          : hoursMode && rawStart !== null
-            ? snapToWorkingTime(rawStart, 'forward', calendar)
-            : rawStart;
-      // A planned task covers its last day, so its bar ends at the end of that day
-      const endMs = timed
-        ? timed.finish
-        : sched
-          ? (sched.duration === 0 ? sched.start : sched.finish + 1) * DAY_MS
-          : hoursMode && rawEnd !== null
-            ? snapToWorkingTime(endMoment(rawEnd), 'back', calendar)
-            : rawEnd;
-      // A row with no readable start has no place on the timeline, so it gets no bar
-      const dated = startMs !== null;
-      const sMs = startMs === null ? 0 : startMs;
-      const eMs = endMs === null ? sMs + DAY_MS * 4 : Math.max(sMs, endMs);
-      const groupName = groupField ? String(rec[groupField] ?? t('ganttGeneral')) : 'Tasks';
-      if (!groupColorIdx.has(groupName)) {
-        groupColorIdx.set(groupName, groupColorIdx.size);
-      }
-      const palette = BAR_PALETTE[(groupColorIdx.get(groupName) ?? idx) % BAR_PALETTE.length];
-      const links = dependencyField ? parseLinks(rec[dependencyField], known) : [];
-      const deps = links.map((l) => l.id);
-      const isMilestone = dated && (milestoneField ? Boolean(rec[milestoneField]) : sched || timed ? false : sMs === eMs);
-      const lastMs = sched ? sched.finish * DAY_MS : eMs;
-      const bStart = baselineStartField ? toWallClockMs(rec[baselineStartField]) : null;
-      const bEnd = baselineEndField ? toWallClockMs(rec[baselineEndField]) : null;
-      const baseline =
-        dated && bStart !== null
-          ? hoursMode
-            ? { startMs: snapToWorkingTime(bStart, 'forward', calendar), endMs: snapToWorkingTime(endMoment(bEnd ?? bStart), 'back', calendar) }
-            : { startMs: Math.floor(bStart / DAY_MS) * DAY_MS, endMs: (sched ? Math.floor((bEnd ?? bStart) / DAY_MS) + 1 : Math.floor((bEnd ?? bStart) / DAY_MS)) * DAY_MS }
-          : null;
-      const variance = baseline
-        ? baselineVariance(
-            { start: baseline.startMs / DAY_MS, finish: Math.max(baseline.startMs, baseline.endMs - (sched ? DAY_MS : 0)) / DAY_MS },
-            { start: sMs / DAY_MS, finish: Math.max(sMs, lastMs) / DAY_MS },
-            calendar
-          )
-        : null;
-      const resources = resourceField ? parseResources(rec[resourceField]) : [];
-
-      return {
-        row,
-        id: String(row.id),
-        title: String(rec[titleField] ?? row.id),
-        groupName,
-        owner: ownerField ? String(rec[ownerField] ?? '') : '',
-        dated,
-        startMs: sMs,
-        endMs: eMs,
-        lastMs,
-        baseline,
-        variance,
-        resources,
-        critical: sched?.critical ?? timed?.critical ?? false,
-        conflict: plan?.conflicts.some((c) => c.id === String(row.id)) ?? false,
-        progress: progressField ? Math.max(0, Math.min(100, Number(rec[progressField]) || 0)) : 100,
-        palette,
-        deps,
-        links,
-        isMilestone,
-      };
-    });
-  }, [dataRows, planned, timedPlan, hoursMode, plan, startField, endField, titleField, groupField, ownerField, progressField, dependencyField, milestoneField, baselineStartField, baselineEndField, resourceField, calendar, t]);
+  const parsed = useMemo(() => model.tasks.map((task) => ({ ...task, palette: BAR_PALETTE[task.colorIndex % BAR_PALETTE.length] })), [model.tasks]);
 
   // Build display list with phase summary rows when groupField is provided
-  const displayItems = useMemo(() => {
-    if (!groupField) return parsed.map((p) => ({ kind: 'task' as const, task: p }));
-    const byGroup = new Map<string, typeof parsed>();
-    for (const item of parsed) {
-      const list = byGroup.get(item.groupName) ?? [];
-      list.push(item);
-      byGroup.set(item.groupName, list);
-    }
-    const out: Array<
-      | {
-          kind: 'phase';
-          groupName: string;
-          dated: boolean;
-          startMs: number;
-          endMs: number;
-          progress: number;
-          count: number;
-          palette: (typeof BAR_PALETTE)[number];
-        }
-      | { kind: 'task'; task: (typeof parsed)[number] }
-    > = [];
-
-    for (const [groupName, items] of byGroup.entries()) {
-      const datedItems = items.filter((i) => i.dated);
-      const startMs = Math.min(...datedItems.map((i) => i.startMs));
-      const endMs = Math.max(...datedItems.map((i) => i.endMs));
-      const avgProg = Math.round(items.reduce((s, i) => s + i.progress, 0) / items.length);
-      out.push({
-        kind: 'phase',
-        groupName,
-        dated: datedItems.length > 0,
-        startMs,
-        endMs,
-        progress: avgProg,
-        count: items.length,
-        palette: items[0].palette,
-      });
-      if (!collapsedGroups[groupName]) {
-        for (const t of items) out.push({ kind: 'task', task: t });
-      }
-    }
-    return out;
-  }, [parsed, groupField, collapsedGroups]);
+  const displayItems = useMemo(
+    () =>
+      ganttItems(parsed, Boolean(groupField), collapsedGroups).map((item) =>
+        item.kind === 'phase' ? { ...item, palette: BAR_PALETTE[item.colorIndex % BAR_PALETTE.length] } : item
+      ),
+    [parsed, groupField, collapsedGroups]
+  );
 
   const datedTasks = useMemo(() => parsed.filter((p) => p.dated), [parsed]);
-  const firstMs = (datedTasks.length ? Math.min(...datedTasks.map((p) => p.startMs)) : localToday()) - DAY_MS * 2;
-  const minMs = hoursMode ? Math.floor(firstMs / DAY_MS) * DAY_MS : firstMs;
-  const maxMs = (datedTasks.length ? Math.max(...datedTasks.map((p) => p.endMs)) : localToday()) + DAY_MS * 3;
-  const totalDays = Math.max(7, Math.ceil((maxMs - minMs) / DAY_MS));
-  const pxPerDay = zoom === 'day' ? 34 : zoom === 'week' ? 20 : 11;
-  const timelineW = totalDays * pxPerDay;
   const rowH = 40;
-  // With working hours a day column shows the working time of the day, so a bar is as wide as the work in it
-  const xOf = useCallback(
-    (ms: number) => {
-    if (!hoursMode) return ((ms - minMs) / DAY_MS) * pxPerDay;
-    const day = Math.floor((ms - minMs) / DAY_MS);
-    const dayStart = minMs + day * DAY_MS;
-    const frac = isWorkingDay(dayStart / DAY_MS, calendar) ? workingMinutesBetween(dayStart, ms, calendar) / workingMinutesPerDay(calendar) : 0;
-    return (day + frac) * pxPerDay;
-    },
-    [hoursMode, minMs, pxPerDay, calendar]
-  );
+  const { minMs, totalDays, pxPerDay, timelineW, xOf } = useMemo(() => ganttScale(parsed, zoom, hoursMode, calendar), [parsed, zoom, hoursMode, calendar]);
   const todayMs = Date.parse(todayDate);
   const todayX = !Number.isNaN(todayMs) ? xOf(todayMs) : null;
 
   // Build day columns for header & weekend shading
-  const days = useMemo(() => {
-    const list: Array<{ date: Date; x: number; isWeekend: boolean; label: string }> = [];
-    for (let i = 0; i < totalDays; i++) {
-      const d = new Date(minMs + i * DAY_MS);
-      const dow = d.getUTCDay();
-      list.push({
-        date: d,
-        x: i * pxPerDay,
-        isWeekend: calendar ? !isWorkingDay(minMs / DAY_MS + i, calendar) : dow === 0 || dow === 6,
-        label: String(d.getUTCDate()),
-      });
-    }
-    return list;
-  }, [minMs, totalDays, pxPerDay, calendar]);
+  const days = useMemo(() => ganttDays(minMs, totalDays, pxPerDay, calendar).map((d) => ({ ...d, date: new Date(d.ms) })), [minMs, totalDays, pxPerDay, calendar]);
 
   // Map visible task IDs to their (rowIndex, xStart, xEnd) for SVG dependency arrows
   const taskCoords = useMemo(() => {
@@ -891,50 +748,14 @@ function GanttTimeline<T = Record<string, unknown>>({
   }, [displayItems, xOf]);
 
   // Identify critical path tasks (tasks with dependencies or ending latest)
-  const latestEnd = Math.max(...datedTasks.map((p) => p.endMs));
-  const criticalIds = useMemo(() => {
-    const set = new Set<string>();
-    if (planned || timedPlan) {
-      for (const task of datedTasks) if (task.critical) set.add(task.id);
-      return set;
-    }
-    for (const task of datedTasks) {
-      if (task.endMs >= latestEnd - DAY_MS || task.deps.length > 0) {
-        set.add(task.id);
-        task.deps.forEach((d) => set.add(d));
-      }
-    }
-    return set;
-  }, [datedTasks, latestEnd, planned, timedPlan]);
+  const criticalIds = useMemo(() => ganttCriticalIds(parsed, Boolean(planned || timedPlan)), [parsed, planned, timedPlan]);
 
-  const resourceAssignments = useMemo<ResourceAssignment[]>(
-    () =>
-      showResourceLoad
-        ? datedTasks.flatMap((task) =>
-            task.resources.map((r) => ({
-              resource: r.name,
-              start: hoursMode ? Math.floor(task.startMs / DAY_MS) : Math.round(task.startMs / DAY_MS),
-              finish: hoursMode ? Math.floor(Math.max(task.startMs, task.lastMs - 1) / DAY_MS) : Math.round(Math.max(task.startMs, task.lastMs) / DAY_MS),
-              units: r.units,
-            }))
-          )
-        : [],
-    [datedTasks, showResourceLoad, hoursMode]
-  );
+  const resourceAssignments = useMemo(() => (showResourceLoad ? ganttAssignments(parsed, hoursMode) : []), [parsed, showResourceLoad, hoursMode]);
 
   const shiftByDays = (task: (typeof parsed)[number], deltaDays: number) => {
     if (!onShiftTask || deltaDays === 0) return;
-    if (hoursMode) {
-      // Keep the working time the task takes and move its start to the next working time
-      const minutes = workingMinutesBetween(task.startMs, task.endMs, calendar);
-      const start = snapToWorkingTime(task.startMs + deltaDays * DAY_MS, 'forward', calendar);
-      const end = task.isMilestone || minutes <= 0 ? start : addWorkingMinutes(start, minutes, calendar);
-      onShiftTask(task.row.id, new Date(start).toISOString().slice(0, 16), new Date(end).toISOString().slice(0, 16));
-      return;
-    }
-    const nextStart = new Date(task.startMs + deltaDays * DAY_MS).toISOString().slice(0, 10);
-    const nextEnd = new Date(task.lastMs + deltaDays * DAY_MS).toISOString().slice(0, 10);
-    onShiftTask(task.row.id, nextStart, nextEnd);
+    const { start, end } = ganttShiftDates(task, deltaDays, hoursMode, calendar);
+    onShiftTask(task.row.id, start, end);
   };
 
   const handleBarDragStart = (e: React.MouseEvent, task: (typeof parsed)[number]) => {
@@ -1284,16 +1105,7 @@ function GanttTimeline<T = Record<string, unknown>>({
                     const depId = link.id;
                     const from = taskCoords.get(depId);
                     if (!from) return null;
-                    const fromEnd = link.type === 'FS' || link.type === 'FF';
-                    const toEnd = link.type === 'FF' || link.type === 'SF';
-                    const fx = fromEnd ? from.x2 : from.x1;
-                    const tx = toEnd ? to.x2 : to.x1;
-                    const out = fromEnd ? 1 : -1;
-                    const into = toEnd ? 1 : -1;
-                    const p1 = fx + out * 10;
-                    const p2 = tx + into * 10;
-                    const vx = out > 0 ? Math.max(p1, p2) : Math.min(p1, p2);
-                    const path = `M ${fx} ${from.y} L ${vx} ${from.y} L ${vx} ${to.y} L ${tx + into * 2} ${to.y}`;
+                    const path = ganttLinkPath(from, to, link.type);
                     const both = !(planned || timedPlan) || (criticalIds.has(depId) && item.task.critical);
                     return (
                       <path
@@ -1383,9 +1195,7 @@ function GanttTimeline<T = Record<string, unknown>>({
                 }
                 const left = xOf(task.startMs);
                 const width = Math.max(18, xOf(task.endMs) - left);
-                const durationDays = hoursMode
-                  ? Math.max(1, Math.round(workingMinutesBetween(task.startMs, task.endMs, calendar) / workingMinutesPerDay(calendar)))
-                  : Math.max(1, Math.round((task.endMs - task.startMs) / DAY_MS));
+                const durationDays = ganttDuration(task, hoursMode, calendar);
                 const isCritical = showCriticalPath && criticalIds.has(task.id);
                 const base = task.baseline;
                 const late = task.variance ? Math.max(task.variance.start, task.variance.finish) : 0;

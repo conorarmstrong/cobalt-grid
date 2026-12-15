@@ -1,0 +1,316 @@
+// The Gantt timeline as pure functions: the tasks of a plan with their places in time, the phases of a grouped chart, the scale of the
+// timeline, the shape of a link and the dates of a moved task. The React `GanttView` and the element's Gantt both draw from these.
+
+import { toWallClockMs } from './dates.js';
+import { endMoment, planGantt, type GanttPlan, type GanttPlanFields } from './gantt-plan.js';
+import {
+  baselineVariance,
+  isWorkingDay,
+  parseLinks,
+  parseResources,
+  type BaselineVariance,
+  type LinkSpec,
+  type LinkType,
+  type ResourceAssignment,
+  type ResourceUse,
+  type WorkCalendar,
+} from './schedule.js';
+import type { ColumnKey, GridRow } from './types.js';
+import { addWorkingMinutes, hasWorkHours, snapToWorkingTime, workingMinutesBetween, workingMinutesPerDay } from './workHours.js';
+
+export const GANTT_DAY_MS = 86_400_000;
+const DAY_MS = GANTT_DAY_MS;
+
+export type GanttZoom = 'day' | 'week' | 'month';
+
+/** The pixels one day takes at each zoom. */
+export const GANTT_PX_PER_DAY: Record<GanttZoom, number> = { day: 34, week: 20, month: 11 };
+/** The height of a row of the chart, in pixels. */
+export const GANTT_ROW_HEIGHT = 40;
+
+export interface GanttFields extends GanttPlanFields {
+  titleField: ColumnKey;
+  progressField?: ColumnKey;
+  groupField?: ColumnKey;
+  ownerField?: ColumnKey;
+  baselineStartField?: ColumnKey;
+  baselineEndField?: ColumnKey;
+  resourceField?: ColumnKey;
+}
+
+export interface GanttTask<T = Record<string, unknown>> {
+  row: GridRow<T>;
+  id: string;
+  title: string;
+  groupName: string;
+  owner: string;
+  /** False when the row has no readable start, so it has no bar */
+  dated: boolean;
+  startMs: number;
+  endMs: number;
+  lastMs: number;
+  baseline: { startMs: number; endMs: number } | null;
+  variance: BaselineVariance | null;
+  resources: ResourceUse[];
+  critical: boolean;
+  conflict: boolean;
+  /** 0 to 100 */
+  progress: number;
+  /** The order the task's group was met in, for a colour */
+  colorIndex: number;
+  deps: string[];
+  links: LinkSpec[];
+  isMilestone: boolean;
+}
+
+export interface GanttModel<T = Record<string, unknown>> {
+  plan: GanttPlan | null;
+  tasks: Array<GanttTask<T>>;
+  /** Whether the calendar sets working hours, so bars are drawn in working time */
+  hoursMode: boolean;
+}
+
+export interface GanttModelOptions {
+  calendar?: WorkCalendar;
+  autoSchedule?: boolean;
+  /** The group of a task whose group field is empty */
+  generalLabel: string;
+}
+
+/** Midnight today on the user's calendar, as milliseconds whose UTC fields hold it. */
+export function ganttToday(): number {
+  const d = new Date();
+  return Date.UTC(d.getFullYear(), d.getMonth(), d.getDate());
+}
+
+/** The tasks of a Gantt, planned when `autoSchedule` is set. `rows` are the data rows. */
+export function ganttModel<T>(rows: Array<GridRow<T>>, fields: GanttFields, options: GanttModelOptions): GanttModel<T> {
+  const { calendar, autoSchedule, generalLabel } = options;
+  const { startField, endField, titleField, groupField, ownerField, progressField, dependencyField, milestoneField, baselineStartField, baselineEndField, resourceField } = fields;
+  const plan = autoSchedule ? planGantt(rows, fields, calendar) : null;
+  const planned = plan?.result ?? null;
+  const timedPlan = plan?.timed ?? null;
+  const hoursMode = hasWorkHours(calendar);
+  const groupColorIdx = new Map<string, number>();
+  const known = new Set(rows.map((r) => String(r.id)));
+  const tasks = rows.map((row, idx): GanttTask<T> => {
+    const rec = row.data as Record<string, unknown>;
+    const sched = planned?.byId.get(String(row.id));
+    const timed = timedPlan?.byId.get(String(row.id));
+    const rawStart = toWallClockMs(rec[startField]);
+    const rawEnd = toWallClockMs(rec[endField]);
+    // With working hours a bar starts when work next starts and ends when it last stops
+    const startMs = timed ? timed.start : sched ? sched.start * DAY_MS : hoursMode && rawStart !== null ? snapToWorkingTime(rawStart, 'forward', calendar) : rawStart;
+    // A planned task covers its last day, so its bar ends at the end of that day
+    const endMs = timed
+      ? timed.finish
+      : sched
+        ? (sched.duration === 0 ? sched.start : sched.finish + 1) * DAY_MS
+        : hoursMode && rawEnd !== null
+          ? snapToWorkingTime(endMoment(rawEnd), 'back', calendar)
+          : rawEnd;
+    // A row with no readable start has no place on the timeline, so it gets no bar
+    const dated = startMs !== null;
+    const sMs = startMs === null ? 0 : startMs;
+    const eMs = endMs === null ? sMs + DAY_MS * 4 : Math.max(sMs, endMs);
+    const groupName = groupField ? String(rec[groupField] ?? generalLabel) : 'Tasks';
+    if (!groupColorIdx.has(groupName)) groupColorIdx.set(groupName, groupColorIdx.size);
+    const links = dependencyField ? parseLinks(rec[dependencyField], known) : [];
+    const isMilestone = dated && (milestoneField ? Boolean(rec[milestoneField]) : sched || timed ? false : sMs === eMs);
+    const lastMs = sched ? sched.finish * DAY_MS : eMs;
+    const bStart = baselineStartField ? toWallClockMs(rec[baselineStartField]) : null;
+    const bEnd = baselineEndField ? toWallClockMs(rec[baselineEndField]) : null;
+    const baseline =
+      dated && bStart !== null
+        ? hoursMode
+          ? { startMs: snapToWorkingTime(bStart, 'forward', calendar), endMs: snapToWorkingTime(endMoment(bEnd ?? bStart), 'back', calendar) }
+          : { startMs: Math.floor(bStart / DAY_MS) * DAY_MS, endMs: (sched ? Math.floor((bEnd ?? bStart) / DAY_MS) + 1 : Math.floor((bEnd ?? bStart) / DAY_MS)) * DAY_MS }
+        : null;
+    const variance = baseline
+      ? baselineVariance(
+          { start: baseline.startMs / DAY_MS, finish: Math.max(baseline.startMs, baseline.endMs - (sched ? DAY_MS : 0)) / DAY_MS },
+          { start: sMs / DAY_MS, finish: Math.max(sMs, lastMs) / DAY_MS },
+          calendar
+        )
+      : null;
+    return {
+      row,
+      id: String(row.id),
+      title: String(rec[titleField] ?? row.id),
+      groupName,
+      owner: ownerField ? String(rec[ownerField] ?? '') : '',
+      dated,
+      startMs: sMs,
+      endMs: eMs,
+      lastMs,
+      baseline,
+      variance,
+      resources: resourceField ? parseResources(rec[resourceField]) : [],
+      critical: sched?.critical ?? timed?.critical ?? false,
+      conflict: plan?.conflicts.some((c) => c.id === String(row.id)) ?? false,
+      progress: progressField ? Math.max(0, Math.min(100, Number(rec[progressField]) || 0)) : 100,
+      // A task whose group has no index yet keeps its place in the list, as it always has
+      colorIndex: groupColorIdx.get(groupName) ?? idx,
+      deps: links.map((l) => l.id),
+      links,
+      isMilestone,
+    };
+  });
+  return { plan, tasks, hoursMode };
+}
+
+export interface GanttPhase {
+  kind: 'phase';
+  groupName: string;
+  dated: boolean;
+  startMs: number;
+  endMs: number;
+  progress: number;
+  count: number;
+  colorIndex: number;
+}
+/** A row of the chart: a phase summary or a task. `K` is the task type, so a caller may add to it. */
+export type GanttItem<K = GanttTask> = GanttPhase | { kind: 'task'; task: K };
+
+/** The rows of the chart: the tasks, or with a group field a summary row for each group followed by its tasks unless it is collapsed. */
+export function ganttItems<K extends Pick<GanttTask, 'groupName' | 'dated' | 'startMs' | 'endMs' | 'progress' | 'colorIndex'>>(tasks: K[], grouped: boolean, collapsed: Record<string, boolean> = {}): Array<GanttItem<K>> {
+  if (!grouped) return tasks.map((task) => ({ kind: 'task' as const, task }));
+  const byGroup = new Map<string, K[]>();
+  for (const item of tasks) {
+    const list = byGroup.get(item.groupName) ?? [];
+    list.push(item);
+    byGroup.set(item.groupName, list);
+  }
+  const out: Array<GanttItem<K>> = [];
+  for (const [groupName, items] of byGroup.entries()) {
+    const datedItems = items.filter((i) => i.dated);
+    out.push({
+      kind: 'phase',
+      groupName,
+      dated: datedItems.length > 0,
+      startMs: Math.min(...datedItems.map((i) => i.startMs)),
+      endMs: Math.max(...datedItems.map((i) => i.endMs)),
+      progress: Math.round(items.reduce((s, i) => s + i.progress, 0) / items.length),
+      count: items.length,
+      colorIndex: items[0].colorIndex,
+    });
+    if (!collapsed[groupName]) for (const task of items) out.push({ kind: 'task', task });
+  }
+  return out;
+}
+
+export interface GanttScale {
+  minMs: number;
+  maxMs: number;
+  totalDays: number;
+  pxPerDay: number;
+  timelineW: number;
+  /** The x of a moment, in pixels from the left of the timeline */
+  xOf(ms: number): number;
+}
+
+/** The scale of the timeline: the days it covers and where a moment falls. */
+export function ganttScale<T>(tasks: Array<GanttTask<T>>, zoom: GanttZoom, hoursMode: boolean, calendar: WorkCalendar | undefined): GanttScale {
+  const dated = tasks.filter((p) => p.dated);
+  const firstMs = (dated.length ? Math.min(...dated.map((p) => p.startMs)) : ganttToday()) - DAY_MS * 2;
+  const minMs = hoursMode ? Math.floor(firstMs / DAY_MS) * DAY_MS : firstMs;
+  const maxMs = (dated.length ? Math.max(...dated.map((p) => p.endMs)) : ganttToday()) + DAY_MS * 3;
+  const totalDays = Math.max(7, Math.ceil((maxMs - minMs) / DAY_MS));
+  const pxPerDay = GANTT_PX_PER_DAY[zoom];
+  // With working hours a day column shows the working time of the day, so a bar is as wide as the work in it
+  const xOf = (ms: number): number => {
+    if (!hoursMode) return ((ms - minMs) / DAY_MS) * pxPerDay;
+    const day = Math.floor((ms - minMs) / DAY_MS);
+    const dayStart = minMs + day * DAY_MS;
+    const frac = isWorkingDay(dayStart / DAY_MS, calendar) ? workingMinutesBetween(dayStart, ms, calendar) / workingMinutesPerDay(calendar) : 0;
+    return (day + frac) * pxPerDay;
+  };
+  return { minMs, maxMs, totalDays, pxPerDay, timelineW: totalDays * pxPerDay, xOf };
+}
+
+export interface GanttDay {
+  /** Milliseconds of the day, UTC */
+  ms: number;
+  x: number;
+  isWeekend: boolean;
+  label: string;
+}
+
+/** The day columns of the header, with the weekends and the days the calendar does not work. */
+export function ganttDays(minMs: number, totalDays: number, pxPerDay: number, calendar: WorkCalendar | undefined): GanttDay[] {
+  const list: GanttDay[] = [];
+  for (let i = 0; i < totalDays; i++) {
+    const d = new Date(minMs + i * DAY_MS);
+    const dow = d.getUTCDay();
+    list.push({ ms: minMs + i * DAY_MS, x: i * pxPerDay, isWeekend: calendar ? !isWorkingDay(minMs / DAY_MS + i, calendar) : dow === 0 || dow === 6, label: String(d.getUTCDate()) });
+  }
+  return list;
+}
+
+/** The tasks drawn as critical. With a plan these are the planned critical tasks. Without one, the tasks that end last or have links, and what they wait on. */
+export function ganttCriticalIds<T>(tasks: Array<GanttTask<T>>, planned: boolean): Set<string> {
+  const dated = tasks.filter((p) => p.dated);
+  const set = new Set<string>();
+  if (planned) {
+    for (const task of dated) if (task.critical) set.add(task.id);
+    return set;
+  }
+  const latestEnd = Math.max(...dated.map((p) => p.endMs));
+  for (const task of dated) {
+    if (task.endMs >= latestEnd - DAY_MS || task.deps.length > 0) {
+      set.add(task.id);
+      task.deps.forEach((d) => set.add(d));
+    }
+  }
+  return set;
+}
+
+/** What each task asks of its resources, in days. */
+export function ganttAssignments<T>(tasks: Array<GanttTask<T>>, hoursMode: boolean): ResourceAssignment[] {
+  return tasks
+    .filter((p) => p.dated)
+    .flatMap((task) =>
+      task.resources.map((r) => ({
+        resource: r.name,
+        start: hoursMode ? Math.floor(task.startMs / DAY_MS) : Math.round(task.startMs / DAY_MS),
+        finish: hoursMode ? Math.floor(Math.max(task.startMs, task.lastMs - 1) / DAY_MS) : Math.round(Math.max(task.startMs, task.lastMs) / DAY_MS),
+        units: r.units,
+      }))
+    );
+}
+
+export interface GanttPoint {
+  x1: number;
+  x2: number;
+  y: number;
+}
+
+/** The path of a link between two bars, as SVG path text. */
+export function ganttLinkPath(from: GanttPoint, to: GanttPoint, type: LinkType): string {
+  const fromEnd = type === 'FS' || type === 'FF';
+  const toEnd = type === 'FF' || type === 'SF';
+  const fx = fromEnd ? from.x2 : from.x1;
+  const tx = toEnd ? to.x2 : to.x1;
+  const out = fromEnd ? 1 : -1;
+  const into = toEnd ? 1 : -1;
+  const p1 = fx + out * 10;
+  const p2 = tx + into * 10;
+  const vx = out > 0 ? Math.max(p1, p2) : Math.min(p1, p2);
+  return `M ${fx} ${from.y} L ${vx} ${from.y} L ${vx} ${to.y} L ${tx + into * 2} ${to.y}`;
+}
+
+/** The dates of a task moved by some days. With working hours the work it takes is kept and it starts at the next working time. */
+export function ganttShiftDates<T>(task: GanttTask<T>, deltaDays: number, hoursMode: boolean, calendar: WorkCalendar | undefined): { start: string; end: string } {
+  if (hoursMode) {
+    const minutes = workingMinutesBetween(task.startMs, task.endMs, calendar);
+    const start = snapToWorkingTime(task.startMs + deltaDays * DAY_MS, 'forward', calendar);
+    const end = task.isMilestone || minutes <= 0 ? start : addWorkingMinutes(start, minutes, calendar);
+    return { start: new Date(start).toISOString().slice(0, 16), end: new Date(end).toISOString().slice(0, 16) };
+  }
+  return { start: new Date(task.startMs + deltaDays * DAY_MS).toISOString().slice(0, 10), end: new Date(task.lastMs + deltaDays * DAY_MS).toISOString().slice(0, 10) };
+}
+
+/** The length of a bar in days, to show on it. */
+export function ganttDuration<T>(task: GanttTask<T>, hoursMode: boolean, calendar: WorkCalendar | undefined): number {
+  return hoursMode ? Math.max(1, Math.round(workingMinutesBetween(task.startMs, task.endMs, calendar) / workingMinutesPerDay(calendar))) : Math.max(1, Math.round((task.endMs - task.startMs) / DAY_MS));
+}
