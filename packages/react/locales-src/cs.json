@@ -633,5 +633,20 @@
   "ganttResizeStart": "Přetažením změníte začátek",
   "ganttResizeEnd": "Přetažením změníte konec",
   "ganttProgressHandle": "Přetažením nastavíte procento dokončení",
-  "ganttProgressSet": "{title}: dokončeno {pct} %"
+  "ganttProgressSet": "{title}: dokončeno {pct} %",
+  "moveColumnLeft": "Přesunout doleva",
+  "moveColumnRight": "Přesunout doprava",
+  "setColumnWidth": "Nastavit šířku…",
+  "columnWidthLabel": "Šířka v pixelech",
+  "columnWidthApply": "Použít",
+  "fillDown": "Vyplnit dolů",
+  "fillUp": "Vyplnit nahoru",
+  "fillRight": "Vyplnit doprava",
+  "fillLeft": "Vyplnit doleva",
+  "rowTaller": "Zvýšit řádek",
+  "rowShorter": "Snížit řádek",
+  "rowResetHeight": "Obnovit výchozí výšku řádku",
+  "refreshNow": "Aktualizovat",
+  "pinnedAreaWider": "Rozšířit ukotvenou oblast",
+  "pinnedAreaNarrower": "Zúžit ukotvenou oblast"
 }

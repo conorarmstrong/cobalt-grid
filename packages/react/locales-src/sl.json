@@ -633,5 +633,20 @@
   "ganttResizeStart": "Povlecite za spremembo začetka",
   "ganttResizeEnd": "Povlecite za spremembo konca",
   "ganttProgressHandle": "Povlecite za nastavitev odstotka dokončanosti",
-  "ganttProgressSet": "{title}: dokončano {pct} %"
+  "ganttProgressSet": "{title}: dokončano {pct} %",
+  "moveColumnLeft": "Premakni levo",
+  "moveColumnRight": "Premakni desno",
+  "setColumnWidth": "Nastavi širino…",
+  "columnWidthLabel": "Širina v slikovnih pikah",
+  "columnWidthApply": "Uporabi",
+  "fillDown": "Zapolni navzdol",
+  "fillUp": "Zapolni navzgor",
+  "fillRight": "Zapolni desno",
+  "fillLeft": "Zapolni levo",
+  "rowTaller": "Povečaj višino vrstice",
+  "rowShorter": "Zmanjšaj višino vrstice",
+  "rowResetHeight": "Ponastavi višino vrstice",
+  "refreshNow": "Osveži",
+  "pinnedAreaWider": "Razširi pripeto območje",
+  "pinnedAreaNarrower": "Zoži pripeto območje"
 }

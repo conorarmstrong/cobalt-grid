@@ -1,7 +1,5 @@
 {
-  "_meta": {
-    "review": "unreviewed"
-  },
+  "_meta": {"review": "unreviewed"},
   "searchPlaceholder": "Търсене във всички колони",
   "clearFilters": "Изчистване на филтрите",
   "clearInput": "Изчистване на текста",
@@ -635,5 +633,20 @@
   "ganttResizeStart": "Плъзнете, за да промените началото",
   "ganttResizeEnd": "Плъзнете, за да промените края",
   "ganttProgressHandle": "Плъзнете, за да зададете процент на изпълнение",
-  "ganttProgressSet": "{title}: изпълнено {pct}%"
+  "ganttProgressSet": "{title}: изпълнено {pct}%",
+  "moveColumnLeft": "Премести наляво",
+  "moveColumnRight": "Премести надясно",
+  "setColumnWidth": "Задай ширина…",
+  "columnWidthLabel": "Ширина в пиксели",
+  "columnWidthApply": "Приложи",
+  "fillDown": "Попълни надолу",
+  "fillUp": "Попълни нагоре",
+  "fillRight": "Попълни надясно",
+  "fillLeft": "Попълни наляво",
+  "rowTaller": "Увеличи височината на реда",
+  "rowShorter": "Намали височината на реда",
+  "rowResetHeight": "Нулирай височината на реда",
+  "refreshNow": "Опресни",
+  "pinnedAreaWider": "Разшири фиксираната област",
+  "pinnedAreaNarrower": "Стесни фиксираната област"
 }

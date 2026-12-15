@@ -633,5 +633,20 @@
   "ganttResizeStart": "Muuta alkua vetämällä",
   "ganttResizeEnd": "Muuta loppua vetämällä",
   "ganttProgressHandle": "Aseta valmiusaste vetämällä",
-  "ganttProgressSet": "{title}: {pct} % valmis"
+  "ganttProgressSet": "{title}: {pct} % valmis",
+  "moveColumnLeft": "Siirrä vasemmalle",
+  "moveColumnRight": "Siirrä oikealle",
+  "setColumnWidth": "Aseta leveys…",
+  "columnWidthLabel": "Leveys pikseleinä",
+  "columnWidthApply": "Käytä",
+  "fillDown": "Täytä alas",
+  "fillUp": "Täytä ylös",
+  "fillRight": "Täytä oikealle",
+  "fillLeft": "Täytä vasemmalle",
+  "rowTaller": "Suurenna rivin korkeutta",
+  "rowShorter": "Pienennä rivin korkeutta",
+  "rowResetHeight": "Palauta rivin korkeus",
+  "refreshNow": "Päivitä",
+  "pinnedAreaWider": "Levennä kiinnitettyä aluetta",
+  "pinnedAreaNarrower": "Kavenna kiinnitettyä aluetta"
 }

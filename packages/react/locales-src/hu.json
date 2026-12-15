@@ -1,7 +1,5 @@
 {
-  "_meta": {
-    "review": "unreviewed"
-  },
+  "_meta": {"review": "unreviewed"},
   "searchPlaceholder": "Keresés minden oszlopban",
   "clearFilters": "Szűrők törlése",
   "clearInput": "Szöveg törlése",
@@ -635,5 +633,20 @@
   "ganttResizeStart": "Húzza a kezdés módosításához",
   "ganttResizeEnd": "Húzza a befejezés módosításához",
   "ganttProgressHandle": "Húzza a készültség százalékának beállításához",
-  "ganttProgressSet": "{title}: {pct}% kész"
+  "ganttProgressSet": "{title}: {pct}% kész",
+  "moveColumnLeft": "Mozgatás balra",
+  "moveColumnRight": "Mozgatás jobbra",
+  "setColumnWidth": "Szélesség beállítása…",
+  "columnWidthLabel": "Szélesség képpontban",
+  "columnWidthApply": "Alkalmaz",
+  "fillDown": "Kitöltés lefelé",
+  "fillUp": "Kitöltés felfelé",
+  "fillRight": "Kitöltés jobbra",
+  "fillLeft": "Kitöltés balra",
+  "rowTaller": "Sor magasítása",
+  "rowShorter": "Sor alacsonyítása",
+  "rowResetHeight": "Sormagasság visszaállítása",
+  "refreshNow": "Frissítés",
+  "pinnedAreaWider": "Rögzített terület szélesítése",
+  "pinnedAreaNarrower": "Rögzített terület keskenyítése"
 }

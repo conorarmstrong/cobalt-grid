@@ -633,5 +633,20 @@
   "ganttResizeStart": "Arrossega per canviar l'inici",
   "ganttResizeEnd": "Arrossega per canviar el final",
   "ganttProgressHandle": "Arrossega per definir el percentatge completat",
-  "ganttProgressSet": "{title}: {pct}% completat"
+  "ganttProgressSet": "{title}: {pct}% completat",
+  "moveColumnLeft": "Mou a l'esquerra",
+  "moveColumnRight": "Mou a la dreta",
+  "setColumnWidth": "Defineix l'amplada…",
+  "columnWidthLabel": "Amplada en píxels",
+  "columnWidthApply": "Aplica",
+  "fillDown": "Emplena cap avall",
+  "fillUp": "Emplena cap amunt",
+  "fillRight": "Emplena cap a la dreta",
+  "fillLeft": "Emplena cap a l'esquerra",
+  "rowTaller": "Fes la fila més alta",
+  "rowShorter": "Fes la fila més baixa",
+  "rowResetHeight": "Restableix l'alçada de la fila",
+  "refreshNow": "Actualitza",
+  "pinnedAreaWider": "Eixampla l'àrea fixada",
+  "pinnedAreaNarrower": "Estreny l'àrea fixada"
 }

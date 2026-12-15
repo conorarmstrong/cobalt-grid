@@ -1,7 +1,5 @@
 {
-  "_meta": {
-    "review": "unreviewed"
-  },
+  "_meta": {"review": "unreviewed"},
   "searchPlaceholder": "Ieškoti visuose stulpeliuose",
   "clearFilters": "Išvalyti filtrus",
   "clearInput": "Išvalyti tekstą",
@@ -635,5 +633,20 @@
   "ganttResizeStart": "Vilkite, kad pakeistumėte pradžią",
   "ganttResizeEnd": "Vilkite, kad pakeistumėte pabaigą",
   "ganttProgressHandle": "Vilkite, kad nustatytumėte atlikimo procentą",
-  "ganttProgressSet": "{title}: atlikta {pct} %"
+  "ganttProgressSet": "{title}: atlikta {pct} %",
+  "moveColumnLeft": "Perkelti į kairę",
+  "moveColumnRight": "Perkelti į dešinę",
+  "setColumnWidth": "Nustatyti plotį…",
+  "columnWidthLabel": "Plotis pikseliais",
+  "columnWidthApply": "Taikyti",
+  "fillDown": "Užpildyti žemyn",
+  "fillUp": "Užpildyti aukštyn",
+  "fillRight": "Užpildyti į dešinę",
+  "fillLeft": "Užpildyti į kairę",
+  "rowTaller": "Padidinti eilutės aukštį",
+  "rowShorter": "Sumažinti eilutės aukštį",
+  "rowResetHeight": "Atkurti eilutės aukštį",
+  "refreshNow": "Atnaujinti",
+  "pinnedAreaWider": "Praplėsti užfiksuotą sritį",
+  "pinnedAreaNarrower": "Susiaurinti užfiksuotą sritį"
 }

@@ -633,5 +633,20 @@
   "ganttResizeStart": "Trageți pentru a schimba începutul",
   "ganttResizeEnd": "Trageți pentru a schimba sfârșitul",
   "ganttProgressHandle": "Trageți pentru a seta procentul finalizat",
-  "ganttProgressSet": "{title}: {pct}% finalizat"
+  "ganttProgressSet": "{title}: {pct}% finalizat",
+  "moveColumnLeft": "Mută la stânga",
+  "moveColumnRight": "Mută la dreapta",
+  "setColumnWidth": "Setează lățimea…",
+  "columnWidthLabel": "Lățime în pixeli",
+  "columnWidthApply": "Aplică",
+  "fillDown": "Umplere în jos",
+  "fillUp": "Umplere în sus",
+  "fillRight": "Umplere la dreapta",
+  "fillLeft": "Umplere la stânga",
+  "rowTaller": "Mărește înălțimea rândului",
+  "rowShorter": "Micșorează înălțimea rândului",
+  "rowResetHeight": "Resetează înălțimea rândului",
+  "refreshNow": "Reîmprospătează",
+  "pinnedAreaWider": "Lărgește zona fixată",
+  "pinnedAreaNarrower": "Îngustează zona fixată"
 }

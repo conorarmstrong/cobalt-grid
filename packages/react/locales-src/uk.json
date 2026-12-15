@@ -633,5 +633,20 @@
   "ganttResizeStart": "Перетягніть, щоб змінити початок",
   "ganttResizeEnd": "Перетягніть, щоб змінити кінець",
   "ganttProgressHandle": "Перетягніть, щоб задати відсоток виконання",
-  "ganttProgressSet": "{title}: виконано {pct}%"
+  "ganttProgressSet": "{title}: виконано {pct}%",
+  "moveColumnLeft": "Перемістити ліворуч",
+  "moveColumnRight": "Перемістити праворуч",
+  "setColumnWidth": "Задати ширину…",
+  "columnWidthLabel": "Ширина в пікселях",
+  "columnWidthApply": "Застосувати",
+  "fillDown": "Заповнити вниз",
+  "fillUp": "Заповнити вгору",
+  "fillRight": "Заповнити праворуч",
+  "fillLeft": "Заповнити ліворуч",
+  "rowTaller": "Збільшити висоту рядка",
+  "rowShorter": "Зменшити висоту рядка",
+  "rowResetHeight": "Скинути висоту рядка",
+  "refreshNow": "Оновити",
+  "pinnedAreaWider": "Розширити закріплену область",
+  "pinnedAreaNarrower": "Звузити закріплену область"
 }

@@ -633,5 +633,20 @@
   "ganttResizeStart": "Kebbes biex tbiddel il-bidu",
   "ganttResizeEnd": "Kebbes biex tbiddel it-tmiem",
   "ganttProgressHandle": "Kebbes biex tissettja l-persentaġġ lest",
-  "ganttProgressSet": "{title}: {pct}% lest"
+  "ganttProgressSet": "{title}: {pct}% lest",
+  "moveColumnLeft": "Mexxi lejn ix-xellug",
+  "moveColumnRight": "Mexxi lejn il-lemin",
+  "setColumnWidth": "Issettja l-wisa'…",
+  "columnWidthLabel": "Wisa' f'pixels",
+  "columnWidthApply": "Applika",
+  "fillDown": "Imla 'l isfel",
+  "fillUp": "Imla 'l fuq",
+  "fillRight": "Imla lejn il-lemin",
+  "fillLeft": "Imla lejn ix-xellug",
+  "rowTaller": "Għolli r-ringiela",
+  "rowShorter": "Baxxi r-ringiela",
+  "rowResetHeight": "Irrisettja l-għoli tar-ringiela",
+  "refreshNow": "Aġġorna",
+  "pinnedAreaWider": "Wessa' ż-żona mwaħħla",
+  "pinnedAreaNarrower": "Dejjaq iż-żona mwaħħla"
 }

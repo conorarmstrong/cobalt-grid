@@ -633,5 +633,20 @@
   "ganttResizeStart": "Velciet, lai mainītu sākumu",
   "ganttResizeEnd": "Velciet, lai mainītu beigas",
   "ganttProgressHandle": "Velciet, lai iestatītu izpildes procentu",
-  "ganttProgressSet": "{title}: izpildīts {pct}%"
+  "ganttProgressSet": "{title}: izpildīts {pct}%",
+  "moveColumnLeft": "Pārvietot pa kreisi",
+  "moveColumnRight": "Pārvietot pa labi",
+  "setColumnWidth": "Iestatīt platumu…",
+  "columnWidthLabel": "Platums pikseļos",
+  "columnWidthApply": "Lietot",
+  "fillDown": "Aizpildīt uz leju",
+  "fillUp": "Aizpildīt uz augšu",
+  "fillRight": "Aizpildīt pa labi",
+  "fillLeft": "Aizpildīt pa kreisi",
+  "rowTaller": "Palielināt rindas augstumu",
+  "rowShorter": "Samazināt rindas augstumu",
+  "rowResetHeight": "Atiestatīt rindas augstumu",
+  "refreshNow": "Atsvaidzināt",
+  "pinnedAreaWider": "Paplašināt piesprausto apgabalu",
+  "pinnedAreaNarrower": "Sašaurināt piesprausto apgabalu"
 }

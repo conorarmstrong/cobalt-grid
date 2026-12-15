@@ -1,7 +1,5 @@
 {
-  "_meta": {
-    "review": "unreviewed"
-  },
+  "_meta": {"review": "unreviewed"},
   "searchPlaceholder": "Αναζήτηση σε όλες τις στήλες",
   "clearFilters": "Εκκαθάριση φίλτρων",
   "clearInput": "Εκκαθάριση κειμένου",
@@ -635,5 +633,20 @@
   "ganttResizeStart": "Σύρετε για αλλαγή της έναρξης",
   "ganttResizeEnd": "Σύρετε για αλλαγή της λήξης",
   "ganttProgressHandle": "Σύρετε για ορισμό του ποσοστού ολοκλήρωσης",
-  "ganttProgressSet": "{title}: ολοκληρώθηκε κατά {pct}%"
+  "ganttProgressSet": "{title}: ολοκληρώθηκε κατά {pct}%",
+  "moveColumnLeft": "Μετακίνηση αριστερά",
+  "moveColumnRight": "Μετακίνηση δεξιά",
+  "setColumnWidth": "Ορισμός πλάτους…",
+  "columnWidthLabel": "Πλάτος σε pixel",
+  "columnWidthApply": "Εφαρμογή",
+  "fillDown": "Συμπλήρωση προς τα κάτω",
+  "fillUp": "Συμπλήρωση προς τα πάνω",
+  "fillRight": "Συμπλήρωση προς τα δεξιά",
+  "fillLeft": "Συμπλήρωση προς τα αριστερά",
+  "rowTaller": "Αύξηση ύψους γραμμής",
+  "rowShorter": "Μείωση ύψους γραμμής",
+  "rowResetHeight": "Επαναφορά ύψους γραμμής",
+  "refreshNow": "Ανανέωση",
+  "pinnedAreaWider": "Διεύρυνση καρφιτσωμένης περιοχής",
+  "pinnedAreaNarrower": "Στένωση καρφιτσωμένης περιοχής"
 }
