@@ -608,6 +608,14 @@
   "kanbanBoard": "Pano",
   "kanbanLaneLabel": "{lane}, {n} kart",
   "kanbanMoved": "{title} şuraya taşındı: {lane}",
+  "kanbanLaneLimit": "{lane}, {limit} karttan {n}",
+  "kanbanLaneOver": "{lane}, {limit} karttan {n}, sınır aşıldı",
+  "kanbanLaneFull": "{lane} dolu. Sınır {limit}.",
+  "kanbanCollapse": "Daralt: {name}",
+  "kanbanExpand": "Genişlet: {name}",
+  "kanbanSwimlaneLabel": "{swimlane}, {n} kart",
+  "kanbanReordered": "{title} artık {lane} içinde {n} kartın {pos}. sırasında",
+  "kanbanMovedSwimlane": "{title} şuraya taşındı: {swimlane}",
   "calendarLabel": "Takvim",
   "calMoved": "{title} şuraya taşındı: {date}"
 }

@@ -608,6 +608,14 @@
   "kanbanBoard": "Bacheca",
   "kanbanLaneLabel": "{lane}, {n} schede",
   "kanbanMoved": "{title} spostata in {lane}",
+  "kanbanLaneLimit": "{lane}, {n} di {limit} schede",
+  "kanbanLaneOver": "{lane}, {n} di {limit} schede, limite superato",
+  "kanbanLaneFull": "{lane} è piena. Il limite è {limit}.",
+  "kanbanCollapse": "Comprimi {name}",
+  "kanbanExpand": "Espandi {name}",
+  "kanbanSwimlaneLabel": "{swimlane}, {n} schede",
+  "kanbanReordered": "{title} è ora la numero {pos} di {n} in {lane}",
+  "kanbanMovedSwimlane": "{title} spostata in {swimlane}",
   "calendarLabel": "Calendario",
   "calMoved": "{title} spostato al {date}"
 }

@@ -608,6 +608,14 @@
   "kanbanBoard": "ボード",
   "kanbanLaneLabel": "{lane}、{n}件のカード",
   "kanbanMoved": "{title}を{lane}に移動しました",
+  "kanbanLaneLimit": "{lane}、{limit}件中{n}件のカード",
+  "kanbanLaneOver": "{lane}、{limit}件中{n}件のカード、上限を超えています",
+  "kanbanLaneFull": "{lane}は満杯です。上限は{limit}件です",
+  "kanbanCollapse": "{name}を折りたたむ",
+  "kanbanExpand": "{name}を展開",
+  "kanbanSwimlaneLabel": "{swimlane}、{n}件のカード",
+  "kanbanReordered": "{title}は{lane}の{n}件中{pos}番目になりました",
+  "kanbanMovedSwimlane": "{title}を{swimlane}に移動しました",
   "calendarLabel": "カレンダー",
   "calMoved": "{title}を{date}に移動しました"
 }

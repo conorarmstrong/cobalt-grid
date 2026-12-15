@@ -433,8 +433,7 @@ describe('chart, kanban, gantt and sparkline fixes', () => {
     const row = (id: number, data: Record<string, unknown>) =>
       ({ id, kind: 'data', data }) as unknown as GridRow<Record<string, unknown>>;
 
-    // Needs a keyboard move interaction and locale strings, which changes public behaviour.
-    it.fails('lets a card be focused and moved without a mouse', () => {
+    it('lets a card be focused and moved without a mouse', () => {
       const c = mount(
         <KanbanView
           rows={[row(1, { title: 'Alpha', status: 'Todo' })]}

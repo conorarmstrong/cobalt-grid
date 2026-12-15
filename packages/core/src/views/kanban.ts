@@ -1,5 +1,5 @@
 import { GANTT_PALETTE } from '../gantt.js';
-import type { ColumnKey, GridRow } from '../types.js';
+import type { ColumnKey, GridRow, RowId } from '../types.js';
 
 // The lanes and cards of a Kanban board. The React view and the element both draw from this.
 
@@ -52,4 +52,94 @@ export function heldLane<T>(rows: GridRow<T>[], laneField: ColumnKey, values: Re
   if (typeof values[laneField] !== 'string') return values;
   const held = dataRowsOf(rows).map((r) => (r.data as Record<string, unknown>)[laneField]).find((v) => String(v) === values[laneField]);
   return { ...values, [laneField]: held ?? values[laneField] };
+}
+
+/** Where a card was put. The data stays the app's: the app writes the lane, the swimlane and the order. */
+export interface KanbanMove {
+  /** The place of the card among the cards of its new lane and swimlane, counted without the card itself. 0 is first. */
+  index: number;
+  /** The card it now stands before, or null when it is last */
+  beforeId: RowId | null;
+  /** The swimlane it is in, when the board has swimlanes. `'Unassigned'` for the swimlane of cards with no value. */
+  swimlane?: string;
+  /** With an order field: a number that puts the card between its new neighbours */
+  order?: number;
+}
+
+/** What `onCollapse` is told: a lane or a swimlane that was folded away or opened */
+export interface KanbanCollapse {
+  lane?: string;
+  swimlane?: string;
+  collapsed: boolean;
+}
+
+export interface KanbanBoardOptions {
+  laneField: ColumnKey;
+  lanes?: string[];
+  /** A second column whose value is the swimlane of a card, a row of lanes */
+  swimlaneField?: ColumnKey;
+  /** The swimlanes in order. Others in the data are appended. */
+  swimlanes?: string[];
+  /** A number column that sets the order of the cards in a lane. Without it the order of the rows is kept. */
+  orderField?: ColumnKey;
+}
+
+export interface KanbanBoard<T> {
+  lanes: string[];
+  /** The swimlanes in order, or null when the board has none */
+  swimlanes: string[] | null;
+  /** The cards of each swimlane and lane: `cells[swimlane][lane]`. A board without swimlanes has one swimlane. */
+  cells: Array<Array<GridRow<T>[]>>;
+}
+
+/** The numeric value of the order field of a card, or undefined when it has none */
+function orderOf<T>(row: GridRow<T> | undefined, field: ColumnKey): number | undefined {
+  const v = row ? (row.data as Record<string, unknown>)[field] : undefined;
+  if (v === null || v === undefined || v === '') return undefined;
+  const n = Number(v);
+  return Number.isFinite(n) ? n : undefined;
+}
+
+/** The lanes, the swimlanes and the cards of each, ordered by the order field when there is one */
+export function kanbanBoard<T>(rows: GridRow<T>[], o: KanbanBoardOptions): KanbanBoard<T> {
+  const lanes = kanbanLanes(rows, o.laneField, o.lanes);
+  const data = dataRowsOf(rows);
+  const field = o.swimlaneField;
+  const swimlanes = field ? Array.from(new Set([...(o.swimlanes ?? []), ...data.map((r) => laneOf(r, field))])) : null;
+  const order = o.orderField;
+  const ordered = order ? [...data].sort((a, b) => (orderOf(a, order) ?? Infinity) - (orderOf(b, order) ?? Infinity) || 0) : data;
+  const cells = (swimlanes ?? [null]).map((s) => lanes.map((l) => ordered.filter((r) => laneOf(r, o.laneField) === l && (s === null || laneOf(r, field as ColumnKey) === s))));
+  return { lanes, swimlanes, cells };
+}
+
+/** The work in progress limit of a lane: null when it has none, else whether the lane is over it (more cards) or full (as many) */
+export function kanbanWip(count: number, limit: number | undefined): { limit: number; over: boolean; full: boolean } | null {
+  if (typeof limit !== 'number' || !(limit >= 0)) return null;
+  return { limit, over: count > limit, full: count >= limit };
+}
+
+/** The place in a list that a drop at this height means, given the middle height of each card in it (without the dragged card) */
+export function kanbanDropIndex(mids: number[], y: number): number {
+  // Cards that have no size yet, as in a test, cannot say where the drop is: it goes last
+  if (mids.every((m) => m === 0)) return mids.length;
+  return mids.filter((m) => m < y).length;
+}
+
+/** The place of a card put at `index` among the cards of a cell, as the app is told it. The index is counted without the card. */
+export function kanbanPlace<T>(cell: GridRow<T>[], movedId: RowId, index: number, orderField?: ColumnKey): KanbanMove {
+  const rest = cell.filter((r) => r.id !== movedId);
+  const at = Math.max(0, Math.min(rest.length, Math.trunc(index)));
+  const move: KanbanMove = { index: at, beforeId: rest[at]?.id ?? null };
+  if (orderField) {
+    const before = orderOf(rest[at - 1], orderField);
+    const after = orderOf(rest[at], orderField);
+    move.order = before !== undefined && after !== undefined ? (before + after) / 2 : before !== undefined ? before + 1 : after !== undefined ? after - 1 : 0;
+  }
+  return move;
+}
+
+/** The next place along a list of lanes or swimlanes that is not collapsed, or -1 when there is none */
+export function kanbanStep(from: number, step: number, count: number, collapsed: (i: number) => boolean): number {
+  for (let i = from + step; i >= 0 && i < count; i += step) if (!collapsed(i)) return i;
+  return -1;
 }

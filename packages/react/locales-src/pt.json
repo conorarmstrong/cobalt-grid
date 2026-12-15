@@ -608,6 +608,14 @@
   "kanbanBoard": "Quadro",
   "kanbanLaneLabel": "{lane}, {n} cartões",
   "kanbanMoved": "{title} movido para {lane}",
+  "kanbanLaneLimit": "{lane}, {n} de {limit} cartões",
+  "kanbanLaneOver": "{lane}, {n} de {limit} cartões, limite excedido",
+  "kanbanLaneFull": "{lane} está cheia. O limite é {limit}.",
+  "kanbanCollapse": "Recolher {name}",
+  "kanbanExpand": "Expandir {name}",
+  "kanbanSwimlaneLabel": "{swimlane}, {n} cartões",
+  "kanbanReordered": "{title} agora é o número {pos} de {n} em {lane}",
+  "kanbanMovedSwimlane": "{title} movido para {swimlane}",
   "calendarLabel": "Calendário",
   "calMoved": "{title} movido para {date}"
 }

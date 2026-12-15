@@ -33,9 +33,13 @@ import {
   isoDay,
   itemChanges,
   itemFields,
-  kanbanCards,
-  kanbanLanes,
+  kanbanBoard,
+  kanbanDropIndex,
+  kanbanPlace,
+  kanbanStep,
+  kanbanWip,
   laneAccent,
+  laneOf,
   monthModel,
   moveChanges,
   newDayValues,
@@ -46,6 +50,8 @@ import {
   UNASSIGNED_LANE,
   type CalendarEvent,
   type ItemFieldSpec,
+  type KanbanCollapse,
+  type KanbanMove,
 } from '@cobalt-grid/core/internal/lazy';
 import { addLocaleText, createTranslator, type LocalePack, type LocaleCode, type Translate, useLocaleText } from './grid/locale.js';
 import { LAZY_LOCALE_TEXT } from './grid/localeLazy.js';
@@ -180,6 +186,8 @@ const BAR_PALETTE = GANTT_PALETTE;
 
 // ==================== STUDIO KANBAN BOARD VIEW ====================
 
+export type { KanbanCollapse, KanbanMove };
+
 export interface KanbanViewProps<T = Record<string, unknown>> extends ViewLocaleProps, ViewEditProps {
   rows: GridRow<T>[];
   laneField: ColumnKey;
@@ -188,7 +196,26 @@ export interface KanbanViewProps<T = Record<string, unknown>> extends ViewLocale
   badgeField?: ColumnKey;
   progressField?: ColumnKey;
   lanes?: string[];
-  onMoveCard?: (rowId: RowId, nextLane: string) => void;
+  /** Called when a card is dropped on a lane, moved with Alt and an arrow key, or put in another place in its lane. `move` says where. */
+  onMoveCard?: (rowId: RowId, nextLane: string, move: KanbanMove) => void;
+  /** The most cards a lane should hold, by lane name. A lane over its limit is marked, and its count shows as `count/limit`. */
+  wipLimits?: Record<string, number>;
+  /** Refuses a move into a lane that is already at its limit, with a message. Moves inside a lane are never refused. */
+  wipBlock?: boolean;
+  /** A second field whose value is the swimlane of a card: a row of lanes. A card moves between swimlanes by drag or Alt+Shift and Up or Down. */
+  swimlaneField?: ColumnKey;
+  /** The swimlanes in order. Any other value in the data gets a swimlane after them. */
+  swimlanes?: string[];
+  /** A number field that sets the order of the cards in a lane. `onMoveCard` then says the number that puts the card where it was dropped. Without it the order of `rows` is kept. */
+  orderField?: ColumnKey;
+  /** Adds a button to each lane, and to each swimlane, that folds it away. */
+  collapsible?: boolean;
+  /** The lanes that start folded away. Set it again with other lanes to change them. */
+  collapsedLanes?: string[];
+  /** The swimlanes that start folded away. */
+  collapsedSwimlanes?: string[];
+  /** Called when a lane or a swimlane is folded away or opened */
+  onCollapse?: (change: KanbanCollapse) => void;
 }
 
 export function KanbanView<T = Record<string, unknown>>({
@@ -200,6 +227,15 @@ export function KanbanView<T = Record<string, unknown>>({
   progressField,
   lanes,
   onMoveCard,
+  wipLimits,
+  wipBlock,
+  swimlaneField,
+  swimlanes: swimlaneOrder,
+  orderField,
+  collapsible,
+  collapsedLanes,
+  collapsedSwimlanes,
+  onCollapse,
   onEditItem,
   onCreateItem,
   onDeleteItem,
@@ -209,223 +245,404 @@ export function KanbanView<T = Record<string, unknown>>({
   const pack = useLocaleText(localeText);
   const t = useMemo(() => createTranslator(pack), [pack]);
   const [dragRowId, setDragRowId] = useState<RowId | null>(null);
-  const [overLane, setOverLane] = useState<string | null>(null);
+  const [overCell, setOverCell] = useState<string | null>(null);
   const [editing, setEditing] = useState<EditTarget<T> | null>(null);
+  const [notice, setNotice] = useState('');
+  // Why the last move was refused, shown above the board
+  const [refused, setRefused] = useState('');
+  const folded = (names: string[] | undefined) => ({ seed: (names ?? []).join('\u0000'), set: new Set(names ?? []) });
+  const [foldedLanes, setFoldedLanes] = useState(() => folded(collapsedLanes));
+  const [foldedSwims, setFoldedSwims] = useState(() => folded(collapsedSwimlanes));
+  // A new list in the props starts the folding again from that list
+  if (foldedLanes.seed !== (collapsedLanes ?? []).join('\u0000')) setFoldedLanes(folded(collapsedLanes));
+  if (foldedSwims.seed !== (collapsedSwimlanes ?? []).join('\u0000')) setFoldedSwims(folded(collapsedSwimlanes));
   const canOpen = Boolean(onEditItem || onDeleteItem);
   const rootRef = useRef<HTMLDivElement | null>(null);
   const refocus = useRefocus(rootRef);
   // Lanes in the prop set the order. Any other lane value in the data is appended so no card is hidden.
-  const discoveredLanes = kanbanLanes(rows, laneField, lanes);
-  const laneCards = kanbanCards(rows, laneField, discoveredLanes);
+  const board = kanbanBoard(rows, { laneField, lanes, swimlaneField, swimlanes: swimlaneOrder, orderField });
+  const discoveredLanes = board.lanes;
+  const swimNames = board.swimlanes;
+  const laneTotals = discoveredLanes.map((_, l) => board.cells.reduce((n, sw) => n + sw[l].length, 0));
+  const laneFolded = (l: number) => Boolean(collapsible) && foldedLanes.set.has(discoveredLanes[l]);
+  const swimFolded = (s: number) => Boolean(collapsible) && swimNames !== null && foldedSwims.set.has(swimNames[s]);
+  const template = discoveredLanes.map((_, l) => (laneFolded(l) ? '56px' : 'minmax(240px, 1fr)')).join(' ') || 'minmax(240px, 1fr)';
 
   /** A lane chosen in the edit box as the data holds it, which need not be text */
   const withLane = (values: Rec): Rec => heldLane(rows, laneField, values);
   const laneName = (lane: string) => (lane === UNASSIGNED_LANE ? t('kanbanUnassigned') : lane);
 
+  const fold = (kind: 'lane' | 'swimlane', name: string) => {
+    const [state, set] = kind === 'lane' ? [foldedLanes, setFoldedLanes] : [foldedSwims, setFoldedSwims];
+    const next = new Set(state.set);
+    const collapsed = !next.delete(name);
+    if (collapsed) next.add(name);
+    set({ ...state, set: next });
+    onCollapse?.(kind === 'lane' ? { lane: name, collapsed } : { swimlane: name, collapsed });
+  };
+
+  /** Puts a card in a lane and swimlane at `index`, or last. Returns whether the app was told. */
+  const moveTo = (row: GridRow<T>, lane: string, swim: number, index: number) => {
+    const l = discoveredLanes.indexOf(lane);
+    const cell = board.cells[swim][l];
+    const rec = row.data as Record<string, unknown>;
+    const title = String(rec[titleField] ?? row.id);
+    const sameLane = laneOf(row, laneField) === lane;
+    const swimName = swimNames ? swimNames[swim] : undefined;
+    const sameSwim = swimNames === null || laneOf(row, swimlaneField as ColumnKey) === swimName;
+    const limit = wipLimits?.[lane];
+    if (!sameLane && wipBlock && limit !== undefined && kanbanWip(laneTotals[l], limit)?.full) {
+      setRefused(t('kanbanLaneFull', { lane: laneName(lane), limit }));
+      return false;
+    }
+    setRefused('');
+    const move = kanbanPlace(cell, row.id, index, orderField);
+    if (swimName !== undefined) move.swimlane = swimName;
+    if (sameLane && sameSwim && move.index === cell.indexOf(row)) return false;
+    onMoveCard?.(row.id, lane, move);
+    setNotice(
+      !sameLane
+        ? t('kanbanMoved', { title, lane: laneName(lane) })
+        : !sameSwim
+          ? t('kanbanMovedSwimlane', { title, swimlane: laneName(swimName as string) })
+          : t('kanbanReordered', { title, pos: move.index + 1, n: cell.length, lane: laneName(lane) })
+    );
+    return true;
+  };
+
+  const dropOn = (lane: string, swim: number) => (e: React.DragEvent<HTMLElement>) => {
+    e.preventDefault();
+    setOverCell(null);
+    const row = dragRowId === null ? undefined : board.cells.flat(2).find((r) => r.id === dragRowId);
+    setDragRowId(null);
+    if (!row || !onMoveCard) return;
+    const mids = Array.from(e.currentTarget.querySelectorAll<HTMLElement>('[data-item-id]'))
+      .filter((n) => n.dataset.itemId !== String(row.id))
+      .map((n) => {
+        const r = n.getBoundingClientRect();
+        return r.top + r.height / 2;
+      });
+    moveTo(row, lane, swim, kanbanDropIndex(mids, e.clientY));
+  };
+
+  const cellKey = (lane: string, swim: number) => `${swim}\u0000${lane}`;
+  const dropProps = (lane: string, l: number, swim: number) =>
+    laneFolded(l)
+      ? {}
+      : {
+          onDragOver: (e: React.DragEvent) => {
+            e.preventDefault();
+            setOverCell(cellKey(lane, swim));
+          },
+          onDragLeave: () => setOverCell((prev) => (prev === cellKey(lane, swim) ? null : prev)),
+          onDrop: dropOn(lane, swim),
+        };
+
+  const toggle = (kind: 'lane' | 'swimlane', name: string, isFolded: boolean) => (
+    <button
+      type="button"
+      className="cg-btn cg-btn-icon"
+      aria-expanded={!isFolded}
+      title={t(isFolded ? 'kanbanExpand' : 'kanbanCollapse', { name: laneName(name) })}
+      aria-label={t(isFolded ? 'kanbanExpand' : 'kanbanCollapse', { name: laneName(name) })}
+      onClick={() => fold(kind, name)}
+    >
+      {isFolded ? '▴' : '▾'}
+    </button>
+  );
+
+  const laneHead = (lane: string, l: number) => {
+    const accent = laneAccent(lane, l);
+    const wip = kanbanWip(laneTotals[l], wipLimits?.[lane]);
+    const isFolded = laneFolded(l);
+    return (
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6, flexDirection: isFolded ? 'column' : 'row' }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0 }}>
+          <span
+            style={{
+              width: 8,
+              height: 8,
+              flex: 'none',
+              borderRadius: '50%',
+              background: accent,
+              boxShadow: `0 0 8px ${accent}`,
+            }}
+          />
+          <strong style={{ fontSize: 13, ...(isFolded ? { writingMode: 'vertical-rl' } : null) }}>{laneName(lane)}</strong>
+        </div>
+        <span
+          className="cg-badge"
+          data-over-limit={wip?.over ? 'true' : undefined}
+          style={wip?.over ? { background: 'var(--cg-danger, #ef4444)', color: CHIP_TEXT, fontWeight: 700 } : { background: `${accent}26`, color: accent, fontWeight: 700 }}
+        >
+          {wip ? `${laneTotals[l]}/${wip.limit}` : laneTotals[l]}
+        </span>
+        {collapsible && toggle('lane', lane, isFolded)}
+        {!isFolded && onCreateItem && !swimNames && (
+          <button
+            type="button"
+            className="cg-btn cg-btn-icon"
+            title={t('itemAdd')}
+            aria-label={`${t('itemAdd')}: ${laneName(lane)}`}
+            onClick={() => setEditing({ values: lane === UNASSIGNED_LANE ? {} : { [laneField]: lane } })}
+          >
+            +
+          </button>
+        )}
+      </div>
+    );
+  };
+
+  const laneLabel = (lane: string, l: number) => {
+    const wip = kanbanWip(laneTotals[l], wipLimits?.[lane]);
+    return wip
+      ? t(wip.over ? 'kanbanLaneOver' : 'kanbanLaneLimit', { lane: laneName(lane), n: laneTotals[l], limit: wip.limit })
+      : t('kanbanLaneLabel', { lane: laneName(lane), n: laneTotals[l] });
+  };
+
+  const card = (row: GridRow<T>, lane: string, l: number, swim: number) => {
+    const accent = laneAccent(lane, l);
+    const cell = board.cells[swim][l];
+    const rec = row.data as Record<string, unknown>;
+    const owner = subtitleField ? String(rec[subtitleField] ?? '') : '';
+    const pct = progressField ? Math.max(0, Math.min(100, Number(rec[progressField]) || 0)) : null;
+    const onKeyDown = (e: React.KeyboardEvent) => {
+      if ((e.key === 'Enter' || e.key === ' ') && canOpen) {
+        e.preventDefault();
+        setEditing({ row });
+      } else if (e.altKey && onMoveCard && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) {
+        e.preventDefault();
+        const next = kanbanStep(l, arrowStep(e), discoveredLanes.length, laneFolded);
+        if (next < 0) return;
+        refocus(row.id);
+        moveTo(row, discoveredLanes[next], swim, Infinity);
+      } else if (e.altKey && onMoveCard && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) {
+        e.preventDefault();
+        const down = e.key === 'ArrowDown';
+        if (e.shiftKey && swimNames) {
+          const next = kanbanStep(swim, down ? 1 : -1, swimNames.length, swimFolded);
+          if (next < 0) return;
+          refocus(row.id);
+          moveTo(row, lane, next, Infinity);
+          return;
+        }
+        const to = cell.indexOf(row) + (down ? 1 : -1);
+        if (to < 0 || to >= cell.length) return;
+        refocus(row.id);
+        moveTo(row, lane, swim, to);
+      }
+    };
+    return (
+      <div
+        key={String(row.id)}
+        draggable
+        data-item-id={String(row.id)}
+        {...(canOpen ? { role: 'button', onClick: () => setEditing({ row }) } : null)}
+        {...(canOpen || onMoveCard ? { tabIndex: 0, onKeyDown } : null)}
+        onDragStart={(e) => {
+          setDragRowId(row.id);
+          e.dataTransfer?.setData('text/plain', String(rec[titleField] ?? row.id));
+        }}
+        onDragEnd={() => {
+          setDragRowId(null);
+          setOverCell(null);
+        }}
+        style={{
+          background: 'var(--cg-surface-elevated, #192133)',
+          border: '1px solid var(--cg-border, rgba(148,163,184,0.2))',
+          borderLeft: `3px solid ${accent}`,
+          borderRadius: 9,
+          padding: '11px 12px',
+          cursor: 'grab',
+          boxShadow: '0 4px 14px rgba(0, 0, 0, 0.24)',
+        }}
+      >
+        <div style={{ fontWeight: 600, fontSize: 13, lineHeight: 1.35 }}>
+          {String(rec[titleField] ?? row.id)}
+        </div>
+
+        {pct !== null && (
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 8 }}>
+            <div
+              style={{
+                flex: 1,
+                height: 6,
+                borderRadius: 999,
+                background: 'rgba(148, 163, 184, 0.18)',
+                overflow: 'hidden',
+              }}
+            >
+              <div
+                style={{
+                  width: `${pct}%`,
+                  height: '100%',
+                  background: accent,
+                  borderRadius: 999,
+                }}
+              />
+            </div>
+            <span style={{ fontSize: 11, color: 'var(--cg-text-muted, #94a3b8)' }}>
+              {pct}%
+            </span>
+          </div>
+        )}
+
+        <div
+          style={{
+            display: 'flex',
+            justifyContent: 'space-between',
+            alignItems: 'center',
+            marginTop: 9,
+          }}
+        >
+          {badgeField && rec[badgeField] != null ? (
+            <span className="cg-badge" style={{ fontSize: 10.5 }}>
+              {String(rec[badgeField])}
+            </span>
+          ) : (
+            <span />
+          )}
+          {owner && (
+            <span
+              title={owner}
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: 5,
+                fontSize: 11,
+                color: 'var(--cg-text-muted, #94a3b8)',
+              }}
+            >
+              <span
+                style={{
+                  width: 22,
+                  height: 22,
+                  borderRadius: '50%',
+                  background: `${accent}33`,
+                  color: accent,
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  fontSize: 10,
+                  fontWeight: 700,
+                }}
+              >
+                {initials(owner)}
+              </span>
+              {owner}
+            </span>
+          )}
+        </div>
+      </div>
+    );
+  };
+
+  const boxStyle = (accent: string, isOver: boolean, isFolded: boolean): React.CSSProperties => ({
+    background: isOver ? 'rgba(99, 102, 241, 0.12)' : 'var(--cg-surface, #121724)',
+    border: `1px solid ${isOver ? accent : 'var(--cg-border, rgba(148,163,184,0.18))'}`,
+    borderTop: `3px solid ${accent}`,
+    borderRadius: 12,
+    padding: 12,
+    minHeight: isFolded ? 0 : 320,
+    display: 'flex',
+    flexDirection: 'column',
+    gap: 10,
+    transition: 'background 0.15s, border-color 0.15s',
+  });
+
+  const gridStyle: React.CSSProperties = { display: 'grid', gridTemplateColumns: template, gap: 14, alignItems: 'start' };
+
   return (
     <>
-    <div
-      ref={rootRef}
-      style={{
-        display: 'grid',
-        gridTemplateColumns: `repeat(${Math.max(1, discoveredLanes.length)}, minmax(240px, 1fr))`,
-        gap: 14,
-        padding: 14,
-        overflowX: 'auto',
-      }}
-    >
-      {discoveredLanes.map((lane, laneIdx) => {
-        const accent = laneAccent(lane, laneIdx);
-        const cards = laneCards[laneIdx];
-        const isOver = overLane === lane;
-        return (
-          <div
-            key={lane}
-            onDragOver={(e) => {
-              e.preventDefault();
-              setOverLane(lane);
-            }}
-            onDragLeave={() => setOverLane((prev) => (prev === lane ? null : prev))}
-            onDrop={() => {
-              if (dragRowId !== null) {
-                onMoveCard?.(dragRowId, lane);
-                setDragRowId(null);
-              }
-              setOverLane(null);
-            }}
-            style={{
-              background: isOver ? 'rgba(99, 102, 241, 0.12)' : 'var(--cg-surface, #121724)',
-              border: `1px solid ${isOver ? accent : 'var(--cg-border, rgba(148,163,184,0.18))'}`,
-              borderTop: `3px solid ${accent}`,
-              borderRadius: 12,
-              padding: 12,
-              minHeight: 320,
-              display: 'flex',
-              flexDirection: 'column',
-              gap: 10,
-              transition: 'background 0.15s, border-color 0.15s',
-            }}
-          >
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                <span
-                  style={{
-                    width: 8,
-                    height: 8,
-                    borderRadius: '50%',
-                    background: accent,
-                    boxShadow: `0 0 8px ${accent}`,
-                  }}
-                />
-                <strong style={{ fontSize: 13 }}>{laneName(lane)}</strong>
-              </div>
-              <span
-                className="cg-badge"
-                style={{ background: `${accent}26`, color: accent, fontWeight: 700 }}
+    {refused !== '' && (
+      <div role="alert" style={{ padding: '6px 14px', fontSize: 12, color: 'var(--cg-warning, #f59e0b)' }}>
+        {refused}
+      </div>
+    )}
+    <div ref={rootRef} style={{ padding: 14, overflowX: 'auto' }}>
+      {swimNames === null ? (
+        <div role="group" aria-label={t('kanbanBoard')} style={gridStyle}>
+          {discoveredLanes.map((lane, l) => {
+            const accent = laneAccent(lane, l);
+            const over = kanbanWip(laneTotals[l], wipLimits?.[lane])?.over;
+            return (
+              <div
+                key={lane}
+                role="group"
+                aria-label={laneLabel(lane, l)}
+                data-lane={lane}
+                data-over-limit={over ? 'true' : undefined}
+                {...dropProps(lane, l, 0)}
+                style={boxStyle(over ? 'var(--cg-danger, #ef4444)' : accent, overCell === cellKey(lane, 0), laneFolded(l))}
               >
-                {cards.length}
-              </span>
-              {onCreateItem && (
-                <button
-                  type="button"
-                  className="cg-btn cg-btn-icon"
-                  title={t('itemAdd')}
-                  aria-label={`${t('itemAdd')}: ${laneName(lane)}`}
-                  onClick={() => setEditing({ values: lane === UNASSIGNED_LANE ? {} : { [laneField]: lane } })}
-                >
-                  +
-                </button>
-              )}
-            </div>
-
-            {cards.map((row) => {
-              const rec = row.data as Record<string, unknown>;
-              const owner = subtitleField ? String(rec[subtitleField] ?? '') : '';
-              const pct = progressField ? Math.max(0, Math.min(100, Number(rec[progressField]) || 0)) : null;
+                {laneHead(lane, l)}
+                {!laneFolded(l) && board.cells[0][l].map((row) => card(row, lane, l, 0))}
+              </div>
+            );
+          })}
+        </div>
+      ) : (
+        <div role="group" aria-label={t('kanbanBoard')} style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+          <div style={gridStyle}>
+            {discoveredLanes.map((lane, l) => {
+              const over = kanbanWip(laneTotals[l], wipLimits?.[lane])?.over;
               return (
-                <div
-                  key={String(row.id)}
-                  draggable
-                  data-item-id={String(row.id)}
-                  {...(canOpen
-                    ? {
-                        role: 'button',
-                        tabIndex: 0,
-                        onClick: () => setEditing({ row }),
-                        onKeyDown: (e: React.KeyboardEvent) => {
-                          if (e.key === 'Enter' || e.key === ' ') {
-                            e.preventDefault();
-                            setEditing({ row });
-                          } else if (e.altKey && onMoveCard && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) {
-                            e.preventDefault();
-                            const next = discoveredLanes[laneIdx + arrowStep(e)];
-                            if (next === undefined) return;
-                            refocus(row.id);
-                            onMoveCard(row.id, next);
-                          }
-                        },
-                      }
-                    : null)}
-                  onDragStart={(e) => {
-                    setDragRowId(row.id);
-                    e.dataTransfer?.setData('text/plain', String(rec[titleField] ?? row.id));
-                  }}
-                  onDragEnd={() => {
-                    setDragRowId(null);
-                    setOverLane(null);
-                  }}
-                  style={{
-                    background: 'var(--cg-surface-elevated, #192133)',
-                    border: '1px solid var(--cg-border, rgba(148,163,184,0.2))',
-                    borderLeft: `3px solid ${accent}`,
-                    borderRadius: 9,
-                    padding: '11px 12px',
-                    cursor: 'grab',
-                    boxShadow: '0 4px 14px rgba(0, 0, 0, 0.24)',
-                  }}
-                >
-                  <div style={{ fontWeight: 600, fontSize: 13, lineHeight: 1.35 }}>
-                    {String(rec[titleField] ?? row.id)}
-                  </div>
-
-                  {pct !== null && (
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 8 }}>
-                      <div
-                        style={{
-                          flex: 1,
-                          height: 6,
-                          borderRadius: 999,
-                          background: 'rgba(148, 163, 184, 0.18)',
-                          overflow: 'hidden',
-                        }}
-                      >
-                        <div
-                          style={{
-                            width: `${pct}%`,
-                            height: '100%',
-                            background: accent,
-                            borderRadius: 999,
-                          }}
-                        />
-                      </div>
-                      <span style={{ fontSize: 11, color: 'var(--cg-text-muted, #94a3b8)' }}>
-                        {pct}%
-                      </span>
-                    </div>
-                  )}
-
-                  <div
-                    style={{
-                      display: 'flex',
-                      justifyContent: 'space-between',
-                      alignItems: 'center',
-                      marginTop: 9,
-                    }}
-                  >
-                    {badgeField && rec[badgeField] != null ? (
-                      <span className="cg-badge" style={{ fontSize: 10.5 }}>
-                        {String(rec[badgeField])}
-                      </span>
-                    ) : (
-                      <span />
-                    )}
-                    {owner && (
-                      <span
-                        title={owner}
-                        style={{
-                          display: 'inline-flex',
-                          alignItems: 'center',
-                          gap: 5,
-                          fontSize: 11,
-                          color: 'var(--cg-text-muted, #94a3b8)',
-                        }}
-                      >
-                        <span
-                          style={{
-                            width: 22,
-                            height: 22,
-                            borderRadius: '50%',
-                            background: `${accent}33`,
-                            color: accent,
-                            display: 'inline-flex',
-                            alignItems: 'center',
-                            justifyContent: 'center',
-                            fontSize: 10,
-                            fontWeight: 700,
-                          }}
-                        >
-                          {initials(owner)}
-                        </span>
-                        {owner}
-                      </span>
-                    )}
-                  </div>
+                <div key={lane} role="group" aria-label={laneLabel(lane, l)} data-lane={lane} data-over-limit={over ? 'true' : undefined} style={{ ...boxStyle(over ? 'var(--cg-danger, #ef4444)' : laneAccent(lane, l), false, true), minHeight: 0 }}>
+                  {laneHead(lane, l)}
                 </div>
               );
             })}
           </div>
-        );
-      })}
+          {swimNames.map((swim, s) => {
+            const count = board.cells[s].reduce((n, c) => n + c.length, 0);
+            const isFolded = swimFolded(s);
+            return (
+              <section key={swim} role="group" aria-label={t('kanbanSwimlaneLabel', { swimlane: laneName(swim), n: count })} data-swimlane={swim} style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                  {collapsible && toggle('swimlane', swim, isFolded)}
+                  <strong style={{ fontSize: 13 }}>{laneName(swim)}</strong>
+                  <span className="cg-badge">{count}</span>
+                </div>
+                {!isFolded && (
+                  <div style={gridStyle}>
+                    {discoveredLanes.map((lane, l) => (
+                      <div
+                        key={lane}
+                        role="group"
+                        aria-label={`${laneName(lane)}, ${laneName(swim)}`}
+                        data-lane={lane}
+                        {...dropProps(lane, l, s)}
+                        style={{ ...boxStyle(laneAccent(lane, l), overCell === cellKey(lane, s), laneFolded(l)), minHeight: laneFolded(l) ? 0 : 80 }}
+                      >
+                        {onCreateItem && !laneFolded(l) && (
+                          <button
+                            type="button"
+                            className="cg-btn cg-btn-icon"
+                            style={{ alignSelf: 'flex-end' }}
+                            title={t('itemAdd')}
+                            aria-label={`${t('itemAdd')}: ${laneName(lane)}, ${laneName(swim)}`}
+                            onClick={() => setEditing({ values: { ...(lane === UNASSIGNED_LANE ? {} : { [laneField]: lane }), ...(swim === UNASSIGNED_LANE ? {} : { [swimlaneField as string]: swim }) } })}
+                          >
+                            +
+                          </button>
+                        )}
+                        {!laneFolded(l) && board.cells[s][l].map((row) => card(row, lane, l, s))}
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </section>
+            );
+          })}
+        </div>
+      )}
+    </div>
+    <div
+      role="status"
+      aria-live="polite"
+      style={{ position: 'absolute', width: 1, height: 1, overflow: 'hidden', clip: 'rect(0 0 0 0)', whiteSpace: 'nowrap' }}
+    >
+      {notice}
     </div>
     <ViewEditor<T>
       target={editing}
@@ -434,6 +651,7 @@ export function KanbanView<T = Record<string, unknown>>({
       specs={[
         { field: titleField, type: 'text', required: true },
         { field: laneField, type: 'select', options: discoveredLanes.map((l) => ({ value: l === UNASSIGNED_LANE ? '' : l, label: laneName(l) })) },
+        ...(swimlaneField && swimNames ? [{ field: swimlaneField, type: 'select' as const, options: swimNames.map((s) => ({ value: s === UNASSIGNED_LANE ? '' : s, label: laneName(s) })) }] : []),
         { field: subtitleField, type: 'text' },
         { field: badgeField, type: 'text' },
         { field: progressField, type: 'number' },

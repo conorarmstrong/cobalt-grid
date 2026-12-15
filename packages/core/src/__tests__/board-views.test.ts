@@ -5,8 +5,13 @@ import {
   itemChanges,
   itemFields,
   itemProblem,
+  kanbanBoard,
   kanbanCards,
+  kanbanDropIndex,
   kanbanLanes,
+  kanbanPlace,
+  kanbanStep,
+  kanbanWip,
   laneAccent,
   monthModel,
   moveChanges,
@@ -28,6 +33,54 @@ import type { GridRow } from '../types';
 
 const row = (id: number, data: Record<string, unknown>): GridRow<Record<string, unknown>> => ({ id, data }) as GridRow<Record<string, unknown>>;
 const MIN = 60_000;
+
+describe('kanban swimlanes, limits and order', () => {
+  const rows = [
+    row(1, { s: 'Todo', team: 'A', n: 3 }),
+    row(2, { s: 'Todo', team: 'B', n: 1 }),
+    row(3, { s: 'Done', team: 'A', n: 2 }),
+    row(4, { s: 'Todo', team: null, n: null }),
+  ];
+  it('splits the cards into a cell for each swimlane and lane, with the swimlanes in order and the rest appended', () => {
+    const b = kanbanBoard(rows, { laneField: 's', lanes: ['Todo', 'Done'], swimlaneField: 'team', swimlanes: ['B', 'A'] });
+    expect(b.swimlanes).toEqual(['B', 'A', 'Unassigned']);
+    expect(b.cells.map((sw) => sw.map((c) => c.map((r) => r.id)))).toEqual([[[2], []], [[1], [3]], [[4], []]]);
+  });
+  it('has one swimlane and no names without a swimlane field', () => {
+    const b = kanbanBoard(rows, { laneField: 's' });
+    expect(b.swimlanes).toBeNull();
+    expect(b.cells).toHaveLength(1);
+  });
+  it('orders the cards by the order field, and puts those without one last, keeping the rest of the order', () => {
+    const b = kanbanBoard(rows, { laneField: 's', orderField: 'n' });
+    expect(b.cells[0][0].map((r) => r.id)).toEqual([2, 1, 4]);
+  });
+  it('reports a limit as over only above it, and as full at it', () => {
+    expect(kanbanWip(2, undefined)).toBeNull();
+    expect(kanbanWip(2, 3)).toEqual({ limit: 3, over: false, full: false });
+    expect(kanbanWip(3, 3)).toEqual({ limit: 3, over: false, full: true });
+    expect(kanbanWip(4, 3)).toEqual({ limit: 3, over: true, full: true });
+  });
+  it('turns a drop height into a place', () => {
+    expect(kanbanDropIndex([10, 30, 50], 5)).toBe(0);
+    expect(kanbanDropIndex([10, 30, 50], 35)).toBe(2);
+    expect(kanbanDropIndex([10, 30, 50], 99)).toBe(3);
+    expect(kanbanDropIndex([0, 0], 0)).toBe(2);
+  });
+  it('tells the place of a card without counting the card, and a number that fits between its neighbours', () => {
+    const cell = [row(1, { n: 1 }), row(2, { n: 2 }), row(3, { n: 4 })];
+    expect(kanbanPlace(cell, 1, 1)).toEqual({ index: 1, beforeId: 3 });
+    expect(kanbanPlace(cell, 3, 0, 'n')).toEqual({ index: 0, beforeId: 1, order: 0 });
+    expect(kanbanPlace(cell, 1, 1, 'n')).toEqual({ index: 1, beforeId: 3, order: 3 });
+    expect(kanbanPlace(cell, 1, 99, 'n')).toEqual({ index: 2, beforeId: null, order: 5 });
+    expect(kanbanPlace([], 9, 0, 'n')).toEqual({ index: 0, beforeId: null, order: 0 });
+  });
+  it('steps over collapsed lanes', () => {
+    expect(kanbanStep(0, 1, 4, (i) => i === 1)).toBe(2);
+    expect(kanbanStep(2, 1, 3, () => false)).toBe(-1);
+    expect(kanbanStep(1, -1, 3, (i) => i === 0)).toBe(-1);
+  });
+});
 
 describe('kanban lanes', () => {
   const rows = [row(1, { s: 'Todo' }), row(2, { s: 'Odd' }), row(3, { s: null }), { ...row(4, { s: 'Todo' }), kind: 'group' } as GridRow<Record<string, unknown>>];

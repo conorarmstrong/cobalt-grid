@@ -608,6 +608,14 @@
   "kanbanBoard": "Доска",
   "kanbanLaneLabel": "{lane}, карточек: {n}",
   "kanbanMoved": "{title}: перемещено в {lane}",
+  "kanbanLaneLimit": "{lane}, карточек: {n} из {limit}",
+  "kanbanLaneOver": "{lane}, карточек: {n} из {limit}, лимит превышен",
+  "kanbanLaneFull": "{lane} заполнена. Лимит: {limit}.",
+  "kanbanCollapse": "Свернуть: {name}",
+  "kanbanExpand": "Развернуть: {name}",
+  "kanbanSwimlaneLabel": "{swimlane}, карточек: {n}",
+  "kanbanReordered": "{title}: теперь номер {pos} из {n} в {lane}",
+  "kanbanMovedSwimlane": "{title}: перемещено в {swimlane}",
   "calendarLabel": "Календарь",
   "calMoved": "{title}: перемещено на {date}"
 }
