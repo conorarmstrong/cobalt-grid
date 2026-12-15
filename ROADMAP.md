@@ -21,7 +21,7 @@ To propose a change to this page, open an issue. See [CONTRIBUTING.md](CONTRIBUT
 | Benchmarks | An engine benchmark with a CI guard, and a comparison with AG Grid Community, MUI X and TanStack Table, run by hand with `npm run bench:vs`. |
 | Demo site | 23 demos. Pages deploys on push to `main`. |
 
-No person has reviewed the code yet. Native speakers have reviewed 31 of the 33 language packs.
+No person has reviewed the code yet. Native speakers have reviewed all 33 language packs.
 
 ## Sprints
 
@@ -64,14 +64,6 @@ Goal: settle the open design questions, each with a short written decision befor
 | 6.2 | Should `core` be split into entry points? | Open, and needs no work yet, as [docs/DECISIONS.md](docs/DECISIONS.md) says. Formulas, export, row features and text helpers load on demand when first used, and a size check fails when code only those parts use reaches a first load. Some features have their own entries already: `filter-sql`, `legacy-excel`, `link` and `data-worker`. The question left is whether the rest should also be separate public imports. |
 
 Done when each question has a decision in [docs/DECISIONS.md](docs/DECISIONS.md), and any work a decision calls for is added as a new item.
-
-### When a reviewer is found
-
-This waits on outside help, so it has no sprint.
-
-| # | Item | Why | Done when |
-| --- | --- | --- | --- |
-| 5.7 | Review the last two locale packs | 33 language packs ship. Native speakers have reviewed 31. Arabic and Simplified Chinese are not reviewed, because no speaker has been found yet. Each pack records its status in `LOCALE_REVIEW`. | The Arabic and Simplified Chinese packs are reviewed by native speakers. |
 
 ## Not planned
 

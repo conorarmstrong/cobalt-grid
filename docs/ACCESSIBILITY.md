@@ -61,7 +61,6 @@ The stylesheet has a `prefers-reduced-motion: reduce` rule that cuts animations 
 - No test with switch devices, voice control, magnification or high contrast mode on a real system.
 - No test with disabled users.
 - Touch input has been tested only with Playwright's touch emulation, and not on real phones and tablets.
-- The Arabic and Simplified Chinese translations have not been read by native speakers. See [Languages](#languages).
 
 ## Known gaps
 
@@ -124,7 +123,7 @@ Two gaps remain.
 
 ## Languages
 
-The grid ships 33 language packs and supports right-to-left layouts, which use logical CSS properties. Native speakers have reviewed 31 packs. Arabic and Simplified Chinese are not reviewed yet. Each pack records its status in `LOCALE_REVIEW`. See [localeText keys](API.md#localetext-keys) and [TRANSLATING.md](TRANSLATING.md). Check an unreviewed pack before you ship it to people who read that language.
+The grid ships 33 language packs and supports right-to-left layouts, which use logical CSS properties. Native speakers have reviewed all 33. Each pack records its status in `LOCALE_REVIEW`. See [localeText keys](API.md#localetext-keys) and [TRANSLATING.md](TRANSLATING.md). Check an unreviewed pack before you ship it to people who read that language.
 
 ## How to repeat the checks
 

@@ -107,7 +107,7 @@ Where one rating is given, it covers both products. "Review" means the rating re
 | 2.5.2 Pointer Cancellation | Supports | Review. A click fires when the button is let go. A header drag can be cancelled with Escape (`docs/KEYBOARD.md#cancelling-a-header-drag`). A drag outside the grid ends with no drop. The touch tests are in `e2e/touch.spec.ts` and `e2e/element-touch.spec.ts`. No test checks every control. |
 | 2.5.3 Label in Name | Supports | Review. Buttons with text have that text as their name. Icon buttons have a label and no visible text, for example "Column menu: Name". Floating filter inputs are named "Filter" and the column title. No tool checks the visible text against the name beyond axe. |
 | 2.5.4 Motion Actuation | Not Applicable | Nothing in the grid uses device motion. |
-| 3.1.1 Language of Page | Not Applicable | The embedding page sets `lang`. The grid's own text follows the `locale` prop and has 33 language packs. Native speakers have reviewed all but Arabic and Simplified Chinese (`docs/ACCESSIBILITY.md#languages`). |
+| 3.1.1 Language of Page | Not Applicable | The embedding page sets `lang`. The grid's own text follows the `locale` prop and has 33 language packs, all reviewed by native speakers (`docs/ACCESSIBILITY.md#languages`). |
 | 3.2.1 On Focus | Supports | Review. Moving focus runs no action and opens nothing. |
 | 3.2.2 On Input | Supports | Review. A floating filter filters the rows as you type, and the grid says "n rows shown" in its live region. Choosing a value does not move focus or open a new view. Editors commit on Enter, Tab or blur, as set by `editBlur`. |
 | 3.2.6 Consistent Help | Not Applicable | The grid has no help mechanism. If the app adds one, placing it consistently is the app's. |
@@ -158,7 +158,7 @@ These are the gaps that apply to the ratings above. Report new ones through the 
 | Text spacing can cut header titles | 1.4.12 | The full text stays in the DOM and in `title`. |
 | Browser `title` tooltips | 1.4.13 | Element cell tooltips, and React without `tooltips`, show on hover only. |
 | The active cell's id can go missing | 2.4.3, 4.1.2 | After it scrolls far from view, `aria-activedescendant` points at nothing until the row returns. See [KEYBOARD.md](KEYBOARD.md#accessibility-semantics). |
-| Fixed English text | 3.3.2 | The toolbar label and the formula input label. The Arabic and Simplified Chinese packs have not been read by native speakers. |
+| Fixed English text | 3.3.2 | The toolbar label and the formula input label. |
 | Colour-only states by default | 1.4.1 | `stateMarks` adds non-colour cues, and is off by default. |
 | Liquid glass and custom themes are not measured | 1.4.3, 1.4.11 | See [ACCESSIBILITY.md](ACCESSIBILITY.md#colour-contrast-of-the-themes). |
 | Live data cannot be paused by the grid | 2.2.2 | The app that streams the data must offer a pause. |

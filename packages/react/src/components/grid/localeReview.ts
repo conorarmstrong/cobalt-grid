@@ -4,7 +4,7 @@ export type LocaleReview = 'unreviewed' | 'reviewed';
 
 /** The review status of every pack, by language code. */
 export const LOCALE_REVIEW: Readonly<Record<string, LocaleReview>> = {
-  ar: 'unreviewed',
+  ar: 'reviewed',
   bg: 'reviewed',
   ca: 'reviewed',
   cs: 'reviewed',
@@ -36,5 +36,5 @@ export const LOCALE_REVIEW: Readonly<Record<string, LocaleReview>> = {
   sv: 'reviewed',
   tr: 'reviewed',
   uk: 'reviewed',
-  zh: 'unreviewed',
+  zh: 'reviewed',
 };

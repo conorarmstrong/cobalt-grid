@@ -9,7 +9,7 @@ All notable changes to Cobalt Grid are recorded here. The format follows [Keep a
 - `docs/CONFORMANCE.md`, a self-rated WCAG 2.2 AA conformance report for the React grid and the custom element, in the structure of the VPAT 2.5.
 - 18 language packs: da, fi, nb, cs, sk, hu, ro, bg, el, hr, sl, uk, ca, et, lv, lt, ga and mt, for 33 in all.
 - `LOCALE_REVIEW` and `LocaleReview` give the review status of each pack, and `docs/TRANSLATING.md` explains how to review one.
-- Native speakers have reviewed 31 of the 33 language packs, which `LOCALE_REVIEW` now marks as `reviewed`. Arabic and Simplified Chinese are not reviewed yet.
+- Native speakers have reviewed all 33 language packs, which `LOCALE_REVIEW` now marks as `reviewed`.
 - A test checks keys, placeholders, untranslated text and long strings in every pack.
 - Column menu entries Move left, Move right, Set width, and Widen or Narrow pinned area, in the React grid and the element.
 - Cell menu entries Fill down, up, right and left, Move row up and down with `enableRowDrag`, Make row taller or shorter and Reset row height, and Refresh with `onRefresh`, in both.

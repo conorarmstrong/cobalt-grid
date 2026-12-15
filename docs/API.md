@@ -6375,7 +6375,7 @@ Every pack is a machine translation that no native speaker has checked. The stat
 
 | Code | Language | Review status |
 | --- | --- | --- |
-| `ar` | Arabic, right to left | Unreviewed |
+| `ar` | Arabic, right to left | Reviewed |
 | `bg` | Bulgarian | Reviewed |
 | `ca` | Catalan | Reviewed |
 | `cs` | Czech | Reviewed |
@@ -6407,7 +6407,7 @@ Every pack is a machine translation that no native speaker has checked. The stat
 | `sv` | Swedish | Reviewed |
 | `tr` | Turkish | Reviewed |
 | `uk` | Ukrainian | Reviewed |
-| `zh` | Simplified Chinese | Unreviewed |
+| `zh` | Simplified Chinese | Reviewed |
 
 There are two ways to use a pack. Both load the lazy half with the parts.
 
@@ -6437,7 +6437,7 @@ What changed for code that passed a whole pack. `de.someLazyKey` is no longer a 
 
 A pack changes text only. For Arabic and Hebrew also set `dir="rtl"` on the grid, so the layout, the arrow keys and the menus run right to left.
 
-**Native speakers have reviewed 31 of the 33 packs.** The Arabic (`ar`) and Simplified Chinese (`zh`) packs have not been reviewed yet, and may have wrong terms, wrong tone or wrong grammar, in the longer sentences most of all. Have a native speaker read either before you ship it. `LOCALE_REVIEW` gives the status of each pack. The `ganttBarTitle` and `chartSummary` strings are the likeliest to read oddly, because they join several values into one sentence. Fixes are welcome as pull requests.
+**Native speakers have reviewed all 33 packs.** `LOCALE_REVIEW` gives the status of each pack, When strings are added, set a pack back to `unreviewed` until a speaker checks them. The `ganttBarTitle` and `chartSummary` strings are the likeliest to read oddly, because they join several values into one sentence. Fixes are welcome as pull requests.
 
 A test reads every file in `packages/react/src/locales`, joining the two halves of each pack. It fails when a pack lacks a key that `DEFAULT_LOCALE_TEXT` has, has a key it does not have, changes a placeholder, leaves a value empty or is mostly English. It also fails when `package.json` has no export for the pack. Add a key to `DEFAULT_LOCALE_TEXT` and every pack must get it.
 

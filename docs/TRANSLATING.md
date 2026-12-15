@@ -1,6 +1,6 @@
 # Translating and reviewing a language pack
 
-Cobalt Grid ships 33 language packs. Native speakers have reviewed 31 of them. The Arabic (`ar`) and Simplified Chinese (`zh`) packs still need a reviewer. If you speak either, your review is the most useful help you can give. Corrections to any pack are welcome too.
+Cobalt Grid ships 33 language packs, and native speakers have reviewed all of them. New strings are added over time. When a pack gets new strings, set it back to `unreviewed` until someone checks them. If you speak one of these languages, corrections and reviews of new strings are the most useful help you can give.
 
 ## Where a pack lives
 
