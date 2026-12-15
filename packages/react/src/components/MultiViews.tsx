@@ -1,6 +1,6 @@
 'use client';
 
-import React, { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import {
   viewInitials as initials,
   resolveViewWeekStart as resolveWeekStart,
@@ -679,7 +679,6 @@ function GanttTimeline<T = Record<string, unknown>>({
     [parsed, groupField, collapsedGroups]
   );
 
-  const datedTasks = useMemo(() => parsed.filter((p) => p.dated), [parsed]);
   const rowH = 40;
   const { minMs, totalDays, pxPerDay, timelineW, xOf } = useMemo(() => ganttScale(parsed, zoom, hoursMode, calendar), [parsed, zoom, hoursMode, calendar]);
   const todayMs = Date.parse(todayDate);
