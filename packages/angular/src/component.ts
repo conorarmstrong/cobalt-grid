@@ -110,6 +110,8 @@ const OUTPUTS: ReadonlyArray<readonly [string, string]> = [
   ['cobalt-side-bar-change', 'cobaltSideBarChange'],
   ['cobalt-gantt-shift', 'cobaltGanttShift'],
   ['cobalt-gantt-schedule', 'cobaltGanttSchedule'],
+  ['cobalt-gantt-resize', 'cobaltGanttResize'],
+  ['cobalt-gantt-link', 'cobaltGanttLink'],
   ['cobalt-card-move', 'cobaltCardMove'],
   ['cobalt-item-edit', 'cobaltItemEdit'],
   ['cobalt-item-create', 'cobaltItemCreate'],
@@ -371,6 +373,10 @@ export class CobaltGridComponent implements AfterViewInit, OnChanges, OnDestroy 
   @Output() cobaltSideBarChange = new EventEmitter<EventDetails['cobalt-side-bar-change']>();
   @Output() cobaltGanttShift = new EventEmitter<EventDetails['cobalt-gantt-shift']>();
   @Output() cobaltGanttSchedule = new EventEmitter<EventDetails['cobalt-gantt-schedule']>();
+  /** A task's start or end was changed by dragging an edge of its bar. */
+  @Output() cobaltGanttResize = new EventEmitter<EventDetails['cobalt-gantt-resize']>();
+  /** A link between two tasks was added or removed. */
+  @Output() cobaltGanttLink = new EventEmitter<EventDetails['cobalt-gantt-link']>();
   @Output() cobaltCardMove = new EventEmitter<EventDetails['cobalt-card-move']>();
   @Output() cobaltItemEdit = new EventEmitter<EventDetails['cobalt-item-edit']>();
   @Output() cobaltItemCreate = new EventEmitter<EventDetails['cobalt-item-create']>();

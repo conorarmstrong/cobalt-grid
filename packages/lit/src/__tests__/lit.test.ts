@@ -171,11 +171,15 @@ describe('@cobalt-grid/lit', () => {
     const seen: string[] = [];
     grid.addEventListener('cobalt-gantt-shift', (e) => seen.push(`${e.detail.rowId}:${e.detail.start}`));
     grid.addEventListener('cobalt-gantt-schedule', (e) => seen.push(`plan:${e.detail.changes.length}`));
+    grid.addEventListener('cobalt-gantt-resize', (e) => seen.push(`resize:${e.detail.rowId}:${e.detail.edge}:${e.detail.end}`));
+    grid.addEventListener('cobalt-gantt-link', (e) => seen.push(`link:${e.detail.action}:${e.detail.predecessorId}>${e.detail.rowId}:${e.detail.value}`));
     grid.ganttView = { titleField: 'name', startField: 'start', endField: 'end' };
     expect(grid.ganttView).toEqual({ titleField: 'name', startField: 'start', endField: 'end' });
     grid.dispatchEvent(new CustomEvent('cobalt-gantt-shift', { detail: { rowId: 1, start: '2026-12-08', end: '2026-12-09' } }));
     grid.dispatchEvent(new CustomEvent('cobalt-gantt-schedule', { detail: { changes: [] } }));
-    expect(seen).toEqual(['1:2026-12-08', 'plan:0']);
+    grid.dispatchEvent(new CustomEvent('cobalt-gantt-resize', { detail: { rowId: 1, edge: 'end', start: '2026-12-08', end: '2026-12-10' } }));
+    grid.dispatchEvent(new CustomEvent('cobalt-gantt-link', { detail: { rowId: 2, action: 'add', predecessorId: '1', type: 'FS', links: [{ id: '1', type: 'FS', lag: 0 }], value: '1' } }));
+    expect(seen).toEqual(['1:2026-12-08', 'plan:0', 'resize:1:end:2026-12-10', 'link:add:1>2:1']);
   });
 
   it('types the plain-language filter hook on the element', async () => {

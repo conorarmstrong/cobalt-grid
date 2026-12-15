@@ -195,7 +195,9 @@ describe('@cobalt-grid/preact', () => {
     const ganttView = { titleField: 'name', startField: 'start', endField: 'end' };
     const onShift = vi.fn();
     const onPlan = vi.fn();
-    const t = put({ columns, rows, ganttView, onCobaltGanttShift: onShift, onCobaltGanttSchedule: onPlan });
+    const onResize = vi.fn();
+    const onLink = vi.fn();
+    const t = put({ columns, rows, ganttView, onCobaltGanttShift: onShift, onCobaltGanttSchedule: onPlan, onCobaltGanttResize: onResize, onCobaltGanttLink: onLink });
     await ready();
     const e = el(t) as unknown as HTMLElement & Record<string, unknown>;
     expect(e.ganttView).toBe(ganttView);
@@ -203,6 +205,10 @@ describe('@cobalt-grid/preact', () => {
     e.dispatchEvent(new CustomEvent('cobalt-gantt-schedule', { detail: { changes: [] } }));
     expect(onShift).toHaveBeenCalledWith({ rowId: 1, start: '2026-12-08', end: '2026-12-09' });
     expect(onPlan).toHaveBeenCalledWith({ changes: [] });
+    e.dispatchEvent(new CustomEvent('cobalt-gantt-resize', { detail: { rowId: 1, edge: 'end', start: '2026-12-08', end: '2026-12-10' } }));
+    e.dispatchEvent(new CustomEvent('cobalt-gantt-link', { detail: { rowId: 2, action: 'add', predecessorId: '1', type: 'FS', links: [{ id: '1', type: 'FS', lag: 0 }], value: '1' } }));
+    expect(onResize).toHaveBeenCalledWith({ rowId: 1, edge: 'end', start: '2026-12-08', end: '2026-12-10' });
+    expect(onLink).toHaveBeenCalledWith({ rowId: 2, action: 'add', predecessorId: '1', type: 'FS', links: [{ id: '1', type: 'FS', lag: 0 }], value: '1' });
   });
 
   it('passes the plain-language filter hook to the element', async () => {

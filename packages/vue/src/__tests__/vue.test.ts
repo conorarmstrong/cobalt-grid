@@ -474,6 +474,10 @@ describe('@cobalt-grid/vue v-model, props and events', () => {
     el.dispatchEvent(new CustomEvent('cobalt-gantt-schedule', { detail: { changes: [] } }));
     expect(w.emitted('cobalt-gantt-shift')).toEqual([[{ rowId: 1, start: '2026-12-08', end: '2026-12-09' }]]);
     expect(w.emitted('cobalt-gantt-schedule')).toEqual([[{ changes: [] }]]);
+    el.dispatchEvent(new CustomEvent('cobalt-gantt-resize', { detail: { rowId: 1, edge: 'end', start: '2026-12-08', end: '2026-12-10' } }));
+    el.dispatchEvent(new CustomEvent('cobalt-gantt-link', { detail: { rowId: 2, action: 'add', predecessorId: '1', type: 'FS', links: [{ id: '1', type: 'FS', lag: 0 }], value: '1' } }));
+    expect(w.emitted('cobalt-gantt-resize')).toEqual([[{ rowId: 1, edge: 'end', start: '2026-12-08', end: '2026-12-10' }]]);
+    expect(w.emitted('cobalt-gantt-link')).toEqual([[{ rowId: 2, action: 'add', predecessorId: '1', type: 'FS', links: [{ id: '1', type: 'FS', lag: 0 }], value: '1' }]]);
     w.unmount();
   });
 
