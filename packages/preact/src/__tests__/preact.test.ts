@@ -191,6 +191,12 @@ describe('@cobalt-grid/preact', () => {
     expect(onBar).toHaveBeenCalledWith({ open: 'filters' });
   });
 
+  it('passes the plain-language filter timeout to the element', async () => {
+    const t = put({ columns, rows, aiTimeoutMs: 5000 });
+    await ready();
+    expect((el(t) as unknown as HTMLElement & Record<string, unknown>).aiTimeoutMs).toBe(5000);
+  });
+
   it('passes the Gantt view to the element and calls the handlers of its events', async () => {
     const ganttView = { titleField: 'name', startField: 'start', endField: 'end' };
     const onShift = vi.fn();

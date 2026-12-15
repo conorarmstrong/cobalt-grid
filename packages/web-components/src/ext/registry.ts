@@ -32,7 +32,7 @@ export const PARTS: Record<string, PartDef> = {
   },
   sort: { props: ['sortTypes', 'postSort', 'sortWorker'], load: () => import('./sort.js') },
   voiceAsk: {
-    props: ['naturalLanguageFilter', 'aiSampleRows', 'enableVoiceInput'],
+    props: ['naturalLanguageFilter', 'aiSampleRows', 'aiTimeoutMs', 'enableVoiceInput'],
     attrs: ['enable-voice-input'],
     load: () => import('./voice-ask.js'),
   },

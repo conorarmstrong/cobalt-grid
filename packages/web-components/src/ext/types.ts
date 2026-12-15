@@ -230,6 +230,8 @@ export interface PartProps<T extends Record<string, unknown> = Record<string, un
   naturalLanguageFilter: NaturalLanguageFilterHook | true | undefined;
   /** Sample values in the schema the model is given, 0 to 5. */
   aiSampleRows: number | undefined;
+  /** Milliseconds the plain-language filter waits for your model before the built-in reader answers. 0 waits for ever. Default 20000. */
+  aiTimeoutMs: number | undefined;
   /** Adds a microphone to the search box and to the editor of a cell. `{ lang }` sets the language. */
   enableVoiceInput: boolean | { lang?: string } | undefined;
   /** Draws the outline of the active cell yourself. The result goes in the cell, over its content. */

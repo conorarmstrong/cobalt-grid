@@ -989,6 +989,7 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
   declare public sortWorker: PartProps<T>['sortWorker'];
   declare public naturalLanguageFilter: PartProps<T>['naturalLanguageFilter'];
   declare public aiSampleRows: PartProps<T>['aiSampleRows'];
+  declare public aiTimeoutMs: PartProps<T>['aiTimeoutMs'];
   declare public enableVoiceInput: PartProps<T>['enableVoiceInput'];
   declare public renderFocusOutline: PartProps<T>['renderFocusOutline'];
   declare public chartModels: PartProps<T>['chartModels'];

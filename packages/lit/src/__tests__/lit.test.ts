@@ -191,6 +191,8 @@ describe('@cobalt-grid/lit', () => {
     expect(grid.naturalLanguageFilter).toBe(hook);
     grid.naturalLanguageFilter = true;
     expect(grid.naturalLanguageFilter).toBe(true);
+    grid.aiTimeoutMs = 5000;
+    expect(grid.aiTimeoutMs).toBe(5000);
   });
 
   it('types devtools and its methods on the element', async () => {

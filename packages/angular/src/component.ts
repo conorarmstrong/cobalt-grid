@@ -214,6 +214,7 @@ export class CobaltGridComponent implements AfterViewInit, OnChanges, OnDestroy 
   @Input() naturalLanguageFilter: PartProps<Data>['naturalLanguageFilter'];
   /** Sample values in the schema the model is given, 0 to 5. */
   @Input() aiSampleRows: PartProps<Data>['aiSampleRows'];
+  @Input() aiTimeoutMs: PartProps<Data>['aiTimeoutMs'];
   /** Adds a microphone to the search box and to the editor of a cell. */
   @Input() enableVoiceInput: PartProps<Data>['enableVoiceInput'];
   /** Draws the outline of the active cell yourself. */

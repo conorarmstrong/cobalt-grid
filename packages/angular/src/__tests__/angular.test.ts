@@ -144,7 +144,7 @@ class EngineHost {
 @Component({
   standalone: true,
   imports: [CobaltGridComponent],
-  template: `<cobalt-grid-ng [columns]="columns" [rows]="rows" [cardView]="cards" [chat]="chatOptions" [propertyGrid]="props" [sideBar]="bar" [ganttView]="gantt" [kanbanView]="board" [calendarView]="cal" (cobaltCardMove)="boardEvents.push(['move', $event])" (cobaltItemEdit)="boardEvents.push(['edit', $event])" (cobaltItemCreate)="boardEvents.push(['create', $event])" (cobaltItemDelete)="boardEvents.push(['delete', $event])" [devtools]="tools" [naturalLanguageFilter]="ask" pageScroll trackDataMutations (cobaltPropertyChange)="propChanges.push($event)" (cobaltSideBarChange)="barChanges.push($event)" (cobaltGanttShift)="ganttShifts.push($event)" (cobaltGanttSchedule)="ganttPlans.push($event)" />`,
+  template: `<cobalt-grid-ng [columns]="columns" [rows]="rows" [cardView]="cards" [chat]="chatOptions" [propertyGrid]="props" [sideBar]="bar" [ganttView]="gantt" [kanbanView]="board" [calendarView]="cal" (cobaltCardMove)="boardEvents.push(['move', $event])" (cobaltItemEdit)="boardEvents.push(['edit', $event])" (cobaltItemCreate)="boardEvents.push(['create', $event])" (cobaltItemDelete)="boardEvents.push(['delete', $event])" [devtools]="tools" [naturalLanguageFilter]="ask" [aiTimeoutMs]="5000" pageScroll trackDataMutations (cobaltPropertyChange)="propChanges.push($event)" (cobaltSideBarChange)="barChanges.push($event)" (cobaltGanttShift)="ganttShifts.push($event)" (cobaltGanttSchedule)="ganttPlans.push($event)" />`,
 })
 class ModesHost {
   columns = [{ key: 'name', title: 'Name', width: 120 }];
@@ -309,6 +309,7 @@ describe('@cobalt-grid/angular', () => {
     expect(typeof host.grid.openChat).toBe('function');
     expect(e.sideBar).toBe(host.bar);
     expect(e.naturalLanguageFilter).toBe(host.ask);
+    expect(e.aiTimeoutMs).toBe(5000);
     for (const m of ['openSideBar', 'closeSideBar', 'getSideBarPanel'] as const) expect(typeof host.grid[m], m).toBe('function');
     el.dispatchEvent(new CustomEvent('cobalt-side-bar-change', { detail: { open: 'filters' } }));
     expect(host.barChanges).toEqual([{ open: 'filters' }]);

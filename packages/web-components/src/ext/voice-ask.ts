@@ -167,7 +167,7 @@ const part: ElementPart = {
         run.disabled = true;
         note.textContent = t('askWorking');
         const aiSampleRows = cx.prop<number>('aiSampleRows');
-        applyNaturalLanguageFilter(cx.engine, input.value, { ask: hook === true ? undefined : hook, sampleRows: aiSampleRows }).then(
+        applyNaturalLanguageFilter(cx.engine, input.value, { ask: hook === true ? undefined : hook, sampleRows: aiSampleRows, timeoutMs: cx.prop<number>('aiTimeoutMs') }).then(
           (r) => r,
           (err): NaturalLanguageFilterResult => ({ ok: false, source: 'none', filters: [], rejected: [], summary: err instanceof Error ? err.message : String(err), chips: [], undo: () => undefined } as unknown as NaturalLanguageFilterResult)
         ).then((r) => {
@@ -236,7 +236,7 @@ const part: ElementPart = {
     drawVoice();
     return {
       update(name) {
-        if (name === 'naturalLanguageFilter' || name === 'aiSampleRows' || name === 'enableVoiceInput' || name === 'enable-voice-input') drawAsk();
+        if (name === 'naturalLanguageFilter' || name === 'aiSampleRows' || name === 'aiTimeoutMs' || name === 'enableVoiceInput' || name === 'enable-voice-input') drawAsk();
         drawVoice();
       },
       render: drawVoice,

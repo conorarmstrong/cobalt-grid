@@ -212,9 +212,10 @@ describe('@cobalt-grid/solid', () => {
 
   it('passes the plain-language filter hook to the element', async () => {
     const naturalLanguageFilter = async () => [];
-    const { el: get } = put({ columns, rows, naturalLanguageFilter });
+    const { el: get } = put({ columns, rows, naturalLanguageFilter, aiTimeoutMs: 5000 });
     await ready();
     expect((get() as unknown as HTMLElement & Record<string, unknown>).naturalLanguageFilter).toBe(naturalLanguageFilter);
+    expect((get() as unknown as HTMLElement & Record<string, unknown>).aiTimeoutMs).toBe(5000);
   });
 
   it('passes the Kanban and calendar views to the element and calls the handlers of their events', async () => {

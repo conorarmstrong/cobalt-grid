@@ -192,11 +192,12 @@ export interface AskBoxProps<T> {
   /** Your model, or `true` for the built-in English parser alone */
   hook: NaturalLanguageFilterHook | true;
   sampleRows?: number;
+  timeoutMs?: number;
   voice?: { lang?: string } | null;
 }
 
 /** The toolbar box for a filter written in plain words. */
-export function AskBox<T>({ api, t, hook, sampleRows, voice }: AskBoxProps<T>) {
+export function AskBox<T>({ api, t, hook, sampleRows, timeoutMs, voice }: AskBoxProps<T>) {
   const [text, setText] = useState('');
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState('');
@@ -211,7 +212,7 @@ export function AskBox<T>({ api, t, hook, sampleRows, voice }: AskBoxProps<T>) {
     setNote(t('askWorking'));
     let r: NaturalLanguageFilterResult;
     try {
-      r = await applyNaturalLanguageFilter(api.engine, text, { ask: hook === true ? undefined : hook, sampleRows });
+      r = await applyNaturalLanguageFilter(api.engine, text, { ask: hook === true ? undefined : hook, sampleRows, timeoutMs });
     } catch (e) {
       r = { ok: false, source: 'none', filters: [], rejected: [], chips: [], summary: e instanceof Error ? e.message : String(e), undo: () => undefined };
     }
@@ -285,6 +286,7 @@ export interface AiLayerProps<T> {
   grid: {
     naturalLanguageFilter?: NaturalLanguageFilterHook | true;
     aiSampleRows?: number;
+    aiTimeoutMs?: number;
     enableVoiceInput?: boolean | { lang?: string };
     renderFocusOutline?: (params: FocusOutlineParams<T>) => React.ReactNode;
   };
@@ -357,7 +359,7 @@ export function AiLayer<T>(p: AiLayerProps<T>) {
   const column = at ? state.visibleColumns[at.colIndex] : undefined;
   return (
     <>
-      {toolbar && grid.naturalLanguageFilter && createPortal(<AskBox<T> api={p.api} t={t} hook={grid.naturalLanguageFilter} sampleRows={grid.aiSampleRows} voice={voice} />, toolbar)}
+      {toolbar && grid.naturalLanguageFilter && createPortal(<AskBox<T> api={p.api} t={t} hook={grid.naturalLanguageFilter} sampleRows={grid.aiSampleRows} timeoutMs={grid.aiTimeoutMs} voice={voice} />, toolbar)}
       {search && voice && createPortal(<SearchVoice t={t} lang={voice.lang} onText={p.onSearch} />, search)}
       {cell && row && column && at && grid.renderFocusOutline && createPortal(grid.renderFocusOutline({ rowIndex: at.rowIndex, colIndex: at.colIndex, column, row, editing: !!state.editingCell }), cell)}
       {voice && state.editingCell && root && (
