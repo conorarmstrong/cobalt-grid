@@ -6498,14 +6498,14 @@ Types exported from `@cobalt-grid/core` that appear in the signatures above.
 | Name | Description |
 | --- | --- |
 | `SyncClient` | `new SyncClient(options)`. See `SyncClientOptions`. |
-| `SyncClientOptions<T>` | `transport` and `table` are required. Optional: `engine`, `mode`, `clientId`, `generateKey`, `rowIdField` (default `'id'`, `null` leaves it out), `onConflict`, `pollIntervalMs` (2000), `silenceTimeoutMs` (60000), `maxLoadAttempts` (5), `backoff`, `timers`, `random`. |
+| `SyncClientOptions<T>` | `transport` and `table` are required. Optional: `engine`, `mode`, `clientId`, `generateKey`, `rowIdField` (default `'id'`, `null` leaves it out), `onConflict`, `pollIntervalMs` (2000), `silenceTimeoutMs` (60000), `maxLoadAttempts` (5), `staleMergeMs` (100, in `blocks` mode the milliseconds to merge stale marks before one `invalidate`, 0 for none), `backoff`, `timers`, `random`. The window options `viewport` (false) and `viewportDelayMs` (50) belong to `createServerDataSource`, see `ServerDataSourceOptions`. |
 | `SyncEngine<T>` | The part of `GridEngine` the client uses. A `GridEngine` satisfies it as it is. |
 | `SyncStatus` | `'idle' \| 'loading' \| 'live' \| 'offline' \| 'error' \| 'stopped'`. |
 | `SyncMode` | `'rows'` keeps every row in the engine. `'blocks'` uses a server-side row model. |
 | `SyncEvent` | The events from `client.subscribe`: `status`, `remote`, `rejected`, `resync`, `invalidate`, `error`. |
 | `ConflictInfo` | `{ key, column, value, before, current }`, passed to `onConflict`. It returns `'discard'` or `'overwrite'`. |
 | `RejectedError` | `{ code, message, column? }`, carried by a `rejected` event. |
-| `ServerDataSourceOptions` | `{ blockSize?, maxCachedBlocks?, viewport?, viewportDelayMs? }` for `client.createServerDataSource`. `blockSize` defaults to 100 and is capped by the server limit. `maxCachedBlocks` defaults to 20. `viewport: true` tells a server with `features.viewport` which rows are on show, so it sends only the changes they need. The window is sent `viewportDelayMs` (default 50) after the last block the grid asked for. Blocks that leave the window are marked stale, and read again when next in view. A `shifted` change marks every block stale. Without the server feature the option does nothing. The data source also has `pivot`, true when the server has `features.pivot`. |
+| `ServerDataSourceOptions` | `{ blockSize?, maxCachedBlocks?, viewport?, viewportDelayMs? }` for `client.createServerDataSource`. `blockSize` defaults to 100 and is capped by the server limit. `maxCachedBlocks` defaults to 20. `viewport: true` tells a server with `features.viewport` which rows are on show, so it sends only the changes they need. The window is sent `viewportDelayMs` (default 50) after the last block the grid asked for. Blocks that leave the window are marked stale, and read again when next in view. A `shifted` change marks every block stale. Without the server feature the option does nothing. The Node reference server keeps windows in one process, at most 2,000, so behind several processes a request on another process gets every change. The PHP server has no viewport. The data source also has `pivot`, true when the server has `features.pivot`. |
 
 ### Transports
 

@@ -148,6 +148,21 @@ Blocks are fetched through the transport. Rows come back with `id` set to the ke
 
 Search uses every column the table marks `searchable`. An `engine` passed in the options works the same as `attachEngine`. An engine without `markServerBlocksStale` gets `refreshServerSide` instead. In this mode `addRow`, `removeRow` and `moveRow` queue the operation but do not touch the engine, and engine row events are not listened to.
 
+### Merging stale marks
+
+After a pushed `add` or `remove`, the client waits `staleMergeMs` (default 100) before it raises `invalidate`. Marks that arrive inside the window join the first one, so a steady stream of inserts costs one refetch for each window and not one for each batch. Pass `staleMergeMs: 0` to raise it at once. Blocks stay stale until the window ends, so a refetch can be up to that much later.
+
+### Viewport
+
+`createServerDataSource({ viewport: true })` tells a server that has `features.viewport` which rows are in view: the start and end row, the sort, the filters and the search. The server then drops the entries for rows outside the window, so an update to a far row sends nothing to read. Every event still arrives, so `seq` has no gap. An event that moves the window or changes the row count says `shifted`, and the client marks its blocks stale. Blocks that leave the window are marked stale too, because no change reaches them, and fetch again when they are next in view. A server without the feature ignores the option.
+
+| Option | Default | What it does |
+| --- | --- | --- |
+| `viewport` | `false` | Send the window to the server. |
+| `viewportDelayMs` | `50` | Milliseconds to wait for more blocks before the window is sent. |
+
+The window costs the server a block read for each client every time a `changes` reply holds new events, and an add that passes the filter still changes the row count and causes a refetch. It helps most with updates to rows outside the window. The Node reference server keeps windows in the memory of one process, at most 2,000, dropped after 10 quiet minutes. Behind several processes, a request that lands on a process without the window gets every change, which is correct but saves nothing. The PHP server has no viewport and answers `400 bad_request`, and the client then follows every change. See decision 6.7 in `docs/DECISIONS.md` for measurements.
+
 ## Presence
 
 Presence shows which cell other users are on. It is optional: it needs `features.presence` on the server and does nothing without it.

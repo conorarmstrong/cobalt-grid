@@ -114,6 +114,11 @@ export interface SyncClientOptions<T = Record<string, unknown>> {
   silenceTimeoutMs?: number;
   /** Tries to read a consistent set of blocks before giving up. Default 5. */
   maxLoadAttempts?: number;
+  /**
+   * In `blocks` mode, milliseconds to merge stale marks before one `invalidate` is raised. A steady
+   * stream of adds then costs one refetch per window, not one per batch. 0 raises it at once. Default 100.
+   */
+  staleMergeMs?: number;
   backoff?: BackoffOptions;
   timers?: Timers;
   random?: () => number;
@@ -227,6 +232,8 @@ export class SyncClient<T = Record<string, unknown>> {
   #ownMaxSeq = 0;
   private held = new Map<number, ChangeEvent>();
   #invalidateQueued = false;
+  readonly #staleMergeMs: number;
+  #staleTimer: unknown = null;
   /** Keys this client has removed or seen removed. It never adds one again. */
   private retired = new Set<string>();
   #unlisten: (() => void) | null = null;
@@ -300,6 +307,7 @@ export class SyncClient<T = Record<string, unknown>> {
     this.#pollIntervalMs = options.pollIntervalMs ?? 2000;
     this.#silenceTimeoutMs = options.silenceTimeoutMs ?? 60_000;
     this.#maxLoadAttempts = options.maxLoadAttempts ?? 5;
+    this.#staleMergeMs = Math.max(0, options.staleMergeMs ?? 100);
     this.#timers = options.timers ?? defaultTimers;
     this.#sendBackoff = new Backoff({ ...options.backoff, random: options.random ?? options.backoff?.random });
     this.#followBackoff = new Backoff({ ...options.backoff, random: options.random ?? options.backoff?.random });
@@ -403,6 +411,7 @@ export class SyncClient<T = Record<string, unknown>> {
       this.#timers.clearTimeout(this.#reconnectTimer);
       this.#reconnectTimer = null;
     }
+    this.#clearStaleTimer();
     for (const w of Array.from(this.#wakers)) w();
     const waiters = this.#idleWaiters;
     this.#idleWaiters = [];
@@ -1387,7 +1396,16 @@ export class SyncClient<T = Record<string, unknown>> {
   }
 
   #flushInvalidate(): void {
-    if (this.#invalidateQueued) {
+    if (this.#invalidateQueued && this.mode === 'blocks' && this.#staleMergeMs > 0) {
+      // Later marks inside the window join this one
+      this.#invalidateQueued = false;
+      this.#staleTimer ??= this.#timers.setTimeout(() => {
+        this.#staleTimer = null;
+        this.#groupStale = [];
+        this.#groupStaleAll = false;
+        this.#staleNow();
+      }, this.#staleMergeMs);
+    } else if (this.#invalidateQueued) {
       this.#invalidateQueued = false;
       this.#groupStale = [];
       this.#groupStaleAll = false;
@@ -1909,7 +1927,14 @@ export class SyncClient<T = Record<string, unknown>> {
     this.#emit({ type: 'invalidate' });
   }
 
+  #clearStaleTimer(): void {
+    if (this.#staleTimer === null) return;
+    this.#timers.clearTimeout(this.#staleTimer);
+    this.#staleTimer = null;
+  }
+
   #invalidateNow(): void {
+    this.#clearStaleTimer();
     this.#adapter?.invalidate();
     this.#emit({ type: 'invalidate' });
   }

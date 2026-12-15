@@ -10,6 +10,7 @@
     "start:conformance": "CONFORMANCE=1 node src/index.js",
     "seed": "node src/seed.js",
     "test": "node --test test/",
+    "load": "node load/viewport-load.js",
     "demo:install": "npm install --prefix demo",
     "demo:build": "npm run build --prefix demo",
     "demo:dev": "npm run dev --prefix demo"
