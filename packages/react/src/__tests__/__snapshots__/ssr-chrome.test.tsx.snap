@@ -1,0 +1,3556 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`static markup of the chrome props > all chrome 1`] = `
+"<div class="cg-vars cg-root cg-theme-obsidian" style="height:540px" dir="ltr" data-theme="obsidian" data-cg-parts="ID">
+  <div class="cg-toolbar" role="toolbar" aria-label="Grid toolbar">
+    <div class="cg-toolbar-group">
+      <label class="cg-search">
+        <icon class="cg-icon" size="14" paths="M7 12A5 5 0 1 0 7 2a5 5 0 0 0 0 10zM10.8 10.8 14 14">
+        </icon>
+        <input type="search" class="cg-search-input" placeholder="Search all columns" aria-label="Search all columns" value="">
+      </label>
+    </div>
+    <div class="cg-toolbar-group">
+      <button type="button" class="cg-btn cg-btn-icon" disabled="" title="Undo" aria-label="Undo">
+        <icon class="cg-icon cg-icon-dir" size="14" paths="M5.5 3 2.5 6l3 3M2.5 6H9.5a4 4 0 0 1 0 8H6">
+        </icon>
+      </button>
+      <button type="button" class="cg-btn cg-btn-icon" disabled="" title="Redo" aria-label="Redo">
+        <icon class="cg-icon cg-icon-dir" size="14" paths="M10.5 3l3 3-3 3M13.5 6H6.5a4 4 0 0 0 0 8H10">
+        </icon>
+      </button>
+      <button type="button" class="cg-btn" aria-pressed="false">
+        <icon class="cg-icon" size="14" paths="M2.5 13.5h11M4.5 11V7.5M8 11V3.5M11.5 11V6">
+        </icon>
+        Chart
+      </button>
+      <button type="button" class="cg-btn" aria-haspopup="dialog">
+        <icon class="cg-icon" size="14" paths="M2.5 3h11v10h-11zM6.2 3v10M9.8 3v10">
+        </icon>
+        Columns
+        <span class="cg-count">
+          3/3
+        </span>
+      </button>
+      <button type="button" class="cg-btn" aria-haspopup="menu">
+        <icon class="cg-icon" size="14" paths="M8 2.5v8M4.5 7.5 8 11l3.5-3.5M3 13.5h10">
+        </icon>
+        Export
+      </button>
+    </div>
+  </div>
+  <div class="cg-formula-bar">
+    <span class="cg-formula-address">
+    </span>
+    <span class="cg-formula-fx" aria-hidden="true">
+      fx
+    </span>
+    <input class="cg-formula-input" spellcheck="false" placeholder="Select a cell, or type a formula such as =SUM(B1:B5)" aria-label="Formula" value="">
+  </div>
+  <div class="cg-pill-bar" role="region" aria-label="Filters, groups and columns">
+    <div class="cg-pill-row" role="group" aria-label="Filters">
+      <span class="cg-pill-title cg-muted">
+        Filters
+      </span>
+      <span class="cg-muted cg-pill-empty">
+        No filters are set.
+      </span>
+    </div>
+    <div class="cg-pill-row" role="group" aria-label="Groups">
+      <span class="cg-pill-title cg-muted">
+        Groups
+      </span>
+      <select class="cg-input cg-pill-add" aria-label="Add a group">
+        <option value="" selected="">
+          Add a group
+        </option>
+        <option value="name">
+          Name
+        </option>
+        <option value="team">
+          Team
+        </option>
+        <option value="qty">
+          Qty
+        </option>
+      </select>
+    </div>
+    <div class="cg-pill-row" role="group" aria-label="Columns">
+      <span class="cg-pill-title cg-muted">
+        Columns
+      </span>
+      <span class="cg-chip cg-pill" draggable="true" data-column-pill="">
+        <button type="button" class="cg-pill-label" aria-expanded="false" aria-label="Edit Name" title="Alt and the arrow keys move this column">
+          Name
+        </button>
+        <button type="button" class="cg-chip-remove" aria-label="Hide Name" title="Hide Name">
+          <icon class="cg-icon" size="10" paths="M3.5 3.5l9 9M12.5 3.5l-9 9">
+          </icon>
+        </button>
+      </span>
+      <span class="cg-chip cg-pill" draggable="true" data-column-pill="">
+        <button type="button" class="cg-pill-label" aria-expanded="false" aria-label="Edit Team" title="Alt and the arrow keys move this column">
+          Team
+        </button>
+        <button type="button" class="cg-chip-remove" aria-label="Hide Team" title="Hide Team">
+          <icon class="cg-icon" size="10" paths="M3.5 3.5l9 9M12.5 3.5l-9 9">
+          </icon>
+        </button>
+      </span>
+      <span class="cg-chip cg-pill" draggable="true" data-column-pill="">
+        <button type="button" class="cg-pill-label" aria-expanded="false" aria-label="Edit Qty" title="Alt and the arrow keys move this column">
+          Qty
+        </button>
+        <button type="button" class="cg-chip-remove" aria-label="Hide Qty" title="Hide Qty">
+          <icon class="cg-icon" size="10" paths="M3.5 3.5l9 9M12.5 3.5l-9 9">
+          </icon>
+        </button>
+      </span>
+    </div>
+    <div class="cg-sr-only" role="status" aria-live="polite">
+    </div>
+  </div>
+  <div class="cg-group-panel">
+    <icon class="cg-icon" size="14" paths="M2.5 3.5h11M5 8h8.5M7.5 12.5h6">
+    </icon>
+    <span class="cg-muted">
+      Drag a column header here to group rows
+    </span>
+  </div>
+  <div class="cg-main">
+    <div class="cg-viewport" role="grid" tabindex="0" aria-rowcount="3" aria-colcount="3" aria-multiselectable="true" style="--cg-viewport-width:600px">
+      <div class="cg-header" role="rowgroup" style="width:396px">
+        <div data-cg-header-host="" style="display:contents">
+          <div class="cg-header-row" role="row" aria-rowindex="1">
+            <div class="cg-header-cell cg-cell-util cg-pinned-left" style="width:38px;inset-inline-start:0" role="columnheader">
+              <input type="checkbox" class="cg-checkbox" aria-label="Select all rows">
+            </div>
+            <div class="cg-header-cell cg-cell-util cg-cell-rownum cg-pinned-left" style="width:48px;inset-inline-start:38px" role="columnheader">
+              <button type="button" class="cg-rn-corner" tabindex="-1" aria-label="Select all cells" title="Select all cells">
+              </button>
+            </div>
+            <div class="cg-center" style="width:310px">
+              <div class="cg-header-cell cg-cell-center-zone" style="width:120px;inset-inline-start:0" id="ID-hdr-header-0" role="columnheader" aria-colindex="1" aria-sort="none" title="Name" data-col-key="name" draggable="true">
+                <span class="cg-header-label">
+                  Name
+                </span>
+                <button type="button" class="cg-header-btn cg-header-menu-btn" tabindex="-1" aria-label="Column menu: Name" aria-haspopup="dialog">
+                  <icon class="cg-icon" size="12" paths="M3 4.5h10M3 8h10M3 11.5h10">
+                  </icon>
+                </button>
+                <span class="cg-resize-handle" draggable="true">
+                </span>
+              </div>
+              <div class="cg-header-cell cg-cell-center-zone" style="width:100px;inset-inline-start:120px" id="ID-hdr-header-1" role="columnheader" aria-colindex="2" aria-sort="none" title="Team" data-col-key="team" draggable="true">
+                <span class="cg-header-label">
+                  Team
+                </span>
+                <button type="button" class="cg-header-btn cg-header-menu-btn" tabindex="-1" aria-label="Column menu: Team" aria-haspopup="dialog">
+                  <icon class="cg-icon" size="12" paths="M3 4.5h10M3 8h10M3 11.5h10">
+                  </icon>
+                </button>
+                <span class="cg-resize-handle" draggable="true">
+                </span>
+              </div>
+              <div class="cg-header-cell cg-cell-center-zone cg-header-right" style="width:90px;inset-inline-start:220px" id="ID-hdr-header-2" role="columnheader" aria-colindex="3" aria-sort="none" title="Qty" data-col-key="qty" draggable="true">
+                <span class="cg-header-label">
+                  Qty
+                </span>
+                <button type="button" class="cg-header-btn cg-header-menu-btn" tabindex="-1" aria-label="Column menu: Qty" aria-haspopup="dialog">
+                  <icon class="cg-icon" size="12" paths="M3 4.5h10M3 8h10M3 11.5h10">
+                  </icon>
+                </button>
+                <span class="cg-resize-handle" draggable="true">
+                </span>
+              </div>
+            </div>
+          </div>
+          <div class="cg-header-row cg-floating-filter-row" role="row">
+            <div class="cg-floating-filter-cell cg-cell-util cg-pinned-left" style="width:38px;inset-inline-start:0" role="gridcell">
+            </div>
+            <div class="cg-floating-filter-cell cg-cell-util cg-cell-rownum cg-pinned-left" style="width:48px;inset-inline-start:38px" role="gridcell">
+            </div>
+            <div class="cg-center" style="width:310px">
+              <div class="cg-floating-filter-cell cg-cell-center-zone" style="width:120px;inset-inline-start:0" id="ID-hdr-filter-0" role="gridcell" aria-colindex="1" data-filter-col="name">
+                <span class="cg-clearable">
+                  <input class="cg-floating-filter-input" readonly="" tabindex="-1" aria-label="Filter Name" value="">
+                </span>
+              </div>
+              <div class="cg-floating-filter-cell cg-cell-center-zone" style="width:100px;inset-inline-start:120px" id="ID-hdr-filter-1" role="gridcell" aria-colindex="2" data-filter-col="team">
+                <span class="cg-clearable">
+                  <input class="cg-floating-filter-input" readonly="" tabindex="-1" aria-label="Filter Team" value="">
+                </span>
+              </div>
+              <div class="cg-floating-filter-cell cg-cell-center-zone" style="width:90px;inset-inline-start:220px" id="ID-hdr-filter-2" role="gridcell" aria-colindex="3" data-filter-col="qty">
+                <span class="cg-clearable">
+                  <input class="cg-floating-filter-input" readonly="" tabindex="-1" aria-label="Filter Qty" value="">
+                </span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="cg-body" role="rowgroup" style="height:60px;width:396px">
+        <div class="cg-body-rows" data-test-rows="2">
+          <div class="cg-row cg-row-even" role="row" aria-rowindex="2" data-ri="0" aria-selected="false" style="height:30px;top:0px;width:396px">
+            <div role="gridcell" class="cg-cell cg-cell-util cg-pinned-left" style="width:38px;inset-inline-start:0">
+              <input type="checkbox" aria-label="Select row" tabindex="-1" data-cg-part="rowSelect" class="cg-checkbox">
+            </div>
+            <div role="rowheader" class="cg-cell cg-cell-util cg-cell-rownum cg-pinned-left" data-rn="" style="width:48px;inset-inline-start:38px">
+              1
+            </div>
+            <div class="cg-center" style="width:310px">
+              <div role="gridcell" class="cg-cell cg-cell-center-zone" aria-colindex="1" data-ci="0" style="width:120px;inset-inline-start:0">
+                <span class="cg-cell-text">
+                  Ann
+                </span>
+              </div>
+              <div role="gridcell" class="cg-cell cg-cell-center-zone" aria-colindex="2" data-ci="1" style="width:100px;inset-inline-start:120px">
+                <span class="cg-cell-text">
+                  red
+                </span>
+              </div>
+              <div role="gridcell" class="cg-cell cg-cell-center-zone cg-cell-right" aria-colindex="3" data-ci="2" style="width:90px;inset-inline-start:220px">
+                <span class="cg-cell-text">
+                  4
+                </span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="cg-sidebar cg-sidebar-end">
+      <div class="cg-sidebar-strip" role="toolbar" aria-orientation="vertical" aria-label="Side bar">
+        <button type="button" class="cg-btn cg-btn-icon cg-sidebar-tab" data-panel="columns" title="Columns" aria-label="Columns" aria-expanded="false">
+          <icon class="cg-icon" size="14" paths="M2.5 3h11v10h-11zM6.2 3v10M9.8 3v10">
+          </icon>
+        </button>
+        <button type="button" class="cg-btn cg-btn-icon cg-sidebar-tab" data-panel="filters" title="Filter" aria-label="Filter" aria-expanded="false">
+          <icon class="cg-icon" size="14" paths="M2.5 3.5h11l-4.2 5v4l-2.6 1v-5z">
+          </icon>
+        </button>
+        <button type="button" class="cg-btn cg-btn-icon cg-sidebar-tab" data-panel="pivot" title="Pivot" aria-label="Pivot" aria-expanded="false">
+          <icon class="cg-icon" size="14" paths="M2.5 3h11v10h-11zM2.5 6.5h11M6 6.5v6.5">
+          </icon>
+        </button>
+      </div>
+    </div>
+  </div>
+  <div class="cg-status-bar">
+    <div class="cg-status-group">
+      <span>
+        Rows: 
+        <strong>
+          3
+        </strong>
+      </span>
+    </div>
+    <div class="cg-status-group cg-pagination">
+      <label class="cg-page-size">
+        Rows per page
+        <select class="cg-input cg-input-sm">
+          <option value="2" selected="">
+            2
+          </option>
+          <option value="25">
+            25
+          </option>
+          <option value="50">
+            50
+          </option>
+          <option value="100">
+            100
+          </option>
+          <option value="250">
+            250
+          </option>
+          <option value="500">
+            500
+          </option>
+        </select>
+      </label>
+      <button type="button" class="cg-btn cg-btn-icon" disabled="" aria-label="First page" title="First page">
+        <icon class="cg-icon cg-icon-dir" size="14" paths="M8 3.5 3.5 8 8 12.5M12.5 3.5 8 8l4.5 4.5">
+        </icon>
+      </button>
+      <button type="button" class="cg-btn cg-btn-icon" disabled="" aria-label="Previous page" title="Previous page">
+        <icon class="cg-icon cg-icon-dir" size="14" paths="M10 3.5 5.5 8 10 12.5">
+        </icon>
+      </button>
+      <span>
+        Page 
+        <strong>
+          1
+        </strong>
+         of 2
+      </span>
+      <button type="button" class="cg-btn cg-btn-icon" aria-label="Next page" title="Next page">
+        <icon class="cg-icon cg-icon-dir" size="14" paths="M6 3.5 10.5 8 6 12.5">
+        </icon>
+      </button>
+      <button type="button" class="cg-btn cg-btn-icon" aria-label="Last page" title="Last page">
+        <icon class="cg-icon cg-icon-dir" size="14" paths="M8 3.5 12.5 8 8 12.5M3.5 3.5 8 8l-4.5 4.5">
+        </icon>
+      </button>
+    </div>
+  </div>
+  <div class="cg-sr-only" aria-live="polite">
+  </div>
+  <div class="cg-sr-only" aria-live="polite" data-remote-cursor-announcer="">
+  </div>
+</div>"
+`;
+
+exports[`static markup of the chrome props > calculated column 1`] = `
+"<div class="cg-vars cg-root cg-theme-obsidian" style="height:540px" dir="ltr" data-theme="obsidian" data-cg-parts="ID">
+  <div class="cg-toolbar" role="toolbar" aria-label="Grid toolbar">
+    <div class="cg-toolbar-group">
+      <label class="cg-search">
+        <icon class="cg-icon" size="14" paths="M7 12A5 5 0 1 0 7 2a5 5 0 0 0 0 10zM10.8 10.8 14 14">
+        </icon>
+        <input type="search" class="cg-search-input" placeholder="Search all columns" aria-label="Search all columns" value="">
+      </label>
+    </div>
+    <div class="cg-toolbar-group">
+      <button type="button" class="cg-btn cg-btn-icon" disabled="" title="Undo" aria-label="Undo">
+        <icon class="cg-icon cg-icon-dir" size="14" paths="M5.5 3 2.5 6l3 3M2.5 6H9.5a4 4 0 0 1 0 8H6">
+        </icon>
+      </button>
+      <button type="button" class="cg-btn cg-btn-icon" disabled="" title="Redo" aria-label="Redo">
+        <icon class="cg-icon cg-icon-dir" size="14" paths="M10.5 3l3 3-3 3M13.5 6H6.5a4 4 0 0 0 0 8H10">
+        </icon>
+      </button>
+      <button type="button" class="cg-btn" aria-pressed="false">
+        <icon class="cg-icon" size="14" paths="M2.5 13.5h11M4.5 11V7.5M8 11V3.5M11.5 11V6">
+        </icon>
+        Chart
+      </button>
+      <button type="button" class="cg-btn" aria-haspopup="dialog">
+        <icon class="cg-icon" size="14" paths="M2.5 3h11v10h-11zM6.2 3v10M9.8 3v10">
+        </icon>
+        Columns
+        <span class="cg-count">
+          4/4
+        </span>
+      </button>
+      <button type="button" class="cg-btn" aria-haspopup="menu">
+        <icon class="cg-icon" size="14" paths="M8 2.5v8M4.5 7.5 8 11l3.5-3.5M3 13.5h10">
+        </icon>
+        Export
+      </button>
+    </div>
+  </div>
+  <div class="cg-main">
+    <div class="cg-viewport" role="grid" tabindex="0" aria-rowcount="4" aria-colcount="4" aria-multiselectable="true" style="--cg-viewport-width:600px">
+      <div class="cg-header" role="rowgroup" style="width:460px">
+        <div data-cg-header-host="" style="display:contents">
+          <div class="cg-header-row" role="row" aria-rowindex="1">
+            <div class="cg-center" style="width:460px">
+              <div class="cg-header-cell cg-cell-center-zone" style="width:120px;inset-inline-start:0" id="ID-hdr-header-0" role="columnheader" aria-colindex="1" aria-sort="none" title="Name" data-col-key="name" draggable="true">
+                <span class="cg-header-label">
+                  Name
+                </span>
+                <button type="button" class="cg-header-btn cg-header-menu-btn" tabindex="-1" aria-label="Column menu: Name" aria-haspopup="dialog">
+                  <icon class="cg-icon" size="12" paths="M3 4.5h10M3 8h10M3 11.5h10">
+                  </icon>
+                </button>
+                <span class="cg-resize-handle" draggable="true">
+                </span>
+              </div>
+              <div class="cg-header-cell cg-cell-center-zone" style="width:100px;inset-inline-start:120px" id="ID-hdr-header-1" role="columnheader" aria-colindex="2" aria-sort="none" title="Team" data-col-key="team" draggable="true">
+                <span class="cg-header-label">
+                  Team
+                </span>
+                <button type="button" class="cg-header-btn cg-header-menu-btn" tabindex="-1" aria-label="Column menu: Team" aria-haspopup="dialog">
+                  <icon class="cg-icon" size="12" paths="M3 4.5h10M3 8h10M3 11.5h10">
+                  </icon>
+                </button>
+                <span class="cg-resize-handle" draggable="true">
+                </span>
+              </div>
+              <div class="cg-header-cell cg-cell-center-zone cg-header-right" style="width:90px;inset-inline-start:220px" id="ID-hdr-header-2" role="columnheader" aria-colindex="3" aria-sort="none" title="Qty" data-col-key="qty" draggable="true">
+                <span class="cg-header-label">
+                  Qty
+                </span>
+                <button type="button" class="cg-header-btn cg-header-menu-btn" tabindex="-1" aria-label="Column menu: Qty" aria-haspopup="dialog">
+                  <icon class="cg-icon" size="12" paths="M3 4.5h10M3 8h10M3 11.5h10">
+                  </icon>
+                </button>
+                <span class="cg-resize-handle" draggable="true">
+                </span>
+              </div>
+              <div class="cg-header-cell cg-cell-center-zone cg-header-right" style="width:150px;inset-inline-start:310px" id="ID-hdr-header-3" role="columnheader" aria-colindex="4" aria-sort="none" title="Double" data-col-key="dbl" draggable="true">
+                <span class="cg-header-label">
+                  Double
+                </span>
+                <button type="button" class="cg-header-btn cg-header-menu-btn" tabindex="-1" aria-label="Column menu: Double" aria-haspopup="dialog">
+                  <icon class="cg-icon" size="12" paths="M3 4.5h10M3 8h10M3 11.5h10">
+                  </icon>
+                </button>
+                <span class="cg-resize-handle" draggable="true">
+                </span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="cg-body" role="rowgroup" style="height:90px;width:460px">
+        <div class="cg-body-rows" data-test-rows="3">
+          <div class="cg-row cg-row-even" role="row" aria-rowindex="2" data-ri="0" style="height:30px;top:0px;width:460px">
+            <div class="cg-center" style="width:460px">
+              <div role="gridcell" class="cg-cell cg-cell-center-zone" aria-colindex="1" data-ci="0" style="width:120px;inset-inline-start:0">
+                <span class="cg-cell-text">
+                  Ann
+                </span>
+              </div>
+              <div role="gridcell" class="cg-cell cg-cell-center-zone" aria-colindex="2" data-ci="1" style="width:100px;inset-inline-start:120px">
+                <span class="cg-cell-text">
+                  red
+                </span>
+              </div>
+              <div role="gridcell" class="cg-cell cg-cell-center-zone cg-cell-right" aria-colindex="3" data-ci="2" style="width:90px;inset-inline-start:220px">
+                <span class="cg-cell-text">
+                  4
+                </span>
+              </div>
+              <div role="gridcell" class="cg-cell cg-cell-center-zone cg-cell-right" aria-colindex="4" data-ci="3" style="width:150px;inset-inline-start:310px">
+                <span class="cg-cell-text">
+                  8
+                </span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="cg-status-bar">
+    <div class="cg-status-group">
+      <span>
+        Rows: 
+        <strong>
+          3
+        </strong>
+      </span>
+    </div>
+  </div>
+  <div class="cg-sr-only" aria-live="polite">
+  </div>
+  <div class="cg-sr-only" aria-live="polite" data-remote-cursor-announcer="">
+  </div>
+</div>"
+`;
+
+exports[`static markup of the chrome props > detail rows 1`] = `
+"<div class="cg-vars cg-root cg-theme-obsidian" style="height:540px" dir="ltr" data-theme="obsidian" data-cg-parts="ID">
+  <div class="cg-toolbar" role="toolbar" aria-label="Grid toolbar">
+    <div class="cg-toolbar-group">
+      <label class="cg-search">
+        <icon class="cg-icon" size="14" paths="M7 12A5 5 0 1 0 7 2a5 5 0 0 0 0 10zM10.8 10.8 14 14">
+        </icon>
+        <input type="search" class="cg-search-input" placeholder="Search all columns" aria-label="Search all columns" value="">
+      </label>
+    </div>
+    <div class="cg-toolbar-group">
+      <button type="button" class="cg-btn cg-btn-icon" disabled="" title="Undo" aria-label="Undo">
+        <icon class="cg-icon cg-icon-dir" size="14" paths="M5.5 3 2.5 6l3 3M2.5 6H9.5a4 4 0 0 1 0 8H6">
+        </icon>
+      </button>
+      <button type="button" class="cg-btn cg-btn-icon" disabled="" title="Redo" aria-label="Redo">
+        <icon class="cg-icon cg-icon-dir" size="14" paths="M10.5 3l3 3-3 3M13.5 6H6.5a4 4 0 0 0 0 8H10">
+        </icon>
+      </button>
+      <button type="button" class="cg-btn" aria-pressed="false">
+        <icon class="cg-icon" size="14" paths="M2.5 13.5h11M4.5 11V7.5M8 11V3.5M11.5 11V6">
+        </icon>
+        Chart
+      </button>
+      <button type="button" class="cg-btn" aria-haspopup="dialog">
+        <icon class="cg-icon" size="14" paths="M2.5 3h11v10h-11zM6.2 3v10M9.8 3v10">
+        </icon>
+        Columns
+        <span class="cg-count">
+          3/3
+        </span>
+      </button>
+      <button type="button" class="cg-btn" aria-haspopup="menu">
+        <icon class="cg-icon" size="14" paths="M8 2.5v8M4.5 7.5 8 11l3.5-3.5M3 13.5h10">
+        </icon>
+        Export
+      </button>
+    </div>
+  </div>
+  <div class="cg-main">
+    <div class="cg-viewport" role="treegrid" tabindex="0" aria-rowcount="4" aria-colcount="3" aria-multiselectable="true" style="--cg-viewport-width:600px">
+      <div class="cg-header" role="rowgroup" style="width:310px">
+        <div data-cg-header-host="" style="display:contents">
+          <div class="cg-header-row" role="row" aria-rowindex="1">
+            <div class="cg-center" style="width:310px">
+              <div class="cg-header-cell cg-cell-center-zone" style="width:120px;inset-inline-start:0" id="ID-hdr-header-0" role="columnheader" aria-colindex="1" aria-sort="none" title="Name" data-col-key="name" draggable="true">
+                <span class="cg-header-label">
+                  Name
+                </span>
+                <button type="button" class="cg-header-btn cg-header-menu-btn" tabindex="-1" aria-label="Column menu: Name" aria-haspopup="dialog">
+                  <icon class="cg-icon" size="12" paths="M3 4.5h10M3 8h10M3 11.5h10">
+                  </icon>
+                </button>
+                <span class="cg-resize-handle" draggable="true">
+                </span>
+              </div>
+              <div class="cg-header-cell cg-cell-center-zone" style="width:100px;inset-inline-start:120px" id="ID-hdr-header-1" role="columnheader" aria-colindex="2" aria-sort="none" title="Team" data-col-key="team" draggable="true">
+                <span class="cg-header-label">
+                  Team
+                </span>
+                <button type="button" class="cg-header-btn cg-header-menu-btn" tabindex="-1" aria-label="Column menu: Team" aria-haspopup="dialog">
+                  <icon class="cg-icon" size="12" paths="M3 4.5h10M3 8h10M3 11.5h10">
+                  </icon>
+                </button>
+                <span class="cg-resize-handle" draggable="true">
+                </span>
+              </div>
+              <div class="cg-header-cell cg-cell-center-zone cg-header-right" style="width:90px;inset-inline-start:220px" id="ID-hdr-header-2" role="columnheader" aria-colindex="3" aria-sort="none" title="Qty" data-col-key="qty" draggable="true">
+                <span class="cg-header-label">
+                  Qty
+                </span>
+                <button type="button" class="cg-header-btn cg-header-menu-btn" tabindex="-1" aria-label="Column menu: Qty" aria-haspopup="dialog">
+                  <icon class="cg-icon" size="12" paths="M3 4.5h10M3 8h10M3 11.5h10">
+                  </icon>
+                </button>
+                <span class="cg-resize-handle" draggable="true">
+                </span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="cg-body" role="rowgroup" style="height:90px;width:310px">
+        <div class="cg-body-rows" data-test-rows="3">
+          <div class="cg-row cg-row-even" role="row" aria-rowindex="2" data-ri="0" style="height:30px;top:0px;width:310px">
+            <div class="cg-center" style="width:310px">
+              <div role="gridcell" class="cg-cell cg-cell-center-zone" aria-colindex="1" data-ci="0" style="width:120px;inset-inline-start:0">
+                <span class="cg-tree-cell">
+                  <button type="button" tabindex="-1" aria-label="Show or hide details" aria-expanded="false" data-cg-part="expand" data-cg-action="toggle-detail" class="cg-expand-btn">
+                    <icon class="cg-icon cg-icon-dir" size="12" paths="M6 3.5 10.5 8 6 12.5">
+                    </icon>
+                  </button>
+                  <span class="cg-cell-text">
+                    Ann
+                  </span>
+                </span>
+              </div>
+              <div role="gridcell" class="cg-cell cg-cell-center-zone" aria-colindex="2" data-ci="1" style="width:100px;inset-inline-start:120px">
+                <span class="cg-cell-text">
+                  red
+                </span>
+              </div>
+              <div role="gridcell" class="cg-cell cg-cell-center-zone cg-cell-right" aria-colindex="3" data-ci="2" style="width:90px;inset-inline-start:220px">
+                <span class="cg-cell-text">
+                  4
+                </span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="cg-status-bar">
+    <div class="cg-status-group">
+      <span>
+        Rows: 
+        <strong>
+          3
+        </strong>
+      </span>
+    </div>
+  </div>
+  <div class="cg-sr-only" aria-live="polite">
+  </div>
+  <div class="cg-sr-only" aria-live="polite" data-remote-cursor-announcer="">
+  </div>
+</div>"
+`;
+
+exports[`static markup of the chrome props > filter pills 1`] = `
+"<div class="cg-vars cg-root cg-theme-obsidian" style="height:540px" dir="ltr" data-theme="obsidian" data-cg-parts="ID">
+  <div class="cg-toolbar" role="toolbar" aria-label="Grid toolbar">
+    <div class="cg-toolbar-group">
+      <label class="cg-search">
+        <icon class="cg-icon" size="14" paths="M7 12A5 5 0 1 0 7 2a5 5 0 0 0 0 10zM10.8 10.8 14 14">
+        </icon>
+        <input type="search" class="cg-search-input" placeholder="Search all columns" aria-label="Search all columns" value="">
+      </label>
+    </div>
+    <div class="cg-toolbar-group">
+      <button type="button" class="cg-btn cg-btn-icon" disabled="" title="Undo" aria-label="Undo">
+        <icon class="cg-icon cg-icon-dir" size="14" paths="M5.5 3 2.5 6l3 3M2.5 6H9.5a4 4 0 0 1 0 8H6">
+        </icon>
+      </button>
+      <button type="button" class="cg-btn cg-btn-icon" disabled="" title="Redo" aria-label="Redo">
+        <icon class="cg-icon cg-icon-dir" size="14" paths="M10.5 3l3 3-3 3M13.5 6H6.5a4 4 0 0 0 0 8H10">
+        </icon>
+      </button>
+      <button type="button" class="cg-btn" aria-pressed="false">
+        <icon class="cg-icon" size="14" paths="M2.5 13.5h11M4.5 11V7.5M8 11V3.5M11.5 11V6">
+        </icon>
+        Chart
+      </button>
+      <button type="button" class="cg-btn" aria-haspopup="dialog">
+        <icon class="cg-icon" size="14" paths="M2.5 3h11v10h-11zM6.2 3v10M9.8 3v10">
+        </icon>
+        Columns
+        <span class="cg-count">
+          3/3
+        </span>
+      </button>
+      <button type="button" class="cg-btn" aria-haspopup="menu">
+        <icon class="cg-icon" size="14" paths="M8 2.5v8M4.5 7.5 8 11l3.5-3.5M3 13.5h10">
+        </icon>
+        Export
+      </button>
+    </div>
+  </div>
+  <div class="cg-pill-bar" role="region" aria-label="Filters, groups and columns">
+    <div class="cg-pill-row" role="group" aria-label="Filters">
+      <span class="cg-pill-title cg-muted">
+        Filters
+      </span>
+      <span class="cg-muted cg-pill-empty">
+        No filters are set.
+      </span>
+    </div>
+    <div class="cg-pill-row" role="group" aria-label="Groups">
+      <span class="cg-pill-title cg-muted">
+        Groups
+      </span>
+      <select class="cg-input cg-pill-add" aria-label="Add a group">
+        <option value="" selected="">
+          Add a group
+        </option>
+        <option value="name">
+          Name
+        </option>
+        <option value="team">
+          Team
+        </option>
+        <option value="qty">
+          Qty
+        </option>
+      </select>
+    </div>
+    <div class="cg-pill-row" role="group" aria-label="Columns">
+      <span class="cg-pill-title cg-muted">
+        Columns
+      </span>
+      <span class="cg-chip cg-pill" draggable="true" data-column-pill="">
+        <button type="button" class="cg-pill-label" aria-expanded="false" aria-label="Edit Name" title="Alt and the arrow keys move this column">
+          Name
+        </button>
+        <button type="button" class="cg-chip-remove" aria-label="Hide Name" title="Hide Name">
+          <icon class="cg-icon" size="10" paths="M3.5 3.5l9 9M12.5 3.5l-9 9">
+          </icon>
+        </button>
+      </span>
+      <span class="cg-chip cg-pill" draggable="true" data-column-pill="">
+        <button type="button" class="cg-pill-label" aria-expanded="false" aria-label="Edit Team" title="Alt and the arrow keys move this column">
+          Team
+        </button>
+        <button type="button" class="cg-chip-remove" aria-label="Hide Team" title="Hide Team">
+          <icon class="cg-icon" size="10" paths="M3.5 3.5l9 9M12.5 3.5l-9 9">
+          </icon>
+        </button>
+      </span>
+      <span class="cg-chip cg-pill" draggable="true" data-column-pill="">
+        <button type="button" class="cg-pill-label" aria-expanded="false" aria-label="Edit Qty" title="Alt and the arrow keys move this column">
+          Qty
+        </button>
+        <button type="button" class="cg-chip-remove" aria-label="Hide Qty" title="Hide Qty">
+          <icon class="cg-icon" size="10" paths="M3.5 3.5l9 9M12.5 3.5l-9 9">
+          </icon>
+        </button>
+      </span>
+    </div>
+    <div class="cg-sr-only" role="status" aria-live="polite">
+    </div>
+  </div>
+  <div class="cg-main">
+    <div class="cg-viewport" role="grid" tabindex="0" aria-rowcount="4" aria-colcount="3" aria-multiselectable="true" style="--cg-viewport-width:600px">
+      <div class="cg-header" role="rowgroup" style="width:310px">
+        <div data-cg-header-host="" style="display:contents">
+          <div class="cg-header-row" role="row" aria-rowindex="1">
+            <div class="cg-center" style="width:310px">
+              <div class="cg-header-cell cg-cell-center-zone" style="width:120px;inset-inline-start:0" id="ID-hdr-header-0" role="columnheader" aria-colindex="1" aria-sort="none" title="Name" data-col-key="name" draggable="true">
+                <span class="cg-header-label">
+                  Name
+                </span>
+                <button type="button" class="cg-header-btn cg-header-menu-btn" tabindex="-1" aria-label="Column menu: Name" aria-haspopup="dialog">
+                  <icon class="cg-icon" size="12" paths="M3 4.5h10M3 8h10M3 11.5h10">
+                  </icon>
+                </button>
+                <span class="cg-resize-handle" draggable="true">
+                </span>
+              </div>
+              <div class="cg-header-cell cg-cell-center-zone" style="width:100px;inset-inline-start:120px" id="ID-hdr-header-1" role="columnheader" aria-colindex="2" aria-sort="none" title="Team" data-col-key="team" draggable="true">
+                <span class="cg-header-label">
+                  Team
+                </span>
+                <button type="button" class="cg-header-btn cg-header-menu-btn" tabindex="-1" aria-label="Column menu: Team" aria-haspopup="dialog">
+                  <icon class="cg-icon" size="12" paths="M3 4.5h10M3 8h10M3 11.5h10">
+                  </icon>
+                </button>
+                <span class="cg-resize-handle" draggable="true">
+                </span>
+              </div>
+              <div class="cg-header-cell cg-cell-center-zone cg-header-right" style="width:90px;inset-inline-start:220px" id="ID-hdr-header-2" role="columnheader" aria-colindex="3" aria-sort="none" title="Qty" data-col-key="qty" draggable="true">
+                <span class="cg-header-label">
+                  Qty
+                </span>
+                <button type="button" class="cg-header-btn cg-header-menu-btn" tabindex="-1" aria-label="Column menu: Qty" aria-haspopup="dialog">
+                  <icon class="cg-icon" size="12" paths="M3 4.5h10M3 8h10M3 11.5h10">
+                  </icon>
+                </button>
+                <span class="cg-resize-handle" draggable="true">
+                </span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="cg-body" role="rowgroup" style="height:90px;width:310px">
+        <div class="cg-body-rows" data-test-rows="3">
+          <div class="cg-row cg-row-even" role="row" aria-rowindex="2" data-ri="0" style="height:30px;top:0px;width:310px">
+            <div class="cg-center" style="width:310px">
+              <div role="gridcell" class="cg-cell cg-cell-center-zone" aria-colindex="1" data-ci="0" style="width:120px;inset-inline-start:0">
+                <span class="cg-cell-text">
+                  Ann
+                </span>
+              </div>
+              <div role="gridcell" class="cg-cell cg-cell-center-zone" aria-colindex="2" data-ci="1" style="width:100px;inset-inline-start:120px">
+                <span class="cg-cell-text">
+                  red
+                </span>
+              </div>
+              <div role="gridcell" class="cg-cell cg-cell-center-zone cg-cell-right" aria-colindex="3" data-ci="2" style="width:90px;inset-inline-start:220px">
+                <span class="cg-cell-text">
+                  4
+                </span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="cg-status-bar">
+    <div class="cg-status-group">
+      <span>
+        Rows: 
+        <strong>
+          3
+        </strong>
+      </span>
+    </div>
+  </div>
+  <div class="cg-sr-only" aria-live="polite">
+  </div>
+  <div class="cg-sr-only" aria-live="polite" data-remote-cursor-announcer="">
+  </div>
+</div>"
+`;
+
+exports[`static markup of the chrome props > filter pills with a filter 1`] = `
+"<div class="cg-vars cg-root cg-theme-obsidian" style="height:540px" dir="ltr" data-theme="obsidian" data-cg-parts="ID pipeline">
+  <div class="cg-toolbar" role="toolbar" aria-label="Grid toolbar">
+    <div class="cg-toolbar-group">
+      <label class="cg-search">
+        <icon class="cg-icon" size="14" paths="M7 12A5 5 0 1 0 7 2a5 5 0 0 0 0 10zM10.8 10.8 14 14">
+        </icon>
+        <input type="search" class="cg-search-input" placeholder="Search all columns" aria-label="Search all columns" value="">
+      </label>
+      <button type="button" class="cg-btn cg-btn-chip">
+        <icon class="cg-icon" size="12" paths="M2.5 3.5h11l-4.2 5v4l-2.6 1v-5z">
+        </icon>
+        Clear filters
+        <span class="cg-count">
+          1
+        </span>
+      </button>
+    </div>
+    <div class="cg-toolbar-group">
+      <button type="button" class="cg-btn cg-btn-icon" disabled="" title="Undo" aria-label="Undo">
+        <icon class="cg-icon cg-icon-dir" size="14" paths="M5.5 3 2.5 6l3 3M2.5 6H9.5a4 4 0 0 1 0 8H6">
+        </icon>
+      </button>
+      <button type="button" class="cg-btn cg-btn-icon" disabled="" title="Redo" aria-label="Redo">
+        <icon class="cg-icon cg-icon-dir" size="14" paths="M10.5 3l3 3-3 3M13.5 6H6.5a4 4 0 0 0 0 8H10">
+        </icon>
+      </button>
+      <button type="button" class="cg-btn" aria-pressed="false">
+        <icon class="cg-icon" size="14" paths="M2.5 13.5h11M4.5 11V7.5M8 11V3.5M11.5 11V6">
+        </icon>
+        Chart
+      </button>
+      <button type="button" class="cg-btn" aria-haspopup="dialog">
+        <icon class="cg-icon" size="14" paths="M2.5 3h11v10h-11zM6.2 3v10M9.8 3v10">
+        </icon>
+        Columns
+        <span class="cg-count">
+          3/3
+        </span>
+      </button>
+      <button type="button" class="cg-btn" aria-haspopup="menu">
+        <icon class="cg-icon" size="14" paths="M8 2.5v8M4.5 7.5 8 11l3.5-3.5M3 13.5h10">
+        </icon>
+        Export
+      </button>
+    </div>
+  </div>
+  <div class="cg-pill-bar" role="region" aria-label="Filters, groups and columns">
+    <div class="cg-pill-row" role="group" aria-label="Filters">
+      <span class="cg-pill-title cg-muted">
+        Filters
+      </span>
+      <span class="cg-chip cg-pill">
+        <button type="button" class="cg-pill-label" aria-expanded="false" aria-label="Edit Qty: >
+          2">Qty: &gt;2
+        </button>
+        <button type="button" class="cg-chip-remove" aria-label="Remove Qty: >
+          2" title="Remove Qty: >2">
+          <icon class="cg-icon" size="10" paths="M3.5 3.5l9 9M12.5 3.5l-9 9">
+          </icon>
+        </button>
+      </span>
+    </div>
+    <div class="cg-pill-row" role="group" aria-label="Columns">
+      <span class="cg-pill-title cg-muted">
+        Columns
+      </span>
+      <span class="cg-chip cg-pill" draggable="true" data-column-pill="">
+        <button type="button" class="cg-pill-label" aria-expanded="false" aria-label="Edit Name" title="Alt and the arrow keys move this column">
+          Name
+        </button>
+        <button type="button" class="cg-chip-remove" aria-label="Hide Name" title="Hide Name">
+          <icon class="cg-icon" size="10" paths="M3.5 3.5l9 9M12.5 3.5l-9 9">
+          </icon>
+        </button>
+      </span>
+      <span class="cg-chip cg-pill" draggable="true" data-column-pill="">
+        <button type="button" class="cg-pill-label" aria-expanded="false" aria-label="Edit Team" title="Alt and the arrow keys move this column">
+          Team
+        </button>
+        <button type="button" class="cg-chip-remove" aria-label="Hide Team" title="Hide Team">
+          <icon class="cg-icon" size="10" paths="M3.5 3.5l9 9M12.5 3.5l-9 9">
+          </icon>
+        </button>
+      </span>
+      <span class="cg-chip cg-pill" draggable="true" data-column-pill="">
+        <button type="button" class="cg-pill-label" aria-expanded="false" aria-label="Edit Qty" title="Alt and the arrow keys move this column">
+          Qty
+        </button>
+        <button type="button" class="cg-chip-remove" aria-label="Hide Qty" title="Hide Qty">
+          <icon class="cg-icon" size="10" paths="M3.5 3.5l9 9M12.5 3.5l-9 9">
+          </icon>
+        </button>
+      </span>
+    </div>
+    <div class="cg-sr-only" role="status" aria-live="polite">
+    </div>
+  </div>
+  <div class="cg-main">
+    <div class="cg-viewport" role="grid" tabindex="0" aria-rowcount="3" aria-colcount="3" aria-multiselectable="true" style="--cg-viewport-width:600px">
+      <div class="cg-header" role="rowgroup" style="width:310px">
+        <div data-cg-header-host="" style="display:contents">
+          <div class="cg-header-row" role="row" aria-rowindex="1">
+            <div class="cg-center" style="width:310px">
+              <div class="cg-header-cell cg-cell-center-zone" style="width:120px;inset-inline-start:0" id="ID-hdr-header-0" role="columnheader" aria-colindex="1" aria-sort="none" title="Name" data-col-key="name" draggable="true">
+                <span class="cg-header-label">
+                  Name
+                </span>
+                <button type="button" class="cg-header-btn cg-header-menu-btn" tabindex="-1" aria-label="Column menu: Name" aria-haspopup="dialog">
+                  <icon class="cg-icon" size="12" paths="M3 4.5h10M3 8h10M3 11.5h10">
+                  </icon>
+                </button>
+                <span class="cg-resize-handle" draggable="true">
+                </span>
+              </div>
+              <div class="cg-header-cell cg-cell-center-zone" style="width:100px;inset-inline-start:120px" id="ID-hdr-header-1" role="columnheader" aria-colindex="2" aria-sort="none" title="Team" data-col-key="team" draggable="true">
+                <span class="cg-header-label">
+                  Team
+                </span>
+                <button type="button" class="cg-header-btn cg-header-menu-btn" tabindex="-1" aria-label="Column menu: Team" aria-haspopup="dialog">
+                  <icon class="cg-icon" size="12" paths="M3 4.5h10M3 8h10M3 11.5h10">
+                  </icon>
+                </button>
+                <span class="cg-resize-handle" draggable="true">
+                </span>
+              </div>
+              <div class="cg-header-cell cg-cell-center-zone cg-header-right" style="width:90px;inset-inline-start:220px" id="ID-hdr-header-2" role="columnheader" aria-colindex="3" aria-sort="none" title="Qty" data-col-key="qty" draggable="true">
+                <span class="cg-header-label">
+                  Qty
+                </span>
+                <button type="button" class="cg-header-btn cg-header-btn-active" tabindex="-1" aria-label="Filter">
+                  <icon class="cg-icon" size="12" paths="M2.5 3.5h11l-4.2 5v4l-2.6 1v-5z">
+                  </icon>
+                </button>
+                <button type="button" class="cg-header-btn cg-header-menu-btn" tabindex="-1" aria-label="Column menu: Qty" aria-haspopup="dialog">
+                  <icon class="cg-icon" size="12" paths="M3 4.5h10M3 8h10M3 11.5h10">
+                  </icon>
+                </button>
+                <span class="cg-resize-handle" draggable="true">
+                </span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="cg-body" role="rowgroup" style="height:60px;width:310px">
+        <div class="cg-body-rows" data-test-rows="2">
+          <div class="cg-row cg-row-even" role="row" aria-rowindex="2" data-ri="0" style="height:30px;top:0px;width:310px">
+            <div class="cg-center" style="width:310px">
+              <div role="gridcell" class="cg-cell cg-cell-center-zone" aria-colindex="1" data-ci="0" style="width:120px;inset-inline-start:0">
+                <span class="cg-cell-text">
+                  Ann
+                </span>
+              </div>
+              <div role="gridcell" class="cg-cell cg-cell-center-zone" aria-colindex="2" data-ci="1" style="width:100px;inset-inline-start:120px">
+                <span class="cg-cell-text">
+                  red
+                </span>
+              </div>
+              <div role="gridcell" class="cg-cell cg-cell-center-zone cg-cell-right" aria-colindex="3" data-ci="2" style="width:90px;inset-inline-start:220px">
+                <span class="cg-cell-text">
+                  4
+                </span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="cg-status-bar">
+    <div class="cg-status-group">
+      <span>
+        Rows: 
+        <strong>
+          2
+        </strong>
+        <span>
+           of 3
+        </span>
+      </span>
+    </div>
+  </div>
+  <div class="cg-sr-only" aria-live="polite">
+  </div>
+  <div class="cg-sr-only" aria-live="polite" data-remote-cursor-announcer="">
+  </div>
+</div>"
+`;
+
+exports[`static markup of the chrome props > floating filters 1`] = `
+"<div class="cg-vars cg-root cg-theme-obsidian" style="height:540px" dir="ltr" data-theme="obsidian" data-cg-parts="ID">
+  <div class="cg-toolbar" role="toolbar" aria-label="Grid toolbar">
+    <div class="cg-toolbar-group">
+      <label class="cg-search">
+        <icon class="cg-icon" size="14" paths="M7 12A5 5 0 1 0 7 2a5 5 0 0 0 0 10zM10.8 10.8 14 14">
+        </icon>
+        <input type="search" class="cg-search-input" placeholder="Search all columns" aria-label="Search all columns" value="">
+      </label>
+    </div>
+    <div class="cg-toolbar-group">
+      <button type="button" class="cg-btn cg-btn-icon" disabled="" title="Undo" aria-label="Undo">
+        <icon class="cg-icon cg-icon-dir" size="14" paths="M5.5 3 2.5 6l3 3M2.5 6H9.5a4 4 0 0 1 0 8H6">
+        </icon>
+      </button>
+      <button type="button" class="cg-btn cg-btn-icon" disabled="" title="Redo" aria-label="Redo">
+        <icon class="cg-icon cg-icon-dir" size="14" paths="M10.5 3l3 3-3 3M13.5 6H6.5a4 4 0 0 0 0 8H10">
+        </icon>
+      </button>
+      <button type="button" class="cg-btn" aria-pressed="false">
+        <icon class="cg-icon" size="14" paths="M2.5 13.5h11M4.5 11V7.5M8 11V3.5M11.5 11V6">
+        </icon>
+        Chart
+      </button>
+      <button type="button" class="cg-btn" aria-haspopup="dialog">
+        <icon class="cg-icon" size="14" paths="M2.5 3h11v10h-11zM6.2 3v10M9.8 3v10">
+        </icon>
+        Columns
+        <span class="cg-count">
+          3/3
+        </span>
+      </button>
+      <button type="button" class="cg-btn" aria-haspopup="menu">
+        <icon class="cg-icon" size="14" paths="M8 2.5v8M4.5 7.5 8 11l3.5-3.5M3 13.5h10">
+        </icon>
+        Export
+      </button>
+    </div>
+  </div>
+  <div class="cg-main">
+    <div class="cg-viewport" role="grid" tabindex="0" aria-rowcount="4" aria-colcount="3" aria-multiselectable="true" style="--cg-viewport-width:600px">
+      <div class="cg-header" role="rowgroup" style="width:310px">
+        <div data-cg-header-host="" style="display:contents">
+          <div class="cg-header-row" role="row" aria-rowindex="1">
+            <div class="cg-center" style="width:310px">
+              <div class="cg-header-cell cg-cell-center-zone" style="width:120px;inset-inline-start:0" id="ID-hdr-header-0" role="columnheader" aria-colindex="1" aria-sort="none" title="Name" data-col-key="name" draggable="true">
+                <span class="cg-header-label">
+                  Name
+                </span>
+                <button type="button" class="cg-header-btn cg-header-menu-btn" tabindex="-1" aria-label="Column menu: Name" aria-haspopup="dialog">
+                  <icon class="cg-icon" size="12" paths="M3 4.5h10M3 8h10M3 11.5h10">
+                  </icon>
+                </button>
+                <span class="cg-resize-handle" draggable="true">
+                </span>
+              </div>
+              <div class="cg-header-cell cg-cell-center-zone" style="width:100px;inset-inline-start:120px" id="ID-hdr-header-1" role="columnheader" aria-colindex="2" aria-sort="none" title="Team" data-col-key="team" draggable="true">
+                <span class="cg-header-label">
+                  Team
+                </span>
+                <button type="button" class="cg-header-btn cg-header-menu-btn" tabindex="-1" aria-label="Column menu: Team" aria-haspopup="dialog">
+                  <icon class="cg-icon" size="12" paths="M3 4.5h10M3 8h10M3 11.5h10">
+                  </icon>
+                </button>
+                <span class="cg-resize-handle" draggable="true">
+                </span>
+              </div>
+              <div class="cg-header-cell cg-cell-center-zone cg-header-right" style="width:90px;inset-inline-start:220px" id="ID-hdr-header-2" role="columnheader" aria-colindex="3" aria-sort="none" title="Qty" data-col-key="qty" draggable="true">
+                <span class="cg-header-label">
+                  Qty
+                </span>
+                <button type="button" class="cg-header-btn cg-header-menu-btn" tabindex="-1" aria-label="Column menu: Qty" aria-haspopup="dialog">
+                  <icon class="cg-icon" size="12" paths="M3 4.5h10M3 8h10M3 11.5h10">
+                  </icon>
+                </button>
+                <span class="cg-resize-handle" draggable="true">
+                </span>
+              </div>
+            </div>
+          </div>
+          <div class="cg-header-row cg-floating-filter-row" role="row">
+            <div class="cg-center" style="width:310px">
+              <div class="cg-floating-filter-cell cg-cell-center-zone" style="width:120px;inset-inline-start:0" id="ID-hdr-filter-0" role="gridcell" aria-colindex="1" data-filter-col="name">
+                <span class="cg-clearable">
+                  <input class="cg-floating-filter-input" readonly="" tabindex="-1" aria-label="Filter Name" value="">
+                </span>
+              </div>
+              <div class="cg-floating-filter-cell cg-cell-center-zone" style="width:100px;inset-inline-start:120px" id="ID-hdr-filter-1" role="gridcell" aria-colindex="2" data-filter-col="team">
+                <span class="cg-clearable">
+                  <input class="cg-floating-filter-input" readonly="" tabindex="-1" aria-label="Filter Team" value="">
+                </span>
+              </div>
+              <div class="cg-floating-filter-cell cg-cell-center-zone" style="width:90px;inset-inline-start:220px" id="ID-hdr-filter-2" role="gridcell" aria-colindex="3" data-filter-col="qty">
+                <span class="cg-clearable">
+                  <input class="cg-floating-filter-input" readonly="" tabindex="-1" aria-label="Filter Qty" value="">
+                </span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="cg-body" role="rowgroup" style="height:90px;width:310px">
+        <div class="cg-body-rows" data-test-rows="3">
+          <div class="cg-row cg-row-even" role="row" aria-rowindex="2" data-ri="0" style="height:30px;top:0px;width:310px">
+            <div class="cg-center" style="width:310px">
+              <div role="gridcell" class="cg-cell cg-cell-center-zone" aria-colindex="1" data-ci="0" style="width:120px;inset-inline-start:0">
+                <span class="cg-cell-text">
+                  Ann
+                </span>
+              </div>
+              <div role="gridcell" class="cg-cell cg-cell-center-zone" aria-colindex="2" data-ci="1" style="width:100px;inset-inline-start:120px">
+                <span class="cg-cell-text">
+                  red
+                </span>
+              </div>
+              <div role="gridcell" class="cg-cell cg-cell-center-zone cg-cell-right" aria-colindex="3" data-ci="2" style="width:90px;inset-inline-start:220px">
+                <span class="cg-cell-text">
+                  4
+                </span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="cg-status-bar">
+    <div class="cg-status-group">
+      <span>
+        Rows: 
+        <strong>
+          3
+        </strong>
+      </span>
+    </div>
+  </div>
+  <div class="cg-sr-only" aria-live="polite">
+  </div>
+  <div class="cg-sr-only" aria-live="polite" data-remote-cursor-announcer="">
+  </div>
+</div>"
+`;
+
+exports[`static markup of the chrome props > formula bar 1`] = `
+"<div class="cg-vars cg-root cg-theme-obsidian" style="height:540px" dir="ltr" data-theme="obsidian" data-cg-parts="ID">
+  <div class="cg-toolbar" role="toolbar" aria-label="Grid toolbar">
+    <div class="cg-toolbar-group">
+      <label class="cg-search">
+        <icon class="cg-icon" size="14" paths="M7 12A5 5 0 1 0 7 2a5 5 0 0 0 0 10zM10.8 10.8 14 14">
+        </icon>
+        <input type="search" class="cg-search-input" placeholder="Search all columns" aria-label="Search all columns" value="">
+      </label>
+    </div>
+    <div class="cg-toolbar-group">
+      <button type="button" class="cg-btn cg-btn-icon" disabled="" title="Undo" aria-label="Undo">
+        <icon class="cg-icon cg-icon-dir" size="14" paths="M5.5 3 2.5 6l3 3M2.5 6H9.5a4 4 0 0 1 0 8H6">
+        </icon>
+      </button>
+      <button type="button" class="cg-btn cg-btn-icon" disabled="" title="Redo" aria-label="Redo">
+        <icon class="cg-icon cg-icon-dir" size="14" paths="M10.5 3l3 3-3 3M13.5 6H6.5a4 4 0 0 0 0 8H10">
+        </icon>
+      </button>
+      <button type="button" class="cg-btn" aria-pressed="false">
+        <icon class="cg-icon" size="14" paths="M2.5 13.5h11M4.5 11V7.5M8 11V3.5M11.5 11V6">
+        </icon>
+        Chart
+      </button>
+      <button type="button" class="cg-btn" aria-haspopup="dialog">
+        <icon class="cg-icon" size="14" paths="M2.5 3h11v10h-11zM6.2 3v10M9.8 3v10">
+        </icon>
+        Columns
+        <span class="cg-count">
+          3/3
+        </span>
+      </button>
+      <button type="button" class="cg-btn" aria-haspopup="menu">
+        <icon class="cg-icon" size="14" paths="M8 2.5v8M4.5 7.5 8 11l3.5-3.5M3 13.5h10">
+        </icon>
+        Export
+      </button>
+    </div>
+  </div>
+  <div class="cg-formula-bar">
+    <span class="cg-formula-address">
+    </span>
+    <span class="cg-formula-fx" aria-hidden="true">
+      fx
+    </span>
+    <input class="cg-formula-input" spellcheck="false" placeholder="Select a cell, or type a formula such as =SUM(B1:B5)" aria-label="Formula" value="">
+  </div>
+  <div class="cg-main">
+    <div class="cg-viewport" role="grid" tabindex="0" aria-rowcount="4" aria-colcount="3" aria-multiselectable="true" style="--cg-viewport-width:600px">
+      <div class="cg-header" role="rowgroup" style="width:310px">
+        <div data-cg-header-host="" style="display:contents">
+          <div class="cg-header-row" role="row" aria-rowindex="1">
+            <div class="cg-center" style="width:310px">
+              <div class="cg-header-cell cg-cell-center-zone" style="width:120px;inset-inline-start:0" id="ID-hdr-header-0" role="columnheader" aria-colindex="1" aria-sort="none" title="Name" data-col-key="name" draggable="true">
+                <span class="cg-header-label">
+                  Name
+                </span>
+                <button type="button" class="cg-header-btn cg-header-menu-btn" tabindex="-1" aria-label="Column menu: Name" aria-haspopup="dialog">
+                  <icon class="cg-icon" size="12" paths="M3 4.5h10M3 8h10M3 11.5h10">
+                  </icon>
+                </button>
+                <span class="cg-resize-handle" draggable="true">
+                </span>
+              </div>
+              <div class="cg-header-cell cg-cell-center-zone" style="width:100px;inset-inline-start:120px" id="ID-hdr-header-1" role="columnheader" aria-colindex="2" aria-sort="none" title="Team" data-col-key="team" draggable="true">
+                <span class="cg-header-label">
+                  Team
+                </span>
+                <button type="button" class="cg-header-btn cg-header-menu-btn" tabindex="-1" aria-label="Column menu: Team" aria-haspopup="dialog">
+                  <icon class="cg-icon" size="12" paths="M3 4.5h10M3 8h10M3 11.5h10">
+                  </icon>
+                </button>
+                <span class="cg-resize-handle" draggable="true">
+                </span>
+              </div>
+              <div class="cg-header-cell cg-cell-center-zone cg-header-right" style="width:90px;inset-inline-start:220px" id="ID-hdr-header-2" role="columnheader" aria-colindex="3" aria-sort="none" title="Qty" data-col-key="qty" draggable="true">
+                <span class="cg-header-label">
+                  Qty
+                </span>
+                <button type="button" class="cg-header-btn cg-header-menu-btn" tabindex="-1" aria-label="Column menu: Qty" aria-haspopup="dialog">
+                  <icon class="cg-icon" size="12" paths="M3 4.5h10M3 8h10M3 11.5h10">
+                  </icon>
+                </button>
+                <span class="cg-resize-handle" draggable="true">
+                </span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="cg-body" role="rowgroup" style="height:90px;width:310px">
+        <div class="cg-body-rows" data-test-rows="3">
+          <div class="cg-row cg-row-even" role="row" aria-rowindex="2" data-ri="0" style="height:30px;top:0px;width:310px">
+            <div class="cg-center" style="width:310px">
+              <div role="gridcell" class="cg-cell cg-cell-center-zone" aria-colindex="1" data-ci="0" style="width:120px;inset-inline-start:0">
+                <span class="cg-cell-text">
+                  Ann
+                </span>
+              </div>
+              <div role="gridcell" class="cg-cell cg-cell-center-zone" aria-colindex="2" data-ci="1" style="width:100px;inset-inline-start:120px">
+                <span class="cg-cell-text">
+                  red
+                </span>
+              </div>
+              <div role="gridcell" class="cg-cell cg-cell-center-zone cg-cell-right" aria-colindex="3" data-ci="2" style="width:90px;inset-inline-start:220px">
+                <span class="cg-cell-text">
+                  4
+                </span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="cg-status-bar">
+    <div class="cg-status-group">
+      <span>
+        Rows: 
+        <strong>
+          3
+        </strong>
+      </span>
+    </div>
+  </div>
+  <div class="cg-sr-only" aria-live="polite">
+  </div>
+  <div class="cg-sr-only" aria-live="polite" data-remote-cursor-announcer="">
+  </div>
+</div>"
+`;
+
+exports[`static markup of the chrome props > group panel 1`] = `
+"<div class="cg-vars cg-root cg-theme-obsidian" style="height:540px" dir="ltr" data-theme="obsidian" data-cg-parts="ID">
+  <div class="cg-toolbar" role="toolbar" aria-label="Grid toolbar">
+    <div class="cg-toolbar-group">
+      <label class="cg-search">
+        <icon class="cg-icon" size="14" paths="M7 12A5 5 0 1 0 7 2a5 5 0 0 0 0 10zM10.8 10.8 14 14">
+        </icon>
+        <input type="search" class="cg-search-input" placeholder="Search all columns" aria-label="Search all columns" value="">
+      </label>
+    </div>
+    <div class="cg-toolbar-group">
+      <button type="button" class="cg-btn cg-btn-icon" disabled="" title="Undo" aria-label="Undo">
+        <icon class="cg-icon cg-icon-dir" size="14" paths="M5.5 3 2.5 6l3 3M2.5 6H9.5a4 4 0 0 1 0 8H6">
+        </icon>
+      </button>
+      <button type="button" class="cg-btn cg-btn-icon" disabled="" title="Redo" aria-label="Redo">
+        <icon class="cg-icon cg-icon-dir" size="14" paths="M10.5 3l3 3-3 3M13.5 6H6.5a4 4 0 0 0 0 8H10">
+        </icon>
+      </button>
+      <button type="button" class="cg-btn" aria-pressed="false">
+        <icon class="cg-icon" size="14" paths="M2.5 13.5h11M4.5 11V7.5M8 11V3.5M11.5 11V6">
+        </icon>
+        Chart
+      </button>
+      <button type="button" class="cg-btn" aria-haspopup="dialog">
+        <icon class="cg-icon" size="14" paths="M2.5 3h11v10h-11zM6.2 3v10M9.8 3v10">
+        </icon>
+        Columns
+        <span class="cg-count">
+          3/3
+        </span>
+      </button>
+      <button type="button" class="cg-btn" aria-haspopup="menu">
+        <icon class="cg-icon" size="14" paths="M8 2.5v8M4.5 7.5 8 11l3.5-3.5M3 13.5h10">
+        </icon>
+        Export
+      </button>
+    </div>
+  </div>
+  <div class="cg-group-panel">
+    <icon class="cg-icon" size="14" paths="M2.5 3.5h11M5 8h8.5M7.5 12.5h6">
+    </icon>
+    <span class="cg-muted">
+      Drag a column header here to group rows
+    </span>
+  </div>
+  <div class="cg-main">
+    <div class="cg-viewport" role="grid" tabindex="0" aria-rowcount="4" aria-colcount="3" aria-multiselectable="true" style="--cg-viewport-width:600px">
+      <div class="cg-header" role="rowgroup" style="width:310px">
+        <div data-cg-header-host="" style="display:contents">
+          <div class="cg-header-row" role="row" aria-rowindex="1">
+            <div class="cg-center" style="width:310px">
+              <div class="cg-header-cell cg-cell-center-zone" style="width:120px;inset-inline-start:0" id="ID-hdr-header-0" role="columnheader" aria-colindex="1" aria-sort="none" title="Name" data-col-key="name" draggable="true">
+                <span class="cg-header-label">
+                  Name
+                </span>
+                <button type="button" class="cg-header-btn cg-header-menu-btn" tabindex="-1" aria-label="Column menu: Name" aria-haspopup="dialog">
+                  <icon class="cg-icon" size="12" paths="M3 4.5h10M3 8h10M3 11.5h10">
+                  </icon>
+                </button>
+                <span class="cg-resize-handle" draggable="true">
+                </span>
+              </div>
+              <div class="cg-header-cell cg-cell-center-zone" style="width:100px;inset-inline-start:120px" id="ID-hdr-header-1" role="columnheader" aria-colindex="2" aria-sort="none" title="Team" data-col-key="team" draggable="true">
+                <span class="cg-header-label">
+                  Team
+                </span>
+                <button type="button" class="cg-header-btn cg-header-menu-btn" tabindex="-1" aria-label="Column menu: Team" aria-haspopup="dialog">
+                  <icon class="cg-icon" size="12" paths="M3 4.5h10M3 8h10M3 11.5h10">
+                  </icon>
+                </button>
+                <span class="cg-resize-handle" draggable="true">
+                </span>
+              </div>
+              <div class="cg-header-cell cg-cell-center-zone cg-header-right" style="width:90px;inset-inline-start:220px" id="ID-hdr-header-2" role="columnheader" aria-colindex="3" aria-sort="none" title="Qty" data-col-key="qty" draggable="true">
+                <span class="cg-header-label">
+                  Qty
+                </span>
+                <button type="button" class="cg-header-btn cg-header-menu-btn" tabindex="-1" aria-label="Column menu: Qty" aria-haspopup="dialog">
+                  <icon class="cg-icon" size="12" paths="M3 4.5h10M3 8h10M3 11.5h10">
+                  </icon>
+                </button>
+                <span class="cg-resize-handle" draggable="true">
+                </span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="cg-body" role="rowgroup" style="height:90px;width:310px">
+        <div class="cg-body-rows" data-test-rows="3">
+          <div class="cg-row cg-row-even" role="row" aria-rowindex="2" data-ri="0" style="height:30px;top:0px;width:310px">
+            <div class="cg-center" style="width:310px">
+              <div role="gridcell" class="cg-cell cg-cell-center-zone" aria-colindex="1" data-ci="0" style="width:120px;inset-inline-start:0">
+                <span class="cg-cell-text">
+                  Ann
+                </span>
+              </div>
+              <div role="gridcell" class="cg-cell cg-cell-center-zone" aria-colindex="2" data-ci="1" style="width:100px;inset-inline-start:120px">
+                <span class="cg-cell-text">
+                  red
+                </span>
+              </div>
+              <div role="gridcell" class="cg-cell cg-cell-center-zone cg-cell-right" aria-colindex="3" data-ci="2" style="width:90px;inset-inline-start:220px">
+                <span class="cg-cell-text">
+                  4
+                </span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="cg-status-bar">
+    <div class="cg-status-group">
+      <span>
+        Rows: 
+        <strong>
+          3
+        </strong>
+      </span>
+    </div>
+  </div>
+  <div class="cg-sr-only" aria-live="polite">
+  </div>
+  <div class="cg-sr-only" aria-live="polite" data-remote-cursor-announcer="">
+  </div>
+</div>"
+`;
+
+exports[`static markup of the chrome props > group panel with grouping 1`] = `
+"<div class="cg-vars cg-root cg-theme-obsidian" style="height:540px" dir="ltr" data-theme="obsidian" data-cg-parts="ID">
+  <div class="cg-toolbar" role="toolbar" aria-label="Grid toolbar">
+    <div class="cg-toolbar-group">
+      <label class="cg-search">
+        <icon class="cg-icon" size="14" paths="M7 12A5 5 0 1 0 7 2a5 5 0 0 0 0 10zM10.8 10.8 14 14">
+        </icon>
+        <input type="search" class="cg-search-input" placeholder="Search all columns" aria-label="Search all columns" value="">
+      </label>
+    </div>
+    <div class="cg-toolbar-group">
+      <button type="button" class="cg-btn cg-btn-icon" disabled="" title="Undo" aria-label="Undo">
+        <icon class="cg-icon cg-icon-dir" size="14" paths="M5.5 3 2.5 6l3 3M2.5 6H9.5a4 4 0 0 1 0 8H6">
+        </icon>
+      </button>
+      <button type="button" class="cg-btn cg-btn-icon" disabled="" title="Redo" aria-label="Redo">
+        <icon class="cg-icon cg-icon-dir" size="14" paths="M10.5 3l3 3-3 3M13.5 6H6.5a4 4 0 0 0 0 8H10">
+        </icon>
+      </button>
+      <button type="button" class="cg-btn" aria-pressed="false">
+        <icon class="cg-icon" size="14" paths="M2.5 13.5h11M4.5 11V7.5M8 11V3.5M11.5 11V6">
+        </icon>
+        Chart
+      </button>
+      <button type="button" class="cg-btn" aria-haspopup="dialog">
+        <icon class="cg-icon" size="14" paths="M2.5 3h11v10h-11zM6.2 3v10M9.8 3v10">
+        </icon>
+        Columns
+        <span class="cg-count">
+          3/3
+        </span>
+      </button>
+      <button type="button" class="cg-btn" aria-haspopup="menu">
+        <icon class="cg-icon" size="14" paths="M8 2.5v8M4.5 7.5 8 11l3.5-3.5M3 13.5h10">
+        </icon>
+        Export
+      </button>
+    </div>
+  </div>
+  <div class="cg-group-panel">
+    <icon class="cg-icon" size="14" paths="M2.5 3.5h11M5 8h8.5M7.5 12.5h6">
+    </icon>
+    <span class="cg-chip">
+      Team
+      <button type="button" class="cg-chip-remove" aria-label="Remove grouping: Team">
+        <icon class="cg-icon" size="10" paths="M3.5 3.5l9 9M12.5 3.5l-9 9">
+        </icon>
+      </button>
+    </span>
+  </div>
+  <div class="cg-main">
+    <div class="cg-viewport" role="treegrid" tabindex="0" aria-rowcount="6" aria-colcount="3" aria-multiselectable="true" style="--cg-viewport-width:600px">
+      <div class="cg-header" role="rowgroup" style="width:310px">
+        <div data-cg-header-host="" style="display:contents">
+          <div class="cg-header-row" role="row" aria-rowindex="1">
+            <div class="cg-center" style="width:310px">
+              <div class="cg-header-cell cg-cell-center-zone" style="width:120px;inset-inline-start:0" id="ID-hdr-header-0" role="columnheader" aria-colindex="1" aria-sort="none" title="Name" data-col-key="name" draggable="true">
+                <span class="cg-header-label">
+                  Name
+                </span>
+                <button type="button" class="cg-header-btn cg-header-menu-btn" tabindex="-1" aria-label="Column menu: Name" aria-haspopup="dialog">
+                  <icon class="cg-icon" size="12" paths="M3 4.5h10M3 8h10M3 11.5h10">
+                  </icon>
+                </button>
+                <span class="cg-resize-handle" draggable="true">
+                </span>
+              </div>
+              <div class="cg-header-cell cg-cell-center-zone" style="width:100px;inset-inline-start:120px" id="ID-hdr-header-1" role="columnheader" aria-colindex="2" aria-sort="none" title="Team" data-col-key="team" draggable="true">
+                <span class="cg-header-label">
+                  Team
+                </span>
+                <button type="button" class="cg-header-btn cg-header-menu-btn" tabindex="-1" aria-label="Column menu: Team" aria-haspopup="dialog">
+                  <icon class="cg-icon" size="12" paths="M3 4.5h10M3 8h10M3 11.5h10">
+                  </icon>
+                </button>
+                <span class="cg-resize-handle" draggable="true">
+                </span>
+              </div>
+              <div class="cg-header-cell cg-cell-center-zone cg-header-right" style="width:90px;inset-inline-start:220px" id="ID-hdr-header-2" role="columnheader" aria-colindex="3" aria-sort="none" title="Qty" data-col-key="qty" draggable="true">
+                <span class="cg-header-label">
+                  Qty
+                </span>
+                <button type="button" class="cg-header-btn cg-header-menu-btn" tabindex="-1" aria-label="Column menu: Qty" aria-haspopup="dialog">
+                  <icon class="cg-icon" size="12" paths="M3 4.5h10M3 8h10M3 11.5h10">
+                  </icon>
+                </button>
+                <span class="cg-resize-handle" draggable="true">
+                </span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="cg-body" role="rowgroup" style="height:150px;width:310px">
+        <div class="cg-body-rows" data-test-rows="5">
+          <div class="cg-row cg-row-even cg-row-group" role="row" aria-rowindex="2" data-ri="0" aria-level="1" aria-expanded="true" style="height:30px;top:0px;width:310px">
+            <div role="gridcell" class="cg-group-overlay" style="inset-inline-start:0">
+              <span data-cg-action="toggle-group" class="cg-group-overlay-inner" style="padding-inline-start:0">
+                <button type="button" tabindex="-1" aria-label="Expand or collapse" aria-expanded="true" data-cg-part="expand" class="cg-expand-btn">
+                  <icon class="cg-icon" size="12" paths="M3.5 6 8 10.5 12.5 6">
+                  </icon>
+                </button>
+                <span class="cg-group-label">
+                  <span class="cg-group-field">
+                    Team
+                  </span>
+                  <span class="cg-group-value">
+                    red
+                  </span>
+                  <span class="cg-group-count">
+                    2
+                  </span>
+                </span>
+              </span>
+            </div>
+            <div class="cg-center" style="width:310px">
+              <div role="gridcell" class="cg-cell cg-cell-center-zone" aria-colindex="1" data-ci="0" style="width:120px;inset-inline-start:0">
+              </div>
+              <div role="gridcell" class="cg-cell cg-cell-center-zone" aria-colindex="2" data-ci="1" style="width:100px;inset-inline-start:120px">
+              </div>
+              <div role="gridcell" class="cg-cell cg-cell-center-zone cg-cell-right" aria-colindex="3" data-ci="2" style="width:90px;inset-inline-start:220px">
+                <span class="cg-cell-text">
+                </span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="cg-status-bar">
+    <div class="cg-status-group">
+      <span>
+        Rows: 
+        <strong>
+          3
+        </strong>
+      </span>
+    </div>
+  </div>
+  <div class="cg-sr-only" aria-live="polite">
+  </div>
+  <div class="cg-sr-only" aria-live="polite" data-remote-cursor-announcer="">
+  </div>
+</div>"
+`;
+
+exports[`static markup of the chrome props > no chrome 1`] = `
+"<div class="cg-vars cg-root cg-theme-obsidian" style="height:540px" dir="ltr" data-theme="obsidian" data-cg-parts="ID">
+  <div class="cg-main">
+    <div class="cg-viewport" role="grid" tabindex="0" aria-rowcount="4" aria-colcount="3" aria-multiselectable="true" style="--cg-viewport-width:600px">
+      <div class="cg-header" role="rowgroup" style="width:310px">
+        <div data-cg-header-host="" style="display:contents">
+          <div class="cg-header-row" role="row" aria-rowindex="1">
+            <div class="cg-center" style="width:310px">
+              <div class="cg-header-cell cg-cell-center-zone" style="width:120px;inset-inline-start:0" id="ID-hdr-header-0" role="columnheader" aria-colindex="1" aria-sort="none" title="Name" data-col-key="name" draggable="true">
+                <span class="cg-header-label">
+                  Name
+                </span>
+                <button type="button" class="cg-header-btn cg-header-menu-btn" tabindex="-1" aria-label="Column menu: Name" aria-haspopup="dialog">
+                  <icon class="cg-icon" size="12" paths="M3 4.5h10M3 8h10M3 11.5h10">
+                  </icon>
+                </button>
+                <span class="cg-resize-handle" draggable="true">
+                </span>
+              </div>
+              <div class="cg-header-cell cg-cell-center-zone" style="width:100px;inset-inline-start:120px" id="ID-hdr-header-1" role="columnheader" aria-colindex="2" aria-sort="none" title="Team" data-col-key="team" draggable="true">
+                <span class="cg-header-label">
+                  Team
+                </span>
+                <button type="button" class="cg-header-btn cg-header-menu-btn" tabindex="-1" aria-label="Column menu: Team" aria-haspopup="dialog">
+                  <icon class="cg-icon" size="12" paths="M3 4.5h10M3 8h10M3 11.5h10">
+                  </icon>
+                </button>
+                <span class="cg-resize-handle" draggable="true">
+                </span>
+              </div>
+              <div class="cg-header-cell cg-cell-center-zone cg-header-right" style="width:90px;inset-inline-start:220px" id="ID-hdr-header-2" role="columnheader" aria-colindex="3" aria-sort="none" title="Qty" data-col-key="qty" draggable="true">
+                <span class="cg-header-label">
+                  Qty
+                </span>
+                <button type="button" class="cg-header-btn cg-header-menu-btn" tabindex="-1" aria-label="Column menu: Qty" aria-haspopup="dialog">
+                  <icon class="cg-icon" size="12" paths="M3 4.5h10M3 8h10M3 11.5h10">
+                  </icon>
+                </button>
+                <span class="cg-resize-handle" draggable="true">
+                </span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="cg-body" role="rowgroup" style="height:90px;width:310px">
+        <div class="cg-body-rows" data-test-rows="3">
+          <div class="cg-row cg-row-even" role="row" aria-rowindex="2" data-ri="0" style="height:30px;top:0px;width:310px">
+            <div class="cg-center" style="width:310px">
+              <div role="gridcell" class="cg-cell cg-cell-center-zone" aria-colindex="1" data-ci="0" style="width:120px;inset-inline-start:0">
+                <span class="cg-cell-text">
+                  Ann
+                </span>
+              </div>
+              <div role="gridcell" class="cg-cell cg-cell-center-zone" aria-colindex="2" data-ci="1" style="width:100px;inset-inline-start:120px">
+                <span class="cg-cell-text">
+                  red
+                </span>
+              </div>
+              <div role="gridcell" class="cg-cell cg-cell-center-zone cg-cell-right" aria-colindex="3" data-ci="2" style="width:90px;inset-inline-start:220px">
+                <span class="cg-cell-text">
+                  4
+                </span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="cg-sr-only" aria-live="polite">
+  </div>
+  <div class="cg-sr-only" aria-live="polite" data-remote-cursor-announcer="">
+  </div>
+</div>"
+`;
+
+exports[`static markup of the chrome props > notes merges formats 1`] = `
+"<div class="cg-vars cg-root cg-theme-obsidian" style="height:540px" dir="ltr" data-theme="obsidian" data-cg-parts="ID">
+  <div class="cg-toolbar" role="toolbar" aria-label="Grid toolbar">
+    <div class="cg-toolbar-group">
+      <label class="cg-search">
+        <icon class="cg-icon" size="14" paths="M7 12A5 5 0 1 0 7 2a5 5 0 0 0 0 10zM10.8 10.8 14 14">
+        </icon>
+        <input type="search" class="cg-search-input" placeholder="Search all columns" aria-label="Search all columns" value="">
+      </label>
+    </div>
+    <div class="cg-toolbar-group">
+      <button type="button" class="cg-btn cg-btn-icon" disabled="" title="Undo" aria-label="Undo">
+        <icon class="cg-icon cg-icon-dir" size="14" paths="M5.5 3 2.5 6l3 3M2.5 6H9.5a4 4 0 0 1 0 8H6">
+        </icon>
+      </button>
+      <button type="button" class="cg-btn cg-btn-icon" disabled="" title="Redo" aria-label="Redo">
+        <icon class="cg-icon cg-icon-dir" size="14" paths="M10.5 3l3 3-3 3M13.5 6H6.5a4 4 0 0 0 0 8H10">
+        </icon>
+      </button>
+      <button type="button" class="cg-btn" aria-pressed="false">
+        <icon class="cg-icon" size="14" paths="M2.5 13.5h11M4.5 11V7.5M8 11V3.5M11.5 11V6">
+        </icon>
+        Chart
+      </button>
+      <button type="button" class="cg-btn" aria-haspopup="dialog">
+        <icon class="cg-icon" size="14" paths="M2.5 3h11v10h-11zM6.2 3v10M9.8 3v10">
+        </icon>
+        Columns
+        <span class="cg-count">
+          3/3
+        </span>
+      </button>
+      <button type="button" class="cg-btn" aria-haspopup="menu">
+        <icon class="cg-icon" size="14" paths="M8 2.5v8M4.5 7.5 8 11l3.5-3.5M3 13.5h10">
+        </icon>
+        Export
+      </button>
+    </div>
+  </div>
+  <div class="cg-main">
+    <div class="cg-viewport" role="grid" tabindex="0" aria-rowcount="4" aria-colcount="3" aria-multiselectable="true" style="--cg-viewport-width:600px">
+      <div class="cg-header" role="rowgroup" style="width:310px">
+        <div data-cg-header-host="" style="display:contents">
+          <div class="cg-header-row" role="row" aria-rowindex="1">
+            <div class="cg-center" style="width:310px">
+              <div class="cg-header-cell cg-cell-center-zone" style="width:120px;inset-inline-start:0" id="ID-hdr-header-0" role="columnheader" aria-colindex="1" aria-sort="none" title="Name" data-col-key="name" draggable="true">
+                <span class="cg-header-label">
+                  Name
+                </span>
+                <button type="button" class="cg-header-btn cg-header-menu-btn" tabindex="-1" aria-label="Column menu: Name" aria-haspopup="dialog">
+                  <icon class="cg-icon" size="12" paths="M3 4.5h10M3 8h10M3 11.5h10">
+                  </icon>
+                </button>
+                <span class="cg-resize-handle" draggable="true">
+                </span>
+              </div>
+              <div class="cg-header-cell cg-cell-center-zone" style="width:100px;inset-inline-start:120px" id="ID-hdr-header-1" role="columnheader" aria-colindex="2" aria-sort="none" title="Team" data-col-key="team" draggable="true">
+                <span class="cg-header-label">
+                  Team
+                </span>
+                <button type="button" class="cg-header-btn cg-header-menu-btn" tabindex="-1" aria-label="Column menu: Team" aria-haspopup="dialog">
+                  <icon class="cg-icon" size="12" paths="M3 4.5h10M3 8h10M3 11.5h10">
+                  </icon>
+                </button>
+                <span class="cg-resize-handle" draggable="true">
+                </span>
+              </div>
+              <div class="cg-header-cell cg-cell-center-zone cg-header-right" style="width:90px;inset-inline-start:220px" id="ID-hdr-header-2" role="columnheader" aria-colindex="3" aria-sort="none" title="Qty" data-col-key="qty" draggable="true">
+                <span class="cg-header-label">
+                  Qty
+                </span>
+                <button type="button" class="cg-header-btn cg-header-menu-btn" tabindex="-1" aria-label="Column menu: Qty" aria-haspopup="dialog">
+                  <icon class="cg-icon" size="12" paths="M3 4.5h10M3 8h10M3 11.5h10">
+                  </icon>
+                </button>
+                <span class="cg-resize-handle" draggable="true">
+                </span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="cg-body" role="rowgroup" style="height:90px;width:310px">
+        <div class="cg-body-rows" data-test-rows="3">
+          <div class="cg-row cg-row-even" role="row" aria-rowindex="2" data-ri="0" style="height:30px;top:0px;width:310px">
+            <div class="cg-center" style="width:310px">
+              <div role="gridcell" class="cg-cell cg-cell-center-zone" aria-colindex="1" data-ci="0" aria-colspan="2" style="width:220px;inset-inline-start:0">
+                <span class="cg-cell-text">
+                  Ann
+                </span>
+              </div>
+              <div role="gridcell" class="cg-cell cg-cell-center-zone cg-cell-right" aria-colindex="3" data-ci="2" style="width:90px;inset-inline-start:220px;background-color:#ffc7ce">
+                <span class="cg-cell-text">
+                  4
+                </span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="cg-status-bar">
+    <div class="cg-status-group">
+      <span>
+        Rows: 
+        <strong>
+          3
+        </strong>
+      </span>
+    </div>
+  </div>
+  <div class="cg-sr-only" aria-live="polite">
+  </div>
+  <div class="cg-sr-only" aria-live="polite" data-remote-cursor-announcer="">
+  </div>
+</div>"
+`;
+
+exports[`static markup of the chrome props > pager 1`] = `
+"<div class="cg-vars cg-root cg-theme-obsidian" style="height:540px" dir="ltr" data-theme="obsidian" data-cg-parts="ID">
+  <div class="cg-toolbar" role="toolbar" aria-label="Grid toolbar">
+    <div class="cg-toolbar-group">
+      <label class="cg-search">
+        <icon class="cg-icon" size="14" paths="M7 12A5 5 0 1 0 7 2a5 5 0 0 0 0 10zM10.8 10.8 14 14">
+        </icon>
+        <input type="search" class="cg-search-input" placeholder="Search all columns" aria-label="Search all columns" value="">
+      </label>
+    </div>
+    <div class="cg-toolbar-group">
+      <button type="button" class="cg-btn cg-btn-icon" disabled="" title="Undo" aria-label="Undo">
+        <icon class="cg-icon cg-icon-dir" size="14" paths="M5.5 3 2.5 6l3 3M2.5 6H9.5a4 4 0 0 1 0 8H6">
+        </icon>
+      </button>
+      <button type="button" class="cg-btn cg-btn-icon" disabled="" title="Redo" aria-label="Redo">
+        <icon class="cg-icon cg-icon-dir" size="14" paths="M10.5 3l3 3-3 3M13.5 6H6.5a4 4 0 0 0 0 8H10">
+        </icon>
+      </button>
+      <button type="button" class="cg-btn" aria-pressed="false">
+        <icon class="cg-icon" size="14" paths="M2.5 13.5h11M4.5 11V7.5M8 11V3.5M11.5 11V6">
+        </icon>
+        Chart
+      </button>
+      <button type="button" class="cg-btn" aria-haspopup="dialog">
+        <icon class="cg-icon" size="14" paths="M2.5 3h11v10h-11zM6.2 3v10M9.8 3v10">
+        </icon>
+        Columns
+        <span class="cg-count">
+          3/3
+        </span>
+      </button>
+      <button type="button" class="cg-btn" aria-haspopup="menu">
+        <icon class="cg-icon" size="14" paths="M8 2.5v8M4.5 7.5 8 11l3.5-3.5M3 13.5h10">
+        </icon>
+        Export
+      </button>
+    </div>
+  </div>
+  <div class="cg-main">
+    <div class="cg-viewport" role="grid" tabindex="0" aria-rowcount="3" aria-colcount="3" aria-multiselectable="true" style="--cg-viewport-width:600px">
+      <div class="cg-header" role="rowgroup" style="width:310px">
+        <div data-cg-header-host="" style="display:contents">
+          <div class="cg-header-row" role="row" aria-rowindex="1">
+            <div class="cg-center" style="width:310px">
+              <div class="cg-header-cell cg-cell-center-zone" style="width:120px;inset-inline-start:0" id="ID-hdr-header-0" role="columnheader" aria-colindex="1" aria-sort="none" title="Name" data-col-key="name" draggable="true">
+                <span class="cg-header-label">
+                  Name
+                </span>
+                <button type="button" class="cg-header-btn cg-header-menu-btn" tabindex="-1" aria-label="Column menu: Name" aria-haspopup="dialog">
+                  <icon class="cg-icon" size="12" paths="M3 4.5h10M3 8h10M3 11.5h10">
+                  </icon>
+                </button>
+                <span class="cg-resize-handle" draggable="true">
+                </span>
+              </div>
+              <div class="cg-header-cell cg-cell-center-zone" style="width:100px;inset-inline-start:120px" id="ID-hdr-header-1" role="columnheader" aria-colindex="2" aria-sort="none" title="Team" data-col-key="team" draggable="true">
+                <span class="cg-header-label">
+                  Team
+                </span>
+                <button type="button" class="cg-header-btn cg-header-menu-btn" tabindex="-1" aria-label="Column menu: Team" aria-haspopup="dialog">
+                  <icon class="cg-icon" size="12" paths="M3 4.5h10M3 8h10M3 11.5h10">
+                  </icon>
+                </button>
+                <span class="cg-resize-handle" draggable="true">
+                </span>
+              </div>
+              <div class="cg-header-cell cg-cell-center-zone cg-header-right" style="width:90px;inset-inline-start:220px" id="ID-hdr-header-2" role="columnheader" aria-colindex="3" aria-sort="none" title="Qty" data-col-key="qty" draggable="true">
+                <span class="cg-header-label">
+                  Qty
+                </span>
+                <button type="button" class="cg-header-btn cg-header-menu-btn" tabindex="-1" aria-label="Column menu: Qty" aria-haspopup="dialog">
+                  <icon class="cg-icon" size="12" paths="M3 4.5h10M3 8h10M3 11.5h10">
+                  </icon>
+                </button>
+                <span class="cg-resize-handle" draggable="true">
+                </span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="cg-body" role="rowgroup" style="height:60px;width:310px">
+        <div class="cg-body-rows" data-test-rows="2">
+          <div class="cg-row cg-row-even" role="row" aria-rowindex="2" data-ri="0" style="height:30px;top:0px;width:310px">
+            <div class="cg-center" style="width:310px">
+              <div role="gridcell" class="cg-cell cg-cell-center-zone" aria-colindex="1" data-ci="0" style="width:120px;inset-inline-start:0">
+                <span class="cg-cell-text">
+                  Ann
+                </span>
+              </div>
+              <div role="gridcell" class="cg-cell cg-cell-center-zone" aria-colindex="2" data-ci="1" style="width:100px;inset-inline-start:120px">
+                <span class="cg-cell-text">
+                  red
+                </span>
+              </div>
+              <div role="gridcell" class="cg-cell cg-cell-center-zone cg-cell-right" aria-colindex="3" data-ci="2" style="width:90px;inset-inline-start:220px">
+                <span class="cg-cell-text">
+                  4
+                </span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="cg-status-bar">
+    <div class="cg-status-group">
+      <span>
+        Rows: 
+        <strong>
+          3
+        </strong>
+      </span>
+    </div>
+    <div class="cg-status-group cg-pagination">
+      <label class="cg-page-size">
+        Rows per page
+        <select class="cg-input cg-input-sm">
+          <option value="2" selected="">
+            2
+          </option>
+          <option value="25">
+            25
+          </option>
+          <option value="50">
+            50
+          </option>
+          <option value="100">
+            100
+          </option>
+          <option value="250">
+            250
+          </option>
+          <option value="500">
+            500
+          </option>
+        </select>
+      </label>
+      <button type="button" class="cg-btn cg-btn-icon" disabled="" aria-label="First page" title="First page">
+        <icon class="cg-icon cg-icon-dir" size="14" paths="M8 3.5 3.5 8 8 12.5M12.5 3.5 8 8l4.5 4.5">
+        </icon>
+      </button>
+      <button type="button" class="cg-btn cg-btn-icon" disabled="" aria-label="Previous page" title="Previous page">
+        <icon class="cg-icon cg-icon-dir" size="14" paths="M10 3.5 5.5 8 10 12.5">
+        </icon>
+      </button>
+      <span>
+        Page 
+        <strong>
+          1
+        </strong>
+         of 2
+      </span>
+      <button type="button" class="cg-btn cg-btn-icon" aria-label="Next page" title="Next page">
+        <icon class="cg-icon cg-icon-dir" size="14" paths="M6 3.5 10.5 8 6 12.5">
+        </icon>
+      </button>
+      <button type="button" class="cg-btn cg-btn-icon" aria-label="Last page" title="Last page">
+        <icon class="cg-icon cg-icon-dir" size="14" paths="M8 3.5 12.5 8 8 12.5M3.5 3.5 8 8l-4.5 4.5">
+        </icon>
+      </button>
+    </div>
+  </div>
+  <div class="cg-sr-only" aria-live="polite">
+  </div>
+  <div class="cg-sr-only" aria-live="polite" data-remote-cursor-announcer="">
+  </div>
+</div>"
+`;
+
+exports[`static markup of the chrome props > pager with sizes and buttons 1`] = `
+"<div class="cg-vars cg-root cg-theme-obsidian" style="height:540px" dir="ltr" data-theme="obsidian" data-cg-parts="ID">
+  <div class="cg-toolbar" role="toolbar" aria-label="Grid toolbar">
+    <div class="cg-toolbar-group">
+      <label class="cg-search">
+        <icon class="cg-icon" size="14" paths="M7 12A5 5 0 1 0 7 2a5 5 0 0 0 0 10zM10.8 10.8 14 14">
+        </icon>
+        <input type="search" class="cg-search-input" placeholder="Search all columns" aria-label="Search all columns" value="">
+      </label>
+    </div>
+    <div class="cg-toolbar-group">
+      <button type="button" class="cg-btn cg-btn-icon" disabled="" title="Undo" aria-label="Undo">
+        <icon class="cg-icon cg-icon-dir" size="14" paths="M5.5 3 2.5 6l3 3M2.5 6H9.5a4 4 0 0 1 0 8H6">
+        </icon>
+      </button>
+      <button type="button" class="cg-btn cg-btn-icon" disabled="" title="Redo" aria-label="Redo">
+        <icon class="cg-icon cg-icon-dir" size="14" paths="M10.5 3l3 3-3 3M13.5 6H6.5a4 4 0 0 0 0 8H10">
+        </icon>
+      </button>
+      <button type="button" class="cg-btn" aria-pressed="false">
+        <icon class="cg-icon" size="14" paths="M2.5 13.5h11M4.5 11V7.5M8 11V3.5M11.5 11V6">
+        </icon>
+        Chart
+      </button>
+      <button type="button" class="cg-btn" aria-haspopup="dialog">
+        <icon class="cg-icon" size="14" paths="M2.5 3h11v10h-11zM6.2 3v10M9.8 3v10">
+        </icon>
+        Columns
+        <span class="cg-count">
+          3/3
+        </span>
+      </button>
+      <button type="button" class="cg-btn" aria-haspopup="menu">
+        <icon class="cg-icon" size="14" paths="M8 2.5v8M4.5 7.5 8 11l3.5-3.5M3 13.5h10">
+        </icon>
+        Export
+      </button>
+    </div>
+  </div>
+  <div class="cg-main">
+    <div class="cg-viewport" role="grid" tabindex="0" aria-rowcount="2" aria-colcount="3" aria-multiselectable="true" style="--cg-viewport-width:600px">
+      <div class="cg-header" role="rowgroup" style="width:310px">
+        <div data-cg-header-host="" style="display:contents">
+          <div class="cg-header-row" role="row" aria-rowindex="1">
+            <div class="cg-center" style="width:310px">
+              <div class="cg-header-cell cg-cell-center-zone" style="width:120px;inset-inline-start:0" id="ID-hdr-header-0" role="columnheader" aria-colindex="1" aria-sort="none" title="Name" data-col-key="name" draggable="true">
+                <span class="cg-header-label">
+                  Name
+                </span>
+                <button type="button" class="cg-header-btn cg-header-menu-btn" tabindex="-1" aria-label="Column menu: Name" aria-haspopup="dialog">
+                  <icon class="cg-icon" size="12" paths="M3 4.5h10M3 8h10M3 11.5h10">
+                  </icon>
+                </button>
+                <span class="cg-resize-handle" draggable="true">
+                </span>
+              </div>
+              <div class="cg-header-cell cg-cell-center-zone" style="width:100px;inset-inline-start:120px" id="ID-hdr-header-1" role="columnheader" aria-colindex="2" aria-sort="none" title="Team" data-col-key="team" draggable="true">
+                <span class="cg-header-label">
+                  Team
+                </span>
+                <button type="button" class="cg-header-btn cg-header-menu-btn" tabindex="-1" aria-label="Column menu: Team" aria-haspopup="dialog">
+                  <icon class="cg-icon" size="12" paths="M3 4.5h10M3 8h10M3 11.5h10">
+                  </icon>
+                </button>
+                <span class="cg-resize-handle" draggable="true">
+                </span>
+              </div>
+              <div class="cg-header-cell cg-cell-center-zone cg-header-right" style="width:90px;inset-inline-start:220px" id="ID-hdr-header-2" role="columnheader" aria-colindex="3" aria-sort="none" title="Qty" data-col-key="qty" draggable="true">
+                <span class="cg-header-label">
+                  Qty
+                </span>
+                <button type="button" class="cg-header-btn cg-header-menu-btn" tabindex="-1" aria-label="Column menu: Qty" aria-haspopup="dialog">
+                  <icon class="cg-icon" size="12" paths="M3 4.5h10M3 8h10M3 11.5h10">
+                  </icon>
+                </button>
+                <span class="cg-resize-handle" draggable="true">
+                </span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="cg-body" role="rowgroup" style="height:30px;width:310px">
+        <div class="cg-body-rows" data-test-rows="1">
+          <div class="cg-row cg-row-even" role="row" aria-rowindex="2" data-ri="0" style="height:30px;top:0px;width:310px">
+            <div class="cg-center" style="width:310px">
+              <div role="gridcell" class="cg-cell cg-cell-center-zone" aria-colindex="1" data-ci="0" style="width:120px;inset-inline-start:0">
+                <span class="cg-cell-text">
+                  Cy
+                </span>
+              </div>
+              <div role="gridcell" class="cg-cell cg-cell-center-zone" aria-colindex="2" data-ci="1" style="width:100px;inset-inline-start:120px">
+                <span class="cg-cell-text">
+                  red
+                </span>
+              </div>
+              <div role="gridcell" class="cg-cell cg-cell-center-zone cg-cell-right" aria-colindex="3" data-ci="2" style="width:90px;inset-inline-start:220px">
+                <span class="cg-cell-text">
+                  1
+                </span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="cg-status-bar">
+    <div class="cg-status-group">
+      <span>
+        Rows: 
+        <strong>
+          3
+        </strong>
+      </span>
+    </div>
+    <div class="cg-status-group cg-pagination">
+      <label class="cg-page-size">
+        Rows per page
+        <select class="cg-input cg-input-sm">
+          <option value="2" selected="">
+            2
+          </option>
+          <option value="5">
+            5
+          </option>
+          <option value="all">
+            All
+          </option>
+        </select>
+      </label>
+      <button type="button" class="cg-btn cg-btn-icon" aria-label="First page" title="First page">
+        <icon class="cg-icon cg-icon-dir" size="14" paths="M8 3.5 3.5 8 8 12.5M12.5 3.5 8 8l4.5 4.5">
+        </icon>
+      </button>
+      <button type="button" class="cg-btn cg-btn-icon" aria-label="Previous page" title="Previous page">
+        <icon class="cg-icon cg-icon-dir" size="14" paths="M10 3.5 5.5 8 10 12.5">
+        </icon>
+      </button>
+      <nav class="cg-page-buttons" aria-label="Pages">
+        <button type="button" class="cg-btn cg-page-btn" aria-label="Go to page 1">
+          1
+        </button>
+        <button type="button" class="cg-btn cg-page-btn" aria-current="page" aria-label="Go to page 2">
+          2
+        </button>
+      </nav>
+      <button type="button" class="cg-btn cg-btn-icon" disabled="" aria-label="Next page" title="Next page">
+        <icon class="cg-icon cg-icon-dir" size="14" paths="M6 3.5 10.5 8 6 12.5">
+        </icon>
+      </button>
+      <button type="button" class="cg-btn cg-btn-icon" disabled="" aria-label="Last page" title="Last page">
+        <icon class="cg-icon cg-icon-dir" size="14" paths="M8 3.5 12.5 8 8 12.5M3.5 3.5 8 8l-4.5 4.5">
+        </icon>
+      </button>
+    </div>
+  </div>
+  <div class="cg-sr-only" aria-live="polite">
+  </div>
+  <div class="cg-sr-only" aria-live="polite" data-remote-cursor-announcer="">
+  </div>
+</div>"
+`;
+
+exports[`static markup of the chrome props > pinned rows 1`] = `
+"<div class="cg-vars cg-root cg-theme-obsidian" style="height:540px" dir="ltr" data-theme="obsidian" data-cg-parts="ID">
+  <div class="cg-toolbar" role="toolbar" aria-label="Grid toolbar">
+    <div class="cg-toolbar-group">
+      <label class="cg-search">
+        <icon class="cg-icon" size="14" paths="M7 12A5 5 0 1 0 7 2a5 5 0 0 0 0 10zM10.8 10.8 14 14">
+        </icon>
+        <input type="search" class="cg-search-input" placeholder="Search all columns" aria-label="Search all columns" value="">
+      </label>
+    </div>
+    <div class="cg-toolbar-group">
+      <button type="button" class="cg-btn cg-btn-icon" disabled="" title="Undo" aria-label="Undo">
+        <icon class="cg-icon cg-icon-dir" size="14" paths="M5.5 3 2.5 6l3 3M2.5 6H9.5a4 4 0 0 1 0 8H6">
+        </icon>
+      </button>
+      <button type="button" class="cg-btn cg-btn-icon" disabled="" title="Redo" aria-label="Redo">
+        <icon class="cg-icon cg-icon-dir" size="14" paths="M10.5 3l3 3-3 3M13.5 6H6.5a4 4 0 0 0 0 8H10">
+        </icon>
+      </button>
+      <button type="button" class="cg-btn" aria-pressed="false">
+        <icon class="cg-icon" size="14" paths="M2.5 13.5h11M4.5 11V7.5M8 11V3.5M11.5 11V6">
+        </icon>
+        Chart
+      </button>
+      <button type="button" class="cg-btn" aria-haspopup="dialog">
+        <icon class="cg-icon" size="14" paths="M2.5 3h11v10h-11zM6.2 3v10M9.8 3v10">
+        </icon>
+        Columns
+        <span class="cg-count">
+          3/3
+        </span>
+      </button>
+      <button type="button" class="cg-btn" aria-haspopup="menu">
+        <icon class="cg-icon" size="14" paths="M8 2.5v8M4.5 7.5 8 11l3.5-3.5M3 13.5h10">
+        </icon>
+        Export
+      </button>
+    </div>
+  </div>
+  <div class="cg-main">
+    <div class="cg-viewport" role="grid" tabindex="0" aria-rowcount="4" aria-colcount="3" aria-multiselectable="true" style="--cg-viewport-width:600px">
+      <div class="cg-header" role="rowgroup" style="width:310px">
+        <div data-cg-header-host="" style="display:contents">
+          <div class="cg-header-row" role="row" aria-rowindex="1">
+            <div class="cg-center" style="width:310px">
+              <div class="cg-header-cell cg-cell-center-zone" style="width:120px;inset-inline-start:0" id="ID-hdr-header-0" role="columnheader" aria-colindex="1" aria-sort="none" title="Name" data-col-key="name" draggable="true">
+                <span class="cg-header-label">
+                  Name
+                </span>
+                <button type="button" class="cg-header-btn cg-header-menu-btn" tabindex="-1" aria-label="Column menu: Name" aria-haspopup="dialog">
+                  <icon class="cg-icon" size="12" paths="M3 4.5h10M3 8h10M3 11.5h10">
+                  </icon>
+                </button>
+                <span class="cg-resize-handle" draggable="true">
+                </span>
+              </div>
+              <div class="cg-header-cell cg-cell-center-zone" style="width:100px;inset-inline-start:120px" id="ID-hdr-header-1" role="columnheader" aria-colindex="2" aria-sort="none" title="Team" data-col-key="team" draggable="true">
+                <span class="cg-header-label">
+                  Team
+                </span>
+                <button type="button" class="cg-header-btn cg-header-menu-btn" tabindex="-1" aria-label="Column menu: Team" aria-haspopup="dialog">
+                  <icon class="cg-icon" size="12" paths="M3 4.5h10M3 8h10M3 11.5h10">
+                  </icon>
+                </button>
+                <span class="cg-resize-handle" draggable="true">
+                </span>
+              </div>
+              <div class="cg-header-cell cg-cell-center-zone cg-header-right" style="width:90px;inset-inline-start:220px" id="ID-hdr-header-2" role="columnheader" aria-colindex="3" aria-sort="none" title="Qty" data-col-key="qty" draggable="true">
+                <span class="cg-header-label">
+                  Qty
+                </span>
+                <button type="button" class="cg-header-btn cg-header-menu-btn" tabindex="-1" aria-label="Column menu: Qty" aria-haspopup="dialog">
+                  <icon class="cg-icon" size="12" paths="M3 4.5h10M3 8h10M3 11.5h10">
+                  </icon>
+                </button>
+                <span class="cg-resize-handle" draggable="true">
+                </span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="cg-body" role="rowgroup" style="height:90px;width:310px">
+        <div class="cg-body-rows" data-test-rows="3">
+          <div class="cg-row cg-row-even" role="row" aria-rowindex="2" data-ri="0" style="height:30px;top:0px;width:310px">
+            <div class="cg-center" style="width:310px">
+              <div role="gridcell" class="cg-cell cg-cell-center-zone" aria-colindex="1" data-ci="0" style="width:120px;inset-inline-start:0">
+                <span class="cg-cell-text">
+                  Ann
+                </span>
+              </div>
+              <div role="gridcell" class="cg-cell cg-cell-center-zone" aria-colindex="2" data-ci="1" style="width:100px;inset-inline-start:120px">
+                <span class="cg-cell-text">
+                  red
+                </span>
+              </div>
+              <div role="gridcell" class="cg-cell cg-cell-center-zone cg-cell-right" aria-colindex="3" data-ci="2" style="width:90px;inset-inline-start:220px">
+                <span class="cg-cell-text">
+                  4
+                </span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="cg-status-bar">
+    <div class="cg-status-group">
+      <span>
+        Rows: 
+        <strong>
+          3
+        </strong>
+      </span>
+    </div>
+  </div>
+  <div class="cg-sr-only" aria-live="polite">
+  </div>
+  <div class="cg-sr-only" aria-live="polite" data-remote-cursor-announcer="">
+  </div>
+</div>"
+`;
+
+exports[`static markup of the chrome props > row drag 1`] = `
+"<div class="cg-vars cg-root cg-theme-obsidian" style="height:540px" dir="ltr" data-theme="obsidian" data-cg-parts="ID">
+  <div class="cg-toolbar" role="toolbar" aria-label="Grid toolbar">
+    <div class="cg-toolbar-group">
+      <label class="cg-search">
+        <icon class="cg-icon" size="14" paths="M7 12A5 5 0 1 0 7 2a5 5 0 0 0 0 10zM10.8 10.8 14 14">
+        </icon>
+        <input type="search" class="cg-search-input" placeholder="Search all columns" aria-label="Search all columns" value="">
+      </label>
+    </div>
+    <div class="cg-toolbar-group">
+      <button type="button" class="cg-btn cg-btn-icon" disabled="" title="Undo" aria-label="Undo">
+        <icon class="cg-icon cg-icon-dir" size="14" paths="M5.5 3 2.5 6l3 3M2.5 6H9.5a4 4 0 0 1 0 8H6">
+        </icon>
+      </button>
+      <button type="button" class="cg-btn cg-btn-icon" disabled="" title="Redo" aria-label="Redo">
+        <icon class="cg-icon cg-icon-dir" size="14" paths="M10.5 3l3 3-3 3M13.5 6H6.5a4 4 0 0 0 0 8H10">
+        </icon>
+      </button>
+      <button type="button" class="cg-btn" aria-pressed="false">
+        <icon class="cg-icon" size="14" paths="M2.5 13.5h11M4.5 11V7.5M8 11V3.5M11.5 11V6">
+        </icon>
+        Chart
+      </button>
+      <button type="button" class="cg-btn" aria-haspopup="dialog">
+        <icon class="cg-icon" size="14" paths="M2.5 3h11v10h-11zM6.2 3v10M9.8 3v10">
+        </icon>
+        Columns
+        <span class="cg-count">
+          3/3
+        </span>
+      </button>
+      <button type="button" class="cg-btn" aria-haspopup="menu">
+        <icon class="cg-icon" size="14" paths="M8 2.5v8M4.5 7.5 8 11l3.5-3.5M3 13.5h10">
+        </icon>
+        Export
+      </button>
+    </div>
+  </div>
+  <div class="cg-main">
+    <div class="cg-viewport" role="grid" tabindex="0" aria-rowcount="4" aria-colcount="3" aria-multiselectable="true" style="--cg-viewport-width:600px">
+      <div class="cg-header" role="rowgroup" style="width:340px">
+        <div data-cg-header-host="" style="display:contents">
+          <div class="cg-header-row" role="row" aria-rowindex="1">
+            <div class="cg-header-cell cg-cell-util cg-pinned-left" style="width:30px;inset-inline-start:0" role="columnheader">
+            </div>
+            <div class="cg-center" style="width:310px">
+              <div class="cg-header-cell cg-cell-center-zone" style="width:120px;inset-inline-start:0" id="ID-hdr-header-0" role="columnheader" aria-colindex="1" aria-sort="none" title="Name" data-col-key="name" draggable="true">
+                <span class="cg-header-label">
+                  Name
+                </span>
+                <button type="button" class="cg-header-btn cg-header-menu-btn" tabindex="-1" aria-label="Column menu: Name" aria-haspopup="dialog">
+                  <icon class="cg-icon" size="12" paths="M3 4.5h10M3 8h10M3 11.5h10">
+                  </icon>
+                </button>
+                <span class="cg-resize-handle" draggable="true">
+                </span>
+              </div>
+              <div class="cg-header-cell cg-cell-center-zone" style="width:100px;inset-inline-start:120px" id="ID-hdr-header-1" role="columnheader" aria-colindex="2" aria-sort="none" title="Team" data-col-key="team" draggable="true">
+                <span class="cg-header-label">
+                  Team
+                </span>
+                <button type="button" class="cg-header-btn cg-header-menu-btn" tabindex="-1" aria-label="Column menu: Team" aria-haspopup="dialog">
+                  <icon class="cg-icon" size="12" paths="M3 4.5h10M3 8h10M3 11.5h10">
+                  </icon>
+                </button>
+                <span class="cg-resize-handle" draggable="true">
+                </span>
+              </div>
+              <div class="cg-header-cell cg-cell-center-zone cg-header-right" style="width:90px;inset-inline-start:220px" id="ID-hdr-header-2" role="columnheader" aria-colindex="3" aria-sort="none" title="Qty" data-col-key="qty" draggable="true">
+                <span class="cg-header-label">
+                  Qty
+                </span>
+                <button type="button" class="cg-header-btn cg-header-menu-btn" tabindex="-1" aria-label="Column menu: Qty" aria-haspopup="dialog">
+                  <icon class="cg-icon" size="12" paths="M3 4.5h10M3 8h10M3 11.5h10">
+                  </icon>
+                </button>
+                <span class="cg-resize-handle" draggable="true">
+                </span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="cg-body" role="rowgroup" style="height:90px;width:340px">
+        <div class="cg-body-rows" data-test-rows="3">
+          <div class="cg-row cg-row-even" role="row" aria-rowindex="2" data-ri="0" style="height:30px;top:0px;width:340px">
+            <div role="gridcell" class="cg-cell cg-cell-util cg-pinned-left cg-drag-handle" draggable="true" title="Drag to reorder" style="width:30px;inset-inline-start:0">
+              <icon class="cg-icon" size="14" paths="M6 3.5v.01M6 8v.01M6 12.5v.01M10 3.5v.01M10 8v.01M10 12.5v.01">
+              </icon>
+            </div>
+            <div class="cg-center" style="width:310px">
+              <div role="gridcell" class="cg-cell cg-cell-center-zone" aria-colindex="1" data-ci="0" style="width:120px;inset-inline-start:0">
+                <span class="cg-cell-text">
+                  Ann
+                </span>
+              </div>
+              <div role="gridcell" class="cg-cell cg-cell-center-zone" aria-colindex="2" data-ci="1" style="width:100px;inset-inline-start:120px">
+                <span class="cg-cell-text">
+                  red
+                </span>
+              </div>
+              <div role="gridcell" class="cg-cell cg-cell-center-zone cg-cell-right" aria-colindex="3" data-ci="2" style="width:90px;inset-inline-start:220px">
+                <span class="cg-cell-text">
+                  4
+                </span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="cg-status-bar">
+    <div class="cg-status-group">
+      <span>
+        Rows: 
+        <strong>
+          3
+        </strong>
+      </span>
+    </div>
+  </div>
+  <div class="cg-sr-only" aria-live="polite">
+  </div>
+  <div class="cg-sr-only" aria-live="polite" data-remote-cursor-announcer="">
+  </div>
+</div>"
+`;
+
+exports[`static markup of the chrome props > row numbers 1`] = `
+"<div class="cg-vars cg-root cg-theme-obsidian" style="height:540px" dir="ltr" data-theme="obsidian" data-cg-parts="ID">
+  <div class="cg-toolbar" role="toolbar" aria-label="Grid toolbar">
+    <div class="cg-toolbar-group">
+      <label class="cg-search">
+        <icon class="cg-icon" size="14" paths="M7 12A5 5 0 1 0 7 2a5 5 0 0 0 0 10zM10.8 10.8 14 14">
+        </icon>
+        <input type="search" class="cg-search-input" placeholder="Search all columns" aria-label="Search all columns" value="">
+      </label>
+    </div>
+    <div class="cg-toolbar-group">
+      <button type="button" class="cg-btn cg-btn-icon" disabled="" title="Undo" aria-label="Undo">
+        <icon class="cg-icon cg-icon-dir" size="14" paths="M5.5 3 2.5 6l3 3M2.5 6H9.5a4 4 0 0 1 0 8H6">
+        </icon>
+      </button>
+      <button type="button" class="cg-btn cg-btn-icon" disabled="" title="Redo" aria-label="Redo">
+        <icon class="cg-icon cg-icon-dir" size="14" paths="M10.5 3l3 3-3 3M13.5 6H6.5a4 4 0 0 0 0 8H10">
+        </icon>
+      </button>
+      <button type="button" class="cg-btn" aria-pressed="false">
+        <icon class="cg-icon" size="14" paths="M2.5 13.5h11M4.5 11V7.5M8 11V3.5M11.5 11V6">
+        </icon>
+        Chart
+      </button>
+      <button type="button" class="cg-btn" aria-haspopup="dialog">
+        <icon class="cg-icon" size="14" paths="M2.5 3h11v10h-11zM6.2 3v10M9.8 3v10">
+        </icon>
+        Columns
+        <span class="cg-count">
+          3/3
+        </span>
+      </button>
+      <button type="button" class="cg-btn" aria-haspopup="menu">
+        <icon class="cg-icon" size="14" paths="M8 2.5v8M4.5 7.5 8 11l3.5-3.5M3 13.5h10">
+        </icon>
+        Export
+      </button>
+    </div>
+  </div>
+  <div class="cg-main">
+    <div class="cg-viewport" role="grid" tabindex="0" aria-rowcount="4" aria-colcount="3" aria-multiselectable="true" style="--cg-viewport-width:600px">
+      <div class="cg-header" role="rowgroup" style="width:358px">
+        <div data-cg-header-host="" style="display:contents">
+          <div class="cg-header-row" role="row" aria-rowindex="1">
+            <div class="cg-header-cell cg-cell-util cg-cell-rownum cg-pinned-left" style="width:48px;inset-inline-start:0" role="columnheader">
+              <button type="button" class="cg-rn-corner" tabindex="-1" aria-label="Select all cells" title="Select all cells">
+              </button>
+            </div>
+            <div class="cg-center" style="width:310px">
+              <div class="cg-header-cell cg-cell-center-zone" style="width:120px;inset-inline-start:0" id="ID-hdr-header-0" role="columnheader" aria-colindex="1" aria-sort="none" title="Name" data-col-key="name" draggable="true">
+                <span class="cg-header-label">
+                  Name
+                </span>
+                <button type="button" class="cg-header-btn cg-header-menu-btn" tabindex="-1" aria-label="Column menu: Name" aria-haspopup="dialog">
+                  <icon class="cg-icon" size="12" paths="M3 4.5h10M3 8h10M3 11.5h10">
+                  </icon>
+                </button>
+                <span class="cg-resize-handle" draggable="true">
+                </span>
+              </div>
+              <div class="cg-header-cell cg-cell-center-zone" style="width:100px;inset-inline-start:120px" id="ID-hdr-header-1" role="columnheader" aria-colindex="2" aria-sort="none" title="Team" data-col-key="team" draggable="true">
+                <span class="cg-header-label">
+                  Team
+                </span>
+                <button type="button" class="cg-header-btn cg-header-menu-btn" tabindex="-1" aria-label="Column menu: Team" aria-haspopup="dialog">
+                  <icon class="cg-icon" size="12" paths="M3 4.5h10M3 8h10M3 11.5h10">
+                  </icon>
+                </button>
+                <span class="cg-resize-handle" draggable="true">
+                </span>
+              </div>
+              <div class="cg-header-cell cg-cell-center-zone cg-header-right" style="width:90px;inset-inline-start:220px" id="ID-hdr-header-2" role="columnheader" aria-colindex="3" aria-sort="none" title="Qty" data-col-key="qty" draggable="true">
+                <span class="cg-header-label">
+                  Qty
+                </span>
+                <button type="button" class="cg-header-btn cg-header-menu-btn" tabindex="-1" aria-label="Column menu: Qty" aria-haspopup="dialog">
+                  <icon class="cg-icon" size="12" paths="M3 4.5h10M3 8h10M3 11.5h10">
+                  </icon>
+                </button>
+                <span class="cg-resize-handle" draggable="true">
+                </span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="cg-body" role="rowgroup" style="height:90px;width:358px">
+        <div class="cg-body-rows" data-test-rows="3">
+          <div class="cg-row cg-row-even" role="row" aria-rowindex="2" data-ri="0" style="height:30px;top:0px;width:358px">
+            <div role="rowheader" class="cg-cell cg-cell-util cg-cell-rownum cg-pinned-left" data-rn="" style="width:48px;inset-inline-start:0">
+              1
+            </div>
+            <div class="cg-center" style="width:310px">
+              <div role="gridcell" class="cg-cell cg-cell-center-zone" aria-colindex="1" data-ci="0" style="width:120px;inset-inline-start:0">
+                <span class="cg-cell-text">
+                  Ann
+                </span>
+              </div>
+              <div role="gridcell" class="cg-cell cg-cell-center-zone" aria-colindex="2" data-ci="1" style="width:100px;inset-inline-start:120px">
+                <span class="cg-cell-text">
+                  red
+                </span>
+              </div>
+              <div role="gridcell" class="cg-cell cg-cell-center-zone cg-cell-right" aria-colindex="3" data-ci="2" style="width:90px;inset-inline-start:220px">
+                <span class="cg-cell-text">
+                  4
+                </span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="cg-status-bar">
+    <div class="cg-status-group">
+      <span>
+        Rows: 
+        <strong>
+          3
+        </strong>
+      </span>
+    </div>
+  </div>
+  <div class="cg-sr-only" aria-live="polite">
+  </div>
+  <div class="cg-sr-only" aria-live="polite" data-remote-cursor-announcer="">
+  </div>
+</div>"
+`;
+
+exports[`static markup of the chrome props > row resize 1`] = `
+"<div class="cg-vars cg-root cg-theme-obsidian" style="height:540px" dir="ltr" data-theme="obsidian" data-cg-parts="ID">
+  <div class="cg-toolbar" role="toolbar" aria-label="Grid toolbar">
+    <div class="cg-toolbar-group">
+      <label class="cg-search">
+        <icon class="cg-icon" size="14" paths="M7 12A5 5 0 1 0 7 2a5 5 0 0 0 0 10zM10.8 10.8 14 14">
+        </icon>
+        <input type="search" class="cg-search-input" placeholder="Search all columns" aria-label="Search all columns" value="">
+      </label>
+    </div>
+    <div class="cg-toolbar-group">
+      <button type="button" class="cg-btn cg-btn-icon" disabled="" title="Undo" aria-label="Undo">
+        <icon class="cg-icon cg-icon-dir" size="14" paths="M5.5 3 2.5 6l3 3M2.5 6H9.5a4 4 0 0 1 0 8H6">
+        </icon>
+      </button>
+      <button type="button" class="cg-btn cg-btn-icon" disabled="" title="Redo" aria-label="Redo">
+        <icon class="cg-icon cg-icon-dir" size="14" paths="M10.5 3l3 3-3 3M13.5 6H6.5a4 4 0 0 0 0 8H10">
+        </icon>
+      </button>
+      <button type="button" class="cg-btn" aria-pressed="false">
+        <icon class="cg-icon" size="14" paths="M2.5 13.5h11M4.5 11V7.5M8 11V3.5M11.5 11V6">
+        </icon>
+        Chart
+      </button>
+      <button type="button" class="cg-btn" aria-haspopup="dialog">
+        <icon class="cg-icon" size="14" paths="M2.5 3h11v10h-11zM6.2 3v10M9.8 3v10">
+        </icon>
+        Columns
+        <span class="cg-count">
+          3/3
+        </span>
+      </button>
+      <button type="button" class="cg-btn" aria-haspopup="menu">
+        <icon class="cg-icon" size="14" paths="M8 2.5v8M4.5 7.5 8 11l3.5-3.5M3 13.5h10">
+        </icon>
+        Export
+      </button>
+    </div>
+  </div>
+  <div class="cg-main">
+    <div class="cg-viewport" role="grid" tabindex="0" aria-rowcount="4" aria-colcount="3" aria-multiselectable="true" style="--cg-viewport-width:600px">
+      <div class="cg-header" role="rowgroup" style="width:310px">
+        <div data-cg-header-host="" style="display:contents">
+          <div class="cg-header-row" role="row" aria-rowindex="1">
+            <div class="cg-center" style="width:310px">
+              <div class="cg-header-cell cg-cell-center-zone" style="width:120px;inset-inline-start:0" id="ID-hdr-header-0" role="columnheader" aria-colindex="1" aria-sort="none" title="Name" data-col-key="name" draggable="true">
+                <span class="cg-header-label">
+                  Name
+                </span>
+                <button type="button" class="cg-header-btn cg-header-menu-btn" tabindex="-1" aria-label="Column menu: Name" aria-haspopup="dialog">
+                  <icon class="cg-icon" size="12" paths="M3 4.5h10M3 8h10M3 11.5h10">
+                  </icon>
+                </button>
+                <span class="cg-resize-handle" draggable="true">
+                </span>
+              </div>
+              <div class="cg-header-cell cg-cell-center-zone" style="width:100px;inset-inline-start:120px" id="ID-hdr-header-1" role="columnheader" aria-colindex="2" aria-sort="none" title="Team" data-col-key="team" draggable="true">
+                <span class="cg-header-label">
+                  Team
+                </span>
+                <button type="button" class="cg-header-btn cg-header-menu-btn" tabindex="-1" aria-label="Column menu: Team" aria-haspopup="dialog">
+                  <icon class="cg-icon" size="12" paths="M3 4.5h10M3 8h10M3 11.5h10">
+                  </icon>
+                </button>
+                <span class="cg-resize-handle" draggable="true">
+                </span>
+              </div>
+              <div class="cg-header-cell cg-cell-center-zone cg-header-right" style="width:90px;inset-inline-start:220px" id="ID-hdr-header-2" role="columnheader" aria-colindex="3" aria-sort="none" title="Qty" data-col-key="qty" draggable="true">
+                <span class="cg-header-label">
+                  Qty
+                </span>
+                <button type="button" class="cg-header-btn cg-header-menu-btn" tabindex="-1" aria-label="Column menu: Qty" aria-haspopup="dialog">
+                  <icon class="cg-icon" size="12" paths="M3 4.5h10M3 8h10M3 11.5h10">
+                  </icon>
+                </button>
+                <span class="cg-resize-handle" draggable="true">
+                </span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="cg-body" role="rowgroup" style="height:90px;width:310px">
+        <div class="cg-body-rows" data-test-rows="3">
+          <div class="cg-row cg-row-even" role="row" aria-rowindex="2" data-ri="0" style="height:30px;top:0px;width:310px">
+            <div class="cg-row-resize-anchor">
+              <div title="Drag to resize the row. Double click to reset it." data-cg-part="rowResizeEdge" class="cg-row-resize" style="width:16px">
+              </div>
+            </div>
+            <div class="cg-center" style="width:310px">
+              <div role="gridcell" class="cg-cell cg-cell-center-zone" aria-colindex="1" data-ci="0" style="width:120px;inset-inline-start:0">
+                <span class="cg-cell-text">
+                  Ann
+                </span>
+              </div>
+              <div role="gridcell" class="cg-cell cg-cell-center-zone" aria-colindex="2" data-ci="1" style="width:100px;inset-inline-start:120px">
+                <span class="cg-cell-text">
+                  red
+                </span>
+              </div>
+              <div role="gridcell" class="cg-cell cg-cell-center-zone cg-cell-right" aria-colindex="3" data-ci="2" style="width:90px;inset-inline-start:220px">
+                <span class="cg-cell-text">
+                  4
+                </span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="cg-status-bar">
+    <div class="cg-status-group">
+      <span>
+        Rows: 
+        <strong>
+          3
+        </strong>
+      </span>
+    </div>
+  </div>
+  <div class="cg-sr-only" aria-live="polite">
+  </div>
+  <div class="cg-sr-only" aria-live="polite" data-remote-cursor-announcer="">
+  </div>
+</div>"
+`;
+
+exports[`static markup of the chrome props > row selection 1`] = `
+"<div class="cg-vars cg-root cg-theme-obsidian" style="height:540px" dir="ltr" data-theme="obsidian" data-cg-parts="ID">
+  <div class="cg-toolbar" role="toolbar" aria-label="Grid toolbar">
+    <div class="cg-toolbar-group">
+      <label class="cg-search">
+        <icon class="cg-icon" size="14" paths="M7 12A5 5 0 1 0 7 2a5 5 0 0 0 0 10zM10.8 10.8 14 14">
+        </icon>
+        <input type="search" class="cg-search-input" placeholder="Search all columns" aria-label="Search all columns" value="">
+      </label>
+    </div>
+    <div class="cg-toolbar-group">
+      <button type="button" class="cg-btn cg-btn-icon" disabled="" title="Undo" aria-label="Undo">
+        <icon class="cg-icon cg-icon-dir" size="14" paths="M5.5 3 2.5 6l3 3M2.5 6H9.5a4 4 0 0 1 0 8H6">
+        </icon>
+      </button>
+      <button type="button" class="cg-btn cg-btn-icon" disabled="" title="Redo" aria-label="Redo">
+        <icon class="cg-icon cg-icon-dir" size="14" paths="M10.5 3l3 3-3 3M13.5 6H6.5a4 4 0 0 0 0 8H10">
+        </icon>
+      </button>
+      <button type="button" class="cg-btn" aria-pressed="false">
+        <icon class="cg-icon" size="14" paths="M2.5 13.5h11M4.5 11V7.5M8 11V3.5M11.5 11V6">
+        </icon>
+        Chart
+      </button>
+      <button type="button" class="cg-btn" aria-haspopup="dialog">
+        <icon class="cg-icon" size="14" paths="M2.5 3h11v10h-11zM6.2 3v10M9.8 3v10">
+        </icon>
+        Columns
+        <span class="cg-count">
+          3/3
+        </span>
+      </button>
+      <button type="button" class="cg-btn" aria-haspopup="menu">
+        <icon class="cg-icon" size="14" paths="M8 2.5v8M4.5 7.5 8 11l3.5-3.5M3 13.5h10">
+        </icon>
+        Export
+      </button>
+    </div>
+  </div>
+  <div class="cg-main">
+    <div class="cg-viewport" role="grid" tabindex="0" aria-rowcount="4" aria-colcount="3" aria-multiselectable="true" style="--cg-viewport-width:600px">
+      <div class="cg-header" role="rowgroup" style="width:348px">
+        <div data-cg-header-host="" style="display:contents">
+          <div class="cg-header-row" role="row" aria-rowindex="1">
+            <div class="cg-header-cell cg-cell-util cg-pinned-left" style="width:38px;inset-inline-start:0" role="columnheader">
+              <input type="checkbox" class="cg-checkbox" aria-label="Select all rows">
+            </div>
+            <div class="cg-center" style="width:310px">
+              <div class="cg-header-cell cg-cell-center-zone" style="width:120px;inset-inline-start:0" id="ID-hdr-header-0" role="columnheader" aria-colindex="1" aria-sort="none" title="Name" data-col-key="name" draggable="true">
+                <span class="cg-header-label">
+                  Name
+                </span>
+                <button type="button" class="cg-header-btn cg-header-menu-btn" tabindex="-1" aria-label="Column menu: Name" aria-haspopup="dialog">
+                  <icon class="cg-icon" size="12" paths="M3 4.5h10M3 8h10M3 11.5h10">
+                  </icon>
+                </button>
+                <span class="cg-resize-handle" draggable="true">
+                </span>
+              </div>
+              <div class="cg-header-cell cg-cell-center-zone" style="width:100px;inset-inline-start:120px" id="ID-hdr-header-1" role="columnheader" aria-colindex="2" aria-sort="none" title="Team" data-col-key="team" draggable="true">
+                <span class="cg-header-label">
+                  Team
+                </span>
+                <button type="button" class="cg-header-btn cg-header-menu-btn" tabindex="-1" aria-label="Column menu: Team" aria-haspopup="dialog">
+                  <icon class="cg-icon" size="12" paths="M3 4.5h10M3 8h10M3 11.5h10">
+                  </icon>
+                </button>
+                <span class="cg-resize-handle" draggable="true">
+                </span>
+              </div>
+              <div class="cg-header-cell cg-cell-center-zone cg-header-right" style="width:90px;inset-inline-start:220px" id="ID-hdr-header-2" role="columnheader" aria-colindex="3" aria-sort="none" title="Qty" data-col-key="qty" draggable="true">
+                <span class="cg-header-label">
+                  Qty
+                </span>
+                <button type="button" class="cg-header-btn cg-header-menu-btn" tabindex="-1" aria-label="Column menu: Qty" aria-haspopup="dialog">
+                  <icon class="cg-icon" size="12" paths="M3 4.5h10M3 8h10M3 11.5h10">
+                  </icon>
+                </button>
+                <span class="cg-resize-handle" draggable="true">
+                </span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="cg-body" role="rowgroup" style="height:90px;width:348px">
+        <div class="cg-body-rows" data-test-rows="3">
+          <div class="cg-row cg-row-even" role="row" aria-rowindex="2" data-ri="0" aria-selected="false" style="height:30px;top:0px;width:348px">
+            <div role="gridcell" class="cg-cell cg-cell-util cg-pinned-left" style="width:38px;inset-inline-start:0">
+              <input type="checkbox" aria-label="Select row" tabindex="-1" data-cg-part="rowSelect" class="cg-checkbox">
+            </div>
+            <div class="cg-center" style="width:310px">
+              <div role="gridcell" class="cg-cell cg-cell-center-zone" aria-colindex="1" data-ci="0" style="width:120px;inset-inline-start:0">
+                <span class="cg-cell-text">
+                  Ann
+                </span>
+              </div>
+              <div role="gridcell" class="cg-cell cg-cell-center-zone" aria-colindex="2" data-ci="1" style="width:100px;inset-inline-start:120px">
+                <span class="cg-cell-text">
+                  red
+                </span>
+              </div>
+              <div role="gridcell" class="cg-cell cg-cell-center-zone cg-cell-right" aria-colindex="3" data-ci="2" style="width:90px;inset-inline-start:220px">
+                <span class="cg-cell-text">
+                  4
+                </span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="cg-status-bar">
+    <div class="cg-status-group">
+      <span>
+        Rows: 
+        <strong>
+          3
+        </strong>
+      </span>
+    </div>
+  </div>
+  <div class="cg-sr-only" aria-live="polite">
+  </div>
+  <div class="cg-sr-only" aria-live="polite" data-remote-cursor-announcer="">
+  </div>
+</div>"
+`;
+
+exports[`static markup of the chrome props > side bar 1`] = `
+"<div class="cg-vars cg-root cg-theme-obsidian" style="height:540px" dir="ltr" data-theme="obsidian" data-cg-parts="ID">
+  <div class="cg-toolbar" role="toolbar" aria-label="Grid toolbar">
+    <div class="cg-toolbar-group">
+      <label class="cg-search">
+        <icon class="cg-icon" size="14" paths="M7 12A5 5 0 1 0 7 2a5 5 0 0 0 0 10zM10.8 10.8 14 14">
+        </icon>
+        <input type="search" class="cg-search-input" placeholder="Search all columns" aria-label="Search all columns" value="">
+      </label>
+    </div>
+    <div class="cg-toolbar-group">
+      <button type="button" class="cg-btn cg-btn-icon" disabled="" title="Undo" aria-label="Undo">
+        <icon class="cg-icon cg-icon-dir" size="14" paths="M5.5 3 2.5 6l3 3M2.5 6H9.5a4 4 0 0 1 0 8H6">
+        </icon>
+      </button>
+      <button type="button" class="cg-btn cg-btn-icon" disabled="" title="Redo" aria-label="Redo">
+        <icon class="cg-icon cg-icon-dir" size="14" paths="M10.5 3l3 3-3 3M13.5 6H6.5a4 4 0 0 0 0 8H10">
+        </icon>
+      </button>
+      <button type="button" class="cg-btn" aria-pressed="false">
+        <icon class="cg-icon" size="14" paths="M2.5 13.5h11M4.5 11V7.5M8 11V3.5M11.5 11V6">
+        </icon>
+        Chart
+      </button>
+      <button type="button" class="cg-btn" aria-haspopup="dialog">
+        <icon class="cg-icon" size="14" paths="M2.5 3h11v10h-11zM6.2 3v10M9.8 3v10">
+        </icon>
+        Columns
+        <span class="cg-count">
+          3/3
+        </span>
+      </button>
+      <button type="button" class="cg-btn" aria-haspopup="menu">
+        <icon class="cg-icon" size="14" paths="M8 2.5v8M4.5 7.5 8 11l3.5-3.5M3 13.5h10">
+        </icon>
+        Export
+      </button>
+    </div>
+  </div>
+  <div class="cg-main">
+    <div class="cg-viewport" role="grid" tabindex="0" aria-rowcount="4" aria-colcount="3" aria-multiselectable="true" style="--cg-viewport-width:600px">
+      <div class="cg-header" role="rowgroup" style="width:310px">
+        <div data-cg-header-host="" style="display:contents">
+          <div class="cg-header-row" role="row" aria-rowindex="1">
+            <div class="cg-center" style="width:310px">
+              <div class="cg-header-cell cg-cell-center-zone" style="width:120px;inset-inline-start:0" id="ID-hdr-header-0" role="columnheader" aria-colindex="1" aria-sort="none" title="Name" data-col-key="name" draggable="true">
+                <span class="cg-header-label">
+                  Name
+                </span>
+                <button type="button" class="cg-header-btn cg-header-menu-btn" tabindex="-1" aria-label="Column menu: Name" aria-haspopup="dialog">
+                  <icon class="cg-icon" size="12" paths="M3 4.5h10M3 8h10M3 11.5h10">
+                  </icon>
+                </button>
+                <span class="cg-resize-handle" draggable="true">
+                </span>
+              </div>
+              <div class="cg-header-cell cg-cell-center-zone" style="width:100px;inset-inline-start:120px" id="ID-hdr-header-1" role="columnheader" aria-colindex="2" aria-sort="none" title="Team" data-col-key="team" draggable="true">
+                <span class="cg-header-label">
+                  Team
+                </span>
+                <button type="button" class="cg-header-btn cg-header-menu-btn" tabindex="-1" aria-label="Column menu: Team" aria-haspopup="dialog">
+                  <icon class="cg-icon" size="12" paths="M3 4.5h10M3 8h10M3 11.5h10">
+                  </icon>
+                </button>
+                <span class="cg-resize-handle" draggable="true">
+                </span>
+              </div>
+              <div class="cg-header-cell cg-cell-center-zone cg-header-right" style="width:90px;inset-inline-start:220px" id="ID-hdr-header-2" role="columnheader" aria-colindex="3" aria-sort="none" title="Qty" data-col-key="qty" draggable="true">
+                <span class="cg-header-label">
+                  Qty
+                </span>
+                <button type="button" class="cg-header-btn cg-header-menu-btn" tabindex="-1" aria-label="Column menu: Qty" aria-haspopup="dialog">
+                  <icon class="cg-icon" size="12" paths="M3 4.5h10M3 8h10M3 11.5h10">
+                  </icon>
+                </button>
+                <span class="cg-resize-handle" draggable="true">
+                </span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="cg-body" role="rowgroup" style="height:90px;width:310px">
+        <div class="cg-body-rows" data-test-rows="3">
+          <div class="cg-row cg-row-even" role="row" aria-rowindex="2" data-ri="0" style="height:30px;top:0px;width:310px">
+            <div class="cg-center" style="width:310px">
+              <div role="gridcell" class="cg-cell cg-cell-center-zone" aria-colindex="1" data-ci="0" style="width:120px;inset-inline-start:0">
+                <span class="cg-cell-text">
+                  Ann
+                </span>
+              </div>
+              <div role="gridcell" class="cg-cell cg-cell-center-zone" aria-colindex="2" data-ci="1" style="width:100px;inset-inline-start:120px">
+                <span class="cg-cell-text">
+                  red
+                </span>
+              </div>
+              <div role="gridcell" class="cg-cell cg-cell-center-zone cg-cell-right" aria-colindex="3" data-ci="2" style="width:90px;inset-inline-start:220px">
+                <span class="cg-cell-text">
+                  4
+                </span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="cg-sidebar cg-sidebar-end">
+      <div class="cg-sidebar-strip" role="toolbar" aria-orientation="vertical" aria-label="Side bar">
+        <button type="button" class="cg-btn cg-btn-icon cg-sidebar-tab" data-panel="columns" title="Columns" aria-label="Columns" aria-expanded="false">
+          <icon class="cg-icon" size="14" paths="M2.5 3h11v10h-11zM6.2 3v10M9.8 3v10">
+          </icon>
+        </button>
+        <button type="button" class="cg-btn cg-btn-icon cg-sidebar-tab" data-panel="filters" title="Filter" aria-label="Filter" aria-expanded="false">
+          <icon class="cg-icon" size="14" paths="M2.5 3.5h11l-4.2 5v4l-2.6 1v-5z">
+          </icon>
+        </button>
+        <button type="button" class="cg-btn cg-btn-icon cg-sidebar-tab" data-panel="pivot" title="Pivot" aria-label="Pivot" aria-expanded="false">
+          <icon class="cg-icon" size="14" paths="M2.5 3h11v10h-11zM2.5 6.5h11M6 6.5v6.5">
+          </icon>
+        </button>
+      </div>
+    </div>
+  </div>
+  <div class="cg-status-bar">
+    <div class="cg-status-group">
+      <span>
+        Rows: 
+        <strong>
+          3
+        </strong>
+      </span>
+    </div>
+  </div>
+  <div class="cg-sr-only" aria-live="polite">
+  </div>
+  <div class="cg-sr-only" aria-live="polite" data-remote-cursor-announcer="">
+  </div>
+</div>"
+`;
+
+exports[`static markup of the chrome props > side bar open 1`] = `
+"<div class="cg-vars cg-root cg-theme-obsidian" style="height:540px" dir="ltr" data-theme="obsidian" data-cg-parts="ID">
+  <div class="cg-toolbar" role="toolbar" aria-label="Grid toolbar">
+    <div class="cg-toolbar-group">
+      <label class="cg-search">
+        <icon class="cg-icon" size="14" paths="M7 12A5 5 0 1 0 7 2a5 5 0 0 0 0 10zM10.8 10.8 14 14">
+        </icon>
+        <input type="search" class="cg-search-input" placeholder="Search all columns" aria-label="Search all columns" value="">
+      </label>
+    </div>
+    <div class="cg-toolbar-group">
+      <button type="button" class="cg-btn cg-btn-icon" disabled="" title="Undo" aria-label="Undo">
+        <icon class="cg-icon cg-icon-dir" size="14" paths="M5.5 3 2.5 6l3 3M2.5 6H9.5a4 4 0 0 1 0 8H6">
+        </icon>
+      </button>
+      <button type="button" class="cg-btn cg-btn-icon" disabled="" title="Redo" aria-label="Redo">
+        <icon class="cg-icon cg-icon-dir" size="14" paths="M10.5 3l3 3-3 3M13.5 6H6.5a4 4 0 0 0 0 8H10">
+        </icon>
+      </button>
+      <button type="button" class="cg-btn" aria-pressed="false">
+        <icon class="cg-icon" size="14" paths="M2.5 13.5h11M4.5 11V7.5M8 11V3.5M11.5 11V6">
+        </icon>
+        Chart
+      </button>
+      <button type="button" class="cg-btn" aria-haspopup="dialog">
+        <icon class="cg-icon" size="14" paths="M2.5 3h11v10h-11zM6.2 3v10M9.8 3v10">
+        </icon>
+        Columns
+        <span class="cg-count">
+          3/3
+        </span>
+      </button>
+      <button type="button" class="cg-btn" aria-haspopup="menu">
+        <icon class="cg-icon" size="14" paths="M8 2.5v8M4.5 7.5 8 11l3.5-3.5M3 13.5h10">
+        </icon>
+        Export
+      </button>
+    </div>
+  </div>
+  <div class="cg-main">
+    <div class="cg-sidebar cg-sidebar-start">
+      <div class="cg-sidebar-strip" role="toolbar" aria-orientation="vertical" aria-label="Side bar">
+        <button type="button" class="cg-btn cg-btn-icon cg-sidebar-tab cg-sidebar-tab-on" data-panel="columns" title="Columns" aria-label="Columns" aria-expanded="true" aria-controls="ID-panel">
+          <icon class="cg-icon" size="14" paths="M2.5 3h11v10h-11zM6.2 3v10M9.8 3v10">
+          </icon>
+        </button>
+        <button type="button" class="cg-btn cg-btn-icon cg-sidebar-tab" data-panel="filters" title="Filter" aria-label="Filter" aria-expanded="false">
+          <icon class="cg-icon" size="14" paths="M2.5 3.5h11l-4.2 5v4l-2.6 1v-5z">
+          </icon>
+        </button>
+        <button type="button" class="cg-btn cg-btn-icon cg-sidebar-tab" data-panel="pivot" title="Pivot" aria-label="Pivot" aria-expanded="false">
+          <icon class="cg-icon" size="14" paths="M2.5 3h11v10h-11zM2.5 6.5h11M6 6.5v6.5">
+          </icon>
+        </button>
+      </div>
+      <div id="ID-panel" class="cg-sidebar-panel" role="region" aria-labelledby="ID-title">
+        <div class="cg-sidebar-head">
+          <strong id="ID-title">
+            Columns
+          </strong>
+          <button type="button" class="cg-btn cg-btn-icon" title="Close panel" aria-label="Close panel">
+            <icon class="cg-icon" size="14" paths="M3.5 3.5l9 9M12.5 3.5l-9 9">
+            </icon>
+          </button>
+        </div>
+        <div class="cg-sidebar-body">
+          <div class="cg-columns-tool">
+            <span class="cg-clearable">
+              <input class="cg-input" type="search" placeholder="Search columns" aria-label="Search columns" value="">
+            </span>
+            <label class="cg-check-row">
+              <input type="checkbox" class="cg-checkbox">
+              <span class="cg-check-label">
+                Pivot mode
+              </span>
+            </label>
+            <div class="cg-columns-actions">
+              <button type="button" class="cg-btn cg-btn-ghost">
+                Show all
+              </button>
+              <button type="button" class="cg-btn cg-btn-ghost">
+                Hide all
+              </button>
+            </div>
+            <ul class="cg-check-list cg-tool-list">
+              <li class="cg-check-row cg-tool-row" draggable="true">
+                <span class="cg-tool-grip cg-muted" aria-hidden="true">
+                  <icon class="cg-icon" size="12" paths="M6 3.5v.01M6 8v.01M6 12.5v.01M10 3.5v.01M10 8v.01M10 12.5v.01">
+                  </icon>
+                </span>
+                <input type="checkbox" class="cg-checkbox" aria-label="Name" checked="">
+                <span class="cg-check-label">
+                  Name
+                </span>
+                <span class="cg-tool-actions">
+                  <button type="button" class="cg-btn cg-btn-icon cg-btn-sm" disabled="" title="Move up" aria-label="Move up: Name">
+                    <icon class="cg-icon cg-flip" size="12" paths="M3.5 6 8 10.5 12.5 6">
+                    </icon>
+                  </button>
+                  <button type="button" class="cg-btn cg-btn-icon cg-btn-sm" title="Move down" aria-label="Move down: Name">
+                    <icon class="cg-icon" size="12" paths="M3.5 6 8 10.5 12.5 6">
+                    </icon>
+                  </button>
+                  <button type="button" class="cg-btn cg-btn-icon cg-btn-sm" aria-pressed="false" title="Group by" aria-label="Group by: Name">
+                    <icon class="cg-icon" size="12" paths="M2.5 3.5h11M5 8h8.5M7.5 12.5h6">
+                    </icon>
+                  </button>
+                </span>
+              </li>
+              <li class="cg-check-row cg-tool-row" draggable="true">
+                <span class="cg-tool-grip cg-muted" aria-hidden="true">
+                  <icon class="cg-icon" size="12" paths="M6 3.5v.01M6 8v.01M6 12.5v.01M10 3.5v.01M10 8v.01M10 12.5v.01">
+                  </icon>
+                </span>
+                <input type="checkbox" class="cg-checkbox" aria-label="Team" checked="">
+                <span class="cg-check-label">
+                  Team
+                </span>
+                <span class="cg-tool-actions">
+                  <button type="button" class="cg-btn cg-btn-icon cg-btn-sm" title="Move up" aria-label="Move up: Team">
+                    <icon class="cg-icon cg-flip" size="12" paths="M3.5 6 8 10.5 12.5 6">
+                    </icon>
+                  </button>
+                  <button type="button" class="cg-btn cg-btn-icon cg-btn-sm" title="Move down" aria-label="Move down: Team">
+                    <icon class="cg-icon" size="12" paths="M3.5 6 8 10.5 12.5 6">
+                    </icon>
+                  </button>
+                  <button type="button" class="cg-btn cg-btn-icon cg-btn-sm" aria-pressed="false" title="Group by" aria-label="Group by: Team">
+                    <icon class="cg-icon" size="12" paths="M2.5 3.5h11M5 8h8.5M7.5 12.5h6">
+                    </icon>
+                  </button>
+                </span>
+              </li>
+              <li class="cg-check-row cg-tool-row" draggable="true">
+                <span class="cg-tool-grip cg-muted" aria-hidden="true">
+                  <icon class="cg-icon" size="12" paths="M6 3.5v.01M6 8v.01M6 12.5v.01M10 3.5v.01M10 8v.01M10 12.5v.01">
+                  </icon>
+                </span>
+                <input type="checkbox" class="cg-checkbox" aria-label="Qty" checked="">
+                <span class="cg-check-label">
+                  Qty
+                </span>
+                <span class="cg-tool-actions">
+                  <button type="button" class="cg-btn cg-btn-icon cg-btn-sm" title="Move up" aria-label="Move up: Qty">
+                    <icon class="cg-icon cg-flip" size="12" paths="M3.5 6 8 10.5 12.5 6">
+                    </icon>
+                  </button>
+                  <button type="button" class="cg-btn cg-btn-icon cg-btn-sm" disabled="" title="Move down" aria-label="Move down: Qty">
+                    <icon class="cg-icon" size="12" paths="M3.5 6 8 10.5 12.5 6">
+                    </icon>
+                  </button>
+                  <button type="button" class="cg-btn cg-btn-icon cg-btn-sm" aria-pressed="false" title="Group by" aria-label="Group by: Qty">
+                    <icon class="cg-icon" size="12" paths="M2.5 3.5h11M5 8h8.5M7.5 12.5h6">
+                    </icon>
+                  </button>
+                </span>
+              </li>
+            </ul>
+            <div class="cg-area" role="group" aria-label="Row groups">
+              <div class="cg-area-title">
+                Row groups
+              </div>
+              <span class="cg-muted cg-area-hint">
+                Drag columns here
+              </span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="cg-viewport" role="grid" tabindex="0" aria-rowcount="4" aria-colcount="3" aria-multiselectable="true" style="--cg-viewport-width:600px">
+      <div class="cg-header" role="rowgroup" style="width:310px">
+        <div data-cg-header-host="" style="display:contents">
+          <div class="cg-header-row" role="row" aria-rowindex="1">
+            <div class="cg-center" style="width:310px">
+              <div class="cg-header-cell cg-cell-center-zone" style="width:120px;inset-inline-start:0" id="ID-hdr-header-0" role="columnheader" aria-colindex="1" aria-sort="none" title="Name" data-col-key="name" draggable="true">
+                <span class="cg-header-label">
+                  Name
+                </span>
+                <button type="button" class="cg-header-btn cg-header-menu-btn" tabindex="-1" aria-label="Column menu: Name" aria-haspopup="dialog">
+                  <icon class="cg-icon" size="12" paths="M3 4.5h10M3 8h10M3 11.5h10">
+                  </icon>
+                </button>
+                <span class="cg-resize-handle" draggable="true">
+                </span>
+              </div>
+              <div class="cg-header-cell cg-cell-center-zone" style="width:100px;inset-inline-start:120px" id="ID-hdr-header-1" role="columnheader" aria-colindex="2" aria-sort="none" title="Team" data-col-key="team" draggable="true">
+                <span class="cg-header-label">
+                  Team
+                </span>
+                <button type="button" class="cg-header-btn cg-header-menu-btn" tabindex="-1" aria-label="Column menu: Team" aria-haspopup="dialog">
+                  <icon class="cg-icon" size="12" paths="M3 4.5h10M3 8h10M3 11.5h10">
+                  </icon>
+                </button>
+                <span class="cg-resize-handle" draggable="true">
+                </span>
+              </div>
+              <div class="cg-header-cell cg-cell-center-zone cg-header-right" style="width:90px;inset-inline-start:220px" id="ID-hdr-header-2" role="columnheader" aria-colindex="3" aria-sort="none" title="Qty" data-col-key="qty" draggable="true">
+                <span class="cg-header-label">
+                  Qty
+                </span>
+                <button type="button" class="cg-header-btn cg-header-menu-btn" tabindex="-1" aria-label="Column menu: Qty" aria-haspopup="dialog">
+                  <icon class="cg-icon" size="12" paths="M3 4.5h10M3 8h10M3 11.5h10">
+                  </icon>
+                </button>
+                <span class="cg-resize-handle" draggable="true">
+                </span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="cg-body" role="rowgroup" style="height:90px;width:310px">
+        <div class="cg-body-rows" data-test-rows="3">
+          <div class="cg-row cg-row-even" role="row" aria-rowindex="2" data-ri="0" style="height:30px;top:0px;width:310px">
+            <div class="cg-center" style="width:310px">
+              <div role="gridcell" class="cg-cell cg-cell-center-zone" aria-colindex="1" data-ci="0" style="width:120px;inset-inline-start:0">
+                <span class="cg-cell-text">
+                  Ann
+                </span>
+              </div>
+              <div role="gridcell" class="cg-cell cg-cell-center-zone" aria-colindex="2" data-ci="1" style="width:100px;inset-inline-start:120px">
+                <span class="cg-cell-text">
+                  red
+                </span>
+              </div>
+              <div role="gridcell" class="cg-cell cg-cell-center-zone cg-cell-right" aria-colindex="3" data-ci="2" style="width:90px;inset-inline-start:220px">
+                <span class="cg-cell-text">
+                  4
+                </span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="cg-status-bar">
+    <div class="cg-status-group">
+      <span>
+        Rows: 
+        <strong>
+          3
+        </strong>
+      </span>
+    </div>
+  </div>
+  <div class="cg-sr-only" aria-live="polite">
+  </div>
+  <div class="cg-sr-only" aria-live="polite" data-remote-cursor-announcer="">
+  </div>
+</div>"
+`;
+
+exports[`static markup of the chrome props > status bar 1`] = `
+"<div class="cg-vars cg-root cg-theme-obsidian" style="height:540px" dir="ltr" data-theme="obsidian" data-cg-parts="ID">
+  <div class="cg-toolbar" role="toolbar" aria-label="Grid toolbar">
+    <div class="cg-toolbar-group">
+      <label class="cg-search">
+        <icon class="cg-icon" size="14" paths="M7 12A5 5 0 1 0 7 2a5 5 0 0 0 0 10zM10.8 10.8 14 14">
+        </icon>
+        <input type="search" class="cg-search-input" placeholder="Search all columns" aria-label="Search all columns" value="">
+      </label>
+    </div>
+    <div class="cg-toolbar-group">
+      <button type="button" class="cg-btn cg-btn-icon" disabled="" title="Undo" aria-label="Undo">
+        <icon class="cg-icon cg-icon-dir" size="14" paths="M5.5 3 2.5 6l3 3M2.5 6H9.5a4 4 0 0 1 0 8H6">
+        </icon>
+      </button>
+      <button type="button" class="cg-btn cg-btn-icon" disabled="" title="Redo" aria-label="Redo">
+        <icon class="cg-icon cg-icon-dir" size="14" paths="M10.5 3l3 3-3 3M13.5 6H6.5a4 4 0 0 0 0 8H10">
+        </icon>
+      </button>
+      <button type="button" class="cg-btn" aria-pressed="false">
+        <icon class="cg-icon" size="14" paths="M2.5 13.5h11M4.5 11V7.5M8 11V3.5M11.5 11V6">
+        </icon>
+        Chart
+      </button>
+      <button type="button" class="cg-btn" aria-haspopup="dialog">
+        <icon class="cg-icon" size="14" paths="M2.5 3h11v10h-11zM6.2 3v10M9.8 3v10">
+        </icon>
+        Columns
+        <span class="cg-count">
+          3/3
+        </span>
+      </button>
+      <button type="button" class="cg-btn" aria-haspopup="menu">
+        <icon class="cg-icon" size="14" paths="M8 2.5v8M4.5 7.5 8 11l3.5-3.5M3 13.5h10">
+        </icon>
+        Export
+      </button>
+    </div>
+  </div>
+  <div class="cg-main">
+    <div class="cg-viewport" role="grid" tabindex="0" aria-rowcount="4" aria-colcount="3" aria-multiselectable="true" style="--cg-viewport-width:600px">
+      <div class="cg-header" role="rowgroup" style="width:310px">
+        <div data-cg-header-host="" style="display:contents">
+          <div class="cg-header-row" role="row" aria-rowindex="1">
+            <div class="cg-center" style="width:310px">
+              <div class="cg-header-cell cg-cell-center-zone" style="width:120px;inset-inline-start:0" id="ID-hdr-header-0" role="columnheader" aria-colindex="1" aria-sort="none" title="Name" data-col-key="name" draggable="true">
+                <span class="cg-header-label">
+                  Name
+                </span>
+                <button type="button" class="cg-header-btn cg-header-menu-btn" tabindex="-1" aria-label="Column menu: Name" aria-haspopup="dialog">
+                  <icon class="cg-icon" size="12" paths="M3 4.5h10M3 8h10M3 11.5h10">
+                  </icon>
+                </button>
+                <span class="cg-resize-handle" draggable="true">
+                </span>
+              </div>
+              <div class="cg-header-cell cg-cell-center-zone" style="width:100px;inset-inline-start:120px" id="ID-hdr-header-1" role="columnheader" aria-colindex="2" aria-sort="none" title="Team" data-col-key="team" draggable="true">
+                <span class="cg-header-label">
+                  Team
+                </span>
+                <button type="button" class="cg-header-btn cg-header-menu-btn" tabindex="-1" aria-label="Column menu: Team" aria-haspopup="dialog">
+                  <icon class="cg-icon" size="12" paths="M3 4.5h10M3 8h10M3 11.5h10">
+                  </icon>
+                </button>
+                <span class="cg-resize-handle" draggable="true">
+                </span>
+              </div>
+              <div class="cg-header-cell cg-cell-center-zone cg-header-right" style="width:90px;inset-inline-start:220px" id="ID-hdr-header-2" role="columnheader" aria-colindex="3" aria-sort="none" title="Qty" data-col-key="qty" draggable="true">
+                <span class="cg-header-label">
+                  Qty
+                </span>
+                <button type="button" class="cg-header-btn cg-header-menu-btn" tabindex="-1" aria-label="Column menu: Qty" aria-haspopup="dialog">
+                  <icon class="cg-icon" size="12" paths="M3 4.5h10M3 8h10M3 11.5h10">
+                  </icon>
+                </button>
+                <span class="cg-resize-handle" draggable="true">
+                </span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="cg-body" role="rowgroup" style="height:90px;width:310px">
+        <div class="cg-body-rows" data-test-rows="3">
+          <div class="cg-row cg-row-even" role="row" aria-rowindex="2" data-ri="0" style="height:30px;top:0px;width:310px">
+            <div class="cg-center" style="width:310px">
+              <div role="gridcell" class="cg-cell cg-cell-center-zone" aria-colindex="1" data-ci="0" style="width:120px;inset-inline-start:0">
+                <span class="cg-cell-text">
+                  Ann
+                </span>
+              </div>
+              <div role="gridcell" class="cg-cell cg-cell-center-zone" aria-colindex="2" data-ci="1" style="width:100px;inset-inline-start:120px">
+                <span class="cg-cell-text">
+                  red
+                </span>
+              </div>
+              <div role="gridcell" class="cg-cell cg-cell-center-zone cg-cell-right" aria-colindex="3" data-ci="2" style="width:90px;inset-inline-start:220px">
+                <span class="cg-cell-text">
+                  4
+                </span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="cg-status-bar">
+    <div class="cg-status-group">
+      <span>
+        Rows: 
+        <strong>
+          3
+        </strong>
+      </span>
+    </div>
+  </div>
+  <div class="cg-sr-only" aria-live="polite">
+  </div>
+  <div class="cg-sr-only" aria-live="polite" data-remote-cursor-announcer="">
+  </div>
+</div>"
+`;
+
+exports[`static markup of the chrome props > status bar items 1`] = `
+"<div class="cg-vars cg-root cg-theme-obsidian" style="height:540px" dir="ltr" data-theme="obsidian" data-cg-parts="ID">
+  <div class="cg-toolbar" role="toolbar" aria-label="Grid toolbar">
+    <div class="cg-toolbar-group">
+      <label class="cg-search">
+        <icon class="cg-icon" size="14" paths="M7 12A5 5 0 1 0 7 2a5 5 0 0 0 0 10zM10.8 10.8 14 14">
+        </icon>
+        <input type="search" class="cg-search-input" placeholder="Search all columns" aria-label="Search all columns" value="">
+      </label>
+    </div>
+    <div class="cg-toolbar-group">
+      <button type="button" class="cg-btn cg-btn-icon" disabled="" title="Undo" aria-label="Undo">
+        <icon class="cg-icon cg-icon-dir" size="14" paths="M5.5 3 2.5 6l3 3M2.5 6H9.5a4 4 0 0 1 0 8H6">
+        </icon>
+      </button>
+      <button type="button" class="cg-btn cg-btn-icon" disabled="" title="Redo" aria-label="Redo">
+        <icon class="cg-icon cg-icon-dir" size="14" paths="M10.5 3l3 3-3 3M13.5 6H6.5a4 4 0 0 0 0 8H10">
+        </icon>
+      </button>
+      <button type="button" class="cg-btn" aria-pressed="false">
+        <icon class="cg-icon" size="14" paths="M2.5 13.5h11M4.5 11V7.5M8 11V3.5M11.5 11V6">
+        </icon>
+        Chart
+      </button>
+      <button type="button" class="cg-btn" aria-haspopup="dialog">
+        <icon class="cg-icon" size="14" paths="M2.5 3h11v10h-11zM6.2 3v10M9.8 3v10">
+        </icon>
+        Columns
+        <span class="cg-count">
+          3/3
+        </span>
+      </button>
+      <button type="button" class="cg-btn" aria-haspopup="menu">
+        <icon class="cg-icon" size="14" paths="M8 2.5v8M4.5 7.5 8 11l3.5-3.5M3 13.5h10">
+        </icon>
+        Export
+      </button>
+    </div>
+  </div>
+  <div class="cg-main">
+    <div class="cg-viewport" role="grid" tabindex="0" aria-rowcount="4" aria-colcount="3" aria-multiselectable="true" style="--cg-viewport-width:600px">
+      <div class="cg-header" role="rowgroup" style="width:310px">
+        <div data-cg-header-host="" style="display:contents">
+          <div class="cg-header-row" role="row" aria-rowindex="1">
+            <div class="cg-center" style="width:310px">
+              <div class="cg-header-cell cg-cell-center-zone" style="width:120px;inset-inline-start:0" id="ID-hdr-header-0" role="columnheader" aria-colindex="1" aria-sort="none" title="Name" data-col-key="name" draggable="true">
+                <span class="cg-header-label">
+                  Name
+                </span>
+                <button type="button" class="cg-header-btn cg-header-menu-btn" tabindex="-1" aria-label="Column menu: Name" aria-haspopup="dialog">
+                  <icon class="cg-icon" size="12" paths="M3 4.5h10M3 8h10M3 11.5h10">
+                  </icon>
+                </button>
+                <span class="cg-resize-handle" draggable="true">
+                </span>
+              </div>
+              <div class="cg-header-cell cg-cell-center-zone" style="width:100px;inset-inline-start:120px" id="ID-hdr-header-1" role="columnheader" aria-colindex="2" aria-sort="none" title="Team" data-col-key="team" draggable="true">
+                <span class="cg-header-label">
+                  Team
+                </span>
+                <button type="button" class="cg-header-btn cg-header-menu-btn" tabindex="-1" aria-label="Column menu: Team" aria-haspopup="dialog">
+                  <icon class="cg-icon" size="12" paths="M3 4.5h10M3 8h10M3 11.5h10">
+                  </icon>
+                </button>
+                <span class="cg-resize-handle" draggable="true">
+                </span>
+              </div>
+              <div class="cg-header-cell cg-cell-center-zone cg-header-right" style="width:90px;inset-inline-start:220px" id="ID-hdr-header-2" role="columnheader" aria-colindex="3" aria-sort="none" title="Qty" data-col-key="qty" draggable="true">
+                <span class="cg-header-label">
+                  Qty
+                </span>
+                <button type="button" class="cg-header-btn cg-header-menu-btn" tabindex="-1" aria-label="Column menu: Qty" aria-haspopup="dialog">
+                  <icon class="cg-icon" size="12" paths="M3 4.5h10M3 8h10M3 11.5h10">
+                  </icon>
+                </button>
+                <span class="cg-resize-handle" draggable="true">
+                </span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="cg-body" role="rowgroup" style="height:90px;width:310px">
+        <div class="cg-body-rows" data-test-rows="3">
+          <div class="cg-row cg-row-even" role="row" aria-rowindex="2" data-ri="0" style="height:30px;top:0px;width:310px">
+            <div class="cg-center" style="width:310px">
+              <div role="gridcell" class="cg-cell cg-cell-center-zone" aria-colindex="1" data-ci="0" style="width:120px;inset-inline-start:0">
+                <span class="cg-cell-text">
+                  Ann
+                </span>
+              </div>
+              <div role="gridcell" class="cg-cell cg-cell-center-zone" aria-colindex="2" data-ci="1" style="width:100px;inset-inline-start:120px">
+                <span class="cg-cell-text">
+                  red
+                </span>
+              </div>
+              <div role="gridcell" class="cg-cell cg-cell-center-zone cg-cell-right" aria-colindex="3" data-ci="2" style="width:90px;inset-inline-start:220px">
+                <span class="cg-cell-text">
+                  4
+                </span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="cg-status-bar">
+    <div class="cg-status-group">
+      <span>
+        Rows: 
+        <strong>
+          3
+        </strong>
+      </span>
+    </div>
+    <i>
+      mine
+    </i>
+  </div>
+  <div class="cg-sr-only" aria-live="polite">
+  </div>
+  <div class="cg-sr-only" aria-live="polite" data-remote-cursor-announcer="">
+  </div>
+</div>"
+`;
+
+exports[`static markup of the chrome props > toolbar 1`] = `
+"<div class="cg-vars cg-root cg-theme-obsidian" style="height:540px" dir="ltr" data-theme="obsidian" data-cg-parts="ID">
+  <div class="cg-toolbar" role="toolbar" aria-label="Grid toolbar">
+    <div class="cg-toolbar-group">
+      <label class="cg-search">
+        <icon class="cg-icon" size="14" paths="M7 12A5 5 0 1 0 7 2a5 5 0 0 0 0 10zM10.8 10.8 14 14">
+        </icon>
+        <input type="search" class="cg-search-input" placeholder="Search all columns" aria-label="Search all columns" value="">
+      </label>
+    </div>
+    <div class="cg-toolbar-group">
+      <button type="button" class="cg-btn cg-btn-icon" disabled="" title="Undo" aria-label="Undo">
+        <icon class="cg-icon cg-icon-dir" size="14" paths="M5.5 3 2.5 6l3 3M2.5 6H9.5a4 4 0 0 1 0 8H6">
+        </icon>
+      </button>
+      <button type="button" class="cg-btn cg-btn-icon" disabled="" title="Redo" aria-label="Redo">
+        <icon class="cg-icon cg-icon-dir" size="14" paths="M10.5 3l3 3-3 3M13.5 6H6.5a4 4 0 0 0 0 8H10">
+        </icon>
+      </button>
+      <button type="button" class="cg-btn" aria-pressed="false">
+        <icon class="cg-icon" size="14" paths="M2.5 13.5h11M4.5 11V7.5M8 11V3.5M11.5 11V6">
+        </icon>
+        Chart
+      </button>
+      <button type="button" class="cg-btn" aria-haspopup="dialog">
+        <icon class="cg-icon" size="14" paths="M2.5 3h11v10h-11zM6.2 3v10M9.8 3v10">
+        </icon>
+        Columns
+        <span class="cg-count">
+          3/3
+        </span>
+      </button>
+      <button type="button" class="cg-btn" aria-haspopup="menu">
+        <icon class="cg-icon" size="14" paths="M8 2.5v8M4.5 7.5 8 11l3.5-3.5M3 13.5h10">
+        </icon>
+        Export
+      </button>
+    </div>
+  </div>
+  <div class="cg-main">
+    <div class="cg-viewport" role="grid" tabindex="0" aria-rowcount="4" aria-colcount="3" aria-multiselectable="true" style="--cg-viewport-width:600px">
+      <div class="cg-header" role="rowgroup" style="width:310px">
+        <div data-cg-header-host="" style="display:contents">
+          <div class="cg-header-row" role="row" aria-rowindex="1">
+            <div class="cg-center" style="width:310px">
+              <div class="cg-header-cell cg-cell-center-zone" style="width:120px;inset-inline-start:0" id="ID-hdr-header-0" role="columnheader" aria-colindex="1" aria-sort="none" title="Name" data-col-key="name" draggable="true">
+                <span class="cg-header-label">
+                  Name
+                </span>
+                <button type="button" class="cg-header-btn cg-header-menu-btn" tabindex="-1" aria-label="Column menu: Name" aria-haspopup="dialog">
+                  <icon class="cg-icon" size="12" paths="M3 4.5h10M3 8h10M3 11.5h10">
+                  </icon>
+                </button>
+                <span class="cg-resize-handle" draggable="true">
+                </span>
+              </div>
+              <div class="cg-header-cell cg-cell-center-zone" style="width:100px;inset-inline-start:120px" id="ID-hdr-header-1" role="columnheader" aria-colindex="2" aria-sort="none" title="Team" data-col-key="team" draggable="true">
+                <span class="cg-header-label">
+                  Team
+                </span>
+                <button type="button" class="cg-header-btn cg-header-menu-btn" tabindex="-1" aria-label="Column menu: Team" aria-haspopup="dialog">
+                  <icon class="cg-icon" size="12" paths="M3 4.5h10M3 8h10M3 11.5h10">
+                  </icon>
+                </button>
+                <span class="cg-resize-handle" draggable="true">
+                </span>
+              </div>
+              <div class="cg-header-cell cg-cell-center-zone cg-header-right" style="width:90px;inset-inline-start:220px" id="ID-hdr-header-2" role="columnheader" aria-colindex="3" aria-sort="none" title="Qty" data-col-key="qty" draggable="true">
+                <span class="cg-header-label">
+                  Qty
+                </span>
+                <button type="button" class="cg-header-btn cg-header-menu-btn" tabindex="-1" aria-label="Column menu: Qty" aria-haspopup="dialog">
+                  <icon class="cg-icon" size="12" paths="M3 4.5h10M3 8h10M3 11.5h10">
+                  </icon>
+                </button>
+                <span class="cg-resize-handle" draggable="true">
+                </span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="cg-body" role="rowgroup" style="height:90px;width:310px">
+        <div class="cg-body-rows" data-test-rows="3">
+          <div class="cg-row cg-row-even" role="row" aria-rowindex="2" data-ri="0" style="height:30px;top:0px;width:310px">
+            <div class="cg-center" style="width:310px">
+              <div role="gridcell" class="cg-cell cg-cell-center-zone" aria-colindex="1" data-ci="0" style="width:120px;inset-inline-start:0">
+                <span class="cg-cell-text">
+                  Ann
+                </span>
+              </div>
+              <div role="gridcell" class="cg-cell cg-cell-center-zone" aria-colindex="2" data-ci="1" style="width:100px;inset-inline-start:120px">
+                <span class="cg-cell-text">
+                  red
+                </span>
+              </div>
+              <div role="gridcell" class="cg-cell cg-cell-center-zone cg-cell-right" aria-colindex="3" data-ci="2" style="width:90px;inset-inline-start:220px">
+                <span class="cg-cell-text">
+                  4
+                </span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="cg-status-bar">
+    <div class="cg-status-group">
+      <span>
+        Rows: 
+        <strong>
+          3
+        </strong>
+      </span>
+    </div>
+  </div>
+  <div class="cg-sr-only" aria-live="polite">
+  </div>
+  <div class="cg-sr-only" aria-live="polite" data-remote-cursor-announcer="">
+  </div>
+</div>"
+`;
+
+exports[`static markup of the chrome props > toolbar items 1`] = `
+"<div class="cg-vars cg-root cg-theme-obsidian" style="height:540px" dir="ltr" data-theme="obsidian" data-cg-parts="ID">
+  <div class="cg-toolbar" role="toolbar" aria-label="Grid toolbar">
+    <div class="cg-toolbar-group">
+      <label class="cg-search">
+        <icon class="cg-icon" size="14" paths="M7 12A5 5 0 1 0 7 2a5 5 0 0 0 0 10zM10.8 10.8 14 14">
+        </icon>
+        <input type="search" class="cg-search-input" placeholder="Search all columns" aria-label="Search all columns" value="">
+      </label>
+    </div>
+    <div class="cg-toolbar-group">
+      <button type="button" class="cg-btn cg-btn-icon" disabled="" title="Undo" aria-label="Undo">
+        <icon class="cg-icon cg-icon-dir" size="14" paths="M5.5 3 2.5 6l3 3M2.5 6H9.5a4 4 0 0 1 0 8H6">
+        </icon>
+      </button>
+      <button type="button" class="cg-btn cg-btn-icon" disabled="" title="Redo" aria-label="Redo">
+        <icon class="cg-icon cg-icon-dir" size="14" paths="M10.5 3l3 3-3 3M13.5 6H6.5a4 4 0 0 0 0 8H10">
+        </icon>
+      </button>
+      <b>
+        mine
+      </b>
+    </div>
+  </div>
+  <div class="cg-main">
+    <div class="cg-viewport" role="grid" tabindex="0" aria-rowcount="4" aria-colcount="3" aria-multiselectable="true" style="--cg-viewport-width:600px">
+      <div class="cg-header" role="rowgroup" style="width:310px">
+        <div data-cg-header-host="" style="display:contents">
+          <div class="cg-header-row" role="row" aria-rowindex="1">
+            <div class="cg-center" style="width:310px">
+              <div class="cg-header-cell cg-cell-center-zone" style="width:120px;inset-inline-start:0" id="ID-hdr-header-0" role="columnheader" aria-colindex="1" aria-sort="none" title="Name" data-col-key="name" draggable="true">
+                <span class="cg-header-label">
+                  Name
+                </span>
+                <button type="button" class="cg-header-btn cg-header-menu-btn" tabindex="-1" aria-label="Column menu: Name" aria-haspopup="dialog">
+                  <icon class="cg-icon" size="12" paths="M3 4.5h10M3 8h10M3 11.5h10">
+                  </icon>
+                </button>
+                <span class="cg-resize-handle" draggable="true">
+                </span>
+              </div>
+              <div class="cg-header-cell cg-cell-center-zone" style="width:100px;inset-inline-start:120px" id="ID-hdr-header-1" role="columnheader" aria-colindex="2" aria-sort="none" title="Team" data-col-key="team" draggable="true">
+                <span class="cg-header-label">
+                  Team
+                </span>
+                <button type="button" class="cg-header-btn cg-header-menu-btn" tabindex="-1" aria-label="Column menu: Team" aria-haspopup="dialog">
+                  <icon class="cg-icon" size="12" paths="M3 4.5h10M3 8h10M3 11.5h10">
+                  </icon>
+                </button>
+                <span class="cg-resize-handle" draggable="true">
+                </span>
+              </div>
+              <div class="cg-header-cell cg-cell-center-zone cg-header-right" style="width:90px;inset-inline-start:220px" id="ID-hdr-header-2" role="columnheader" aria-colindex="3" aria-sort="none" title="Qty" data-col-key="qty" draggable="true">
+                <span class="cg-header-label">
+                  Qty
+                </span>
+                <button type="button" class="cg-header-btn cg-header-menu-btn" tabindex="-1" aria-label="Column menu: Qty" aria-haspopup="dialog">
+                  <icon class="cg-icon" size="12" paths="M3 4.5h10M3 8h10M3 11.5h10">
+                  </icon>
+                </button>
+                <span class="cg-resize-handle" draggable="true">
+                </span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="cg-body" role="rowgroup" style="height:90px;width:310px">
+        <div class="cg-body-rows" data-test-rows="3">
+          <div class="cg-row cg-row-even" role="row" aria-rowindex="2" data-ri="0" style="height:30px;top:0px;width:310px">
+            <div class="cg-center" style="width:310px">
+              <div role="gridcell" class="cg-cell cg-cell-center-zone" aria-colindex="1" data-ci="0" style="width:120px;inset-inline-start:0">
+                <span class="cg-cell-text">
+                  Ann
+                </span>
+              </div>
+              <div role="gridcell" class="cg-cell cg-cell-center-zone" aria-colindex="2" data-ci="1" style="width:100px;inset-inline-start:120px">
+                <span class="cg-cell-text">
+                  red
+                </span>
+              </div>
+              <div role="gridcell" class="cg-cell cg-cell-center-zone cg-cell-right" aria-colindex="3" data-ci="2" style="width:90px;inset-inline-start:220px">
+                <span class="cg-cell-text">
+                  4
+                </span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="cg-status-bar">
+    <div class="cg-status-group">
+      <span>
+        Rows: 
+        <strong>
+          3
+        </strong>
+      </span>
+    </div>
+  </div>
+  <div class="cg-sr-only" aria-live="polite">
+  </div>
+  <div class="cg-sr-only" aria-live="polite" data-remote-cursor-announcer="">
+  </div>
+</div>"
+`;
