@@ -22,7 +22,7 @@
 
 ## What it is
 
-Cobalt Grid 2.0 is in active use in a production system.
+Cobalt Grid 2.0 is used in production.
 
 Cobalt Grid is one headless core with packages built on it:
 
@@ -218,7 +218,7 @@ These are the whole packages. A page downloads less to begin with: 386 kB, or 14
 
 ## How it compares on licensing
 
-Cobalt Grid is new. Version 2.0 is in active use in a production system, but its track record is short next to the grids below. What it offers is a different licence line: features that AG Grid lists under its Enterprise licence are MIT licensed here.
+Cobalt Grid is new. Version 2.0 is used in production, but its track record is short next to the grids below. What it offers is a different licence line: features that AG Grid lists under its Enterprise licence are MIT licensed here.
 
 The AG Grid column below comes from AG Grid's own [pricing page](https://www.ag-grid.com/license-pricing/) and [Community vs Enterprise page](https://www.ag-grid.com/react-data-grid/community-vs-enterprise/), read on 10 December 2026. Check those pages for the current position.
 

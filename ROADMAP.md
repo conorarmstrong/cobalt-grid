@@ -2,7 +2,7 @@
 
 This page lists what Cobalt Grid plans to do next, in priority order. It is a statement of intent, not a promise of dates. Each item says why it matters and how to tell when it is done.
 
-The order follows one rule: trust before features. The grid already has a wide feature set, is on npm and is in active use in a production system. What it lacks is a longer track record across more users. That comes first.
+The order follows one rule: trust before features. The grid already has a wide feature set, is on npm and is used in production. What it lacks is a longer track record across more users. That comes first.
 
 Finished items are removed from this page. Item numbers are kept, so gaps in the numbering are items that are done. What was built is in [CHANGELOG.md](CHANGELOG.md).
 

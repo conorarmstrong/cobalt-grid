@@ -306,7 +306,7 @@ The survey of 11 December 2026 also read these grids. The count is how many of t
 
 ## Where Cobalt Grid is weaker
 
-1. It is new. Version 2.0.0 reached npm in December 2026. Version 2.0 is in active use in a production system, but nobody has run it for years at scale, so expect edge cases. Live data and workbooks are not yet confirmed in production use.
+1. It is new. Version 2.0.0 reached npm in December 2026. Version 2.0 is used in production, but nobody has run it for years at scale, so expect edge cases. Live data and workbooks are not yet confirmed in production use.
 2. It has one maintainer and no support contract. Issues go to GitHub.
 3. The first load is large next to the small cores of TanStack Table and Tabulator. A page that uses `<CobaltGrid />` downloads 386 kB, or 140 kB gzipped. The custom element is 237 kB, or 84 kB gzipped. Formulas, export, menus and charts load when first used.
 4. The custom element has fewer features than the React component. It has no headless parts. The full list is [Not in the element](API.md#not-in-the-element). The Vue, Angular, Svelte, Solid, Preact and Lit packages sit on the element.
