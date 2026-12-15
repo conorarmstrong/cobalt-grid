@@ -36,15 +36,15 @@ What this does not show:
 `packages/react/src/__tests__/theme-contrast.test.ts` reads the stylesheet and computes WCAG 2 contrast ratios for each of the seven themes. Translucent colours are composited over the surface under them.
 
 - 14 text pairs must reach 4.5 to 1. They include body text on plain, striped, hovered, selected, group, pinned, surface and elevated rows, muted text on four of those, the header text, accent text on rows and on selected rows, and the primary button text.
-- 2 focus ring pairs must reach 3 to 1: the ring on rows and on surfaces.
+- Non-text pairs must reach 3 to 1: the focus ring, control borders, checked controls and primary buttons, sort arrows, menu and filter icons, expand chevrons, the resize handle on hover, the state marks, the fill handle, the range edge, the active cell and the eight chart series.
 - All pass. The list of known failures in the test is empty.
 
 Limits:
 
-- Liquid glass has translucent surfaces over whatever is behind the grid. Only the primary button pair is checked for it. Its other pairs depend on the page and cannot be measured from the stylesheet.
+- Liquid glass has translucent surfaces over whatever is behind the grid. Its non-text pairs are measured over a dark backdrop only, and its text pairs only for the primary button. Its other pairs depend on the page and cannot be measured from the stylesheet.
 - Custom themes are not checked. A theme you write can fail.
-- Only the pairs in the list are measured. Text over a user supplied cell colour, chart colours and status badges that apps style themselves are not.
-- The test does not look at non-text contrast other than the focus ring.
+- Only the pairs in the list are measured. Text over a user supplied cell colour and status badges that apps style themselves are not.
+- Borders the browser draws itself, such as an unchecked native checkbox, are not measured.
 
 ### ARIA attributes in unit tests
 
@@ -71,7 +71,6 @@ The full list, with the criteria each affects, is under [Known issues](CONFORMAN
 - Under extra text spacing, header titles longer than two lines and cell text wider than its column end in an ellipsis. The full text stays in the DOM and in `title`.
 - Without the `tooltips` option, tooltips use the browser's `title`, which shows on hover only.
 - The active cell's id exists only while its row is drawn.
-- The formula input's `aria-label` is fixed English text.
 
 ## WCAG 2.2 level A and AA, criterion by criterion
 

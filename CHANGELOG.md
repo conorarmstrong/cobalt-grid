@@ -4,6 +4,23 @@ All notable changes to Cobalt Grid are recorded here. The format follows [Keep a
 
 ## [Unreleased]
 
+### Added
+
+- Default cues that are not colour for invalid, warning, pending, selected and flashing states, and a line under a filtered column's button, in the React grid and the element (WCAG 1.4.1). `stateMarks: false`, or `state-marks="false"` on the element, switches them off.
+- Sparkline cells give a text alternative that states the data, such as "Sparkline, 12 points, from 4 to 18, last 15, rising", in both products, with numbers in the grid locale (WCAG 1.1.1). `sparklineSummary` in core builds it.
+- `--cg-border-control`, a border for inputs, selects, the search box, buttons and swatches that reaches 3 to 1 in all seven themes (WCAG 1.4.11).
+- The theme contrast test measures non-text contrast for controls, icons, state marks, the fill handle, the range edge, the active cell and chart colours.
+- `docs/SCREEN_READER_PASS.md`, a step-by-step script for testing the grid with VoiceOver and NVDA.
+- `localeText` keys `sparklineSummary`, `sparklineSingle`, `sparklineRange`, `sparklineRising`, `sparklineFalling`, `sparklineFlat` and `chartBinRange`, in all 33 packs.
+
+### Changed
+
+- The stronger `stateMarks` set turns on by itself under `prefers-contrast: more` and in the high-contrast theme.
+- In the element, `state-marks="false"` now means off, not on.
+- `alpine` and `paper` chart series 2, 3, 4, 7 and 8 are darker, so every series reaches 3 to 1 on the chart background, in the React grid and the element.
+- Histogram bin labels come from `chartBinRange`, not fixed English.
+- The `dom base css` size budget is raised for the control border token in each theme.
+
 ## [2.5.0] - 2026-12-15
 
 ### Added
