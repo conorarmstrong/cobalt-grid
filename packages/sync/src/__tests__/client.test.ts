@@ -908,6 +908,44 @@ describe('server-side row model staleness', () => {
     await settle(sim);
     expect(count()).toBe(2);
   });
+
+  async function fast(staleMergeMs?: number) {
+    const sim = new Sim();
+    const server = new ReferenceServer({ rows: 5 });
+    const client = new SyncClient({
+      transport: new FakeTransport(server), table: 'items', mode: 'blocks', clientId: 'me',
+      timers: sim.timers, pollIntervalMs: 20, staleMergeMs,
+    });
+    const p = client.start();
+    await sim.runFor(50);
+    await p;
+    let n = 0;
+    client.subscribe((e) => e.type === 'invalidate' && n++);
+    return { sim, server, count: () => n };
+  }
+
+  it('raises one invalidate for many adds inside the merge window', async () => {
+    const { sim, server, count } = await fast(200);
+    for (let i = 0; i < 10; i++) {
+      server.external((api) => api.add({ name: `n${i}` }, null));
+      await sim.runFor(15);
+    }
+    expect(count()).toBe(0);
+    await sim.runFor(400);
+    expect(count()).toBe(1);
+    server.external((api) => api.add({ name: 'later' }, null));
+    await sim.runFor(400);
+    expect(count()).toBe(2);
+  });
+
+  it('raises an invalidate per batch with staleMergeMs 0', async () => {
+    const { sim, server, count } = await fast(0);
+    for (let i = 0; i < 5; i++) {
+      server.external((api) => api.add({ name: `n${i}` }, null));
+      await sim.runFor(60);
+    }
+    expect(count()).toBe(5);
+  });
 });
 
 describe('resync after a reset', () => {

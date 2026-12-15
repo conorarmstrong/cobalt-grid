@@ -229,6 +229,10 @@ DATABASE_URL=postgres://localhost:5432/cg_test npm test
 
 Each server in the tests gets its own schema, named `cg_test_` and a random id, and drops it when it closes. With `DATABASE_URL` set, one extra suite starts two servers on one database and checks that their writers keep `seq` gapless. Without it that suite is skipped.
 
+## Load script
+
+`npm run load` runs simulated clients against a steady write rate, once with the viewport off and once with it on. It prints block reads a second, bytes pushed and server time for each `changes` reply. Flags go after `--`: `--clients`, `--rate`, `--duration`, `--rows`, `--update-ratio`, `--poll-ms`, `--merge-ms` and `--block`. The defaults finish in about a minute. See decision 6.7 in `docs/DECISIONS.md`.
+
 ## Adding a table
 
 Add a definition like `ordersTable` in `src/tables.js` and list it in `createServer`. Give each column a `type`, the flags from the protocol and an optional `validate(value)` that returns an error message or `null`. Seed rows come from `seed()`.

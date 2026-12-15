@@ -610,6 +610,31 @@ Broadcast stays the baseline every server must support. The viewport feature tha
 - A load test where refetches swamp a reasonable server even after merging. Then turn viewport on by default in the client.
 - A load test where window reads cost the server more than the refetches they save. Then keep viewport off and say so in its docs.
 
+### Measured results
+
+Run with `npm run load` in `examples/server-node`. Defaults: 100 clients, 20 mutations a second, 20 seconds each mode (these runs used `--duration 15`), 5,000 rows, a 50-row window for each client at a random place, polls every 200 ms, stale marks merged for 100 ms. In-process, in-memory SQLite, one run each. **The machine was busy: the 1-minute load average was 210 to 340 on 16 cores, so the numbers are indicative only.** Compare the two rows of a run, not runs with each other.
+
+| Mutations | Mode | Block reads/s, all | Block reads/s, clients | KB pushed/s | Server ms per `changes` reply |
+| --- | --- | --- | --- | --- | --- |
+| Half updates, half adds | viewport off | 336 | 336 | 540 | 0.09 |
+| Half updates, half adds | viewport on | 901 | 275 | 426 | 0.31 |
+| Adds only | viewport off | 484 | 484 | 652 | 0.04 |
+| Adds only | viewport on | 1,262 | 421 | 507 | 0.23 |
+| Updates only | viewport off | 0 | 0 | 455 | 0.04 |
+| Updates only | viewport on | 416 | 0 | 333 | 0.32 |
+
+What the numbers say:
+
+- Viewport cut bytes pushed by about 20 to 27 percent. The cut is small because an entry is small and every event still arrives with its envelope.
+- Viewport raised the server's block reads in the mixed and adds-only runs, by 2.6 to 2.7 times. The extra reads are the window reads in `scopeToViewport`, about 4 for each client each second, plus a window reset after every refetch. They cost more than the client refetches they saved, which fell by about 18 percent.
+- With updates only, off does no block reads at all, because an update to a loaded row is patched in place. On does 416 a second for nothing the client reads.
+- Server time per `changes` reply was 3 to 8 times higher with viewport on.
+- With a 200 ms poll and a 100 ms merge window, the merge cannot join marks across polls. It helps when a push stream delivers events one by one.
+
+This is the second case under "What would change my mind". **Proposed default: keep `viewport` off.** The client default is unchanged until the owner decides. Run it again on a quiet machine before relying on the ratios.
+
+To repeat: `cd examples/server-node && npm install && npm run load -- --clients 100 --rate 20 --duration 15 --update-ratio 0.5`. Other flags are `--rows`, `--poll-ms`, `--merge-ms` and `--block`. It prints the load average at start and end, and says when it is above 4.
+
 ### Work items
 
 | Item | Done when |
