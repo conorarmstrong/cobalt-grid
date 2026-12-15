@@ -41,6 +41,19 @@ const packages = {
 
 const rows = [];
 let failed = false;
+// `--inputs <row name>` prints what one row's first load holds per source file, and skips the budget check
+const inputsFlag = process.argv.indexOf('--inputs');
+const inputsRow = inputsFlag > 0 ? process.argv[inputsFlag + 1] : undefined;
+if (inputsFlag > 0 && (!inputsRow || !packages[inputsRow]?.firstLoad)) {
+  console.error(`--inputs needs one of: ${Object.keys(packages).filter((n) => packages[n].firstLoad).join(', ')}`);
+  process.exit(2);
+}
+
+/** The package a source file belongs to: its npm name, or the workspace folder, or the file's folder. */
+function packageOf(file) {
+  const m = file.match(/node_modules\/((?:@[^/]+\/)?[^/]+)/) ?? file.match(/^packages\/([^/]+)/);
+  return m ? m[1] : file.startsWith('<') ? file : path.dirname(file);
+}
 
 /** Bytes of the entry and everything it imports at once, leaving out what it imports when needed. */
 function firstLoad({ metafile, outputFiles }) {
@@ -73,6 +86,37 @@ function firstLoadInputs({ metafile }) {
   };
   walk(entry);
   return inputs;
+}
+
+/**
+ * For each dynamic import, the source files only that import (and what it imports) reaches, with the bytes each puts in the first load.
+ * Files the first load imports itself are left out, since `leak` covers the names a part shares with it.
+ */
+function partLeaks({ metafile }, first) {
+  const inputs = metafile.inputs;
+  const entryOut = Object.entries(metafile.outputs).find(([k]) => /(^|\/)main\.js$/.test(k));
+  const start = entryOut[1].entryPoint ?? '<stdin>';
+  const reach = (from, skip) => {
+    const seen = new Set();
+    const walk = (f) => {
+      if (seen.has(f) || skip?.has(f) || !inputs[f]) return;
+      seen.add(f);
+      for (const i of inputs[f].imports) if (i.kind !== 'dynamic-import' && !i.external) walk(i.path);
+    };
+    walk(from);
+    return seen;
+  };
+  const eager = reach(start);
+  const targets = new Set();
+  for (const f of Object.keys(inputs)) for (const i of inputs[f].imports) if (i.kind === 'dynamic-import' && !i.external && inputs[i.path]) targets.add(i.path);
+  const parts = [];
+  for (const target of targets) {
+    if (eager.has(target)) continue;
+    const files = [...reach(target, eager)];
+    const leaking = files.filter((f) => first[f] > 0).map((f) => ({ file: f, bytes: first[f] })).sort((a, b) => b.bytes - a.bytes);
+    parts.push({ target, files: files.length, total: leaking.reduce((n, f) => n + f.bytes, 0), leaking });
+  }
+  return parts.sort((a, b) => b.total - a.total);
 }
 
 /** The same entry bundled once with every dynamic import left out, so only what the first load itself uses is in it. */
@@ -152,6 +196,18 @@ for (const [name, { entry, code, firstLoad: split, svelte, node }] of Object.ent
       .filter((f) => f.extra > 0)
       .sort((a, b) => b.extra - a.extra);
     leak = { total: files.reduce((n, f) => n + f.extra, 0), files };
+    leak.parts = partLeaks(result, first).filter((p) => p.total > 0);
+    // A file two parts share counts once
+    leak.partTotal = Object.values(Object.fromEntries(leak.parts.flatMap((p) => p.leaking.map((f) => [f.file, f.bytes])))).reduce((n, b) => n + b, 0);
+    if (name === inputsRow) {
+      const byPackage = {};
+      for (const [file, bytes] of Object.entries(first)) byPackage[packageOf(file)] = (byPackage[packageOf(file)] ?? 0) + bytes;
+      console.log(`${name}: bytes each source file puts in the first load`);
+      for (const [file, bytes] of Object.entries(first).filter(([, b]) => b > 0).sort((a, b) => b[1] - a[1])) console.log(`${String(bytes).padStart(8)}  ${file}`);
+      console.log('\nper package');
+      for (const [pkg, bytes] of Object.entries(byPackage).sort((a, b) => b[1] - a[1])) console.log(`${String(bytes).padStart(8)}  ${pkg}`);
+      console.log(`${String(Object.values(byPackage).reduce((n, b) => n + b, 0)).padStart(8)}  total (the bundle is ${min} bytes)`);
+    }
   } else {
     const out = result.outputFiles.find((f) => f.path.endsWith('.js')) ?? result.outputFiles[0];
     min = out.contents.length;
@@ -161,10 +217,12 @@ for (const [name, { entry, code, firstLoad: split, svelte, node }] of Object.ent
   if (!budget) throw new Error(`No budget for ${name} in scripts/size-budget.json`);
   let over = min > budget.minified || gzip > budget.gzip;
   if (leak && budget.maxLeak === undefined) throw new Error(`No maxLeak for ${name} in scripts/size-budget.json`);
-  const leaking = leak && leak.total > budget.maxLeak;
+  const leaking = leak && (leak.total > budget.maxLeak || leak.partTotal > budget.maxLeak);
   if (over || leaking) failed = true;
   rows.push({ name, min, gzip, budget, over: over || leaking, leak });
 }
+
+if (inputsRow) process.exit(0);
 
 const pad = (s, n) => String(s).padEnd(n);
 console.log(`${pad('package', 24)}${pad('minified', 12)}${pad('gzip', 12)}${pad('budget min', 12)}${pad('budget gzip', 12)}status`);
@@ -179,6 +237,12 @@ for (const r of rows) {
   const bad = r.leak.total > r.budget.maxLeak;
   console.log(`\n${r.name}: ${r.leak.total} bytes only lazy parts use are in the first load (allowed ${r.budget.maxLeak})${bad ? ', over' : ''}`);
   if (bad) for (const f of r.leak.files.slice(0, 8)) console.log(`  ${String(f.extra).padStart(6)}  ${f.file}`);
+  // Files only one dynamic import reaches must put nothing in the first load
+  console.log(`${r.name}: ${r.leak.parts.length} lazy parts have files of their own in the first load, ${r.leak.partTotal} bytes (allowed ${r.budget.maxLeak})`);
+  for (const p of r.leak.parts.slice(0, 5)) {
+    console.log(`  ${String(p.total).padStart(6)}  ${p.target}`);
+    for (const f of p.leaking.slice(0, 3)) console.log(`  ${String(f.bytes).padStart(6)}    ${f.file}`);
+  }
 }
 
 // The stylesheet as shipped: minified by the react build into dist/styles
