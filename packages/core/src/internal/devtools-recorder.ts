@@ -70,6 +70,9 @@ function describe(prev: Picked, next: Picked): Array<[string, string]> {
   return out;
 }
 
+/** Wrappers that were stopped, and the method each one wrapped */
+const dead = new WeakMap<object, object>();
+
 /** Starts watching an engine. It times `recompute` by wrapping it on this one engine, until `stop`. */
 export function startRecorder<T>(engine: GridEngine<T>): DevtoolsRecorder {
   const started = now();
@@ -84,7 +87,10 @@ export function startRecorder<T>(engine: GridEngine<T>): DevtoolsRecorder {
   };
 
   const original = engine.recompute;
+  let stopped = false;
   const timed: typeof original = function (this: GridEngine<T>, notify, scope = 'all') {
+    // A recorder stopped under another one stays in the chain and only passes the call on
+    if (stopped) return original.call(this, notify, scope);
     const t = now();
     try {
       original.call(this, notify, scope);
@@ -128,8 +134,15 @@ export function startRecorder<T>(engine: GridEngine<T>): DevtoolsRecorder {
       offUndo();
       offRedo();
       listeners.clear();
-      // Take the wrapper off, so the engine uses its own method again
-      if (engine.recompute === timed) delete (engine as { recompute?: unknown }).recompute;
+      stopped = true;
+      dead.set(timed, original);
+      // Take the wrapper off, and only when it is the one in place: another recorder may sit on top
+      if (engine.recompute !== timed) return;
+      let target = original;
+      for (let next = dead.get(target); next; next = dead.get(target)) target = next as typeof original;
+      // The method of the class needs no copy on the engine. One the engine had of its own is put back.
+      if (target === Object.getPrototypeOf(engine).recompute) delete (engine as { recompute?: unknown }).recompute;
+      else (engine as { recompute: unknown }).recompute = target;
     },
   };
 }

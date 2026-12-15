@@ -15,12 +15,12 @@ export function tokenOverrides<I>(options: CreateThemeOptions<I>, tokens: Readon
   return out;
 }
 
-const q = (s: string) => `'${s.replace(/\\/g, '\\\\').replace(/'/g, "\\'")}'`;
+const q = (s: string) => `'${s.replace(/\\/g, '\\\\').replace(/'/g, "\\'").replace(/\n/g, '\\n').replace(/\r/g, '\\r').replace(/\u2028/g, '\\u2028').replace(/\u2029/g, '\\u2029')}'`;
 
 /** A `createTheme` call that rebuilds the options, as source text. `from` is the module the function is imported from. */
 export function createThemeCode<I>(options: CreateThemeOptions<I>, from = '@cobalt-grid/react/theme'): string {
   const rows: string[] = [];
-  const add = (k: string, v: string | number | undefined) => v !== undefined && rows.push(`  ${k}: ${typeof v === 'number' ? v : q(v)},`);
+  const add = (k: string, v: string | number | undefined) => v !== undefined && !(typeof v === 'number' && !Number.isFinite(v)) && rows.push(`  ${k}: ${typeof v === 'number' ? v : q(v)},`);
   add('name', options.name);
   add('base', options.base);
   add('colours', options.colours);
