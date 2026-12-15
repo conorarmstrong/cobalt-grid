@@ -132,7 +132,7 @@ class HostComponent {
 @Component({
   standalone: true,
   imports: [CobaltGridComponent],
-  template: `<cobalt-grid-ng [columns]="columns" [rows]="rows" [cardView]="cards" [chat]="chatOptions" [propertyGrid]="props" [sideBar]="bar" [ganttView]="gantt" pageScroll trackDataMutations (cobaltPropertyChange)="propChanges.push($event)" (cobaltSideBarChange)="barChanges.push($event)" (cobaltGanttShift)="ganttShifts.push($event)" (cobaltGanttSchedule)="ganttPlans.push($event)" />`,
+  template: `<cobalt-grid-ng [columns]="columns" [rows]="rows" [cardView]="cards" [chat]="chatOptions" [propertyGrid]="props" [sideBar]="bar" [ganttView]="gantt" [devtools]="tools" pageScroll trackDataMutations (cobaltPropertyChange)="propChanges.push($event)" (cobaltSideBarChange)="barChanges.push($event)" (cobaltGanttShift)="ganttShifts.push($event)" (cobaltGanttSchedule)="ganttPlans.push($event)" />`,
 })
 class ModesHost {
   columns = [{ key: 'name', title: 'Name', width: 120 }];
@@ -146,6 +146,7 @@ class ModesHost {
   gantt = { titleField: 'name', startField: 'start', endField: 'end' };
   ganttShifts: unknown[] = [];
   ganttPlans: unknown[] = [];
+  tools = true;
   @ViewChild(CobaltGridComponent) grid!: CobaltGridComponent;
 }
 
@@ -299,6 +300,8 @@ describe('@cobalt-grid/angular', () => {
     el.dispatchEvent(new CustomEvent('cobalt-gantt-schedule', { detail: { changes: [] } }));
     expect(host.ganttShifts).toEqual([{ rowId: 1, start: '2026-12-08', end: '2026-12-09' }]);
     expect(host.ganttPlans).toEqual([{ changes: [] }]);
+    expect(e.devtools).toBe(true);
+    for (const m of ['openDevtools', 'closeDevtools'] as const) expect(typeof host.grid[m], m).toBe('function');
     el.dispatchEvent(new CustomEvent('cobalt-property-change', { detail: { key: 'a' } }));
     expect(host.propChanges).toHaveLength(1);
   });

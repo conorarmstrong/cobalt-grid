@@ -1,7 +1,3 @@
-import type { CreateThemeOptions } from './createTheme.js';
-import { createTheme } from './createTheme.js';
-import type { ThemeTokenName, ThemeTokens } from './tokens.generated.js';
-
 /** The grid options the designer toggles. A value is only listed when it differs from the grid's own default. */
 export interface DesignerGridOptions {
   showToolbar: boolean;
@@ -49,33 +45,5 @@ export function gridCode(props: Record<string, boolean>, themeVar = 'theme'): st
   return `<CobaltGrid\n${lines.join('\n')}\n/>`;
 }
 
-const q = (s: string) => `'${s.replace(/\\/g, '\\\\').replace(/'/g, "\\'")}'`;
-
-/** The `tokens` that differ between a theme made with and without them. */
-export function tokenOverrides(options: CreateThemeOptions, tokens: Readonly<ThemeTokens>): Partial<ThemeTokens> {
-  const without = createTheme({ ...options, tokens: undefined }).tokens;
-  const out: Partial<ThemeTokens> = {};
-  for (const k of Object.keys(tokens) as ThemeTokenName[]) if (tokens[k] !== without[k]) out[k] = tokens[k];
-  return out;
-}
-
-/** A `createTheme` call that rebuilds the options, as source text. */
-export function createThemeCode(options: CreateThemeOptions): string {
-  const rows: string[] = [];
-  const add = (k: string, v: string | number | undefined) => v !== undefined && rows.push(`  ${k}: ${typeof v === 'number' ? v : q(v)},`);
-  add('name', options.name);
-  add('base', options.base);
-  add('colours', options.colours);
-  add('inputs', options.inputs);
-  if (typeof options.icons === 'string') add('icons', options.icons);
-  add('density', options.density);
-  add('rowHeight', options.rowHeight);
-  add('accent', options.accent);
-  add('fontFamily', options.fontFamily);
-  add('fontMono', options.fontMono);
-  add('fontSize', options.fontSize);
-  add('radius', options.radius);
-  const tokens = Object.entries(options.tokens ?? {});
-  if (tokens.length) rows.push(`  tokens: {\n${tokens.map(([k, v]) => `    ${q(k)}: ${q(String(v))},`).join('\n')}\n  },`);
-  return `import { createTheme } from '@cobalt-grid/react/theme';\n\nexport const theme = createTheme({\n${rows.join('\n')}\n});\n`;
-}
+// The token overrides and the `createTheme` text are shared with the custom element's designer, in `@cobalt-grid/dom/theme`.
+export { tokenOverrides, createThemeCode } from '@cobalt-grid/dom/theme';

@@ -2,6 +2,7 @@
 
 import { useState, useSyncExternalStore, type CSSProperties, type ReactNode } from 'react';
 import type { GridEngine } from '@cobalt-grid/core';
+import { devtoolsStateRows, devtoolsTimingRows } from '@cobalt-grid/core/internal/lazy';
 import type { DevtoolsRecorder } from './recorder.js';
 
 type Tab = 'state' | 'timings' | 'events';
@@ -42,8 +43,6 @@ function Rows({ rows }: { rows: Array<[string, ReactNode]> }): ReactNode {
 export default function DevtoolsPanel({ engine, recorder, onClose }: { engine: GridEngine<never>; recorder: DevtoolsRecorder; onClose: () => void }): ReactNode {
   const [tab, setTab] = useState<Tab>('state');
   const { stats, log } = useSyncExternalStore(recorder.subscribe, recorder.getSnapshot, recorder.getSnapshot);
-  const s = engine.getState();
-  const ms = (n: number) => `${n.toFixed(2)} ms`;
   return (
     <div style={box} role="region" aria-label="Cobalt Grid devtools">
       <div style={{ display: 'flex', gap: 4, padding: 4, borderBottom: '1px solid #3b4a5a' }}>
@@ -61,37 +60,10 @@ export default function DevtoolsPanel({ engine, recorder, onClose }: { engine: G
       </div>
       <div style={{ overflow: 'auto' }}>
         {tab === 'state' && (
-          <Rows
-            rows={[
-              ['rows', s.rawRows.length],
-              ['after filter and sort', s.processedRows.length],
-              ['shown', s.visibleRows.length],
-              ['columns (visible)', `${s.columns.length} (${s.visibleColumns.length})`],
-              ['sort', s.sortModel.map((m) => `${m.colKey} ${m.direction}`).join(', ') || 'none'],
-              ['column filters', s.filters.length],
-              ['quick search', s.quickSearch || 'none'],
-              ['page', s.pagination.enabled ? `${s.pagination.pageIndex + 1} of ${s.pageCount}` : 'off'],
-              ['selected rows', s.selectedRowIds.size],
-              ['active cell', s.activeCell ? `${s.activeCell.rowIndex}, ${s.activeCell.colKey ?? s.activeCell.colIndex}` : 'none'],
-              ['state version', s.version],
-              ['data version', s.dataVersion],
-              ['cache version', engine.cacheVersion],
-              ['history', `${engine.canUndo() ? 'can' : 'cannot'} undo, ${engine.canRedo() ? 'can' : 'cannot'} redo`],
-            ]}
-          />
+          <Rows rows={devtoolsStateRows(engine)} />
         )}
         {tab === 'timings' && (
-          <Rows
-            rows={[
-              ['recompute, all', stats.recomputes.all],
-              ['recompute, rows', stats.recomputes.rows],
-              ['recompute, columns', stats.recomputes.columns],
-              ['last', ms(stats.lastMs)],
-              ['slowest', ms(stats.maxMs)],
-              ['total', ms(stats.totalMs)],
-              ['changes announced', stats.emits],
-            ]}
-          />
+          <Rows rows={devtoolsTimingRows(stats)} />
         )}
         {tab === 'events' &&
           (log.length === 0 ? (

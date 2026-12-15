@@ -2,11 +2,11 @@ import React, { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { CobaltGrid, type CobaltGridColumn } from '../components/CobaltGrid.js';
 import { createTheme, type CobaltTheme, type CreateThemeOptions, type ThemeDensity } from './createTheme.js';
 import { ICON_SET_NAMES, type IconSetName } from './iconSets.js';
-import { AA_RATIO, CONTRAST_PAIRS, contrastRatio, parseColour } from './colour.js';
-import { TOKEN_PART } from './parts.js';
-import { BUILT_IN_THEME_NAMES, THEME_TITLES, THEME_TOKEN_NAMES, type ThemeTokenName, type ThemeTokens } from './tokens.generated.js';
-import { themeToDtcg, themesToTokensStudio, themeFromTokens } from './tokenFiles.js';
-import { GRID_DEFAULTS, createThemeCode, gridCode, gridPropsOf, tokenOverrides, type DesignerGridOptions } from './designerCode.js';
+import { AA_RATIO } from './colour.js';
+import { BUILT_IN_THEME_NAMES, THEME_TITLES, type ThemeTokenName, type ThemeTokens } from './tokens.generated.js';
+import { themeFromTokens } from './tokenFiles.js';
+import { DESIGNER_FORMATS, DESIGNER_GROUPS, SAMPLE_ROWS as SHARED_ROWS, SAMPLE_STATUSES, contrastChecks, exportDesignerTheme, type DesignerFormat } from '@cobalt-grid/dom/theme';
+import { GRID_DEFAULTS, gridCode, gridPropsOf, tokenOverrides, type DesignerGridOptions } from './designerCode.js';
 import type { ThemeDesignerProps } from './ThemeDesigner.js';
 
 interface Row {
@@ -19,18 +19,7 @@ interface Row {
   shipped: boolean;
 }
 
-const NAMES = ['Aoife Byrne', 'Marcus Chen', 'Priya Nair', 'Tomas Rivera', 'Hannah Okafor', 'Jonas Lindqvist'];
-const TEAMS = ['Billing', 'Checkout', 'Search', 'Platform'];
-const STATUSES = ['Planned', 'Building', 'Testing', 'Blocked', 'Shipped'];
-const SAMPLE_ROWS: Row[] = Array.from({ length: 30 }, (_, i) => ({
-  id: i + 1,
-  name: NAMES[i % NAMES.length],
-  team: TEAMS[(i * 3) % TEAMS.length],
-  status: STATUSES[(i * 7) % STATUSES.length],
-  progress: (i * 37) % 101,
-  budget: 12000 + ((i * 7919) % 90000),
-  shipped: i % 4 === 0,
-}));
+const SAMPLE_ROWS: Row[] = SHARED_ROWS.map((r) => ({ ...r }));
 const SAMPLE_COLUMNS: CobaltGridColumn<Row>[] = [
   { key: 'name', title: 'Name', width: 150, editable: true, pinned: 'left' },
   { key: 'team', title: 'Team', width: 110 },
@@ -39,25 +28,14 @@ const SAMPLE_COLUMNS: CobaltGridColumn<Row>[] = [
     title: 'Status',
     width: 110,
     dataType: 'badge',
-    options: [
-      { label: 'Planned', value: 'Planned', color: '#94a3b8' },
-      { label: 'Building', value: 'Building', color: '#38bdf8' },
-      { label: 'Testing', value: 'Testing', color: '#fbbf24' },
-      { label: 'Blocked', value: 'Blocked', color: '#f87171' },
-      { label: 'Shipped', value: 'Shipped', color: '#34d399' },
-    ],
+    options: SAMPLE_STATUSES.map((o) => ({ label: o.label, value: o.label, color: o.color })),
   },
   { key: 'progress', title: 'Progress', width: 140, dataType: 'progress' },
   { key: 'budget', title: 'Budget', width: 100, dataType: 'currency', decimals: 0, editable: true },
   { key: 'shipped', title: 'Shipped', width: 80, dataType: 'boolean' },
 ];
 
-const GROUP_TITLES: Record<string, string> = { colours: 'Colours', typography: 'Typography', inputs: 'Control shape', density: 'Density' };
-const GROUPS = (['colours', 'typography', 'inputs', 'density'] as const).map((part) => ({
-  part,
-  title: GROUP_TITLES[part],
-  tokens: THEME_TOKEN_NAMES.filter((t) => TOKEN_PART[t] === part),
-}));
+const GROUPS = DESIGNER_GROUPS;
 
 const GRID_TOGGLES: Array<{ key: keyof DesignerGridOptions; label: string }> = [
   { key: 'showToolbar', label: 'Toolbar' },
@@ -73,14 +51,9 @@ const GRID_TOGGLES: Array<{ key: keyof DesignerGridOptions; label: string }> = [
 ];
 
 type Tab = 'theme' | 'grid' | 'export';
-type Format = 'css' | 'code' | 'dtcg' | 'studio';
+type Format = DesignerFormat;
 
-const FORMATS: Array<{ id: Format; label: string }> = [
-  { id: 'css', label: 'CSS' },
-  { id: 'code', label: 'createTheme code' },
-  { id: 'dtcg', label: 'DTCG tokens' },
-  { id: 'studio', label: 'Tokens Studio' },
-];
+const FORMATS = DESIGNER_FORMATS;
 
 const HEX6 = /^#[0-9a-f]{6}$/i;
 const PX = /^(-?[\d.]+)px$/;
@@ -153,21 +126,11 @@ export default function ThemeDesignerView({ initial, rows, columns, height = 380
     });
   };
 
-  const checks = CONTRAST_PAIRS.map((p) => {
-    const fg = parseColour(theme.tokens[p.fg as ThemeTokenName]);
-    const bg = parseColour(theme.tokens[p.bg as ThemeTokenName]);
-    if (!fg || !bg) return { ...p, ratio: null as number | null, note: 'Not a plain colour' };
-    if (bg[3] < 1) return { ...p, ratio: null as number | null, note: 'Translucent, depends on what is behind' };
-    return { ...p, ratio: contrastRatio(fg, bg), note: '' };
-  });
-  const failing = checks.filter((c) => c.ratio !== null && c.ratio < AA_RATIO).length;
+  const { checks, failing } = contrastChecks(theme);
 
   const exported = useMemo(() => {
     if (tab !== 'export') return '';
-    if (format === 'css') return theme.css('.my-grid');
-    if (format === 'code') return `${createThemeCode(options)}\n// <CobaltGrid {...theme.props} />\n`;
-    if (format === 'dtcg') return JSON.stringify(themeToDtcg(theme), null, 2);
-    return JSON.stringify(themesToTokensStudio([theme]), null, 2);
+    return exportDesignerTheme(format, theme as never, options as never, { from: '@cobalt-grid/react/theme', usage: '// <CobaltGrid {...theme.props} />' });
   }, [tab, format, theme, options]);
 
   const copy = (id: string, text: string) => {

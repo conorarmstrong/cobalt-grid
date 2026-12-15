@@ -234,6 +234,8 @@ export interface CobaltGridHandle<T extends Data = Data> {
   openSideBar: CobaltGridElement<T>['openSideBar'];
   closeSideBar: CobaltGridElement<T>['closeSideBar'];
   getSideBarPanel: CobaltGridElement<T>['getSideBarPanel'];
+  openDevtools: CobaltGridElement<T>['openDevtools'];
+  closeDevtools: CobaltGridElement<T>['closeDevtools'];
   loadFromUrl(url: string): Promise<boolean>;
   hydrateFromHtmlTable(table: HTMLTableElement): void;
   undo(): void;
@@ -292,7 +294,7 @@ export interface EventDetails {
 }
 
 /** The element methods of the extra exports and the file import, which the handle passes on. */
-export const ELEMENT_METHODS = ['exportJSONL', 'exportArrow', 'exportParquet', 'exportXML2003', 'exportInBackground', 'exportAs', 'print', 'importFile', 'showPopup', 'hidePopup', 'createChart', 'updateChart', 'removeChart', 'openChartBuilder', 'showPivotRecords', 'openChat', 'closeChat', 'openSideBar', 'closeSideBar', 'getSideBarPanel', 'setPinnedArea', 'find', 'findNext', 'findPrevious', 'closeFind', 'addRangeHighlight', 'removeRangeHighlight', 'clearRangeHighlights'] as const;
+export const ELEMENT_METHODS = ['exportJSONL', 'exportArrow', 'exportParquet', 'exportXML2003', 'exportInBackground', 'exportAs', 'print', 'importFile', 'showPopup', 'hidePopup', 'createChart', 'updateChart', 'removeChart', 'openChartBuilder', 'showPivotRecords', 'openChat', 'closeChat', 'openSideBar', 'closeSideBar', 'getSideBarPanel', 'openDevtools', 'closeDevtools', 'setPinnedArea', 'find', 'findNext', 'findPrevious', 'closeFind', 'addRangeHighlight', 'removeRangeHighlight', 'clearRangeHighlights'] as const;
 
 export const EVENTS = [
   'cell-edit',
@@ -355,7 +357,7 @@ export const FLAG_ATTRS = ['pagination', 'editable', 'zoomControl', 'rowSelectio
 /** Properties the element takes as values, not attributes. */
 export const VALUE_PROPS = ['columns', 'autoMergeColumns', 'serverSide', 'masterDetail', 'rowOptions', 'contextMenuItems', 'localeText', 'fileImport', 'onBeforeExport', 'onAfterExport', 'swipeActions', 'onRefresh'] as const;
 /** Properties of the element's lazy parts, passed on as they are. Each loads its part when it is first given a value. */
-export const PART_PROPS = ['conditionalFormats', 'colourScales', 'cellNotes', 'cellMerges', 'titleBar', 'popups', 'emptyAreaMenu', 'sortTypes', 'postSort', 'sortWorker', 'naturalLanguageFilter', 'aiSampleRows', 'enableVoiceInput', 'renderFocusOutline', 'chartModels', 'cardView', 'alignedGrids', 'chat', 'propertyGrid', 'renderFloatingFilter', 'pinnedMaxWidth', 'renderFindBar', 'searchOptions', 'rangeHighlights', 'rangeHandle', 'copyOutline', 'pasteMode', 'pasteKey', 'pasteSkipBlanks', 'bulkActions', 'previewChanges', 'clipboardJson', 'namedRanges', 'validateFormula', 'formulaHelp', 'overlays', 'groupHeaders', 'sideBar', 'ganttView'] as const;
+export const PART_PROPS = ['conditionalFormats', 'colourScales', 'cellNotes', 'cellMerges', 'titleBar', 'popups', 'emptyAreaMenu', 'sortTypes', 'postSort', 'sortWorker', 'naturalLanguageFilter', 'aiSampleRows', 'enableVoiceInput', 'renderFocusOutline', 'chartModels', 'cardView', 'alignedGrids', 'chat', 'propertyGrid', 'renderFloatingFilter', 'pinnedMaxWidth', 'renderFindBar', 'searchOptions', 'rangeHighlights', 'rangeHandle', 'copyOutline', 'pasteMode', 'pasteKey', 'pasteSkipBlanks', 'bulkActions', 'previewChanges', 'clipboardJson', 'namedRanges', 'validateFormula', 'formulaHelp', 'overlays', 'groupHeaders', 'sideBar', 'devtools', 'ganttView'] as const;
 /**
  * A part property with the prop that makes it controlled, the element attribute the wrapper sets, the event it answers and the key of that
  * event's detail. Given the value and that prop, the element only proposes a change, and the prop is called with it. The plain
