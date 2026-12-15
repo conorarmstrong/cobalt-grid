@@ -5404,6 +5404,9 @@ The element does not have these React grid features:
 - The other keys of `groupHeaders` (`render`, `icon`, `rename`, `names`, `onRename`, `onClick`), which draw React nodes or keep names in the grid. The element has `menu` and `onContextMenu`.
 - The grid options `features`, `rowSelectColumn` and `rowDragColumn`. Use the column options and the attributes of the element in place of `features`.
 - `cellRenderer` and `renderCell` as React nodes. The element takes DOM nodes, `mountCell` or the framework slots instead. Its `cellRenderer` property draws every cell, as the React grid's `renderCell` does. Its `headerRenderer` takes a DOM function, as `floatingFilterComponent` does: see [Your own content in the header](#your-own-content-in-the-header).
+- Working hours in the Gantt view (`calendar.workHours`). The element's Gantt counts in whole days.
+- `columnGroupShow`, which shows a column only while its group is open, or only while it is collapsed.
+- The pending and rejected marks of `@cobalt-grid/sync` on cells and rows. The element applies the changes but does not draw their state.
 - Chunked and worker writing through `exportAs` (`background`, `onWriteProgress`). Use `exportInBackground`. Formula cells in `detailRows` are given as A1 text.
 - Row selection, the context menu, the formula bar, the export menu and the Undo and Redo buttons are off until their attribute is set, so an existing page looks as it did. The editing code loads just after the grid is drawn, so an edit made in the first moments has no step to undo and is not in the audit log.
 - `cellNotes`, `cellMerges` and `chartModels` are written back to their property when a user changes them. Each is controlled when its `controlled-*` attribute is set, which the wrappers do when you give the value and its onXChange prop, v-model or two-way output. See [Controlled notes, merges and charts](#controlled-notes-merges-and-charts).

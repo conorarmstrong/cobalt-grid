@@ -52,18 +52,22 @@ Goal: test the grid with real screen readers, fix what the pass finds, and raise
 
 Done when the pass is written up, its faults are fixed or listed as known issues, and the report gives the real results.
 
-### Sprint 3: Design decisions
+### Sprint 3: Act on the design decisions
 
-Goal: settle the open design questions, each with a short written decision before work starts. Recommendations are in [docs/DECISIONS.md](docs/DECISIONS.md). Decisions 6.1, 6.3 and 6.4 are made.
+Goal: do the work that decisions 6.2, 6.5, 6.6 and 6.7 call for. All four were accepted on 15 December 2026. The reasoning is in [docs/DECISIONS.md](docs/DECISIONS.md).
 
-| # | Question | Options |
-| --- | --- | --- |
-| 6.5 | Which key strategy is the default for new rows? | Keys generated in the browser, or temporary keys swapped for server keys. The live data protocol supports both. The protocol and the examples must pick one to lead with. |
-| 6.7 | Who filters pushed changes in server-side mode? | The server can track each browser's sort and filter and push only what matters. Or it can broadcast every change and let browsers mark blocks stale. The first scales better. The second keeps servers simple and is the default today. |
-| 6.6 | Is offline editing in scope? | The live data protocol assumes a server that is reachable and decides every conflict. Editing offline for long periods needs merging without a server, such as a CRDT. That is a much larger design and may belong in a separate package. |
-| 6.2 | Should `core` be split into entry points? | Open, and needs no work yet, as [docs/DECISIONS.md](docs/DECISIONS.md) says. Formulas, export, row features and text helpers load on demand when first used, and a size check fails when code only those parts use reaches a first load. Some features have their own entries already: `filter-sql`, `legacy-excel`, `link` and `data-worker`. The question left is whether the rest should also be separate public imports. |
+| # | Item | Why | Done when |
+| --- | --- | --- | --- |
+| 9.1 | A size budget for core used alone (6.2) | `scripts/size.mjs` measures the React and element first loads, but not a page that uses `GridEngine` from core alone. The size table in `docs/DECISIONS.md` still shows 1.6.5 figures. | `size.mjs` reports a core-alone first load with a budget and a lazy-leak cap that CI enforces, and the sizes in `docs/DECISIONS.md` match a current build. |
+| 9.2 | Client keys lead in the examples and docs (6.5) | The protocol and the sync client default to keys made in the browser, but the Node example's `orders` table uses both modes, and no example shows a real integer key swap. | `orders` uses `keyMode: "client"`, a small table on `keyMode: "server"` issues integer keys and a test follows a queued edit to the real row, and the sync README has a "Row keys" section. |
+| 9.3 | Say what happens offline (6.6) | The sync client keeps unsent edits only in memory, and nothing says so. | The sync README says, next to `status`, that the queue is resent while the page stays open and lost on reload. |
+| 9.4 | Measure who should filter pushed changes (6.7) | Broadcast is the default. The optional `viewport` feature filters on the server but is undocumented and unmeasured. | Stale marks are merged over a short window before an `invalidate`, a load script compares viewport off and on, `viewport` and `viewportDelayMs` are documented, and the default is chosen from the numbers and recorded in `docs/DECISIONS.md`. |
 
-Done when each question has a decision in [docs/DECISIONS.md](docs/DECISIONS.md), and any work a decision calls for is added as a new item.
+### Later
+
+| # | Item | Why | Done when |
+| --- | --- | --- | --- |
+| 9.5 | Keep the edit queue across a reload (6.6) | A reload loses edits that were not yet sent. | The sync client takes a storage hook, replayed edits go through the usual conflict rules, and a test reloads a client with unsent and in-flight edits and every client converges with the server. |
 
 ## Not planned
 
@@ -71,3 +75,4 @@ Done when each question has a decision in [docs/DECISIONS.md](docs/DECISIONS.md)
 - Runtime dependencies in `@cobalt-grid/core`.
 - A hosted backend or sync service. The project ships a protocol and example servers that you run yourself.
 - CommonJS builds, unless a real consumer needs them.
+- Long offline editing with merging, such as a CRDT. It conflicts with the server deciding every change, so it cannot be protocol version 1. See [decision 6.6](docs/DECISIONS.md#66-is-offline-editing-in-scope).

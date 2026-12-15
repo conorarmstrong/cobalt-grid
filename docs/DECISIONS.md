@@ -311,7 +311,7 @@ Roadmap item 3.5, the shared controller. Then step 0: add a mount function for t
 
 ## 6.2 Should `core` be split into entry points?
 
-**Status: proposed, awaiting the maintainer's decision.** Formulas, export, row features and text helpers already load on demand through lazy parts inside core. What is left is whether the rest of core should also get public subpath imports.
+**Status: decided on 15 December 2026. The owner accepted the recommendation below.** Formulas, export, row features and text helpers already load on demand through lazy parts inside core. What is left is whether the rest of core should also get public subpath imports.
 
 **Decision:** keep one main entry for `@cobalt-grid/core`, with the few subpaths it has now, or add subpaths such as `/formulas` and `/io` for the parts that load on demand.
 
@@ -470,7 +470,7 @@ Export `GridCommand` and add `applyGridCommands` with tests for unknown keys and
 
 ## 6.5 Which key strategy is the default for new rows?
 
-**Status: proposed, awaiting the maintainer's decision.**
+**Status: decided on 15 December 2026. The owner accepted the recommendation below.**
 
 **Decision:** pick the way of keying new rows that the protocol, the docs and the examples lead with: keys generated in the browser, or temporary keys the server swaps for its own.
 
@@ -517,7 +517,7 @@ Lead with client UUID keys everywhere. It is what the protocol and the client al
 
 ## 6.6 Is offline editing in scope?
 
-**Status: proposed, awaiting the maintainer's decision.**
+**Status: decided on 15 December 2026. The owner accepted the recommendation below.**
 
 **Decision:** say whether editing offline for long periods, with merging and no server to decide, is part of this project, and if it is, where it lives.
 
@@ -564,7 +564,7 @@ Rule out option C for this project. It needs a different authority model, and th
 
 ## 6.7 Who filters pushed changes in server-side mode?
 
-**Status: proposed, awaiting the maintainer's decision.**
+**Status: decided on 15 December 2026. The owner accepted the recommendation below.**
 
 **Decision:** in the server-side row model, choose the default. Either the server tracks each browser's window and pushes only what it needs, or it broadcasts every change and browsers mark blocks stale.
 
@@ -618,5 +618,5 @@ Broadcast stays the baseline every server must support. The viewport feature tha
 | --- | --- |
 | Done | 6.1, accepted on 13 December 2026. 6.3, adopted, with its floors raised before the first publish. |
 | Done | 6.4, accepted on 15 December 2026 for the plain-language filter. Exporting `GridCommand` is still open. |
-| Next | 6.5, 6.7, 6.6 and 6.2, in that order. Each is proposed with its work items and awaits the maintainer's decision. |
+| Done | 6.5, 6.7, 6.6 and 6.2, accepted on 15 December 2026 as recommended. Their work items are in the roadmap. |
 | Before roadmap item 3.9 | 6.1 step 0 and roadmap item 3.5, the shared controller. |
