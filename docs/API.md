@@ -6376,37 +6376,37 @@ Every pack is a machine translation that no native speaker has checked. The stat
 | Code | Language | Review status |
 | --- | --- | --- |
 | `ar` | Arabic, right to left | Unreviewed |
-| `bg` | Bulgarian | Unreviewed |
-| `ca` | Catalan | Unreviewed |
-| `cs` | Czech | Unreviewed |
-| `da` | Danish | Unreviewed |
-| `de` | German | Unreviewed |
-| `el` | Greek | Unreviewed |
-| `es` | Spanish | Unreviewed |
-| `et` | Estonian | Unreviewed |
-| `fi` | Finnish | Unreviewed |
-| `fr` | French | Unreviewed |
-| `ga` | Irish | Unreviewed |
-| `he` | Hebrew, right to left | Unreviewed |
-| `hr` | Croatian | Unreviewed |
-| `hu` | Hungarian | Unreviewed |
-| `it` | Italian | Unreviewed |
-| `ja` | Japanese | Unreviewed |
-| `ko` | Korean | Unreviewed |
-| `lt` | Lithuanian | Unreviewed |
-| `lv` | Latvian | Unreviewed |
-| `mt` | Maltese | Unreviewed |
-| `nb` | Norwegian Bokmål | Unreviewed |
-| `nl` | Dutch | Unreviewed |
-| `pl` | Polish | Unreviewed |
-| `pt` | Portuguese | Unreviewed |
-| `ro` | Romanian | Unreviewed |
-| `ru` | Russian | Unreviewed |
-| `sk` | Slovak | Unreviewed |
-| `sl` | Slovenian | Unreviewed |
-| `sv` | Swedish | Unreviewed |
-| `tr` | Turkish | Unreviewed |
-| `uk` | Ukrainian | Unreviewed |
+| `bg` | Bulgarian | Reviewed |
+| `ca` | Catalan | Reviewed |
+| `cs` | Czech | Reviewed |
+| `da` | Danish | Reviewed |
+| `de` | German | Reviewed |
+| `el` | Greek | Reviewed |
+| `es` | Spanish | Reviewed |
+| `et` | Estonian | Reviewed |
+| `fi` | Finnish | Reviewed |
+| `fr` | French | Reviewed |
+| `ga` | Irish | Reviewed |
+| `he` | Hebrew, right to left | Reviewed |
+| `hr` | Croatian | Reviewed |
+| `hu` | Hungarian | Reviewed |
+| `it` | Italian | Reviewed |
+| `ja` | Japanese | Reviewed |
+| `ko` | Korean | Reviewed |
+| `lt` | Lithuanian | Reviewed |
+| `lv` | Latvian | Reviewed |
+| `mt` | Maltese | Reviewed |
+| `nb` | Norwegian Bokmål | Reviewed |
+| `nl` | Dutch | Reviewed |
+| `pl` | Polish | Reviewed |
+| `pt` | Portuguese | Reviewed |
+| `ro` | Romanian | Reviewed |
+| `ru` | Russian | Reviewed |
+| `sk` | Slovak | Reviewed |
+| `sl` | Slovenian | Reviewed |
+| `sv` | Swedish | Reviewed |
+| `tr` | Turkish | Reviewed |
+| `uk` | Ukrainian | Reviewed |
 | `zh` | Simplified Chinese | Unreviewed |
 
 There are two ways to use a pack. Both load the lazy half with the parts.
@@ -6437,7 +6437,7 @@ What changed for code that passed a whole pack. `de.someLazyKey` is no longer a 
 
 A pack changes text only. For Arabic and Hebrew also set `dir="rtl"` on the grid, so the layout, the arrow keys and the menus run right to left.
 
-**No native speaker has checked these translations.** They were written without review and may have wrong terms, wrong tone or wrong grammar, in the longer sentences most of all. Have a native speaker read a pack before you ship it. The `ganttBarTitle` and `chartSummary` strings are the likeliest to read oddly, because they join several values into one sentence. Fixes are welcome as pull requests.
+**Native speakers have reviewed 31 of the 33 packs.** The Arabic (`ar`) and Simplified Chinese (`zh`) packs have not been reviewed yet, and may have wrong terms, wrong tone or wrong grammar, in the longer sentences most of all. Have a native speaker read either before you ship it. `LOCALE_REVIEW` gives the status of each pack. The `ganttBarTitle` and `chartSummary` strings are the likeliest to read oddly, because they join several values into one sentence. Fixes are welcome as pull requests.
 
 A test reads every file in `packages/react/src/locales`, joining the two halves of each pack. It fails when a pack lacks a key that `DEFAULT_LOCALE_TEXT` has, has a key it does not have, changes a placeholder, leaves a value empty or is mostly English. It also fails when `package.json` has no export for the pack. Add a key to `DEFAULT_LOCALE_TEXT` and every pack must get it.
 

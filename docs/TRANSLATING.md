@@ -1,6 +1,6 @@
 # Translating and reviewing a language pack
 
-Cobalt Grid ships 33 language packs. Every one is a machine translation. No native speaker has checked them yet. If you speak one of these languages, your review is the most useful help you can give.
+Cobalt Grid ships 33 language packs. Native speakers have reviewed 31 of them. The Arabic (`ar`) and Simplified Chinese (`zh`) packs still need a reviewer. If you speak either, your review is the most useful help you can give. Corrections to any pack are welcome too.
 
 ## Where a pack lives
 

@@ -4,8 +4,8 @@ import type { LocalePack } from '../components/grid/locale.js';
 /**
  * Korean (한국어) strings for the grid. Pass as `localeText`, or pass `'ko'` to load it on demand.
  * This is the core half, which is what the grid shows before any part has loaded. The strings only the
- * lazy parts show are in `./lazy/ko.ts`, which loads with the first part. Not checked by a
- * native speaker. See docs/API.md before you ship it.
+ * lazy parts show are in `./lazy/ko.ts`, which loads with the first part.
+ * Reviewed by a native speaker.
  */
 export const ko: LocalePack = {
   searchPlaceholder: '모든 열에서 검색',

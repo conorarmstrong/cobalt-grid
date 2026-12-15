@@ -103,8 +103,8 @@ ${lines(keys.lazy, en)}
 /**
  * ${name} strings for the grid. Pass as \`localeText\`, or pass \`'${code}'\` to load it on demand.
  * This is the core half, which is what the grid shows before any part has loaded. The strings only the
- * lazy parts show are in \`./lazy/${code}.ts\`, which loads with the first part. Not checked by a
- * native speaker. See docs/API.md before you ship it.
+ * lazy parts show are in \`./lazy/${code}.ts\`, which loads with the first part.
+ * ${status === 'reviewed' ? 'Reviewed by a native speaker.' : 'Not checked by a native speaker. See docs/API.md before you ship it.'}
  */
 export const ${code}: LocalePack = {
 ${lines(keys.core, text)}

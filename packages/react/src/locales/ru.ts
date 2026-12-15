@@ -4,8 +4,8 @@ import type { LocalePack } from '../components/grid/locale.js';
 /**
  * Russian (Русский) strings for the grid. Pass as `localeText`, or pass `'ru'` to load it on demand.
  * This is the core half, which is what the grid shows before any part has loaded. The strings only the
- * lazy parts show are in `./lazy/ru.ts`, which loads with the first part. Not checked by a
- * native speaker. See docs/API.md before you ship it.
+ * lazy parts show are in `./lazy/ru.ts`, which loads with the first part.
+ * Reviewed by a native speaker.
  */
 export const ru: LocalePack = {
   searchPlaceholder: 'Поиск по всем столбцам',

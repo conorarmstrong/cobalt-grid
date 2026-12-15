@@ -4,8 +4,8 @@ import type { LocalePack } from '../components/grid/locale.js';
 /**
  * Norwegian Bokmål (Norsk bokmål) strings for the grid. Pass as `localeText`, or pass `'nb'` to load it on demand.
  * This is the core half, which is what the grid shows before any part has loaded. The strings only the
- * lazy parts show are in `./lazy/nb.ts`, which loads with the first part. Not checked by a
- * native speaker. See docs/API.md before you ship it.
+ * lazy parts show are in `./lazy/nb.ts`, which loads with the first part.
+ * Reviewed by a native speaker.
  */
 export const nb: LocalePack = {
   searchPlaceholder: 'Søk i alle kolonner',

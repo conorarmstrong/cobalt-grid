@@ -4,8 +4,8 @@ import type { LocalePack } from '../components/grid/locale.js';
 /**
  * Maltese (Malti) strings for the grid. Pass as `localeText`, or pass `'mt'` to load it on demand.
  * This is the core half, which is what the grid shows before any part has loaded. The strings only the
- * lazy parts show are in `./lazy/mt.ts`, which loads with the first part. Not checked by a
- * native speaker. See docs/API.md before you ship it.
+ * lazy parts show are in `./lazy/mt.ts`, which loads with the first part.
+ * Reviewed by a native speaker.
  */
 export const mt: LocalePack = {
   searchPlaceholder: 'Fittex fil-kolonni kollha',

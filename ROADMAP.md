@@ -37,7 +37,7 @@ Goal: make the grid easy to find, evaluate and switch to.
 
 | # | Item | Why | Done when |
 | --- | --- | --- | --- |
-| 5.7 | Check the locale packs | 33 language packs ship, all machine translated. Each records its review status in `LOCALE_REVIEW`, and `docs/TRANSLATING.md` explains a review. None is reviewed yet. Irish and Czech are being reviewed by the maintainer. | The packs with the largest audiences are reviewed by native speakers, starting with German, French, Spanish, Japanese, Chinese and Portuguese. |
+| 5.7 | Review the last two locale packs | 33 language packs ship. Native speakers have reviewed 31. Arabic and Simplified Chinese are not reviewed, because no speaker has been found yet. Each pack records its status in `LOCALE_REVIEW`. | The Arabic and Simplified Chinese packs are reviewed by native speakers. |
 
 ## Phase 6: Decisions to make
 
