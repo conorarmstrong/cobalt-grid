@@ -1,11 +1,12 @@
 # Benchmarks
 
-Cobalt Grid has two benchmarks.
+Cobalt Grid has three benchmarks.
 
 | Benchmark | Command | Measures |
 | --- | --- | --- |
 | Engine | `npm run bench` | Sorting, filtering, grouping, pivots, export and transactions in Node. No rendering. |
 | Rendering | `npm run bench:render` | Frame times, first render and input latency in Chromium. See `bench/README.md`. |
+| Comparison | `npm run bench:vs` | Cobalt Grid next to AG Grid Community, MUI X Data Grid, Handsontable and TanStack Table in one browser. See [Comparison with other grids](#comparison-with-other-grids). |
 
 ## Regression guard
 
@@ -47,3 +48,61 @@ To make one locally, check `uptime` first and wait for a low load average. Then 
 - A failure on a noisy runner can be a false alarm. Re-run the job before investigating.
 - The baseline is only as good as the machine that made it. Regenerate it with `--update` on a quiet machine, and again when you change Node major version or add a case. A case missing from the baseline is reported and not failed. A case in the baseline that is missing from the run fails, so renaming a case needs a new baseline. A case that now runs in under 1 ms is never failed, because timer noise dominates it.
 - The one million row cases run only a few times, so they are the noisiest.
+
+## Comparison with other grids
+
+This compares Cobalt Grid with four others on one machine, in one browser, with the same rows, the same viewport and the same React. It is a harness you can run, not a verdict. Read the caveats before you quote a number.
+
+```bash
+npm run build        # the Cobalt Grid packages, once
+npm run bench:vs     # installs bench/compare, runs everything, writes bench/compare/results/latest.json
+node bench/compare/report.mjs   # rewrites the tables below from that file
+```
+
+The harness is `bench/compare`. It is a private project with its own `package.json` and lock file. It is not an npm workspace, so the root install, build, tests and CI never touch it, and none of the other grids is a dependency of any Cobalt Grid package. The raw numbers of every run are in `bench/compare/results/latest.json`.
+
+### What was compared
+
+| Grid | Version | Licence | How it was set up |
+| --- | --- | --- | --- |
+| Cobalt Grid | the repository build | MIT | `CobaltGrid` from `@cobalt-grid/react` with `rows`, `columns`, `getRowId`, `rowHeight`, `headerHeight`, `height`, and the toolbar and status bar off. Nothing is preloaded and no theme or option is tuned. Row virtualisation and column virtualisation are the defaults. |
+| AG Grid Community | 37.0.0 | MIT | `AgGridReact` with the client side row model, the default theme, `rowHeight`, `headerHeight` and a text or number filter on each column. Only the modules this needs are registered: `ClientSideRowModelModule`, `TextEditorModule`, `NumberEditorModule`, `TextFilterModule` and `NumberFilterModule`. Row animation is off, because a filtered row stays in the DOM for about 400 ms while it animates away, and that would time the animation. The bundle table also shows `AllCommunityModule`, the line in the getting started guide. |
+| MUI X Data Grid | 9.19.0 | MIT | `DataGrid` from `@mui/x-data-grid` with its defaults, `rowHeight` and `columnHeaderHeight`. The MIT package forces pagination and allows at most 100 rows a page, so the footer stays and the page size is 100. The scroll scenario is not run: a page of 100 rows is not a scroll test. Sort and filter work on every loaded row, not only the page. |
+| Handsontable | 18.1.3 | Non-commercial and evaluation licence | `HotTable` with `licenseKey="non-commercial-and-evaluation"`, all modules, column sorting, the filters plugin, fixed row height and column width, automatic sizing off, no row headers. |
+| TanStack Table + Virtual | 9.3.1 and 3.15.0 | MIT | Headless, so the page is written for the benchmark. Table does sorting and filtering with only the features it uses registered. Virtual draws the visible rows. All 20 columns of a visible row are drawn, because it has no column virtualisation here. A double click swaps a cell for a plain input. This is the smallest honest page, and it has none of the features of a finished grid: no keyboard navigation, no selection, no resize, no accessibility roles. |
+
+Handsontable 19.0.0 is the current release. It no longer accepts the `non-commercial-and-evaluation` key and locks the grid, so this benchmark uses 18.1.3, the last 18.x release, where the key is valid. Handsontable is used only to measure it here, under its non-commercial and evaluation licence. It is not a dependency of any published Cobalt Grid package. A result for Handsontable 19 with a paid or trial key could differ.
+
+### Method
+
+- Data is generated in the page from a seeded random generator (seed 42), so every grid gets identical rows: 20 columns, ten of text and ten numbers, 10,000, 100,000 or 1,000,000 rows. Rows are plain objects. The first row is fixed so that a sort or a filter must change it.
+- Every grid page is its own production build with Vite, so one page holds one grid. React 19.3.1 is the same copy for all.
+- Each run starts a new Chromium and a new page. A session runs, in this order: first render, memory, two edits, scrolling, two filters, two sorts. The runs of the grids are interleaved, so a drift in machine speed spreads over all of them.
+- Times are `performance.now()` in the page. A time that ends "at the paint" ends in the first message task after the next animation frame, which is after that frame has painted. Sorting and editing start at the timestamp of the real mouse or key event that Playwright sends. Filtering starts at the call to the grid's own API, because filter menus differ too much between grids to drive the same way.
+- A scenario passes only when its result is checked in the page: the first row after a sort holds the lowest then the highest score, the first row after a filter holds the country asked for, and the edited cell reads `ZZZ`. A result that failed this is marked in the table.
+- Memory is the V8 heap in use after two forced garbage collections, from the DevTools protocol. A page that holds the rows and React and no grid gives the baseline.
+- Sizes are the gzip level 9 size of the files of a production build.
+- Rows that do not finish in 120 seconds are reported as failed.
+
+<!-- compare:tables:start -->
+
+**No results yet.** A trial run on a machine under heavy load (load average about 50) confirmed that the harness runs end to end for all five grids at 10,000 and 1,000,000 rows. Those numbers are not comparable and are not published. The final run needs a quiet machine, and the harness refuses to write final results when the 1 minute load average is above 4. Run `npm run bench:vs`, then `node bench/compare/report.mjs`, to fill this section.
+
+<!-- compare:tables:end -->
+
+### Reading the results
+
+Pending the final run. Nothing is claimed about which grid is faster until it exists.
+
+### Caveats
+
+- One machine, one run of the whole suite, and Chromium only. Safari and Firefox may rank the grids differently.
+- The machine must be quiet. The run refuses to start, and refuses to write its results, when the 1 minute load average is above 4 (`--max-load` changes the limit). `--trial` overrides that for a check of the harness, writes `results/trial.json` marked as a trial, and `report.mjs` will not put a trial in this file. The load average at the start and end of a run is under the machine table.
+- Headless Chromium runs at 60 Hz here, so frame times land on multiples of 16.7 ms. A grid that always makes its frame cannot be told apart from another that does.
+- First render includes each grid's own set-up of 1,000,000 rows. TanStack Table builds a row object for every row. AG Grid and MUI X build a row tree. Handsontable and Cobalt Grid read the array. What each does is a design choice, and none of it is wrong. It is what a user waits for.
+- Filtering is called through the API and not typed into a box, so the time of the box's own debounce is left out for every grid. Sorting is a real click.
+- Memory counts the JavaScript heap. It leaves out the DOM, the compositor and the browser process.
+- The grids have different jobs. Cobalt Grid, AG Grid and Handsontable draw a spreadsheet-like grid with editing, selection and keyboard navigation. MUI X is paginated in its free edition. TanStack Table here is a bare table. The configurations switch off or leave out the extras, but a grid that does more by default still does more.
+- The bundle numbers are for a page with a minimal grid. A real application imports more of each. Cobalt Grid loads parts such as formulas, export and menus when they are first used, and AG Grid, Handsontable and MUI X do not split in the same way. The "fetched in a run" column shows what the benchmark session itself pulled in.
+- The numbers were measured by the Cobalt Grid maintainer, on Cobalt Grid's own harness. The code is in `bench/compare` so anyone can check the configurations and run it again.
+- Versions change. This is one run of the versions in the machine table.
