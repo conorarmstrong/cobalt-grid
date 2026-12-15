@@ -162,6 +162,7 @@ const part: ElementPart = {
     let notice = '';
     // Tells a screen reader the progress a key set. It is kept when the chart is drawn again.
     const live = el('div', 'sr-only');
+    live.dataset.ganttLive = '';
     live.setAttribute('role', 'status');
     live.setAttribute('aria-live', 'polite');
     // The chart as it was last drawn, which the boxes read when they save

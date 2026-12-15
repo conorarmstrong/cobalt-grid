@@ -1270,7 +1270,7 @@ The React grid renders on the server and hydrates without warnings. See [Server-
 
 ## Known limits
 
-- The custom element draws with the same renderer as the React grid. It has nearly every React feature, each switched on by an attribute or a property where there is one. It has no headless parts or Gantt view. The theme designer is its own tag, `<cobalt-theme-designer>`, and the developer tools panel is the `devtools` property. See [Not in the element](API.md#not-in-the-element).
+- The custom element draws with the same renderer as the React grid. It has nearly every React feature, each switched on by an attribute or a property where there is one. It has no headless parts. The theme designer is its own tag, `<cobalt-theme-designer>`, and the developer tools panel is the `devtools` property. See [Not in the element](API.md#not-in-the-element).
 - Formula references bind to row and column keys by default. With `formulaReferences="positional"` they address the visible grid, and sorting changes what a reference points at.
 - Formulas have no R1C1 style references or named ranges. `OFFSET` and `INDIRECT` return values, not references. Whole-column and sheet-qualified references need the provider to implement `getUsedRange` and `resolveSheet`. With `formulaReferences="positional"` a reference to another sheet counts rows and columns in the order that sheet stores them and is not bound to records.
 - XLSX import needs `DecompressionStream`, which is in current browsers and Node 18 or later.

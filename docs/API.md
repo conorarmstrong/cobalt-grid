@@ -4334,6 +4334,8 @@ Cards grouped into lanes by a field. The component does not change your data. Up
 | `todayDate` | `string` | today | Date of the "Today" marker, as `YYYY-MM-DD`. |
 | `onShiftTask` | `(rowId: RowId, nextStart: string, nextEnd: string) => void` | none | Called with `YYYY-MM-DD` dates when a bar is dragged or nudged by the day buttons. Without it bars are not draggable. |
 | `onResizeTask` | `(rowId: RowId, nextStart: string, nextEnd: string, edge: 'start' \| 'end') => void` | none | Called when the user changes the start or the end of a task by dragging an edge of its bar, or with Alt, Shift and Left or Right Arrow (and Ctrl as well for the start). The edge snaps to a day, to a week at the month scale, and to the working days of `calendar`. With working hours it moves by whole working days of work. An edge cannot pass the other. Without it the edges cannot be changed. |
+| `onProgressTask` | `(rowId: RowId, progress: number) => void` | none | Called when the user sets how much of a task is done, in percent from 0 to 100. A handle under the bar is dragged, and snaps to steps of 5. Alt with Up Arrow or Down Arrow on a focused bar sets it 10 points up or down, and the new value is announced. A milestone has no handle. The view does not change your rows. Leave it out and the progress cannot be changed. |
+| `allow` | `GanttAllow` | all on | Which actions are on: `{ move?, resize?, link?, progress?, edit?, create?, delete? }`, each on unless it is `false`. `false` turns off the action of its callback even when you pass one: `move` is `onShiftTask`, `resize` is `onResizeTask`, `link` is `onChangeLinks`, `progress` is `onProgressTask`, and `edit`, `create` and `delete` are `onEditItem`, `onCreateItem` and `onDeleteItem`. `true` gives no callback to an action that has none. |
 | `onChangeLinks` | `(change: GanttLinkChange) => void` | none | Called when the user adds a link by dragging from the handle at an end of a bar to another bar, or with the Link to box, or removes one by selecting it and pressing Delete. `change` is `{ rowId, action, predecessorId, type, links, value }`: `rowId` is the task that waits, `links` are all its links now and `value` is the same as dependency text, such as `a, bSS+2`. The type comes from the ends joined: end to start is `FS`, start to start `SS`, end to end `FF`, start to end `SF`. A drag from an end handle to the left half of a bar is finish to start. A link that makes a loop, or that is there already, is refused with a message above the chart and this is not called. The checks use the rows the chart shows. Without it links cannot be changed. |
 | `calendar` | `WorkCalendar` | none | The working week and the holidays. Days off are shaded, and with `autoSchedule` durations count working days only. With `workHours` set, see [Working hours](#working-hours-in-the-gantt). |
 | `autoSchedule` | `boolean` | `false` | Plans the dates from the links. See [Link types](#link-types-and-automatic-scheduling). |
@@ -4440,7 +4442,7 @@ A scope the callbacks cannot write falls back to `'all'`, and then the box is no
 
 Click a card or an event, or a task's name in the Gantt list, to open it. Double-clicking a Gantt bar works too. Dragging uses the mouse, so on a touch screen open the item and change its date or lane there.
 
-`KanbanView`, `GanttView` and `CalendarView` all take the shared `ViewLocaleProps` (`locale` and `localeText`). The new text is under the `localeText` keys `ganttApplySchedule`, `ganttCycle`, `ganttConflicts`, `ganttLinkTo`, `ganttLinkTask`, `ganttLinkType`, `ganttLinkFS`, `ganttLinkSS`, `ganttLinkFF`, `ganttLinkSF`, `ganttLinkLabel`, `ganttLinkLoop`, `ganttLinkExists`, `ganttLinkHandle`, `ganttResizeStart`, `ganttResizeEnd`, `ganttBaseline`, `ganttVariance`, `ganttResources`, `ganttOverloaded`, `ganttPeakHours`, `ganttLoadTitle`, `calViewMonth`, `calViewWeek`, `calViewDay`, `calToday`, `calAllDay`, `calRepeats` and `calUnassigned`. Text colours come from the theme variables `--cg-text`, `--cg-danger` and `--cg-warning`, and the bar label chips from `--cg-surface-elevated`. The old fixed colours are the fallbacks when a variable is not set.
+`KanbanView`, `GanttView` and `CalendarView` all take the shared `ViewLocaleProps` (`locale` and `localeText`). The new text is under the `localeText` keys `ganttApplySchedule`, `ganttCycle`, `ganttConflicts`, `ganttLinkTo`, `ganttLinkTask`, `ganttLinkType`, `ganttLinkFS`, `ganttLinkSS`, `ganttLinkFF`, `ganttLinkSF`, `ganttLinkLabel`, `ganttLinkLoop`, `ganttLinkExists`, `ganttLinkHandle`, `ganttResizeStart`, `ganttResizeEnd`, `ganttProgressHandle`, `ganttProgressSet`, `ganttBaseline`, `ganttVariance`, `ganttResources`, `ganttOverloaded`, `ganttPeakHours`, `ganttLoadTitle`, `calViewMonth`, `calViewWeek`, `calViewDay`, `calToday`, `calAllDay`, `calRepeats` and `calUnassigned`. Text colours come from the theme variables `--cg-text`, `--cg-danger` and `--cg-warning`, and the bar label chips from `--cg-surface-elevated`. The old fixed colours are the fallbacks when a variable is not set.
 
 ### Scheduling functions
 
@@ -4517,9 +4519,11 @@ With it, `GanttView` counts a task in working minutes. The `startField` and `end
 | `ganttAddLink(tasks, predecessorId, successorId, type?)` | The links a task has with one added, as `{ ok: true, links, value }`, or `{ ok: false, reason: 'loop', path }` or `{ ok: false, reason: 'exists' }`. |
 | `ganttRemoveLink(tasks, predecessorId, successorId)` | The `{ links, value }` a task has without that link. |
 | `ganttLinksLoop(tasks, taskId, links)` | The first loop that the links written on a task would make, as ids with the first repeated at the end, or null. |
-| `ganttKeyAction(event)` | What a key does on a bar: shift, resize, link, open or walk. Shared by the React chart and the element. |
+| `ganttProgressAt(start, deltaPx, widthPx)`, `ganttProgressBy(current, by)`, `GANTT_PROGRESS_STEP` | The progress a drag of the handle means, snapped to 5 and kept from 0 to 100, and the progress after a key moves it by some points, or null when it does not change. |
+| `ganttKeyAction(event)` | What a key does on a bar: shift, resize, progress, link, open or walk. Shared by the React chart and the element. |
 | `ganttItemSpecs(fields, groups)`, `ganttItemRecord(rec, fields)`, `ganttItemChanges(changes, rec, fields)` | The inputs of the task box, the row's values with links and resources as text, and the changes in the form the row keeps them: a list stays a list. |
 | `GanttLinkChange` | The type `onChangeLinks` and `cobalt-gantt-link` carry. |
+| `GanttAllow` | The type of the `allow` prop of `GanttView`. |
 | `GANTT_PX_PER_DAY`, `GANTT_ROW_HEIGHT`, `GANTT_DAY_MS`, `GANTT_PALETTE` | The pixels a day takes at each zoom, the height of a row, the milliseconds in a day and the six colours of the bars. |
 | `resolveViewWeekStart(locale, weekStart)`, `safeViewLocale(locale)`, `viewWeekdayNames(locale)`, `viewInitials(name)` | The first day of the week, a locale the browser accepts, the weekday names with Sunday first, and the initials of a name. The three views share them. |
 
@@ -4835,6 +4839,7 @@ All events bubble and are composed, so they cross the shadow boundary. Events th
 | `cobalt-pinned-area-change` | `{ side, width, collapsed }` | The user, `setPinnedArea` or a handle changes the width of a pinned area or collapses it. `width` is `null` while it is left to `pinnedMaxWidth`. It needs `pinnedMaxWidth`, `resizable-pinned-areas` or a call to `setPinnedArea`. |
 | `cobalt-gantt-shift` | `{ rowId, start, end }` | The user moves a task in the Gantt view, by its bar or its arrow keys. The dates are `YYYY-MM-DD`, or `YYYY-MM-DDTHH:mm` with working hours. The chart does not change the rows: update them, and it draws again. |
 | `cobalt-gantt-resize` | `{ rowId, edge, start, end }` | The user changes the start or the end of a task in the Gantt view, by an edge of its bar or with Alt, Shift and an arrow. `edge` is `'start'` or `'end'`. The dates are as in `cobalt-gantt-shift`. |
+| `cobalt-gantt-progress` | `{ rowId, progress }` | The user sets the progress of a task in the Gantt view, in percent from 0 to 100, by the handle on its bar, in steps of 5, or with Alt and Up or Down Arrow, in steps of 10. The chart does not change the rows. |
 | `cobalt-gantt-link` | `{ rowId, action, predecessorId, type, links, value }` | The user adds a link to a task in the Gantt view, or removes one. `rowId` is the task that waits. `links` are all its links now and `value` is the same as dependency text. |
 | `cobalt-gantt-schedule` | `{ changes }` | The user presses Apply schedule. `changes` is a `ScheduleChange[]`: the tasks whose planned dates differ from the rows. |
 | `cobalt-row-resized` | `{ rowId, height }` | The user sets the height of a row with `row-resize`, or sets it back with two clicks on its edge. `height` is `null` when it is set back. |
@@ -5335,13 +5340,13 @@ The table is hidden, not removed, so the grid keeps its place and its state. The
 | `showCriticalPath` | `boolean` | `true` | Highlights the critical path and its links. The box above the chart changes it. |
 | `todayDate` | `string` | today | The day of the marker, as `YYYY-MM-DD`. |
 | `weekStart` | `number` | from the `locale` attribute, else 1 | First day of the week, 0 (Sunday) to 6, for the day header. |
-| `movable` | `boolean` | `true` | Lets the user move a task. `false` leaves the bars still. |
-| `resizable` | `boolean` | `true` | Lets the user change the start or the end of a task. `false` draws no edges. |
-| `linkable` | `boolean` | `true` | Lets the user add and remove links. `false` draws no handles and the links are not buttons. |
-| `allow` | `{ edit?: boolean, create?: boolean, delete?: boolean }` | all on | Which actions of the task box are on: open a task to change it, add a task, delete one. The `read-only` attribute turns off the box, resizing and linking. |
+| `movable` | `boolean` | `true` | Lets the user move a task. `false` leaves the bars still. `allow.move` wins over it when both are set. |
+| `resizable` | `boolean` | `true` | Lets the user change the start or the end of a task. `false` draws no edges. `allow.resize` wins over it when both are set. |
+| `linkable` | `boolean` | `true` | Lets the user add and remove links. `false` draws no handles and the links are not buttons. `allow.link` wins over it when both are set. |
+| `allow` | `ElementGanttAllow` | all on | `{ move?, resize?, link?, progress?, edit?, create?, delete? }`, each on unless it is `false`, as `allow` is on a Kanban board. `move`, `resize` and `link` are the actions of `movable`, `resizable` and `linkable`, which keep working: when a flag and its `allow` entry are both set, `allow` wins, so `{ movable: false, allow: { move: true } }` lets tasks move. `progress` shows the handle on each bar. `edit`, `create` and `delete` are the actions of the task box. The `read-only` attribute turns off the box, resizing, linking and progress, whatever `allow` says, but not moving. |
 | `fieldLabels` | `Record<string, string>` | none | Labels for the task box, by field. Without one the name of the field is used, as `Start date` for `startDate`. |
 
-`cobalt-gantt-shift` has `{ rowId, start, end }`, and `cobalt-gantt-schedule` has `{ changes }`. `cobalt-gantt-resize` has `{ rowId, edge, start, end }` and `cobalt-gantt-link` has `{ rowId, action, predecessorId, type, links, value }`. The task box raises `cobalt-item-edit`, `cobalt-item-create` and `cobalt-item-delete`, as the Kanban and calendar boards do. Their types are `GanttShiftDetail`, `GanttResizeDetail`, `GanttLinkDetail` and `GanttScheduleDetail`. The phase rows collapse and open with a click, or Enter or Space.
+`cobalt-gantt-shift` has `{ rowId, start, end }`, and `cobalt-gantt-schedule` has `{ changes }`. `cobalt-gantt-resize` has `{ rowId, edge, start, end }` and `cobalt-gantt-link` has `{ rowId, action, predecessorId, type, links, value }`. `cobalt-gantt-progress` has `{ rowId, progress }`. The task box raises `cobalt-item-edit`, `cobalt-item-create` and `cobalt-item-delete`, as the Kanban and calendar boards do. Their types are `GanttShiftDetail`, `GanttResizeDetail`, `GanttLinkDetail`, `GanttProgressDetail` and `GanttScheduleDetail`. The phase rows collapse and open with a click, or Enter or Space.
 
 Keyboard: the task bars are one tab stop. Up Arrow and Down Arrow move between bars, Home and End go to the first and last, Left Arrow and Right Arrow move the task a day earlier or later, and Shift with an arrow moves it a week. The arrows follow time, not the layout direction, because the timeline is always drawn left to right. A wide bar also has two buttons that move it a day. The mouse moves a bar by dragging it, to whole days. A moved task is raised as `cobalt-gantt-shift` and the chart keeps the focus on it when you update the rows.
 
@@ -5349,7 +5354,9 @@ Resizing: the edges of a bar are dragged, to whole days, or to a week at the mon
 
 Each bar is a button named by `ganttBarTitle`, with the length in days, the progress and the baseline variance. The chart is a group named by `ganttTaskPhase`. A loop in the links is a `role="alert"`, and the constraint conflicts a `role="status"`. In a right-to-left grid the task list moves to the end side and the timeline stays left to right. The text uses the `gantt*` keys of `localeText`, which every language pack has.
 
-Not the same as in React: the element has no add, edit and delete box for an item, so there is no `onEditItem`, `onCreateItem` or `onDeleteItem`, and a double click on a bar opens nothing. Dragging an end of a bar to change its length and dragging between bars to make a link are not in either component. Change the dates and the links in the rows.
+Progress: a small diamond handle under each bar, shown when the row is hovered or has the focus, is dragged along the bar to set how much is done, in steps of 5. On a focused bar, Alt with Up Arrow or Down Arrow sets it 10 points up or down, and a screen reader is told the new value, as `ganttProgressSet` says. A milestone has no handle. The value is raised as `cobalt-gantt-progress`, and the bar goes back until you update the rows.
+
+Not the same as in React: the element takes no callbacks, so each action is an event, such as `cobalt-gantt-progress` for `onProgressTask`, and the task box raises `cobalt-item-edit`, `cobalt-item-create` and `cobalt-item-delete` for `onEditItem`, `onCreateItem` and `onDeleteItem`.
 
 ### Property grid in the element
 
@@ -6074,6 +6081,8 @@ The chart, Kanban, Gantt and calendar keys also apply when those components are 
 | `ganttLinkHandle` | Drag to another task to link them |
 | `ganttResizeStart` | Drag to change the start |
 | `ganttResizeEnd` | Drag to change the end |
+| `ganttProgressHandle` | Drag to set percent complete |
+| `ganttProgressSet` | {title}: {pct}% complete |
 | `rowNumbersCorner` | Select all cells |
 | `pasteRowsRefused` | Nothing was pasted. The new rows could not be made: {reason} |
 | `exportSelectedRows` | Export selected rows |
