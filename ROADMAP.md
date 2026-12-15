@@ -12,7 +12,7 @@ To propose a change to this page, open an issue. See [CONTRIBUTING.md](CONTRIBUT
 
 | Area | State |
 | --- | --- |
-| Release | 2.2.0, on npm. 2.0.0 was the first release on npm, on 13 December 2026. |
+| Release | 2.3.0, on npm. 2.0.0 was the first release on npm, on 13 December 2026. |
 | Tests | About 7,910 unit and component tests in jsdom, run in three time zones in CI, 1,089 Playwright tests across three browsers, 121 protocol conformance checks and the reference servers' own tests. |
 | CI | Lint, build, size budget, typecheck, coverage, benchmarks, package checks, and consumer smoke tests for Vite and Next.js. A release workflow runs on each tag. It builds and tests, and publishes to npm with provenance. |
 | Packages | Thirteen, ESM only: core, dom, react, web-components, vue, svelte, solid, preact, lit, angular, sync, codemod and mcp. The custom element also ships as one bundled file. |

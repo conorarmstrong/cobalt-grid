@@ -1,6 +1,6 @@
 # Feature matrix: Cobalt Grid against the mainstream grids
 
-This page compares Cobalt Grid 2.2.0 with the grids people most often choose between: AG Grid, MUI X Data Grid, Handsontable, Syncfusion, DevExtreme, Kendo, TanStack Table and Tabulator. It says what each grid offers, which licence the feature needs, and where Cobalt Grid is weaker. Where a rival's page did not say, the cell reads Not checked. That is not the same as No.
+This page compares Cobalt Grid 2.3.0 with the grids people most often choose between: AG Grid, MUI X Data Grid, Handsontable, Syncfusion, DevExtreme, Kendo, TanStack Table and Tabulator. It says what each grid offers, which licence the feature needs, and where Cobalt Grid is weaker. Where a rival's page did not say, the cell reads Not checked. That is not the same as No.
 
 Related pages: [Migration guide](MIGRATION_GUIDE.md), [API reference](API.md), [Keyboard and mouse](KEYBOARD.md), [Getting started](GETTING_STARTED.md), [Accessibility](ACCESSIBILITY.md).
 
@@ -64,7 +64,7 @@ Known limits of this check:
 
 | Grid | Version read | Licence | Frameworks | Free | Paid | Note |
 | --- | --- | --- | --- | --- | --- | --- |
-| Cobalt Grid | 2.2.0 | MIT | React, plus Vue, Angular, Svelte, Solid, Preact and Lit over a custom element, and the element on its own | Everything | Nothing | New. In production use since 2.0, but a short track record, one maintainer, no support contract. |
+| Cobalt Grid | 2.3.0 | MIT | React, plus Vue, Angular, Svelte, Solid, Preact and Lit over a custom element, and the element on its own | Everything | Nothing | New. In production use since 2.0, but a short track record, one maintainer, no support contract. |
 | AG Grid | 37.0.0 | Community is MIT. Enterprise is commercial. | React, Angular and Vue. Solid and Svelte through community integrations. | Sorting, filtering, editing, pagination, column pinning, row selection, CSV export | Row grouping, aggregation, pivot, tree data, master-detail, server-side row model, range selection, fill handle, clipboard, Excel and PDF export, formulas, side bar, menus, charts, AI Toolkit | The licensing page does not show a price until you configure a licence. Check the vendor's page. |
 | MUI X Data Grid | 9.19.0 | Community is MIT. Pro and Premium are commercial. | React only | The core grid. The pages read did not give a full list. | Pro: tree data, master-detail, advanced filtering. Premium: row grouping, aggregation, pivot, cell selection, Excel export, AI assistant. | The pricing page showed Pro at $299 and Premium at $599 per developer per year on 14 December 2026. Check the vendor's page. |
 | Handsontable | 19.0 | Commercial. It was MIT until 6.2.2 in December 2018. | JavaScript, React, Angular and Vue 3 | Nothing, except a free non-commercial licence for teaching and academic work. | Everything. There is one tier, which includes every feature and the XLSX add-on. Formulas use HyperFormula, which is licensed separately. | Priced by number of end users and not shown on the page. Trial of 45 days. |
