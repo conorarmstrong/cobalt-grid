@@ -193,3 +193,46 @@ describe('the theme designer element', () => {
     expect(g.getAttribute('height')).toBe('200');
   });
 });
+
+describe('designer details', () => {
+  it('finds a grid that is added to the page after the designer', async () => {
+    const d = document.createElement('cobalt-theme-designer') as D;
+    d.setAttribute('for', 'late');
+    document.body.append(d);
+    expect(q(d, 'cobalt-grid')).not.toBeNull();
+    const grid = document.createElement('cobalt-grid');
+    grid.id = 'late';
+    document.body.append(grid);
+    await flush(30);
+    expect(q(d, 'cobalt-grid')).toBeNull();
+    expect(grid.getAttribute('theme')).toBe('obsidian');
+  });
+
+  it('leaves a page change to a toggle attribute when the grid is let go', async () => {
+    const grid = document.createElement('cobalt-grid');
+    grid.id = 'target';
+    document.body.append(grid);
+    const d = document.createElement('cobalt-theme-designer') as D;
+    d.setAttribute('for', 'target');
+    document.body.append(d);
+    grid.setAttribute('floating-filters', '');
+    d.remove();
+    await flush();
+    expect(grid.hasAttribute('floating-filters')).toBe(true);
+  });
+
+  it('resets the first Copy button when Copy is pressed twice', async () => {
+    const writeText = vi.fn(() => Promise.resolve());
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
+    const d = mount();
+    tab(d, 'Export').click();
+    const copy = all(d, 'button').find((b) => b.textContent === 'Copy')!;
+    copy.click();
+    await flush();
+    expect(copy.textContent).toBe('Copied');
+    copy.click();
+    await flush();
+    await flush(1700);
+    expect(copy.textContent).toBe('Copy');
+  });
+});

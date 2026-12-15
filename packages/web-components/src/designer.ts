@@ -120,6 +120,8 @@ export class CobaltThemeDesignerElement extends HTMLElement {
   #importNote = '';
   #copied = '';
   #copyTimer: ReturnType<typeof setTimeout> | null = null;
+  #copyReset: (() => void) | null = null;
+  #lateGrid: MutationObserver | null = null;
   #theme: CobaltTheme;
   #gridRef: HTMLElement | string | null = null;
   #preview: CobaltGridElement | null = null;
@@ -288,13 +290,25 @@ export class CobaltThemeDesignerElement extends HTMLElement {
       this.#previewBox.append(el('div', { class: this.#theme.base === 'liquid-glass' ? 'glass' : '' }, preview), this.#contrastBox);
     }
     this.#apply();
+    // A grid named by `for` that is not in the page yet is looked for again as the page grows
+    if (!this.#target && typeof ref === 'string' && typeof MutationObserver !== 'undefined') {
+      this.#lateGrid = new MutationObserver(() => {
+        if (((this.getRootNode() as Document | ShadowRoot).getElementById?.(ref) ?? document.getElementById(ref)) && this.isConnected) this.#bind();
+      });
+      this.#lateGrid.observe(document, { childList: true, subtree: true });
+    }
   }
 
   #unbind(): void {
     this.#undo?.();
     this.#undo = null;
+    this.#lateGrid?.disconnect();
+    this.#lateGrid = null;
     if (this.#target) {
       for (const [attr, v] of this.#targetAttrs) {
+        // An attribute the page changed since is the page's now
+        const written = this.#attrs.has(attr) ? (v ?? '') : null;
+        if (this.#target.getAttribute(attr) !== written) continue;
         if (v === null) this.#target.removeAttribute(attr);
         else this.#target.setAttribute(attr, v);
       }
@@ -398,10 +412,14 @@ export class CobaltThemeDesignerElement extends HTMLElement {
         this.#copied = id;
         button.textContent = 'Copied';
         if (this.#copyTimer) clearTimeout(this.#copyTimer);
-        this.#copyTimer = setTimeout(() => {
+        // The button of an earlier Copy gets its label back now
+        this.#copyReset?.();
+        this.#copyReset = () => {
           this.#copied = '';
           button.textContent = label;
-        }, 1500);
+          this.#copyReset = null;
+        };
+        this.#copyTimer = setTimeout(() => this.#copyReset?.(), 1500);
       })
       // A refused write (no permission, no focus) leaves the button as it was
       .catch(() => undefined);

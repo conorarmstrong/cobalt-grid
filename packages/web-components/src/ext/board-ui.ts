@@ -148,7 +148,7 @@ export interface ScopeDialogOptions {
 
 /** The box that adds, changes or deletes an item, as a modal over the grid that keeps focus inside and gives it back */
 export function itemDialog(layer: HTMLElement, t: Translate, o: ItemDialogOptions): () => void {
-  const before = document.activeElement as HTMLElement | null;
+  const before = invoker(layer);
   const text: Record<string, string> = Object.fromEntries(o.fields.map((f) => [f.key, f.value]));
   const headId = `cg-dlg-${Math.random().toString(36).slice(2)}`;
   const error = h('div', { class: 'cg-dlg-err', role: 'alert' });
@@ -224,14 +224,15 @@ export function itemDialog(layer: HTMLElement, t: Translate, o: ItemDialogOption
   layer.append(back);
   box.querySelector<HTMLElement>('input:enabled, select:enabled, button')?.focus();
   return () => {
+    box.dataset.closed = '';
     back.remove();
-    if (before && before.isConnected) before.focus();
+    giveBack(layer, before);
   };
 }
 
 /** The small box that asks which occurrences of a repeating event a change reaches */
 export function scopeDialog(layer: HTMLElement, t: Translate, o: ScopeDialogOptions): () => void {
-  const before = document.activeElement as HTMLElement | null;
+  const before = invoker(layer);
   const label = t(o.kind === 'edit' ? 'calScopeEdit' : 'calScopeDelete');
   const box = h('div', { class: 'cg-dlg', role: 'dialog', 'aria-modal': 'true', 'aria-label': label, 'data-scope-dialog': true }, h('div', { class: 'cg-dlg-h' }, label));
   const choices: Array<[OccurrenceScope, LocaleKey]> = [];
@@ -248,16 +249,38 @@ export function scopeDialog(layer: HTMLElement, t: Translate, o: ScopeDialogOpti
   layer.append(back);
   box.querySelector<HTMLElement>('button')?.focus();
   return () => {
+    box.dataset.closed = '';
     back.remove();
-    if (before && before.isConnected) before.focus();
+    giveBack(layer, before);
   };
+}
+
+/** The element that has focus in the root of the layer. Inside a shadow root `document.activeElement` is only the host. */
+function invoker(layer: HTMLElement): HTMLElement | null {
+  return (layer.getRootNode() as Document | ShadowRoot).activeElement as HTMLElement | null;
+}
+
+/** Gives focus back to the element that opened a box. A redraw may have replaced it, so one with the same data attributes stands in. */
+function giveBack(layer: HTMLElement, before: HTMLElement | null): void {
+  if (!before) return;
+  if (before.isConnected) return before.focus();
+  const sel = [...before.attributes].filter((a) => a.name.startsWith('data-')).map((a) => `[${a.name}="${CSS.escape(a.value)}"]`).join('');
+  if (sel) (layer.getRootNode() as Document | ShadowRoot).querySelector<HTMLElement>(sel)?.focus();
 }
 
 /** Keeps Tab inside a box, and closes it on Escape. The grid does not see these keys. */
 function trap(box: HTMLElement, close: () => void): void {
+  // A click on text that cannot take focus must not let Tab leave the modal
+  box.tabIndex = -1;
+  box.addEventListener('focusout', (e) => {
+    const to = e.relatedTarget as Node | null;
+    if (box.isConnected && !('closed' in box.dataset) && !(to && box.contains(to))) box.focus();
+  });
   box.addEventListener('keydown', (e) => {
     e.stopPropagation();
     if (e.key === 'Escape') {
+      // Escape ends an input method composition. It must not close the box and lose what was typed.
+      if (e.isComposing) return;
       close();
       return;
     }

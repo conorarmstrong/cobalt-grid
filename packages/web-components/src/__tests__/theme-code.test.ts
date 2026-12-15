@@ -102,3 +102,14 @@ describe('applyTheme', () => {
     expect(HEADER_CSS).toContain('.cg-icon-closed');
   });
 });
+
+describe('createThemeCode quoting', () => {
+  it('escapes newlines and line separators, and leaves out numbers that are not finite', async () => {
+    const { createThemeCode } = await import('@cobalt-grid/dom/theme');
+    const code = createThemeCode({ name: 'a\nb\r  c', rowHeight: NaN, radius: Infinity, fontSize: 14 } as never);
+    expect(code).toContain("name: 'a\\nb\\r\\u2028\\u2029c',");
+    expect(code).not.toMatch(/NaN|Infinity/);
+    expect(code).toContain('fontSize: 14,');
+    expect(() => new Function(code.replace(/^import .*\n/, '').replace('export const', 'const').replace('createTheme(', '((x)=>x)('))).not.toThrow();
+  });
+});
