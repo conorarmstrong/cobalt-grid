@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>cobalt-grid boards</title>
+    <style>
+      body { margin: 0; padding: 16px; font-family: system-ui, sans-serif; background: #fff; }
+      cobalt-grid { display: block; width: 1100px; }
+    </style>
+  </head>
+  <body>
+    <div id="spot"></div>
+
+    <script type="module">
+      import './cobalt-grid.bundle.js';
+
+      const params = new URLSearchParams(location.search);
+      const board = params.get('board') ?? 'kanban';
+      let rows = board === 'kanban'
+        ? [
+            { id: 1, title: 'Write docs', stage: 'Todo', owner: 'Ada Lovelace', done: 10 },
+            { id: 2, title: 'Fix bug', stage: 'In Progress', owner: 'Grace Hopper', done: 50 },
+            { id: 3, title: 'Ship it', stage: 'Done', owner: '', done: 100 },
+            { id: 4, title: 'Plan', stage: 'Todo', owner: 'Linus', done: 0 },
+          ]
+        : [
+            { id: 'a', title: 'Standup', start: '2026-12-08T09:00', end: '2026-12-08T09:30', who: 'Ann', rule: '', skip: '' },
+            { id: 'b', title: 'Review', start: '2026-12-08T09:15', end: '2026-12-08T10:15', who: 'Bob', rule: '', skip: '' },
+            { id: 'c', title: 'Offsite', start: '2026-12-09', end: '2026-12-10', who: '', rule: '', skip: '' },
+            { id: 'd', title: 'Planning', start: '2026-12-08T14:00', end: '2026-12-08T15:00', who: 'Ann', rule: '', skip: '' },
+            { id: 'r', title: 'Gym', start: '2026-12-07T07:00', end: '2026-12-07T08:00', who: '', rule: 'FREQ=WEEKLY;BYDAY=MO,WE', skip: '' },
+          ];
+      const grid = document.createElement('cobalt-grid');
+      grid.id = 'grid';
+      grid.setAttribute('height', '640px');
+      if (params.get('dir')) grid.setAttribute('dir', params.get('dir'));
+      document.getElementById('spot').append(grid);
+      grid.columns = (board === 'kanban' ? ['title', 'stage', 'owner', 'done'] : ['title', 'start', 'end', 'who', 'rule', 'skip']).map((key) => ({ key, title: key, width: 120 }));
+      grid.rows = rows;
+      window.log = [];
+      // The page writes what the board asks for, as an app would
+      const apply = (id, changes) => {
+        rows = rows.map((r) => (r.id === id ? { ...r, ...changes } : r));
+        grid.rows = rows;
+      };
+      grid.addEventListener('cobalt-card-move', (e) => {
+        window.log.push(['move', e.detail.rowId, e.detail.lane]);
+        apply(e.detail.rowId, { stage: e.detail.lane });
+      });
+      grid.addEventListener('cobalt-item-edit', (e) => {
+        window.log.push(['edit', e.detail.rowId, e.detail.changes]);
+        apply(e.detail.rowId, e.detail.changes);
+      });
+      grid.addEventListener('cobalt-item-create', (e) => {
+        window.log.push(['create', e.detail.values]);
+        rows = [...rows, { id: `n${rows.length}`, ...e.detail.values }];
+        grid.rows = rows;
+      });
+      grid.addEventListener('cobalt-item-delete', (e) => {
+        window.log.push(['delete', e.detail.rowId]);
+        rows = rows.filter((r) => r.id !== e.detail.rowId);
+        grid.rows = rows;
+      });
+      if (board === 'kanban') {
+        grid.kanbanView = { laneField: 'stage', titleField: 'title', subtitleField: 'owner', progressField: 'done', lanes: ['Todo', 'In Progress', 'Done'] };
+      } else {
+        grid.calendarView = {
+          titleField: 'title', dateField: 'start', endField: 'end', year: 2026, month: 11, weekStart: 1, date: '2026-12-08',
+          view: params.get('view') ?? 'month', views: ['month', 'week', 'day'], recurrenceField: 'rule', exceptionField: 'skip',
+          ...(params.get('resources') ? { resourceField: 'who' } : {}),
+        };
+      }
+      window.grid = grid;
+      window.__ready = true;
+    </script>
+  </body>
+</html>
