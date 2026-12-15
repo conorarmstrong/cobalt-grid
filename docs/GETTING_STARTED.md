@@ -761,9 +761,10 @@ Behaviour and limits:
 
 - Changing sort, filters or search throws away the cache and starts again at the top. A response for an older query is discarded.
 - Up to `maxCachedBlocks` blocks stay in memory (default 20). The least recently used block is evicted first.
-- Server-side grids are read-only. Edits are not applied because rows are not held in the client-side row array. Update your data on the server and call `api.engine.refreshServerSide()`.
-- Grouping, pivot, tree data, pagination and the set filter's value list are not available. Set filters list the column's `options` only. Row ids come from each record's `id` property.
-- Export covers only the rows that are loaded.
+- Server-side grids are read-only unless the data source has `updateRows`. Without it, update your data on the server and call `api.engine.refreshServerSide()`. See [Editing server-side rows](API.md#editing-server-side-rows).
+- Grouping, tree data and pivot load from the server when it supports them, and pages when the data source sets `paging`. See [Server-side](API.md#server-side). The set filter lists the column's `options` only.
+- Row ids come from `getRowId` when it is set, otherwise from each record's `id` property.
+- Export covers only the rows that are loaded, unless `allFromServer` is set.
 
 ## Import and export
 
@@ -1220,7 +1221,7 @@ Page:
 </script>
 ```
 
-Two cautions. The element reads its table once, when it is added to the page and has no columns. Swapping new rows into an element that is already on the page does nothing, so replace the whole element, for example with `hx-swap="outerHTML"` targeting it, or call `grid.hydrateFromHtmlTable(table)` yourself. And `currency` cells are parsed after stripping `$`, commas and spaces, so `$2.50` becomes the number 2.5, while a currency such as `£2.50` would stay text.
+Two cautions. The element reads its table once, when it is added to the page and has no columns. Swapping new rows into an element that is already on the page does nothing, so replace the whole element, for example with `hx-swap="outerHTML"` targeting it, or call `grid.hydrateFromHtmlTable(table)` yourself. And `currency` cells are parsed after stripping `$`, `€`, `£`, `¥`, commas and spaces, so `$2.50` and `£2.50` both become the number 2.5.
 
 For data that is not in a table, set `src="/orders.json"`. The response can be an array of objects, or `{ "columns": [...], "rows": [...] }`.
 
@@ -1272,7 +1273,7 @@ The React grid renders on the server and hydrates without warnings. See [Server-
 
 - The custom element draws with the same renderer as the React grid. It has nearly every React feature, each switched on by an attribute or a property where there is one. It has no headless parts. The theme designer is its own tag, `<cobalt-theme-designer>`, and the developer tools panel is the `devtools` property. See [Not in the element](API.md#not-in-the-element).
 - Formula references bind to row and column keys by default. With `formulaReferences="positional"` they address the visible grid, and sorting changes what a reference points at.
-- Formulas have no R1C1 style references or named ranges. `OFFSET` and `INDIRECT` return values, not references. Whole-column and sheet-qualified references need the provider to implement `getUsedRange` and `resolveSheet`. With `formulaReferences="positional"` a reference to another sheet counts rows and columns in the order that sheet stores them and is not bound to records.
+- Formulas have no R1C1 style references. Named ranges come from the `namedRanges` option, and `INDIRECT` does not read them. `OFFSET` and `INDIRECT` return values, not references. Whole-column and sheet-qualified references need the provider to implement `getUsedRange` and `resolveSheet`. With `formulaReferences="positional"` a reference to another sheet counts rows and columns in the order that sheet stores them and is not bound to records.
 - XLSX import needs `DecompressionStream`, which is in current browsers and Node 18 or later.
-- Server-side grids are read-only. They can group, pivot and paginate when the server supports it.
+- Server-side grids are read-only unless the data source has `updateRows`, `addRows` or `removeRows`. They can group, pivot and paginate when the server supports it.
 - Cells are one line tall unless a column sets `wrapText`.
