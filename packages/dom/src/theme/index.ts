@@ -26,3 +26,16 @@ export {
   type TokenExportOptions,
   type ThemeFromTokensOptions,
 } from './tokenFiles.js';
+export {
+  tokenOverrides,
+  createThemeCode,
+  contrastChecks,
+  contrastGrade,
+  DESIGNER_GROUPS,
+  DESIGNER_FORMATS,
+  exportDesignerTheme,
+  SAMPLE_ROWS,
+  SAMPLE_STATUSES,
+  type ContrastCheck,
+  type DesignerFormat,
+} from './designer.js';
