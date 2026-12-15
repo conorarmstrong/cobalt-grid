@@ -562,7 +562,7 @@ export const CobaltGrid = defineComponent({
     /** The rows as events in a month, week or day, in place of the table. The changes come through `cobalt-item-edit`, `cobalt-item-create` and `cobalt-item-delete`. */
     calendarView: partProp<'calendarView'>(),
     /** A developer tools button in the toolbar, which opens a panel with the engine's state, timings and a log of changes. */
-    devtools: partProp<'devtools'>(),
+    devtools: { type: [Boolean, Object] as unknown as PropType<PartProps<Data>['devtools']>, default: undefined },
     /** The page scrolls the grid, not the grid itself. */
     pageScroll: Boolean,
     /** A write to a row's data refreshes the row. */

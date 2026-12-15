@@ -277,7 +277,7 @@ export class CobaltGridComponent implements AfterViewInit, OnChanges, OnDestroy 
   /** The rows as events in a month, week or day, in place of the table. The changes come through `cobaltItemEdit`, `cobaltItemCreate` and `cobaltItemDelete`. */
   @Input() calendarView: PartProps<Data>['calendarView'];
   /** A developer tools button in the toolbar, which opens a panel with the engine's state, timings and a log of changes. */
-  @Input() devtools: PartProps<Data>['devtools'];
+  @Input({ transform: (value: boolean | '' | undefined) => (value === '' ? true : value) }) devtools: PartProps<Data>['devtools'];
   /** The page scrolls the grid, not the grid itself. */
   @Input({ transform: booleanAttribute }) pageScroll = false;
   /** A write to a row's data refreshes the row. */

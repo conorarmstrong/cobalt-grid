@@ -602,6 +602,16 @@ describe('controlled notes, merges and chart models', () => {
 @Component({
   standalone: true,
   imports: [CobaltGridComponent],
+  template: `<cobalt-grid-ng [columns]="columns" [rows]="rows" devtools />`,
+})
+class BareDevtoolsHost {
+  columns = columns;
+  rows = [{ id: 1, name: 'Own', qty: 1 }];
+}
+
+@Component({
+  standalone: true,
+  imports: [CobaltGridComponent],
   template: `<cobalt-grid-ng [columns]="columns" [rows]="rows" [engine]="engine" />`,
 })
 class EngineAtMountHost {
@@ -609,6 +619,19 @@ class EngineAtMountHost {
   rows = [{ id: 1, name: 'Own', qty: 1 }];
   engine = new GridEngine<Record<string, unknown>>({ columns: [{ key: 'only', title: 'Only' }], rows: [{ id: 7, only: 'Made' }] });
 }
+
+describe('bare devtools attribute', () => {
+  it('reads as on', async () => {
+    TestBed.configureTestingModule({ providers: [provideZonelessChangeDetection()] });
+    const fixture = TestBed.createComponent(BareDevtoolsHost);
+    document.body.appendChild(fixture.nativeElement);
+    fixture.detectChanges();
+    await customElements.whenDefined('cobalt-grid');
+    await new Promise((r) => setTimeout(r, 40));
+    fixture.detectChanges();
+    expect((fixture.nativeElement.querySelector('cobalt-grid') as HTMLElement & { devtools: unknown }).devtools).toBe(true);
+  });
+});
 
 describe('engine input', () => {
   it('leaves the columns and rows of an engine given at mount alone', async () => {

@@ -516,6 +516,13 @@ describe('@cobalt-grid/vue v-model, props and events', () => {
     w.unmount();
   });
 
+  it('reads a bare devtools attribute as on', async () => {
+    const w = mount(CobaltGrid, { props: { columns, rows, devtools: '' as unknown as boolean }, attachTo: document.body });
+    await ready();
+    expect((w.element as GridEl & { devtools: unknown }).devtools).toBe(true);
+    w.unmount();
+  });
+
   it('passes devtools to the element, and gives the handle its methods', async () => {
     const w = mount(CobaltGrid, { props: { columns, rows, devtools: true }, attachTo: document.body });
     await ready();
