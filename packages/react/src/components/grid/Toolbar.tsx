@@ -18,6 +18,7 @@ export type ToolbarKey =
   | 'columns'
   | 'export'
   | 'fullScreen'
+  | 'live'
   | 'extras';
 
 /** The built-in parts of the status bar. */
@@ -38,9 +39,10 @@ export type ToolbarItem<T = Record<string, unknown>> = ToolbarKey | CustomBarIte
 export type StatusBarItem<T = Record<string, unknown>> = StatusBarKey | CustomBarItem<T>;
 
 /** The toolbar as it was before `toolbarItems`. Full screen is added only when `enableFullScreen` is on. */
-export function defaultToolbarItems(fullScreen: boolean): ToolbarKey[] {
+export function defaultToolbarItems(fullScreen: boolean, live = false): ToolbarKey[] {
   const items: ToolbarKey[] = ['search', 'clearFilters', 'fill', 'undo', 'redo', 'pivot', 'chart', 'calc', 'density', 'columns', 'export'];
   if (fullScreen) items.push('fullScreen');
+  if (live) items.push('live');
   items.push('extras');
   return items;
 }
@@ -66,6 +68,8 @@ export interface ToolbarProps<T> {
   chart: { open: boolean; toggle: () => void } | null;
   openMenu: (kind: 'columns' | 'export', button: HTMLElement) => void;
   fullScreen: { on: boolean; toggle: () => void } | null;
+  /** The live updates button, drawn where `'live'` sits */
+  live?: React.ReactNode;
   extras: React.ReactNode;
 }
 
@@ -181,6 +185,8 @@ export function Toolbar<T>(p: ToolbarProps<T>) {
             </button>
           )
         );
+      case 'live':
+        return p.live;
       case 'extras':
         return p.extras;
       default:

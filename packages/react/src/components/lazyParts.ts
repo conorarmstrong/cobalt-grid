@@ -56,6 +56,9 @@ export const rowDragPart = createLazyPart('rowDrag', withLocaleText(() => import
 export const propertyGridPart = createLazyPart('propertyGrid', withLocaleText(() => import('./PropertyGridView.js')));
 export const viewModesPart = createLazyPart('viewModes', withLocaleText(() => import('./grid/viewModesPart.js')));
 
+/** The Pause and Resume button for live updates. Loads when a grid sets `liveUpdatesControl`. Not a `GridPart` name. */
+export const livePart = createLazyPart('live', withLocaleText(() => import('./grid/LiveUpdates.js')));
+
 /** The title bar, pop-ups, the menu on empty space and the one-direction wheel. Loads when a grid asks for one. Not a `GridPart` name. */
 export const extrasPart = createLazyPart('extras', withLocaleText(() => import('./grid/extras.js')));
 

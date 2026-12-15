@@ -65,6 +65,11 @@ export interface PanelProps<T = Record<string, unknown>> {
   icons?: IconOverrides;
   /** Which parts the toolbar holds, in order. `'fill'` marks the gap that pushes the rest to the far end. Add your own as `{ key, render }`. */
   toolbarItems?: ToolbarItem<T>[];
+  /**
+   * Put a Pause and Resume button for live updates in the toolbar, for WCAG 2.2.2. While paused the grid holds
+   * streamed updates and shows how many wait. Needs the default toolbar, or `'live'` in `toolbarItems`.
+   */
+  liveUpdatesControl?: boolean;
   /** Which parts the status bar holds, in order. Add your own as `{ key, render }`. */
   statusBarItems?: StatusBarItem<T>[];
   /** Tooltips the grid draws in place of the browser's. `true` takes the defaults. */

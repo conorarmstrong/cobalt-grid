@@ -139,7 +139,7 @@ export const TradingDemo: React.FC = () => {
         carry -= n;
         const tick = sim.tick(n);
         const t0 = performance.now();
-        engine.applyTransaction({ update: tick.updates as InstrumentRow[], merge: true });
+        engine.applyTransaction({ update: tick.updates as InstrumentRow[], merge: true, live: true });
         txMs = performance.now() - t0;
         ticks++;
         if (ticks % TOTALS_EVERY === 0) engine.setPinnedBottomRows([tick.totals]);
@@ -204,6 +204,7 @@ export const TradingDemo: React.FC = () => {
         columns={COLUMNS}
         pinnedBottomRows={pinnedBottom}
         showFloatingFilters
+        liveUpdatesControl
         height={600}
         onGridReady={(api) => {
           apiRef.current = api;

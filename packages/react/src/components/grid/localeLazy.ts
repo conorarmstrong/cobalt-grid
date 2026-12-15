@@ -491,4 +491,9 @@ export const LAZY_LOCALE_TEXT = {
   refreshNow: 'Refresh',
   pinnedAreaWider: 'Widen pinned area',
   pinnedAreaNarrower: 'Narrow pinned area',
+  liveUpdatesPause: 'Pause live updates',
+  liveUpdatesResume: 'Resume live updates',
+  liveUpdatesWaiting: 'Updates waiting: {count}',
+  announceLiveUpdatesPaused: 'Live updates paused.',
+  announceLiveUpdatesResumed: 'Live updates resumed. Updates applied: {count}.',
 } as const;
