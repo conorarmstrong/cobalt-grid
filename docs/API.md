@@ -3714,6 +3714,7 @@ These pure functions power the engine and can be used on their own.
 | `getPivotRecords(row, column?)` | The records a pivot row or cell was made from. See [Pivot tables](#pivot-tables). |
 | `resolveCellSpans(rows, columns)` | Resolves `colSpan` and `rowSpan` into a `Map<'row:col', CellSpanInfo>`. |
 | `createEnterprisePipelineHook(options?)` | The hook that applies pivot, tree, grouping and master-detail. `options.labels` is an `EnterpriseLabels`. The hook has `setLabels(labels)`, and the engine needs `invalidateCaches()` after it to show them. |
+| `createLazyEnterpriseHook(options?)` | The same hook, but the code that does the work loads only when grouping, tree data, pivot or master-detail is switched on. It does nothing until then, and the rows are laid out again when the code has arrived. It also loads when the page is idle. It takes the same `options.labels` and has the same `setLabels(labels)` and `getLabels()`. Use it with a bare engine to keep that code out of your first load. |
 | `EnterpriseLabels` | `{ blank?, all?, total?(name), grandTotal?, rowLabels? }`. The words for a blank group, the pivot column shown when nothing is pivoted, a pivot row-total column, the pivot grand total and the row label column of a compact pivot. They default to `(Blank)`, All, Total X, Grand Total and Row Labels. Group keys and pivot column keys stay English whatever you set, because saved state refers to them. |
 
 
