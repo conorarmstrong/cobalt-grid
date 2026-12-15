@@ -80,13 +80,32 @@ describe('plain-language filter box', () => {
     await act(async () => {
       g.container.querySelector<HTMLButtonElement>('.cg-ask button[type="submit"]')!.click();
     });
-    expect(hook).toHaveBeenCalledWith('big ones', expect.objectContaining({ schemaVersion: '1.0' }));
+    expect(hook).toHaveBeenCalledWith('big ones', expect.objectContaining({ schemaVersion: '1.0' }), expect.objectContaining({ signal: expect.any(AbortSignal) }));
     expect(g.api().state.filters).toHaveLength(1);
     expect(g.container.querySelector('.cg-ask-note')!.textContent).toMatch(/Applied/);
     expect(g.api().audit.getLog().at(-1)).toMatchObject({ actor: 'ai', action: 'ai-tool' });
+    const chips = [...g.container.querySelectorAll('.cg-ask-chip')].map((c) => c.textContent);
+    expect(chips).toHaveLength(1);
+    expect(chips[0]).toMatch(/>= 50$/);
+    expect(g.container.querySelector('.cg-ask-chips')!.getAttribute('aria-hidden')).toBe('true');
     const undo = [...g.container.querySelectorAll<HTMLButtonElement>('.cg-ask button')].find((b) => b.textContent === 'Undo')!;
     act(() => undo.click());
     expect(g.api().state.filters).toHaveLength(0);
+    expect(g.container.querySelectorAll('.cg-ask-chip')).toHaveLength(0);
+  });
+
+  it('shows a chip for each part of a phrase the parser read, and sends the model no rows', async () => {
+    const hook = vi.fn(async () => {
+      throw new Error('offline');
+    });
+    const g = await mount({ naturalLanguageFilter: hook });
+    type(g.container.querySelector<HTMLInputElement>('.cg-ask-input')!, 'qty > 30 or qty < 10');
+    await act(async () => {
+      g.container.querySelector<HTMLButtonElement>('.cg-ask button[type="submit"]')!.click();
+    });
+    const schema = (hook.mock.calls[0] as unknown as [string, { columns: Array<{ sampleValues: unknown[] }> }])[1];
+    expect(schema.columns.every((c) => c.sampleValues.length === 0)).toBe(true);
+    expect([...g.container.querySelectorAll('.cg-ask-chip')].map((c) => c.textContent)).toEqual(['Qty > 30', 'or Qty < 10']);
   });
 
   it('shows why a refused answer was not used, with the parser off', async () => {

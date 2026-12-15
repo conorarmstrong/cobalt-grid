@@ -182,6 +182,13 @@ describe('@cobalt-grid/preact', () => {
     expect(onBar).toHaveBeenCalledWith({ open: 'filters' });
   });
 
+  it('passes the plain-language filter hook to the element', async () => {
+    const naturalLanguageFilter = async () => [];
+    const t = put({ columns, rows, naturalLanguageFilter });
+    await ready();
+    expect((el(t) as unknown as HTMLElement & Record<string, unknown>).naturalLanguageFilter).toBe(naturalLanguageFilter);
+  });
+
   it('reports rows through onRowsChange without resetting the grid', async () => {
     let publish: (rows: unknown[]) => void = () => {};
     const App = () => {

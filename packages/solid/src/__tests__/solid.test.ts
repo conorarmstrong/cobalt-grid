@@ -187,6 +187,13 @@ describe('@cobalt-grid/solid', () => {
     expect(onBar).toHaveBeenCalledWith({ open: 'filters' });
   });
 
+  it('passes the plain-language filter hook to the element', async () => {
+    const naturalLanguageFilter = async () => [];
+    const { el: get } = put({ columns, rows, naturalLanguageFilter });
+    await ready();
+    expect((get() as unknown as HTMLElement & Record<string, unknown>).naturalLanguageFilter).toBe(naturalLanguageFilter);
+  });
+
   it('reports rows through onRowsChange without resetting the grid', async () => {
     const [data, setData] = createSignal<unknown[]>(rows);
     const { el } = put({

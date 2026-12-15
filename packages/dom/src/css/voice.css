@@ -38,6 +38,21 @@
   color: var(--cg-text-muted);
 }
 
+.cg-ask-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.cg-ask-chip {
+  padding: 1px 8px;
+  font-size: 12px;
+  white-space: nowrap;
+  background: var(--cg-surface-elevated);
+  border: 1px solid var(--cg-border-strong);
+  border-radius: 999px;
+}
+
 .cg-chat {
   display: flex;
   flex-direction: column;
