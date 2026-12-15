@@ -72,7 +72,7 @@ export function drawChartSvg(o: ChartSvgOptions): SVGSVGElement {
     const source = o.series && o.series.length > 0 ? o.series[0].values : data.map((d) => d.value);
     const binned = histogramBins(source.slice(0, MAX_HISTOGRAM_VALUES), o.bins);
     const edge = (n: number): string => (o.formatValue ? o.formatValue(n, 0) : n.toLocaleString(o.locale));
-    sliced = binned.map((b) => ({ label: `${edge(b.from)} to ${edge(b.to)}`, value: b.count }));
+    sliced = binned.map((b) => ({ label: t('chartBinRange', { from: edge(b.from), to: edge(b.to) }), value: b.count }));
     given = [{ name: t('chartHistogramCount'), values: binned.map((b) => b.count) }];
   } else {
     let order = data.map((_, i) => i);

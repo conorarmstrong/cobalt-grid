@@ -71,6 +71,7 @@ export * from './server-cache.js';
 export * from './server-export.js';
 export * from './sheet-tools.js';
 export * from './colour-scale.js';
+export * from './sparkline-summary.js';
 export * from './schedule.js';
 export * from './gantt-plan.js';
 export * from './gantt.js';

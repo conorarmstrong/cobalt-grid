@@ -353,7 +353,7 @@ export function builtinContent<T>(params: CellParams<T>, rowCtx: RowContext<T>, 
   const col = rowColumn(params.column, params.row);
   const type = col.dataType;
   if (isInPlaceColumn(col)) return <InPlaceCell params={params} rowCtx={rowCtx} interactive={interactive} />;
-  return <ContentCell col={col} value={params.value} formatted={type === 'sparkline' || type === 'actions' ? '' : params.formattedValue} row={params.row} t={rowCtx.t} openMenu={rowCtx.openActionMenu} />;
+  return <ContentCell col={col} value={params.value} formatted={type === 'sparkline' || type === 'actions' ? '' : params.formattedValue} row={params.row} t={rowCtx.t} locale={rowCtx.locale} openMenu={rowCtx.openActionMenu} />;
 }
 
 /**

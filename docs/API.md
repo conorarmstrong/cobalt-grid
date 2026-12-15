@@ -4200,10 +4200,12 @@ The expression reader and printer are not public API. The standalone components 
 | Prop | Type | Default | Description |
 | --- | --- | --- | --- |
 | `values` | `number[]` | required | Data points. Renders nothing when empty. |
-| `label` | `string` | `'Sparkline'` | Accessible name. The grid passes the `sparklineLabel` text. |
+| `label` | `string` | `'Sparkline'` | Accessible name. The grid passes the text of `sparklineSummary`, which gives the count, the range, the last value and the trend. An app that draws the component itself should pass a label that says what the data shows. |
 | `config` | `SparklineConfig` | `{ type: 'line' }` | See [SparklineConfig](#sparklineconfig). |
 | `width` | `number` | `110` | SVG width in px. |
 | `height` | `number` | `24` | SVG height in px. |
+
+`sparklineSummary(values, type, t, locale?)` is the function that writes the text alternative the grid gives a sparkline cell. It has no framework in it, and the React grid and the custom element both use it. `t` is a `SparklineText`, any function with the shape of the grid's translator, `(key, vars?) => string`. It reads the `sparkline*` texts above. The text gives the count of finite values, the lowest and highest, the last value and the trend from the first value to the last. A `pie` or `bullet` chart has no trend, so it gives the count and the range. One value gives the value alone. Numbers are written with `locale`. It returns the `sparklineLabel` text when there is no finite value.
 
 ### IntegratedChart
 
@@ -4950,7 +4952,7 @@ These columns draw something other than text. Pinned rows use the same cells.
 | `dataType: 'badge'` | A pill with the label of the matching `options` entry, tinted by its `color`. |
 | `dataType: 'progress'` | A bar and a percentage, from 0 to 100. |
 | `dataType: 'rating'` | Up to five stars. |
-| `dataType: 'sparkline'` | A line, area, bar, win and loss, bullet, pie, timeline or arrows chart from an array of numbers, set by `sparkline`. It is an SVG with `role="img"` and the label `sparklineLabel`. |
+| `dataType: 'sparkline'` | A line, area, bar, win and loss, bullet, pie, timeline or arrows chart from an array of numbers, set by `sparkline`. It is an SVG with `role="img"`. Its label says what the data shows, such as "Sparkline, 12 points, from 4 to 18, last 15, rising". It comes from `sparklineSummary` and the `sparklineLabel`, `sparklineSummary`, `sparklineSingle`, `sparklineRange`, `sparklineRising`, `sparklineFalling` and `sparklineFlat` texts, with the numbers written in the grid's `locale`. |
 | `dataType: 'link'` | A link to the value, or to `content.url(value, row)`, with `content.text(value, row)` as its words. An address that is not `http:`, `https:`, `mailto:`, `tel:` or relative is drawn as text. |
 | `dataType: 'button'` | One button. The label is `content.text(value, row)`, else the column title. A press runs `content.onClick({ value, row, column })`, and `content.disabled` turns it off. |
 | `dataType: 'actions'` | The buttons and links of `actions(row)`, and a menu button for the ones marked `inMenu`. Enter on the cell moves focus to the first button, the arrow keys, Home and End move between them, and Escape gives focus back to the grid. A press on a button does not select the cell. |
@@ -5743,7 +5745,7 @@ The CSV download writes the computed value of a formula cell. `exportToCSV` itse
 
 ## localeText keys
 
-Pass `localeText={{ key: 'text' }}` to override any of these. Missing keys keep the default. Placeholders written as `{name}` are replaced at runtime: `tooManyValues` and `defaultColumnTitle` take `{n}`, `announceSorted` takes `{col}` and `{dir}`, `announceFiltered` takes `{n}`, `confirmDeleteSheet` and `remoteCursorOn` take `{name}`, `changeRejected` and `announceChangeRejected` take `{message}`, and `remoteCursorsJoined` and `remoteCursorsLeft` take `{names}`. `chartLabel` takes `{title}` and `{type}`. `chartSummary` takes `{title}`, `{type}`, `{series}`, `{points}` and `{details}`. `ratingLabel` takes `{n}`, `rowLabel` takes `{n}`, `ganttToday` and `itemAddOn` take `{date}`, `itemRequired` takes `{field}`, `ganttDays` takes `{n}`, and `ganttBarTitle` takes `{title}`, `{days}` and `{pct}`. `pasteNotice` takes `{applied}`, `{skipped}` and `{unparsed}`, `pasteRowsRefused` takes `{reason}`, `editReverted` takes `{message}`, `searchResults` takes `{count}`, `exportCutRows`, `exportCutCells` and `exportCutServer` take `{n}`, and `exportLoadedOnly` takes `{n}` and `{total}`. `pivotTotal` takes `{name}`, `pivotAreaFor`, `pivotMoveUp`, `pivotMoveDown` and `pivotFunctionFor` take `{field}`, `announcePivotMoved` takes `{field}` and `{area}`, `pdfPage` takes `{page}` and `{pages}`, and `pdfTruncated` takes `{shown}` and `{total}`.
+Pass `localeText={{ key: 'text' }}` to override any of these. Missing keys keep the default. Placeholders written as `{name}` are replaced at runtime: `tooManyValues` and `defaultColumnTitle` take `{n}`, `announceSorted` takes `{col}` and `{dir}`, `announceFiltered` takes `{n}`, `confirmDeleteSheet` and `remoteCursorOn` take `{name}`, `changeRejected` and `announceChangeRejected` take `{message}`, and `remoteCursorsJoined` and `remoteCursorsLeft` take `{names}`. `chartLabel` takes `{title}` and `{type}`. `chartSummary` takes `{title}`, `{type}`, `{series}`, `{points}` and `{details}`. `chartBinRange` takes `{from}` and `{to}`, and names a histogram bin. `sparklineSummary` takes `{label}`, `{count}`, `{min}`, `{max}`, `{last}` and `{trend}`, which is the text of `sparklineRising`, `sparklineFalling` or `sparklineFlat`. `sparklineRange` takes `{label}`, `{count}`, `{min}` and `{max}`, and `sparklineSingle` takes `{label}` and `{value}`. `ratingLabel` takes `{n}`, `rowLabel` takes `{n}`, `ganttToday` and `itemAddOn` take `{date}`, `itemRequired` takes `{field}`, `ganttDays` takes `{n}`, and `ganttBarTitle` takes `{title}`, `{days}` and `{pct}`. `pasteNotice` takes `{applied}`, `{skipped}` and `{unparsed}`, `pasteRowsRefused` takes `{reason}`, `editReverted` takes `{message}`, `searchResults` takes `{count}`, `exportCutRows`, `exportCutCells` and `exportCutServer` take `{n}`, and `exportLoadedOnly` takes `{n}` and `{total}`. `pivotTotal` takes `{name}`, `pivotAreaFor`, `pivotMoveUp`, `pivotMoveDown` and `pivotFunctionFor` take `{field}`, `announcePivotMoved` takes `{field}` and `{area}`, `pdfPage` takes `{page}` and `{pages}`, and `pdfTruncated` takes `{shown}` and `{total}`.
 
 `clearInput` names the clear button in the quick search, the floating filters (and their condition picker), the filter menu, the filters panel, the filter builder and the search boxes of the columns panels. It also shows in a replaced toolbar when the `search` item is used. It shows only while the box has text, and it empties the box through the same path as typing. A `localeText` object that leaves out `clearInput`, `checkAll` or `copyCell` falls back to the English text, as with any missing key.
 
@@ -6099,6 +6101,12 @@ The chart, Kanban, Gantt and calendar keys also apply when those components are 
 | `chartSummary` | {title}. {type} chart with {series} series and {points} points. {details}. |
 | `ratingLabel` | {n} / 5 |
 | `sparklineLabel` | Sparkline |
+| `sparklineSummary` | {label}, {count} points, from {min} to {max}, last {last}, {trend} |
+| `sparklineSingle` | {label}, {value} |
+| `sparklineRange` | {label}, {count} values, from {min} to {max} |
+| `sparklineRising` | rising |
+| `sparklineFalling` | falling |
+| `sparklineFlat` | flat |
 | `rowLabel` | Row {n} |
 | `exportSheetName` | Data |
 | `exportTitle` | Grid export |
@@ -6321,6 +6329,7 @@ The chart, Kanban, Gantt and calendar keys also apply when those components are 
 | `chartTypeWaterfall` | waterfall |
 | `chartTypeTreemap` | tree map |
 | `chartHistogramCount` | Count |
+| `chartBinRange` | {from} to {to} |
 | `chartWaterfallTotal` | Total |
 | `chartClearFilter` | Clear chart filter |
 | `chartSettings` | Chart settings |

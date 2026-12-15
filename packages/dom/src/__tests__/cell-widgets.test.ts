@@ -48,10 +48,44 @@ describe('cellWidgets', () => {
       it(`draws a ${type} chart as an svg image with the label`, () => {
         const cols: ColumnDef<Rec>[] = [{ key: 'trend', title: 'T', dataType: 'sparkline', sparkline: { type, tooltip: true, markers: ['min', 'max', 'first', 'last'], axis: true, showPoints: true } }];
         const [svg] = (model(row({ trend: [3, -1, 4, 0, 2] }), cols).cells[0].content as { nodes: N[] }).nodes;
-        expect(svg).toMatchObject({ tag: 'svg', attrs: { role: 'img', 'aria-label': 'sparklineLabel' } });
+        expect(svg).toMatchObject({ tag: 'svg', attrs: { role: 'img', 'aria-label': type === 'bullet' || type === 'pie' ? 'sparklineRange' : 'sparklineSummary' } });
         expect(svg.children!.length).toBeGreaterThan(0);
       });
     }
+
+    describe('text alternative', () => {
+      const EN: Record<string, string> = {
+        sparklineLabel: 'Sparkline',
+        sparklineSummary: '{label}, {count} points, from {min} to {max}, last {last}, {trend}',
+        sparklineSingle: '{label}, {value}',
+        sparklineRange: '{label}, {count} values, from {min} to {max}',
+        sparklineRising: 'rising',
+        sparklineFalling: 'falling',
+        sparklineFlat: 'flat',
+      };
+      const t = (key: string, vars?: Record<string, unknown>) => (EN[key] ?? key).replace(/\{(\w+)\}/g, (_m, k: string) => String(vars?.[k] ?? ''));
+      const cols = (type: 'line' | 'pie'): ColumnDef<Rec>[] => [{ key: 'trend', title: 'T', dataType: 'sparkline', sparkline: { type } }];
+      const label = (values: number[], type: 'line' | 'pie' = 'line', locale?: string): string | undefined => {
+        const m = buildModels(fakeEngine([row({ trend: values })], cols(type)), [cellWidgets as never], { t, locale } as never)[0];
+        return ((m.cells[0].content as { nodes: N[] }).nodes[0].attrs as { 'aria-label'?: string })['aria-label'];
+      };
+
+      it('says the count, the range, the last value and the trend', () => {
+        expect(label([4, 9, 18, 7, 15])).toBe('Sparkline, 5 points, from 4 to 18, last 15, rising');
+        expect(label([9, 3, 5])).toBe('Sparkline, 3 points, from 3 to 9, last 5, falling');
+        expect(label([5, 8, 5])).toBe('Sparkline, 3 points, from 5 to 8, last 5, flat');
+      });
+
+      it('writes the numbers in the grid locale', () => {
+        expect(label([1000.5, 2000.5], 'line', 'de-DE')).toBe('Sparkline, 2 points, from 1.000,5 to 2.000,5, last 2.000,5, rising');
+      });
+
+      it('leaves out values that are not finite, and gives no trend to a pie', () => {
+        expect(label([Number.NaN, 2, 6])).toBe('Sparkline, 2 points, from 2 to 6, last 6, rising');
+        expect(label([1, 2, 3], 'pie')).toBe('Sparkline, 3 values, from 1 to 3');
+        expect(label([7])).toBe('Sparkline, 7');
+      });
+    });
 
     it('draws a polyline for a line chart and a filled path as well for an area chart', () => {
       expect(find(nodesOf(row(), 'trend')[0], (n) => n.tag === 'polyline')).toHaveLength(1);

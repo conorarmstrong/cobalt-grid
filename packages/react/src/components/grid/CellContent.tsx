@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { parseInlineMarkdown, safeHref, tagItems, type ColumnDef, type GridRow, type MarkdownNode, type RowAction } from '@cobalt-grid/core';
+import { parseInlineMarkdown, safeHref, sparklineSummary, tagItems, type ColumnDef, type GridRow, type MarkdownNode, type RowAction, type SparklineText } from '@cobalt-grid/core';
 import { Sparkline } from '../Sparkline.js';
 import { ActionsCell } from './ActionsCell.js';
 import type { Translate } from './locale.js';
@@ -78,6 +78,7 @@ interface Args<T> {
   formatted: string;
   row: GridRow<T>;
   t: Translate;
+  locale?: string;
   openMenu?: (anchor: HTMLElement, items: MenuEntry[]) => void;
 }
 
@@ -86,12 +87,12 @@ interface Args<T> {
  * buttons are drawn by the actions cell, so the keyboard works the same: Enter on the cell moves
  * focus to the control, and Escape gives it back. Every address is checked before it is used.
  */
-export function renderContentCell<T>({ col, value, formatted, row, t, openMenu }: Args<T>): React.ReactNode {
+export function renderContentCell<T>({ col, value, formatted, row, t, locale, openMenu }: Args<T>): React.ReactNode {
   const content = col.content;
   const empty = value === null || value === undefined || value === '';
   switch (col.dataType) {
     case 'sparkline':
-      return Array.isArray(value) && value.length > 0 ? <Sparkline values={value as number[]} config={col.sparkline} label={t('sparklineLabel')} /> : null;
+      return Array.isArray(value) && value.length > 0 ? <Sparkline values={value as number[]} config={col.sparkline} label={sparklineSummary(value as number[], col.sparkline?.type, t as SparklineText, locale)} /> : null;
     case 'actions':
       return <ActionsCell row={row} col={col} t={t} openMenu={openMenu} />;
     case 'tags': {

@@ -449,15 +449,15 @@ The attributes below are what the code sets.
 
 | Element | Attributes |
 | --- | --- |
-| Toolbar | `role="toolbar"`, `aria-label="Grid toolbar"`. |
+| Toolbar | `role="toolbar"`, `aria-label` from `toolbarLabel` ("Grid toolbar"). |
 | Search box | `type="search"`, `aria-label` from `searchPlaceholder`. |
 | Chart button | `aria-pressed`. |
 | Columns and column-menu buttons | `aria-haspopup="dialog"`, and for the header button `aria-label="Column menu: <title>"`. |
 | Expand buttons | `aria-expanded` and an `aria-label` from `toggleGroup` or `toggleDetail`. |
 | Checkboxes | `aria-label` from `selectRow`, `selectAllRows`, or the column title for boolean cells. |
 | Popovers | `role="dialog"` with an `aria-label`. Menus use `role="menu"`, `role="menuitem"` and `role="separator"`. Tab strips use `role="tablist"` and `role="tab"` with `aria-selected`. |
-| Progress and rating cells | `role="img"` with `aria-label` such as `72%` or `4 / 5`. |
-| Sparkline | An `<svg>` with `aria-label="Sparkline"`. |
+| Progress and rating cells | `role="img"` with `aria-label` such as `72%` or `4 / 5`. The rating text comes from `ratingLabel`. |
+| Sparkline | An `<svg>` with `role="img"` and an `aria-label` that gives the data, such as "Sparkline, 12 points, from 4 to 18, last 15, rising". The count, the range, the last value and the trend come from the values, with the numbers written in the grid's `locale`. The words come from `sparklineLabel`, `sparklineSummary`, `sparklineSingle`, `sparklineRange`, `sparklineRising`, `sparklineFalling` and `sparklineFlat`. A `pie` or `bullet` chart gives the count and the range, with no trend. |
 | Loading, empty and error overlays | `role="status"` for loading and empty, `role="alert"` for a server error. |
 | Live region | A visually hidden `aria-live="polite"` element. It announces "Sorted by <column> <direction>" and "Sort cleared" when the sort changes, and "<n> rows shown" when the filters, the search or the filtered row count change, which includes row count changes from streaming data. It also announces "Moved <column> to position <n>", "<column> width <n> pixels", and "<group> collapsed" or "<group> expanded" for the header keys. It also announces a cell edit ("<column> set to <value>"), "<n> cells changed", "Pasted <n> cells", "Filled <n> cells", "Undone" and "Redone", the size of a selection of several cells, and a change a server refused. The text comes from `announceSorted`, `announceSortCleared`, `announceFiltered`, `announceColumnMoved`, `announceColumnResized`, `announceGroupCollapsed` `announceGroupExpanded`, `announceEdited`, `announceCellsChanged`, `announcePasted`, `announceFilled`, `announceUndone`, `announceRedone`, `announceSelection` and `announceChangeRejected`. The element has the same announcements. |
 | Validation | A cell's message appears as its `title`, and `aria-invalid` marks errors. With `invalidEdits` set to `'block'` or `'revert'`, a value that is refused is shown as a notice and announced through the live region. With the default `'keep'` the value is stored and marked, and the mark is not announced. |
@@ -465,7 +465,7 @@ The attributes below are what the code sets.
 Limits:
 
 - A value kept with `invalidEdits: 'keep'` is marked but not announced. Moving the active cell is announced by the cell's own text, through `aria-activedescendant`, and nothing more is said.
-- The toolbar's `aria-label` and the formula input's `aria-label` ("Formula") are fixed English strings and cannot be replaced through `localeText`.
+- The toolbar's `aria-label` comes from `toolbarLabel` and the formula input's from `formulaLabel`, so `localeText` replaces both. The theme designer and the devtools panel, which are tools for developers, have fixed English labels.
 - The active cell's id exists only while its row is rendered. After the cell scrolls far enough off screen to be removed, `aria-activedescendant` points at nothing until it returns.
 - Header cells are not in the Tab order. They are reached with the arrow keys from the body, as described in [Header navigation](#header-navigation).
 - The column and cell menus open only from the keys listed above. The column menu offers pinning, hiding, autosize and the filter tab.

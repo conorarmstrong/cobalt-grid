@@ -113,8 +113,29 @@ it.each(['line', 'area', 'bar', 'winloss', 'bullet', 'pie', 'timeline', 'arrows'
     await new Promise((r) => setTimeout(r, 30));
   });
   const svg = el.querySelector('.cg-body svg[role="img"]');
-  expect(svg?.getAttribute('aria-label')).toBe('Sparkline');
+  expect(svg?.getAttribute('aria-label')).toBe(type === 'bullet' || type === 'pie' ? 'Sparkline, 5 values, from -1 to 4' : 'Sparkline, 5 points, from -1 to 4, last 2, falling');
   expect(svg?.children.length).toBeGreaterThan(0);
+});
+
+it('writes a sparkline label from the data, in the grid locale and the localeText words', async () => {
+  const el = document.createElement('div');
+  document.body.appendChild(el);
+  const root = createRoot(el);
+  live.push(root);
+  act(() =>
+    root.render(
+      <CobaltGrid<Rec>
+        rows={[{ id: 1, t: [1000.5, 2000.5, 3000.5] }]}
+        columns={[{ key: 't', title: 'T', dataType: 'sparkline' }]}
+        locale="de-DE"
+        localeText={{ sparklineSummary: '{label}: {count} Werte, {min} bis {max}, zuletzt {last}, {trend}', sparklineRising: 'steigend' }}
+      />
+    )
+  );
+  await act(async () => {
+    await new Promise((r) => setTimeout(r, 30));
+  });
+  expect(el.querySelector('.cg-body svg[role="img"]')?.getAttribute('aria-label')).toBe('Sparkline: 3 Werte, 1.000,5 bis 3.000,5, zuletzt 3.000,5, steigend');
 });
 
 it.each(['javascript:alert(1)', ' JavaScript:alert(1)', 'java\nscript:alert(1)', 'data:text/html,<script>alert(1)</script>', 'vbscript:x'])(
