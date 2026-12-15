@@ -10,6 +10,9 @@ All notable changes to Cobalt Grid are recorded here. The format follows [Keep a
 - Sparkline cells give a text alternative that states the data, such as "Sparkline, 12 points, from 4 to 18, last 15, rising", in both products, with numbers in the grid locale (WCAG 1.1.1). `sparklineSummary` in core builds it.
 - `--cg-border-control`, a border for inputs, selects, the search box, buttons and swatches that reaches 3 to 1 in all seven themes (WCAG 1.4.11).
 - The theme contrast test measures non-text contrast for controls, icons, state marks, the fill handle, the range edge, the active cell and chart colours.
+- `engine.pauseLiveUpdates()`, `resumeLiveUpdates()` and `getLiveUpdates()` hold and release `queueTransaction`, `applyExternalUpdate` and `applyTransaction` with `live: true` (WCAG 2.2.2).
+- `liveUpdatesControl` in the React grid, or `live-updates-control` on the element, adds a Pause live updates button with a count of held updates and announcements. `'live'` is a new `toolbarItems` key.
+- `localeText` keys for the live updates button, in all 33 packs.
 - `docs/SCREEN_READER_PASS.md`, a step-by-step script for testing the grid with VoiceOver and NVDA.
 - `localeText` keys `sparklineSummary`, `sparklineSingle`, `sparklineRange`, `sparklineRising`, `sparklineFalling`, `sparklineFlat` and `chartBinRange`, in all 33 packs.
 
@@ -19,6 +22,8 @@ All notable changes to Cobalt Grid are recorded here. The format follows [Keep a
 - In the element, `state-marks="false"` now means off, not on.
 - `alpine` and `paper` chart series 2, 3, 4, 7 and 8 are darker, so every series reaches 3 to 1 on the chart background, in the React grid and the element.
 - Histogram bin labels come from `chartBinRange`, not fixed English.
+- `flashOnChange` and `api.flashCells` flash a cell at most three times a second, and flashes beyond 24 cells in one second are dimmed (WCAG 2.3.1).
+- The trading demo sends its ticks as live updates and shows the pause button.
 - The `dom base css` size budget is raised for the control border token in each theme.
 
 ## [2.5.0] - 2026-12-15

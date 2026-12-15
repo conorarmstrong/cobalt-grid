@@ -1,5 +1,5 @@
-| Supports | 12 | 9 | 21 |
-| Partially Supports | 8 | 8 | 16 |# Accessibility conformance report
+| Supports | 14 | 9 | 23 |
+| Partially Supports | 6 | 8 | 14 |# Accessibility conformance report
 
 WCAG 2.2 edition, in the structure of the ITI VPAT 2.5.
 
@@ -98,8 +98,8 @@ Where one rating is given, it covers both products. "Review" means the rating re
 | 2.1.2 No Keyboard Trap | Supports | Review. Tab leaves the grid. Escape closes menus, popovers and the side bar panels. The record form holds Tab inside it on purpose and closes on Escape. See `docs/KEYBOARD.md#menus-and-popovers`. No tool checks it. |
 | 2.1.4 Character Key Shortcuts | Supports | Review. The grid's keys need a modifier, or act only while the grid has focus. Typing in a cell starts an edit only when a cell is focused. `keyboardShortcuts` moves or switches off the grid's own shortcuts. A key an app adds with `onCellKeyDown` is the app's. |
 | 2.2.1 Timing Adjustable | Not Applicable | The grid sets no time limit on a user. |
-| 2.2.2 Pause, Stop, Hide | Partially Supports | A cell flash lasts 0.9 seconds and is off under `prefers-reduced-motion`. The grid has no control to pause streamed or live data that updates rows for longer than five seconds. The app that feeds the data must offer one. The loading spinner is also cut under reduced motion. |
-| 2.3.1 Three Flashes or Below Threshold | Partially Supports | `flashOnChange` is a colour wash over one cell for 0.9 seconds. Nothing limits how often a cell can flash when its data changes fast, and no test measures flash rate or area. Under `prefers-reduced-motion` the animation is cut to 0.01 ms (`packages/dom/src/css/motion.css`). |
+| 2.2.2 Pause, Stop, Hide | Supports | `liveUpdatesControl` in the React grid, or `live-updates-control` on the element, adds a Pause live updates button. While paused, streamed updates are held with a count on show, user edits still work, and Resume applies the held updates in order. Both are announced. `engine.pauseLiveUpdates()` does the same from code (`packages/core/src/__tests__/live-updates.test.ts`, `packages/react/src/__tests__/live-updates.test.tsx`, `packages/web-components/src/__tests__/live-updates.test.ts`). The control is opt-in, because the grid cannot tell a feed from other changes, so an app that streams data must turn it on. A cell flash lasts 0.9 seconds and is off under `prefers-reduced-motion`, as is the loading spinner. |
+| 2.3.1 Three Flashes or Below Threshold | Supports | A cell starts a flash at most once every 334 ms, so no cell flashes more than three times in any second. A change inside that time joins the flash on show. Once 24 cells have flashed within a second, later flashes are dimmed (`packages/dom/src/__tests__/flash.test.ts`). Under `prefers-reduced-motion` the animation is cut to 0.01 ms (`packages/dom/src/css/motion.css`). |
 | 2.4.1 Bypass Blocks | Not Applicable | A page-level criterion. The grid body is one tab stop, and Tab leaves it, so a keyboard user can pass a large grid. A skip link is the app's. |
 | 2.4.2 Page Titled | Not Applicable | The embedding page sets the title. |
 | 2.4.3 Focus Order | Partially Supports | Focus stays on the scrolling body, and `aria-activedescendant` points at the active cell or header cell. Popovers return focus to where it came from (`docs/KEYBOARD.md#menus-and-popovers`). Header cells and their buttons are reached with the arrow keys and F2, as the ARIA grid pattern expects. No person has walked the order. The active cell's id exists only while its row is drawn. |
@@ -158,7 +158,6 @@ These are the gaps that apply to the ratings above. Report new ones through the 
 | Browser `title` tooltips by default | 1.4.13 | Without the `tooltips` option, cell and header tooltips use the browser's `title`, which shows on hover only. |
 | The active cell's id can go missing | 2.4.3, 4.1.2 | After it scrolls far from view, `aria-activedescendant` points at nothing until the row returns. See [KEYBOARD.md](KEYBOARD.md#accessibility-semantics). |
 | Liquid glass and custom themes are only partly measured | 1.4.3, 1.4.11 | Liquid glass is measured over a dark backdrop only. See [ACCESSIBILITY.md](ACCESSIBILITY.md#colour-contrast-of-the-themes). |
-| Live data cannot be paused by the grid | 2.2.2 | The app that streams the data must offer a pause. |
 
 ## Legal disclaimer
 
