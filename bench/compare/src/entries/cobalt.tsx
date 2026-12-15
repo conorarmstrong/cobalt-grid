@@ -6,13 +6,15 @@ import { COLUMNS, HEADER_HEIGHT, ROW_HEIGHT, COL_WIDTH, VIEW_HEIGHT, type Adapte
 import { install } from '../driver';
 
 const apiRef = createRef<CobaltGridApi<Row>>() as { current: CobaltGridApi<Row> | null };
-// Config: defaults, with the same row height, header height, column width and chrome as the other grids.
+// Config: defaults, with the same row height, header height and column width as the other grids. No toolbar, no status
+// bar and no footer anywhere, and number cells show the plain value, as in every other grid page.
 const columns = COLUMNS.map((c) => ({
   key: c.key,
   title: c.title,
   width: COL_WIDTH,
   dataType: c.kind === 'number' ? ('number' as const) : ('text' as const),
   editable: c.key !== 'id',
+  ...(c.kind === 'number' ? { valueFormatter: (v: unknown) => String(v) } : {}),
 }));
 
 const adapter: Adapter = {

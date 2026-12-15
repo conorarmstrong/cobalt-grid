@@ -7,13 +7,15 @@ type Api = ReturnType<typeof useGridApiRef>;
 let apiRef: Api | null = null;
 
 // Config: the MIT DataGrid with its defaults. Row height, header height and column width are set to the shared values.
-// The MIT package forces pagination and caps a page at 100 rows, so the footer stays and the page size is 100.
+// The MIT package forces pagination and caps a page at 100 rows, so the page size is 100 and only one page is in the DOM.
+// The footer is hidden, as the toolbar and status bar are in the other grids. Numbers show the plain value.
 const columns: GridColDef[] = COLUMNS.map((c) => ({
   field: c.key,
   headerName: c.title,
   width: COL_WIDTH,
   type: c.kind === 'number' ? 'number' : 'string',
   editable: c.key !== 'id',
+  ...(c.kind === 'number' ? { valueFormatter: (value: unknown) => String(value) } : {}),
 }));
 
 function App({ rows }: { rows: Row[] }) {
@@ -28,6 +30,7 @@ function App({ rows }: { rows: Row[] }) {
         columnHeaderHeight={HEADER_HEIGHT}
         initialState={{ pagination: { paginationModel: { pageSize: 100, page: 0 } } }}
         pageSizeOptions={[100]}
+        hideFooter
       />
     </div>
   );
