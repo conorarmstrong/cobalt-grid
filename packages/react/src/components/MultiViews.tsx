@@ -1806,9 +1806,11 @@ function GanttTimeline<T = Record<string, unknown>>({
                             {task.title} ({t('ganttDays', { n: durationDays })})
                           </span>
                           {onShiftTask && width > 85 && (
-                            <span style={{ display: 'inline-flex', gap: 2 }}>
-                              <button
-                                type="button"
+                            // Pointer shortcuts only: the bar itself is the keyboard control (arrow keys move it),
+                            // so these stay out of the tab order and the accessibility tree, inside a role=button bar
+                            <span aria-hidden="true" style={{ display: 'inline-flex', gap: 2 }}>
+                              <span
+                                aria-hidden="true"
                                 onClick={() => shiftByDays(task, -1)}
                                 title={t('ganttShiftEarlier')}
                                 aria-label={t('ganttShiftEarlier')}
@@ -1823,9 +1825,9 @@ function GanttTimeline<T = Record<string, unknown>>({
                                 }}
                               >
                                 ‹
-                              </button>
-                              <button
-                                type="button"
+                              </span>
+                              <span
+                                aria-hidden="true"
                                 onClick={() => shiftByDays(task, 1)}
                                 title={t('ganttShiftLater')}
                                 aria-label={t('ganttShiftLater')}
@@ -1840,7 +1842,7 @@ function GanttTimeline<T = Record<string, unknown>>({
                                 }}
                               >
                                 ›
-                              </button>
+                              </span>
                             </span>
                           )}
                         </div>
