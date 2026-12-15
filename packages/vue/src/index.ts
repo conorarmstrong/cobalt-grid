@@ -13,9 +13,9 @@ import {
   type PropType,
 } from 'vue';
 import type { CellAddress, CellChangeSource, CellRange, ColumnDef, CsvExportOptions, ExportShape, JsonExportOptions, PdfExportOptions, XlsxExportOptions, ColumnFilter, GridRow, MasterDetailConfig, RowId, RowsChangedEvent, ServerDataSource, SortModelItem } from '@cobalt-grid/core';
-import type { CellNotesChangeDetail, CellRendererParams, ChartChangeDetail, PivotDrillDownDetail, PivotTreeMapClickDetail, CobaltGridElement, ContextMenuParams, GridImportOptions, LocaleText, MenuEntry, MergeChangeDetail, PartProps, PasteResult, WebComponentTheme, SwipeActions, RowOptions, PropertyChangeDetail, SideBarChangeDetail, PinnedAreaChangeDetail } from '@cobalt-grid/web-components';
+import type { CellNotesChangeDetail, CellRendererParams, ChartChangeDetail, PivotDrillDownDetail, PivotTreeMapClickDetail, CobaltGridElement, ContextMenuParams, GridImportOptions, LocaleText, MenuEntry, MergeChangeDetail, PartProps, PasteResult, WebComponentTheme, SwipeActions, RowOptions, PropertyChangeDetail, SideBarChangeDetail, CardMoveDetail, ItemEditDetail, ItemCreateDetail, ItemDeleteDetail, PinnedAreaChangeDetail } from '@cobalt-grid/web-components';
 
-export type { CellNotesChangeDetail, CellRendererParams, ChartChangeDetail, PivotDrillDownDetail, PivotTreeMapClickDetail, ContextMenuParams, GridImportOptions, LocaleText, MenuEntry, MergeChangeDetail, PasteResult, WebComponentTheme, SwipeActions, RowOptions, PropertyChangeDetail, SideBarChangeDetail, PinnedAreaChangeDetail };
+export type { CellNotesChangeDetail, CellRendererParams, ChartChangeDetail, PivotDrillDownDetail, PivotTreeMapClickDetail, ContextMenuParams, GridImportOptions, LocaleText, MenuEntry, MergeChangeDetail, PasteResult, WebComponentTheme, SwipeActions, RowOptions, PropertyChangeDetail, SideBarChangeDetail, CardMoveDetail, ItemEditDetail, ItemCreateDetail, ItemDeleteDetail, PinnedAreaChangeDetail };
 
 
 
@@ -300,6 +300,10 @@ interface EventDetails {
   'cobalt-pinned-area-change': PinnedAreaChangeDetail;
   'cobalt-property-change': PropertyChangeDetail;
   'cobalt-side-bar-change': SideBarChangeDetail;
+  'cobalt-card-move': CardMoveDetail;
+  'cobalt-item-edit': ItemEditDetail;
+  'cobalt-item-create': ItemCreateDetail;
+  'cobalt-item-delete': ItemDeleteDetail;
   'cobalt-row-resized': RowResizedDetail;
 }
 
@@ -348,6 +352,10 @@ const EVENTS = [
   'pinned-area-change',
   'property-change',
   'side-bar-change',
+  'card-move',
+  'item-edit',
+  'item-create',
+  'item-delete',
   'row-resized',
 ] as const;
 
@@ -366,7 +374,7 @@ const CONTROLLED = [
   ['chartModels', 'chart-change', 'models', 'controlled-chart-models'],
 ] as const;
 
-const PART_PROPS = ['conditionalFormats', 'colourScales', 'cellNotes', 'cellMerges', 'titleBar', 'popups', 'emptyAreaMenu', 'sortTypes', 'postSort', 'sortWorker', 'naturalLanguageFilter', 'aiSampleRows', 'enableVoiceInput', 'renderFocusOutline', 'chartModels', 'cardView', 'alignedGrids', 'chat', 'propertyGrid', 'renderFloatingFilter', 'pinnedMaxWidth', 'renderFindBar', 'searchOptions', 'rangeHighlights', 'rangeHandle', 'copyOutline', 'pasteMode', 'pasteKey', 'pasteSkipBlanks', 'bulkActions', 'previewChanges', 'clipboardJson', 'namedRanges', 'validateFormula', 'formulaHelp', 'overlays', 'groupHeaders', 'sideBar'] as const;
+const PART_PROPS = ['conditionalFormats', 'colourScales', 'cellNotes', 'cellMerges', 'titleBar', 'popups', 'emptyAreaMenu', 'sortTypes', 'postSort', 'sortWorker', 'naturalLanguageFilter', 'aiSampleRows', 'enableVoiceInput', 'renderFocusOutline', 'chartModels', 'cardView', 'alignedGrids', 'chat', 'propertyGrid', 'renderFloatingFilter', 'pinnedMaxWidth', 'renderFindBar', 'searchOptions', 'rangeHighlights', 'rangeHandle', 'copyOutline', 'pasteMode', 'pasteKey', 'pasteSkipBlanks', 'bulkActions', 'previewChanges', 'clipboardJson', 'namedRanges', 'validateFormula', 'formulaHelp', 'overlays', 'groupHeaders', 'sideBar', 'kanbanView', 'calendarView'] as const;
 
 /** The same props as Vue declares them: any type, no default */
 const partProp = <K extends (typeof PART_PROPS)[number]>() => ({ type: null as unknown as PropType<PartProps<Data>[K]>, default: undefined });
@@ -536,6 +544,10 @@ export const CobaltGrid = defineComponent({
     propertyGrid: partProp<'propertyGrid'>(),
     /** A side bar of panels beside the rows: columns, filters, pivot and groups. `true` shows the panels the grid provides. */
     sideBar: partProp<'sideBar'>(),
+    /** The rows as cards in lanes, in place of the table. The moves and edits come through `cobalt-card-move`, `cobalt-item-edit`, `cobalt-item-create` and `cobalt-item-delete`. */
+    kanbanView: partProp<'kanbanView'>(),
+    /** The rows as events in a month, week or day, in place of the table. The changes come through `cobalt-item-edit`, `cobalt-item-create` and `cobalt-item-delete`. */
+    calendarView: partProp<'calendarView'>(),
     /** The page scrolls the grid, not the grid itself. */
     pageScroll: Boolean,
     /** A write to a row's data refreshes the row. */

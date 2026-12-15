@@ -163,6 +163,23 @@ describe('@cobalt-grid/lit', () => {
     expect(seen).toEqual(['filters']);
   });
 
+  it('types the Kanban and calendar views and their events on the element', async () => {
+    await defineCobaltGrid();
+    const grid = document.createElement('cobalt-grid');
+    document.body.append(grid);
+    const seen: string[] = [];
+    grid.addEventListener('cobalt-card-move', (e) => seen.push(`move ${e.detail.rowId} ${e.detail.lane}`));
+    grid.addEventListener('cobalt-item-edit', (e) => seen.push(`edit ${e.detail.rowId} ${Object.keys(e.detail.changes)}`));
+    grid.addEventListener('cobalt-item-create', (e) => seen.push(`create ${Object.keys(e.detail.values)}`));
+    grid.addEventListener('cobalt-item-delete', (e) => seen.push(`delete ${e.detail.rowId}`));
+    grid.kanbanView = { laneField: 'stage', titleField: 'title' };
+    expect(grid.kanbanView).toEqual({ laneField: 'stage', titleField: 'title' });
+    grid.calendarView = { titleField: 'title', dateField: 'start', view: 'week' };
+    expect(grid.calendarView?.view).toBe('week');
+    for (const [n, detail] of [['cobalt-card-move', { rowId: 1, lane: 'Done' }], ['cobalt-item-edit', { rowId: 2, changes: { title: 'x' } }], ['cobalt-item-create', { values: { title: 'y' } }], ['cobalt-item-delete', { rowId: 3 }]] as const) grid.dispatchEvent(new CustomEvent(n, { detail }));
+    expect(seen).toEqual(['move 1 Done', 'edit 2 title', 'create title', 'delete 3']);
+  });
+
   it('types hideHeader and nonce on the element', async () => {
     await defineCobaltGrid();
     const target = document.createElement('div');

@@ -446,6 +446,25 @@ describe('@cobalt-grid/vue v-model, props and events', () => {
     w.unmount();
   });
 
+  it('passes the Kanban and calendar views to the element and re-emits their events', async () => {
+    const kanbanView = { laneField: 'stage', titleField: 'title' };
+    const calendarView = { titleField: 'title', dateField: 'start' };
+    const w = mount(CobaltGrid, { props: { columns, rows, kanbanView, calendarView }, attachTo: document.body });
+    await ready();
+    const el = w.element as GridEl & Record<string, unknown>;
+    expect(el.kanbanView).toBe(kanbanView);
+    expect(el.calendarView).toBe(calendarView);
+    el.dispatchEvent(new CustomEvent('cobalt-card-move', { detail: { rowId: 1, lane: 'Done' } }));
+    el.dispatchEvent(new CustomEvent('cobalt-item-edit', { detail: { rowId: 1, changes: { title: 'x' } } }));
+    el.dispatchEvent(new CustomEvent('cobalt-item-create', { detail: { values: { title: 'y' } } }));
+    el.dispatchEvent(new CustomEvent('cobalt-item-delete', { detail: { rowId: 2 } }));
+    expect(w.emitted('cobalt-card-move')).toEqual([[{ rowId: 1, lane: 'Done' }]]);
+    expect(w.emitted('cobalt-item-edit')).toEqual([[{ rowId: 1, changes: { title: 'x' } }]]);
+    expect(w.emitted('cobalt-item-create')).toEqual([[{ values: { title: 'y' } }]]);
+    expect(w.emitted('cobalt-item-delete')).toEqual([[{ rowId: 2 }]]);
+    w.unmount();
+  });
+
   it('re-emits every event the element fires', async () => {
     const w = mount(CobaltGrid, { props: { columns, rows }, attachTo: document.body });
     await ready();

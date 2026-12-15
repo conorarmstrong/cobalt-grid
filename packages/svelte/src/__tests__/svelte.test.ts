@@ -191,6 +191,28 @@ describe('@cobalt-grid/svelte', () => {
     expect(onBar).toHaveBeenCalledWith({ open: 'filters' });
   });
 
+  it('passes the Kanban and calendar views to the element and calls the handlers of their events', async () => {
+    const kanbanView = { laneField: 'stage', titleField: 'title' };
+    const calendarView = { titleField: 'title', dateField: 'start' };
+    const onMove = vi.fn();
+    const onEdit = vi.fn();
+    const onCreate = vi.fn();
+    const onDelete = vi.fn();
+    const { el: get } = put(CobaltGrid, { columns, rows, kanbanView, calendarView, onCobaltCardMove: onMove, onCobaltItemEdit: onEdit, onCobaltItemCreate: onCreate, onCobaltItemDelete: onDelete });
+    await ready();
+    const el = get() as unknown as HTMLElement & Record<string, unknown>;
+    expect(el.kanbanView).toBe(kanbanView);
+    expect(el.calendarView).toBe(calendarView);
+    el.dispatchEvent(new CustomEvent('cobalt-card-move', { detail: { rowId: 1, lane: 'Done' } }));
+    el.dispatchEvent(new CustomEvent('cobalt-item-edit', { detail: { rowId: 1, changes: { title: 'x' } } }));
+    el.dispatchEvent(new CustomEvent('cobalt-item-create', { detail: { values: { title: 'y' } } }));
+    el.dispatchEvent(new CustomEvent('cobalt-item-delete', { detail: { rowId: 2 } }));
+    expect(onMove).toHaveBeenCalledWith({ rowId: 1, lane: 'Done' });
+    expect(onEdit).toHaveBeenCalledWith({ rowId: 1, changes: { title: 'x' } });
+    expect(onCreate).toHaveBeenCalledWith({ values: { title: 'y' } });
+    expect(onDelete).toHaveBeenCalledWith({ rowId: 2 });
+  });
+
   it('binds rows after a cell edit without resetting the grid', async () => {
     let bound: unknown[] = rows;
     const { el } = put(Harness, {

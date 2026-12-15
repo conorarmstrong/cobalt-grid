@@ -108,6 +108,10 @@ const OUTPUTS: ReadonlyArray<readonly [string, string]> = [
   ['cobalt-pinned-area-change', 'cobaltPinnedAreaChange'],
   ['cobalt-property-change', 'cobaltPropertyChange'],
   ['cobalt-side-bar-change', 'cobaltSideBarChange'],
+  ['cobalt-card-move', 'cobaltCardMove'],
+  ['cobalt-item-edit', 'cobaltItemEdit'],
+  ['cobalt-item-create', 'cobaltItemCreate'],
+  ['cobalt-item-delete', 'cobaltItemDelete'],
   ['cobalt-row-resized', 'cobaltRowResized'],
 ];
 
@@ -260,6 +264,10 @@ export class CobaltGridComponent implements AfterViewInit, OnChanges, OnDestroy 
   @Input() propertyGrid: PartProps<Data>['propertyGrid'];
   /** A side bar of panels beside the rows: columns, filters, pivot and groups. `true` shows the panels the grid provides. */
   @Input() sideBar: PartProps<Data>['sideBar'];
+  /** The rows as cards in lanes, in place of the table. The moves and edits come through `cobaltCardMove`, `cobaltItemEdit`, `cobaltItemCreate` and `cobaltItemDelete`. */
+  @Input() kanbanView: PartProps<Data>['kanbanView'];
+  /** The rows as events in a month, week or day, in place of the table. The changes come through `cobaltItemEdit`, `cobaltItemCreate` and `cobaltItemDelete`. */
+  @Input() calendarView: PartProps<Data>['calendarView'];
   /** The page scrolls the grid, not the grid itself. */
   @Input({ transform: booleanAttribute }) pageScroll = false;
   /** A write to a row's data refreshes the row. */
@@ -353,6 +361,10 @@ export class CobaltGridComponent implements AfterViewInit, OnChanges, OnDestroy 
   @Output() cobaltPinnedAreaChange = new EventEmitter<EventDetails['cobalt-pinned-area-change']>();
   @Output() cobaltPropertyChange = new EventEmitter<EventDetails['cobalt-property-change']>();
   @Output() cobaltSideBarChange = new EventEmitter<EventDetails['cobalt-side-bar-change']>();
+  @Output() cobaltCardMove = new EventEmitter<EventDetails['cobalt-card-move']>();
+  @Output() cobaltItemEdit = new EventEmitter<EventDetails['cobalt-item-edit']>();
+  @Output() cobaltItemCreate = new EventEmitter<EventDetails['cobalt-item-create']>();
+  @Output() cobaltItemDelete = new EventEmitter<EventDetails['cobalt-item-delete']>();
   @Output() cobaltRowResized = new EventEmitter<EventDetails['cobalt-row-resized']>();
 
   @ViewChild('grid', { static: true }) private gridRef!: ElementRef<CobaltGridElement<Data>>;
