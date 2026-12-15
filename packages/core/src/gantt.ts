@@ -15,7 +15,7 @@ import {
   type ResourceUse,
   type WorkCalendar,
 } from './schedule.js';
-import type { ColumnKey, GridRow } from './types.js';
+import type { ColumnKey, GridRow, RowId } from './types.js';
 import { addWorkingMinutes, hasWorkHours, snapToWorkingTime, workingMinutesBetween, workingMinutesPerDay } from './workHours.js';
 
 export const GANTT_DAY_MS = 86_400_000;
@@ -287,6 +287,20 @@ export function ganttAssignments<T>(tasks: Array<GanttTask<T>>, hoursMode: boole
         units: r.units,
       }))
     );
+}
+
+/** A link the user added to a task or took away from it. The chart does not change the rows: the app writes `links`, or `value` as text, to the dependency field of the task `rowId`. */
+export interface GanttLinkChange {
+  /** The task that waits: the one the link is written on */
+  rowId: RowId;
+  action: 'add' | 'remove';
+  /** The task it waits on */
+  predecessorId: string;
+  type: LinkType;
+  /** Every link the task has now */
+  links: LinkSpec[];
+  /** The same links as the text of a dependency field, as `a, bSS+2` */
+  value: string;
 }
 
 export interface GanttPoint {

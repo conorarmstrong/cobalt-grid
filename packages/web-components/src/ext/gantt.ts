@@ -29,6 +29,7 @@ import {
   ganttItemChanges,
   ganttItemRecord,
   ganttItemSpecs,
+  ganttKeyAction,
   ganttLinksLoop,
   ganttLinkType,
   ganttRemoveLink,
@@ -605,26 +606,16 @@ const part: ElementPart = {
       const keys = (e: KeyboardEvent, task: GanttTask<Record<string, unknown>>, node: HTMLElement) => {
         if (e.target !== node) return;
         const at = bars.indexOf(node);
-        const step = e.shiftKey ? 7 : 1;
-        // Alt and Shift with Left or Right Arrow change the end of the task, and with Ctrl as well its start. The arrows follow time.
-        const resize = e.altKey && e.shiftKey && (e.key === 'ArrowLeft' || e.key === 'ArrowRight');
-        const act: Record<string, () => void> = resize ? { [e.key]: () => resizeBy(task, e.ctrlKey || e.metaKey ? 'start' : 'end', e.key === 'ArrowLeft' ? -1 : 1) } : {
-          Enter: () => openBox(task),
-          l: () => openLink(task),
-          L: () => openLink(task),
-          ArrowLeft: () => shiftBy(task, -step),
-          ArrowRight: () => shiftBy(task, step),
-          ArrowUp: () => focusBar(at - 1),
-          ArrowDown: () => focusBar(at + 1),
-          Home: () => focusBar(0),
-          End: () => focusBar(bars.length - 1),
-        };
-        // A letter or Enter with a modifier is the browser's, such as Ctrl+L
-        const fn = !resize && (e.ctrlKey || e.metaKey || e.altKey) && (e.key === 'l' || e.key === 'L' || e.key === 'Enter') ? undefined : act[e.key];
-        if (!fn) return;
+        const action = ganttKeyAction(e);
+        if (!action) return;
+        const go = { previous: at - 1, next: at + 1, first: 0, last: bars.length - 1 };
         e.preventDefault();
         e.stopPropagation();
-        fn();
+        if (action.kind === 'shift') shiftBy(task, action.days);
+        else if (action.kind === 'resize') resizeBy(task, action.edge, action.days);
+        else if (action.kind === 'walk') focusBar(go[action.to]);
+        else if (action.kind === 'link') openLink(task);
+        else openBox(task);
       };
       const drag = (e: PointerEvent, task: GanttTask<Record<string, unknown>>, node: HTMLElement) => {
         if (!movable || e.button > 0 || (e.target as HTMLElement).closest('button, [data-edge]')) return;

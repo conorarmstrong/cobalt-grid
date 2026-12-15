@@ -1,4 +1,4 @@
-import { GANTT_PX_PER_DAY, type GanttTask, type GanttZoom } from '../gantt.js';
+import { GANTT_PX_PER_DAY, type GanttLinkChange, type GanttTask, type GanttZoom } from '../gantt.js';
 import { formatLink, isWorkingDay, nextWorkingDay, parseLinks, parseResources, previousWorkingDay, type LinkSpec, type LinkType, type WorkCalendar } from '../schedule.js';
 import type { ColumnKey } from '../types.js';
 import { workingInstant, workingMinutesPerDay, workingPosition } from '../workHours.js';
@@ -94,10 +94,7 @@ function route(next: Map<string, string[]>, from: string, to: string): string[] 
 export type GanttLinkRefusal = { reason: 'loop'; path: string[] } | { reason: 'exists' };
 
 /** The links a task has after the change, as `LinkSpec`s and as the text of the dependency field, as `a, bSS+2`. */
-export interface GanttLinks {
-  links: LinkSpec[];
-  value: string;
-}
+export type GanttLinks = Pick<GanttLinkChange, 'links' | 'value'>;
 
 const linksOf = (links: LinkSpec[]): GanttLinks => ({ links, value: links.map(formatLink).join(', ') });
 
@@ -173,4 +170,29 @@ export function ganttItemChanges(changes: Rec, rec: Rec, f: GanttItemFields): Re
     out[key] = (out[key] as string).split(/[,;]/).map((s) => s.trim()).filter(Boolean);
   }
   return out;
+}
+
+/** What a key does on a focused bar. */
+export type GanttKeyAction =
+  | { kind: 'shift'; days: number }
+  | { kind: 'resize'; edge: GanttEdge; days: number }
+  | { kind: 'link' }
+  | { kind: 'open' }
+  | { kind: 'walk'; to: 'previous' | 'next' | 'first' | 'last' };
+
+/**
+ * The action of a key on a bar. The arrows move the task a day, or a week with Shift. Alt and Shift with an arrow change the end of the
+ * task, and with Ctrl or Meta as well its start. Up and Down Arrow, Home and End walk the bars. L opens the box that links the task to
+ * another, and Enter the box that changes it. The arrows follow time, not the direction of the text.
+ */
+export function ganttKeyAction(e: { key: string; altKey?: boolean; shiftKey?: boolean; ctrlKey?: boolean; metaKey?: boolean }): GanttKeyAction | null {
+  const dir = e.key === 'ArrowLeft' ? -1 : e.key === 'ArrowRight' ? 1 : 0;
+  if (dir && e.altKey && e.shiftKey) return { kind: 'resize', edge: e.ctrlKey || e.metaKey ? 'start' : 'end', days: dir };
+  if (dir) return { kind: 'shift', days: dir * (e.shiftKey ? 7 : 1) };
+  const walk = { ArrowUp: 'previous', ArrowDown: 'next', Home: 'first', End: 'last' } as const;
+  if (e.key in walk) return { kind: 'walk', to: walk[e.key as keyof typeof walk] };
+  // A letter or Enter with a modifier is the browser's, such as Ctrl+L
+  if (e.ctrlKey || e.metaKey || e.altKey) return null;
+  if (e.key === 'l' || e.key === 'L') return { kind: 'link' };
+  return e.key === 'Enter' ? { kind: 'open' } : null;
 }

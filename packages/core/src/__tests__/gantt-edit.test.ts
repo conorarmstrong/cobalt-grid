@@ -5,6 +5,7 @@ import {
   ganttItemChanges,
   ganttItemRecord,
   ganttItemSpecs,
+  ganttKeyAction,
   ganttLinksLoop,
   ganttLinkType,
   ganttRemoveLink,
@@ -109,5 +110,25 @@ describe('the task box', () => {
     expect(ganttItemChanges({ deps: 'a, bSS' }, { deps: ['a'] }, f)).toEqual({ deps: ['a', 'bSS'] });
     expect(ganttItemChanges({ deps: 'a, bSS' }, { deps: 'a' }, f)).toEqual({ deps: 'a, bSS' });
     expect(ganttItemChanges({ deps: null }, { deps: ['a'] }, f)).toEqual({ deps: null });
+  });
+});
+
+describe('ganttKeyAction', () => {
+  it('moves by a day or a week, and walks the bars', () => {
+    expect(ganttKeyAction({ key: 'ArrowRight' })).toEqual({ kind: 'shift', days: 1 });
+    expect(ganttKeyAction({ key: 'ArrowLeft', shiftKey: true })).toEqual({ kind: 'shift', days: -7 });
+    expect(ganttKeyAction({ key: 'ArrowDown' })).toEqual({ kind: 'walk', to: 'next' });
+    expect(ganttKeyAction({ key: 'Home' })).toEqual({ kind: 'walk', to: 'first' });
+  });
+  it('resizes the end with Alt and Shift, and the start with Ctrl as well', () => {
+    expect(ganttKeyAction({ key: 'ArrowRight', altKey: true, shiftKey: true })).toEqual({ kind: 'resize', edge: 'end', days: 1 });
+    expect(ganttKeyAction({ key: 'ArrowLeft', altKey: true, shiftKey: true, ctrlKey: true })).toEqual({ kind: 'resize', edge: 'start', days: -1 });
+    expect(ganttKeyAction({ key: 'ArrowLeft', altKey: true, shiftKey: true, metaKey: true })).toEqual({ kind: 'resize', edge: 'start', days: -1 });
+  });
+  it('opens the link box with L and the task box with Enter, but not with a modifier', () => {
+    expect(ganttKeyAction({ key: 'l' })).toEqual({ kind: 'link' });
+    expect(ganttKeyAction({ key: 'Enter' })).toEqual({ kind: 'open' });
+    expect(ganttKeyAction({ key: 'l', ctrlKey: true })).toBeNull();
+    expect(ganttKeyAction({ key: 'x' })).toBeNull();
   });
 });
