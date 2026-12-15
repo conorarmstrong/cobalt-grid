@@ -533,7 +533,10 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
     }
     this.#syncAttributes();
     if (name === 'aria-labelledby') this.#watchName();
-    if (name === 'theme' && this.#shellMounted) this.#loadTheme();
+    if (name === 'theme' && this.#shellMounted) {
+      this.#loadTheme();
+      this.#askMarks();
+    }
     if (PART_ATTRS.includes(name)) void this.#ask(name);
     this.#render();
   }
@@ -1472,6 +1475,7 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
     this.#addCss(SHADOW_STYLES + BODY_CSS + HEADER_CSS + HEADER_DIR_CSS + (headerIn?.HEADER_FEATURE_CSS ?? ''));
     this.#startHeader();
     this.#loadTheme();
+    this.#askMarks();
     this.#actionsEl = actions;
     this.#statusEl = status;
     this.#shadow.appendChild(wrap);
@@ -2057,6 +2061,16 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
   }
 
   #themeCss = false;
+  #marksAsked = false;
+
+  /** The high-contrast theme and a request for more contrast turn the stronger state cues on, so the part that draws them starts for either */
+  #askMarks(): void {
+    const more = this.getAttribute('theme') === 'high-contrast' || (typeof matchMedia === 'function' && matchMedia('(prefers-contrast: more)').matches);
+    if (!more && !this.#marksAsked) return;
+    const first = !this.#marksAsked;
+    this.#marksAsked = true;
+    void (first ? this.#ask('@display') : Promise.resolve()).then(() => this.#ask('state-marks'));
+  }
 
   /** A theme outside the first load shows the default until its part arrives. A failed load leaves it so. */
   #loadTheme(): void {

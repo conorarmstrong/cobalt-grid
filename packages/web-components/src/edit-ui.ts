@@ -1,4 +1,5 @@
 import type { CellAddress, GridState } from '@cobalt-grid/core';
+import { STATE_CUES_CSS } from '@cobalt-grid/dom/feature-css';
 import { ClipboardKeys, type ClipboardKeyHandlers } from './clipboard.js';
 import type { GridContext } from './context.js';
 import { el } from './dom.js';
@@ -18,7 +19,7 @@ export const EDIT_CSS = `
 .notice button{flex:none;width:22px;height:22px;padding:0;line-height:1;color:var(--cg-text-muted);background:transparent;border:0;border-radius:var(--cg-radius-sm);cursor:pointer}
 .notice button:hover{color:var(--cg-text);background:var(--cg-row-hover)}
 .notice button:focus-visible{outline:2px solid var(--cg-accent);outline-offset:1px}
-`;
+${STATE_CUES_CSS}`;
 
 export interface UiHost<T extends Record<string, unknown>> {
   ctx: GridContext<T>;

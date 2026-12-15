@@ -1,0 +1,52 @@
+/* ==================== DEFAULT STATE CUES ==================== */
+/* The minimum that keeps a state from depending on colour alone (WCAG 1.4.1). `stateMarks` adds the stronger set, and
+   `stateMarks: false` puts `cg-no-cues` on the root, which switches these off. :where() keeps them below the marks. */
+
+/* Invalid or rejected: a wavy line under the text. Warning: a dotted one. The corner mark is the same shape for both. */
+.cg-cell-invalid .cg-cell-text:where(:not(.cg-no-cues *)),
+.cg-cell-rejected .cg-cell-text:where(:not(.cg-no-cues *)) {
+  text-decoration: underline wavy var(--cg-danger);
+  text-underline-offset: 3px;
+}
+
+.cg-cell-warning .cg-cell-text:where(:not(.cg-no-cues *)) {
+  text-decoration: underline dotted var(--cg-warning);
+  text-decoration-thickness: 2px;
+  text-underline-offset: 3px;
+}
+
+/* Pending: italic text */
+.cg-cell-pending .cg-cell-text:where(:not(.cg-no-cues *)) {
+  font-style: italic;
+}
+
+/* Selected row: a bar at the start edge, unless a ticked check box already says so */
+.cg-row-selected:where(:not(.cg-no-cues *)):not(:has(.cg-cell-util .cg-checkbox:checked)) > .cg-cell:first-child {
+  box-shadow: inset calc(3px * var(--cg-dir-sign, 1)) 0 0 var(--cg-accent);
+}
+
+/* Flash: an arrow says which way the value moved. It fades with the flash. */
+.cg-flash-up:where(:not(.cg-no-cues *)),
+.cg-flash-down:where(:not(.cg-no-cues *)) {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  padding-inline-end: 3px;
+  font-size: 10px;
+  line-height: 1;
+  color: var(--cg-text);
+}
+
+.cg-flash-up:where(:not(.cg-no-cues *))::before {
+  content: '\25B2';
+}
+
+.cg-flash-down:where(:not(.cg-no-cues *))::before {
+  content: '\25BC';
+}
+
+/* Filtered column: a line under the filter button */
+.cg-header-btn-active:where(:not(.cg-no-cues *)) {
+  box-shadow: inset 0 -2px 0 currentColor;
+}
+

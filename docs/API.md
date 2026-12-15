@@ -280,7 +280,7 @@ Formulas, Excel and PDF export, menus, charts and the searchable drop-down edito
 | `tabBehavior` | `'cells' \| 'leave'` | `'cells'` | What Tab does in the body. `'cells'` moves to the next cell, wrapping to the first cell of the next row, and leaves the grid after the last cell, as before. `'leave'` never takes Tab: focus moves on to the next control on the page, and the arrow keys move between cells. `navigateToNextCell` is not asked about Tab then. Tab inside an editor is not changed. See [Changing keys](#changing-keys). |
 | `hideFocusOutline` | `boolean` | `false` | Hides the built-in outline of the active cell, the focused header cell and the focused body. Draw your own with `renderFocusOutline`, or restyle the built-in one with the `--cg-focus-width`, `--cg-focus-style`, `--cg-focus-color` and `--cg-focus-offset` variables. See [Drawing the focus outline](#drawing-the-focus-outline). |
 | `renderFocusOutline` | `(params: FocusOutlineParams<T>) => ReactNode` | none | Draws the outline of the active cell yourself. The result sits inside the cell, over its content, in a box that ignores the pointer and is hidden from assistive tech. It is added to the cell just after the grid draws it, from a part that loads on first use, so the first paint of the cell has the built-in outline unless `hideFocusOutline` is set. `FocusOutlineParams` has `rowIndex`, `colIndex`, `column`, `row` and `editing`. It is not called for header cells. The element has the `renderFocusOutline` property, which returns a DOM node or text. |
-| `stateMarks` | `boolean` | `false` | Shows selection, errors, warnings, pending changes, live-data flashes, sort and filter state with patterns, lines, arrows and shapes as well as colour, so none depends on colour alone (WCAG 1.4.1). It works with every theme. See [State without colour alone](#state-without-colour-alone). The element has it as the `state-marks` attribute. |
+| `stateMarks` | `boolean` | unset | How states show without colour (WCAG 1.4.1). Unset draws a small default cue for each state that would be colour only. `true` adds the stronger set of patterns, lines, arrows and shapes. `false` draws neither, for an app that draws its own. Unset also turns the stronger set on under `prefers-contrast: more` and in the high-contrast theme. It works with every theme. See [State without colour alone](#state-without-colour-alone). The element has it as the `state-marks` attribute: absent is unset, present is `true` and `state-marks="false"` is `false`. |
 | `enableVoiceInput` | `boolean \| { lang?: string }` | `false` | Adds a microphone to the search box and to the editor of a text cell, for dictation with the browser's speech recognition. The button is disabled, with a reason, in a browser that has none. The grid makes no request itself, but the browser may send the audio to its own speech service, so tell your users. `lang` is a BCP 47 tag, default the page's language. See [Voice, plain-language filters and chat](#voice-plain-language-filters-and-chat). The element has it as the `enable-voice-input` attribute and the `enableVoiceInput` property. |
 | `naturalLanguageFilter` | `NaturalLanguageFilterHook \| true` | none | Adds a box to the end of the toolbar for filters written in plain words. Your own model turns the words into filters, the grid checks them against the columns, and the built-in reader answers when the model fails, times out or gives something the grid refuses. `true` uses the reader alone. The applied filters show as chips, with an Undo button. See [Voice, plain-language filters and chat](#voice-plain-language-filters-and-chat). The element has the property `naturalLanguageFilter` too. |
 | `chat` | `ChatOptions` | none | Adds a Chat panel to the side bar, in which your own model drives the grid with tools. The side bar opens with just the chat when `sideBar` is not set. See [Voice, plain-language filters and chat](#voice-plain-language-filters-and-chat). The element has the property `chat` too, with a panel the toolbar opens: see [Chat in the element](#chat-in-the-element). |
@@ -2031,7 +2031,21 @@ For a look CSS cannot make, set `hideFocusOutline` and return your own element f
 
 ### State without colour alone
 
-`stateMarks` adds the class `cg-state-marks` to the root. Each state then has a second cue:
+Each state has a second cue that is not a colour. There are two sets.
+
+The default set is on when `stateMarks` is unset. It is small, so the grid looks much as it did:
+
+| State | Default cue besides colour |
+| --- | --- |
+| Invalid or rejected cell | A wavy line under the text, with the corner mark and outline it already had. |
+| Warning cell | A dotted line under the text, so a warning differs from an error in shape. |
+| Pending change | Italic text. The React grid italicises a pending cell in its base style, so `stateMarks: false` leaves that alone. |
+| Selected row | A 3 pixel bar at the start edge of the row. A row with a ticked check box does not get it, because the box already says it. |
+| Flash up or down | An up or down arrow in the corner. It fades with the flash. The new value stays in the cell and the grid announces changes made by someone else. |
+| Filtered column | A line under the filter button. |
+| Selected range, active cell, sorted column | None needed. A range has an edge line, the active cell an outline and a sort has an arrow. |
+
+`stateMarks: true` adds the class `cg-state-marks` to the root. Each state then has a stronger cue:
 
 | State | Cue besides colour |
 | --- | --- |
@@ -2045,7 +2059,11 @@ For a look CSS cannot make, set `hideFocusOutline` and return your own element f
 | Filtered column | A heavy double border on the filter button. |
 | Active cell | A thicker outline. |
 
-It is a variant of the stylesheet, not a ninth theme, so it works with all seven. Under `forced-colors: active` the system colours apply as before. The custom element has it as the `state-marks` attribute.
+`stateMarks: false` adds the class `cg-no-cues`, which switches the default set off, and draws no stronger set. Use it when your own styles draw each state.
+
+When `stateMarks` is unset, the stronger set also turns on while the system asks for more contrast (`prefers-contrast: more`) and in the high-contrast theme, in the React grid and the element. A value you pass wins over both.
+
+It is a variant of the stylesheet, not a ninth theme, so it works with all seven. Under `forced-colors: active` the system colours apply as before. In the custom element the attribute is `state-marks`. Without it the default set shows, `state-marks` or `state-marks="true"` is `true`, and `state-marks="false"` is `false`. Before this attribute meant only on, so `state-marks="false"` was also on. The framework wrappers set the attribute by presence, so they can turn the stronger set on but not off.
 
 ### Announcements
 
@@ -5157,7 +5175,7 @@ With `pinnedMaxWidth` a pinned area takes at most that width. Columns of the are
 `renderFindBar(params, el)` replaces the bar. `params` is `{ query, onQuery, count, index, done, capped, cap, onNext, onPrev, onClose, focusTick, api, defaultNode }`. It runs each time the find changes while the bar is open, so update the nodes you have in place, or the box loses focus while the user types. `focusTick` goes up each time Ctrl+F is pressed, so you can put the cursor back in your box.
 Events: `cobalt-cell-notes-change` (`{ notes, change }`, where `change.text` is `null` for a removed note), `cobalt-merge-change` (`{ merges }`), `cobalt-property-change` (`{ object, key, value, previous }`), `cobalt-side-bar-change` (`{ open }`), `cobalt-card-move` (`{ rowId, lane }`), `cobalt-item-edit` (`{ rowId, changes }`), `cobalt-item-create` (`{ values }`) and `cobalt-item-delete` (`{ rowId }`). The types are `ElementTitleBar`, `ElementPopups`, `ElementEmptyAreaMenu`, `ElementFocusOutlineParams`, `ElementCardView`, `ElementCardParams`, `ElementAlignedGrid`, `ElementPropertyGrid`, `ElementSideBar`, `ElementSideBarPanel`, `ElementSideBarPanelParams`, `ElementKanbanView`, `ElementKanbanCardParams`, `ElementCalendarView`, `ElementBoardAllow`, `PopupContent`, `CellNotesChangeDetail`, `MergeChangeDetail`, `PropertyChangeDetail`, `SideBarChangeDetail`, `CardMoveDetail`, `ItemEditDetail`, `ItemCreateDetail`, `ItemDeleteDetail`, `PartProps` (the properties above), `PartAttrs` (the flags, as the wrappers take them) and `PartMethods` (`showPopup`, `hidePopup`, `openChat`, `closeChat`, `openSideBar`, `closeSideBar` and `getSideBarPanel`). The Vue, Svelte, Solid, Preact and Angular wrappers take every property and flag, re-emit the events, and pass the methods through their handle. The Lit types cover the same names.
 
-`STATE_MARKS_CSS` in `@cobalt-grid/dom/feature-css` holds the rules of `state-marks`, and `PIVOT_CSS` the rules of the pivot panel, the records table and the tree map.
+`STATE_MARKS_CSS` in `@cobalt-grid/dom/feature-css` holds the rules of `state-marks`, `STATE_CUES_CSS` the default cues for invalid, warning, pending and selected states, and `PIVOT_CSS` the rules of the pivot panel, the records table and the tree map.
 
 ### Page scroll, cards and aligned grids in the element
 
