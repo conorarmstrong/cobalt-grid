@@ -11,6 +11,8 @@ export default tseslint.config(
       '**/node_modules/**',
       '**/coverage/**',
       '.claude/**',
+      // The comparison harness: a separate private project with its own dependencies
+      'bench/compare/**',
       'website/**',
       'playwright-report/**',
       'test-results/**',
