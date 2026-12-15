@@ -1,4 +1,4 @@
-import React, { useId, useMemo, useRef } from 'react';
+import React, { useEffect, useId, useMemo, useRef, useState } from 'react';
 import type { CobaltGridApi } from '../CobaltGrid.js';
 import type { GridEngine, GridState } from '@cobalt-grid/core';
 import { Icon, isIconName } from './icons.js';
@@ -25,10 +25,15 @@ export interface SideBarProps<T> {
   grid: { chat?: ChatOptions; enableVoiceInput?: boolean | { lang?: string }; aiSampleRows?: number };
 }
 
+/** A grid narrower than this in pixels gets the panel over its rows, so the rows keep room (WCAG 1.4.10) */
+const OVERLAY_BELOW = 520;
+
 /** The strip of buttons and the open panel. It is a separate part, so the first paint does not carry it. */
 export function SideBar<T>({ options, open, onOpen, api, engine, state, t, localeText, locale, groupPanel, grid }: SideBarProps<T>) {
   const id = useId();
   const stripRef = useRef<HTMLDivElement | null>(null);
+  const barRef = useRef<HTMLDivElement | null>(null);
+  const [over, setOver] = useState(false);
   const grouped = state.grouping.columns.length > 0;
   const chat = grid.chat;
   const voice = grid.enableVoiceInput;
@@ -44,6 +49,15 @@ export function SideBar<T>({ options, open, onOpen, api, engine, state, t, local
       buttons.find((b) => b.dataset.panel === key)?.focus({ preventScroll: true });
     }
   };
+
+  // The grid's own width decides, not the screen's: the box that holds the rows and the bar. The panel leaves that width alone when it overlays, so this does not flip back and forth.
+  useEffect(() => {
+    const main = barRef.current?.parentElement;
+    if (!main || typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver(() => setOver(main.clientWidth < OVERLAY_BELOW));
+    ro.observe(main);
+    return () => ro.disconnect();
+  }, []);
 
   const strip = (
     <div ref={stripRef} className="cg-sidebar-strip" role="toolbar" aria-orientation="vertical" aria-label={t('sideBar')}>
@@ -93,7 +107,7 @@ export function SideBar<T>({ options, open, onOpen, api, engine, state, t, local
   );
 
   return (
-    <div className={`cg-sidebar ${start ? 'cg-sidebar-start' : 'cg-sidebar-end'}`}>
+    <div ref={barRef} className={`cg-sidebar ${start ? 'cg-sidebar-start' : 'cg-sidebar-end'}${over ? ' cg-sidebar-over' : ''}`}>
       {start ? strip : panel}
       {start ? panel : strip}
     </div>
