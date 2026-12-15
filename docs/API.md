@@ -2072,12 +2072,17 @@ The grid has one polite live region. It says:
 
 - A sort, a filter, a rejected change and a change made by someone else, as before.
 - A cell edit: `announceEdited` names the column and the new value, cut to 60 characters. A paste says `announcePasted` and a fill says `announceFilled`, each with the count. Other batches say `announceCellsChanged`. Undo and redo say `announceUndone` and `announceRedone`.
+- A kept edit that failed a validator, with `invalidEdits` left at `'keep'`: `announceEditedInvalid` takes the usual text as `{text}` and the message of the cell as `{message}`, such as `Budget set to -5. Invalid: must be 0 or more`. A warning is not an error and is not said. With `'block'` the message is already announced as a notice.
+- A group, tree or detail row that opens or closes: `announceGroupExpandedCount` says the group, its column and its value, and how many rows are under it, such as `Region Europe expanded, 12 rows`. A group that closes says `announceGroupCollapsed`. A tree row or a detail row says its first column and `announceGroupExpanded` or `announceGroupCollapsed`. The grid says it from the change in its state, so a click, a key, a menu and a call such as `engine.toggleGroupExpanded` all say it, and a detail row that the app controls with `expandedDetailRows` says it when the app has opened it. A change of several rows at once, such as expand all, says nothing. The code that words it loads when the grid mounts, and the strings it needs load the first time the grid has grouping, a tree, detail rows, pages or a validator.
+- A page change in the React grid, `announcePage`, such as `Page 2 of 14`, a quarter of a second after the last change, so holding a key says only the last page. A change in the page count, which is the data changing, says nothing. The element does not need this, as the label of its pager is a live region.
+- The Gantt view, in the React grid and in the element, when a bar is moved or has an edge changed by a key or by the shift buttons: `ganttMoved` says the task and its new start and end, `ganttMovedStart` the start of a milestone or a task with no end, and `ganttResized` the new dates after a change of an edge. The dates are written with the locale of the view, and keys pressed in a row say only the last. A drag is not announced. A change of progress by key says `ganttProgressSet`.
+- The calendar, in the React view and in the element, when an event is moved by a key, or by a drag in the week and day views: `calMoved` says the event and its new date.
 - The size of a selection of more than one cell, `announceSelection`, a quarter of a second after it stops changing, so a drag does not read out every size.
 - Anything the grid shows as a notice, such as a value a validator refused or a paste that skipped cells.
 
 Pass `localeText` to change the wording. The text of one cell as it becomes the active cell comes from the cell itself, through `aria-activedescendant`.
 
-The wording of what a cell edit and a selection say is shared code, `@cobalt-grid/dom/announce`: `changeAnnouncement(changes, source, columns, t)` returns the text for a batch of changes or `null`, `selectionAnnouncement(ranges, t)` the text for a selection of several cells or `null`, `SELECTION_DELAY` is the 250 milliseconds the selection waits, and `AnnounceKey` is the keys the two read.
+The wording of what a cell edit and a selection say is shared code, `@cobalt-grid/dom/announce`: `changeAnnouncement(changes, source, columns, t)` returns the text for a batch of changes or `null`. `selectionAnnouncement(ranges, t)` returns the text for a selection of several cells or `null`. `SELECTION_DELAY` is the 250 milliseconds the selection waits, and `AnnounceKey` is the keys the two read. The wording of what loads later is in `@cobalt-grid/dom/announce-more`, so the first load does not carry it: `invalidAnnouncement(text, changes, source, errors, t)` returns the text of a single kept edit with the message of the error it left on its cell, from the grid's `validationErrors`, or the text as it is, `expandAnnouncement(row, expanded, columns, t)` returns the text for a group, tree or detail row, `pageAnnouncement(pageIndex, pageCount, t, locale?)` the text for a page, `ganttAnnouncement(kind, title, start, end, locale, t)` the text for a task moved or resized, and `calendarAnnouncement(title, date, t)` the text for an event moved. `coalesced(say, delay?)` returns a function that says only the last text after the pause, 250 milliseconds unless `delay` says otherwise, with `cancel`.
 
 The custom element says the same things, in the polite live region inside its shadow root, with the same texts and `localeText` keys. It also says a refused change with `announceChangeRejected`. A refusal with the code `undo_dropped` reads the `undoDropped` text. The code that says them downloads the first time one is said. Neither the React grid nor the element has a switch to turn these off.
 
@@ -6179,6 +6184,9 @@ The chart, Kanban, Gantt and calendar keys also apply when those components are 
 | `ganttResizeEnd` | Drag to change the end |
 | `ganttProgressHandle` | Drag to set percent complete |
 | `ganttProgressSet` | {title}: {pct}% complete |
+| `ganttMoved` | {title} moved to {start} to {end} |
+| `ganttMovedStart` | {title} moved to {start} |
+| `ganttResized` | {title} now runs {start} to {end} |
 | `rowNumbersCorner` | Select all cells |
 | `pasteRowsRefused` | Nothing was pasted. The new rows could not be made: {reason} |
 | `exportSelectedRows` | Export selected rows |
@@ -6216,6 +6224,9 @@ The chart, Kanban, Gantt and calendar keys also apply when those components are 
 | `announceUndone` | Undone |
 | `announceRedone` | Redone |
 | `announceSelection` | {n} cells selected, {rows} by {cols} |
+| `announceEditedInvalid` | {text}. Invalid: {message} |
+| `announceGroupExpandedCount` | {group} expanded, {n} rows |
+| `announcePage` | Page {n} of {total} |
 | `changeUnsaved` | Not saved yet |
 | `heldCount` | Unsaved changes: {count} |
 | `heldSave` | Save changes |

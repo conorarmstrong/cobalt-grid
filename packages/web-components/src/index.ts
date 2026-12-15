@@ -1833,10 +1833,14 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
   /** Opens or closes a group, a tree node or a detail row. The view calls it for the marks it draws. */
   readonly #toggle = (row: GridRow<T>): void => {
     const s = this.#engine.getState();
-    if (s.masterDetail.enabled && row.kind === 'data' && !row.hasChildren) this.#engine.toggleMasterRowExpanded(row.id);
-    else if (s.treeData.enabled) this.#engine.toggleTreeNodeExpanded(String(row.groupKey ?? row.id));
+    let opens = !(row.isExpanded ?? true);
+    if (s.masterDetail.enabled && row.kind === 'data' && !row.hasChildren) {
+      opens = !s.expandedMasterRows.has(row.id);
+      this.#engine.toggleMasterRowExpanded(row.id);
+    } else if (s.treeData.enabled) this.#engine.toggleTreeNodeExpanded(String(row.groupKey ?? row.id));
     else if (row.groupKey) this.#engine.toggleGroupExpanded(row.groupKey);
     else this.#engine.toggleTreeNodeExpanded(String(row.id));
+    this.#announcing((a) => a.expanded(row, opens));
   };
 
   /** Opens the menu of a row's `inMenu` actions under the button that was pressed. The view calls it for the actions cell. */

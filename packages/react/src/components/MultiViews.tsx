@@ -27,6 +27,7 @@ import {
   type RowId,
   type WorkCalendar,
 } from '@cobalt-grid/core';
+import { calendarAnnouncement, coalesced, ganttAnnouncement } from '@cobalt-grid/dom/announce-more';
 import type { CalendarTimeGridProps } from './CalendarTimeGrid.js';
 import type { ScheduleChange } from './ganttPlan.js';
 import { planOccurrenceDelete, ScopeDialog, type OccurrenceRef, type OccurrenceScope, type SeriesAction, type SeriesFields } from './recurringEdit.js';
@@ -1022,9 +1023,10 @@ function GanttTimeline<T = Record<string, unknown>>({
 
   const resourceAssignments = useMemo(() => (showResourceLoad ? ganttAssignments(parsed, hoursMode) : []), [parsed, showResourceLoad, hoursMode]);
 
-  const shiftByDays = (task: (typeof parsed)[number], deltaDays: number) => {
+  const shiftByDays = (task: (typeof parsed)[number], deltaDays: number, say = false) => {
     if (!onShiftTask || deltaDays === 0) return;
     const { start, end } = ganttShiftDates(task, deltaDays, hoursMode, calendar);
+    if (say) tell('moved', task, start, end);
     onShiftTask(task.row.id, start, end);
   };
 
@@ -1090,16 +1092,23 @@ function GanttTimeline<T = Record<string, unknown>>({
   const barIds = displayItems.flatMap((i) => (i.kind === 'task' && i.task.dated ? [i.task.id] : []));
   const tabStop = tabId !== null && barIds.includes(tabId) ? tabId : barIds[0];
 
-  const resizeTask = (task: Task, edge: GanttEdge, deltaDays: number) => {
+  // What a screen reader hears of a bar moved by a key or a button. Keys pressed in a row say only the last.
+  const [said, setSaid] = useState('');
+  const sayLater = useMemo(() => coalesced(setSaid), []);
+  useEffect(() => () => sayLater.cancel(), [sayLater]);
+  const tell = (kind: 'moved' | 'resized', task: Task, start: string, end: string | undefined) =>
+    sayLater(ganttAnnouncement(kind, task.title, start, end, safeLocale(locale) ?? 'en-US', t));
+
+  const resizeTask = (task: Task, edge: GanttEdge, deltaDays: number, say = false) => {
     if (!onResizeTask) return;
     const dates = ganttResizeDates(task, edge, deltaDays, hoursMode, calendar);
     if (!dates) return;
     setNotice('');
+    if (say) tell('resized', task, dates.start, dates.end);
     onResizeTask(task.row.id, dates.start, dates.end, edge);
   };
 
   // The progress of a task, raised and told to a screen reader
-  const [said, setSaid] = useState('');
   const [progressPreview, setProgressPreview] = useState<{ id: string; value: number } | null>(null);
   const progressTo = (task: Task, progress: number, announce: boolean) => {
     if (!onProgressTask || task.isMilestone || progress === task.progress) return;
@@ -1215,8 +1224,8 @@ function GanttTimeline<T = Record<string, unknown>>({
     if (!on) return;
     e.preventDefault();
     e.stopPropagation();
-    if (action.kind === 'shift') shiftByDays(task, action.days);
-    else if (action.kind === 'resize') resizeTask(task, action.edge, action.days);
+    if (action.kind === 'shift') shiftByDays(task, action.days, true);
+    else if (action.kind === 'resize') resizeTask(task, action.edge, action.days, true);
     else if (action.kind === 'progress') {
       const next = ganttProgressBy(task.progress, action.by);
       if (next !== null) progressTo(task, next, true);
@@ -1843,7 +1852,7 @@ function GanttTimeline<T = Record<string, unknown>>({
                             <span aria-hidden="true" style={{ display: 'inline-flex', gap: 2 }}>
                               <span
                                 aria-hidden="true"
-                                onClick={() => shiftByDays(task, -1)}
+                                onClick={() => shiftByDays(task, -1, true)}
                                 title={t('ganttShiftEarlier')}
                                 aria-label={t('ganttShiftEarlier')}
                                 style={{
@@ -1860,7 +1869,7 @@ function GanttTimeline<T = Record<string, unknown>>({
                               </span>
                               <span
                                 aria-hidden="true"
-                                onClick={() => shiftByDays(task, 1)}
+                                onClick={() => shiftByDays(task, 1, true)}
                                 title={t('ganttShiftLater')}
                                 aria-label={t('ganttShiftLater')}
                                 style={{
@@ -2108,6 +2117,8 @@ export function CalendarView<T = Record<string, unknown>>({
   const [drag, setDrag] = useState<{ row: GridRow<T>; from: number | null; occ?: OccurrenceRef } | null>(null);
   const [scopeAsk, setScopeAsk] = useState<{ kind: 'edit' | 'delete'; canOne: boolean; canFollow: boolean; run: (scope: OccurrenceScope) => void } | null>(null);
   const [overDay, setOverDay] = useState<number | null>(null);
+  // The last move, said to a screen reader
+  const [said, setSaid] = useState('');
   const rootRef = useRef<HTMLDivElement | null>(null);
   const refocus = useRefocus(rootRef);
   const canOpen = Boolean(onEditItem || onDeleteItem);
@@ -2236,6 +2247,7 @@ export function CalendarView<T = Record<string, unknown>>({
     const to = day + days * DAY_MS;
     if (to < monthStart || to > monthEnd) showMonthOf(to);
     move(ev.row, days, to, ev);
+    setSaid(calendarAnnouncement(ev.title, dateText(to), t));
   };
 
   /** What makes an event one the user can open and drag. `day` is the day it is drawn on, if any. */
@@ -2278,6 +2290,9 @@ export function CalendarView<T = Record<string, unknown>>({
 
   return (
     <div ref={rootRef} style={{ padding: 12 }}>
+      <div role="status" aria-live="polite" style={{ position: 'absolute', width: 1, height: 1, overflow: 'hidden', clip: 'rect(0 0 0 0)', whiteSpace: 'nowrap' }}>
+        {said}
+      </div>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
         <strong style={{ fontSize: 15 }}>{heading}</strong>
         <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
@@ -2343,6 +2358,7 @@ export function CalendarView<T = Record<string, unknown>>({
             onCreate={(slot) => setEditing({ values: newTimed(slot.startMs, slot.endMs, slot.resource) })}
             onChange={(id, changes) => onEditItem?.(id, changes)}
             refocus={refocus}
+            announce={setSaid}
             colors={BAR_PALETTE.map((p) => p.solid)}
           />
         </Suspense>

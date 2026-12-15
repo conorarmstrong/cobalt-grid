@@ -69,6 +69,10 @@
       "types": "./dist/announce.d.ts",
       "import": "./dist/announce.js"
     },
+    "./announce-more": {
+      "types": "./dist/announce-more.d.ts",
+      "import": "./dist/announce-more.js"
+    },
     "./tooltips": {
       "types": "./dist/tooltips.d.ts",
       "import": "./dist/tooltips.js"

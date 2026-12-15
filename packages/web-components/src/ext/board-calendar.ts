@@ -29,6 +29,7 @@ import {
   type SeriesAction,
   type SeriesFields,
 } from '@cobalt-grid/core/internal/lazy';
+import { calendarAnnouncement } from '@cobalt-grid/dom/announce-more';
 import type { GridRow, RowId } from '@cobalt-grid/core';
 import { arrowStep, findItem, type BoardEnv, type BoardHandle } from './board-ui.js';
 import { timeGrid } from './board-timegrid.js';
@@ -285,7 +286,7 @@ export function mountCalendar(env: BoardEnv, options: () => ElementCalendarView,
           const to = day + days * DAY_MS;
           if (to < monthStart || to > monthEnd) showMonthOf(to);
           move(ev.row, days, to, ev);
-          env.announce(t('calMoved', { title: ev.title, date: dateText(to) }));
+          env.announce(calendarAnnouncement(ev.title, dateText(to), t));
         });
       }
       if (canEdit) {

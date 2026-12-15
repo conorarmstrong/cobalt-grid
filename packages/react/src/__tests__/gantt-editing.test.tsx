@@ -324,3 +324,51 @@ describe('moving a task that has no end', () => {
     expect(onShiftTask).toHaveBeenNthCalledWith(2, 'n', '2026-12-08', undefined);
   });
 });
+
+describe('saying a move to a screen reader', () => {
+  const said = () => host.querySelector<HTMLElement>('[role="status"][aria-live="polite"]')!.textContent;
+  const later = () => act(() => void vi.advanceTimersByTime(300));
+  afterEach(() => vi.useRealTimers());
+
+  it('says the new dates of a bar moved by a key, in the language of the grid', () => {
+    vi.useFakeTimers();
+    mount(<GanttView rows={rowsOf([A, B])} {...base} locale="en-GB" onShiftTask={vi.fn()} />);
+    key(bar('a'), 'ArrowRight');
+    expect(said()).toBe('');
+    later();
+    expect(said()).toBe('A moved to 8 December to 12 December');
+  });
+
+  it('says only the last of keys pressed in a row', () => {
+    vi.useFakeTimers();
+    mount(<GanttView rows={rowsOf([A, B])} {...base} locale="en-GB" onShiftTask={vi.fn()} />);
+    key(bar('a'), 'ArrowRight');
+    key(bar('a'), 'ArrowLeft');
+    later();
+    expect(said()).toBe('A moved to 6 December to 10 December');
+  });
+
+  it('says a resize by key, in the locale of the grid', () => {
+    vi.useFakeTimers();
+    mount(<GanttView rows={rowsOf([A, B])} {...base} locale="de-DE" onResizeTask={vi.fn()} />);
+    key(bar('a'), 'ArrowRight', { altKey: true, shiftKey: true });
+    later();
+    expect(said()).toBe('A now runs 7. Dezember to 12. Dezember');
+  });
+
+  it('says the move of a shift button', () => {
+    vi.useFakeTimers();
+    mount(<GanttView rows={rowsOf([A, B])} {...base} locale="en-GB" onShiftTask={vi.fn()} />);
+    act(() => void q('[data-gantt-bar="a"] [aria-label="Shift 1 day later"]').click());
+    later();
+    expect(said()).toBe('A moved to 8 December to 12 December');
+  });
+
+  it('says nothing when the task cannot be moved', () => {
+    vi.useFakeTimers();
+    mount(<GanttView rows={rowsOf([A, B])} {...base} locale="en-GB" />);
+    key(bar('a'), 'ArrowRight');
+    later();
+    expect(said()).toBe('');
+  });
+});

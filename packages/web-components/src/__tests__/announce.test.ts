@@ -118,3 +118,45 @@ describe('announcements in the element', () => {
     await vi.waitFor(() => expect(live(el)).toBe('Name ist jetzt Zed'));
   });
 });
+
+describe('announcements of structure in the element', () => {
+  const check = [(v: unknown) => (Number(v) >= 0 ? true : 'must be 0 or more')];
+  const pending = (el: CobaltGridElement<Row>, sel: string) => el.shadowRoot!.querySelector<HTMLElement>(sel)!;
+
+  it('say the message of an edit that was kept but is invalid', async () => {
+    const el = document.createElement('cobalt-grid') as CobaltGridElement<Row>;
+    el.setAttribute('editable', '');
+    document.body.appendChild(el);
+    el.columns = [columns[0], { key: 'qty', title: 'Qty', dataType: 'number', editable: true, validators: check }];
+    el.rows = [{ id: 'a', name: 'Ann', qty: 1 }, { id: 'b', name: 'Bob', qty: 2 }];
+    await new Promise((r) => setTimeout(r, 0));
+    edit(el, 0, 1, '-5');
+    await vi.waitFor(() => expect(live(el)).toBe('Qty set to -5. Invalid: must be 0 or more'));
+    edit(el, 0, 1, '4');
+    await vi.waitFor(() => expect(live(el)).toBe('Qty set to 4'));
+  });
+
+  it('say a group and its rows when it opens, and that it closed', async () => {
+    const el = mount();
+    el.columns = [{ key: 'team', title: 'Team', width: 120 }, { key: 'n', title: 'N', width: 80, dataType: 'number' }];
+    el.rows = [{ id: 1, team: 'A', n: 1 }, { id: 2, team: 'A', n: 2 }, { id: 3, team: 'B', n: 3 }];
+    el.gridEngine.setGrouping({ columns: ['team'], defaultExpanded: true });
+    const toggle = () => pending(el, `${S.row}${S.groupRow} ${S.toggle}`).click();
+    toggle();
+    await vi.waitFor(() => expect(live(el)).toBe('Team A collapsed'));
+    toggle();
+    await vi.waitFor(() => expect(live(el)).toBe('Team A expanded, 2 rows'));
+  });
+
+  it('say a detail row opened and closed', async () => {
+    const el = mount();
+    el.columns = [{ key: 'a', title: 'A' }];
+    el.rows = [{ id: 1, a: 'one' }];
+    el.masterDetail = { enabled: true };
+    const toggle = () => pending(el, `${S.body} ${S.row} ${S.toggle}`).click();
+    toggle();
+    await vi.waitFor(() => expect(live(el)).toBe('one expanded'));
+    toggle();
+    await vi.waitFor(() => expect(live(el)).toBe('one collapsed'));
+  });
+});

@@ -198,6 +198,15 @@ describe('moving and resizing', () => {
     key(ev('d'), 'ArrowRight', { altKey: true });
     expect(onEditItem).toHaveBeenLastCalledWith('d', { start: '2026-12-09T14:00', end: '2026-12-09T15:00' });
   });
+  it('says the new time of an event moved by a key or by dragging', async () => {
+    await setup({ locale: 'en-GB' });
+    const said = () => host.querySelector('[role="status"][aria-live="polite"]')!.textContent;
+    expect(said()).toBe('');
+    key(ev('d'), 'ArrowDown', { altKey: true });
+    expect(said()).toMatch(/^Planning moved to 8 December 2026 14:30/);
+    drag(ev('d'), 2 * SLOT);
+    expect(said()).toMatch(/^Planning moved to 8 December 2026 15:00/);
+  });
   it('keeps the form of a Date field', async () => {
     const onEditItem = vi.fn();
     const withDates = [{ id: 'x', title: 'X', start: new Date(2026, 11, 8, 9, 0), end: new Date(2026, 11, 8, 10, 0) }];
