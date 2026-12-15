@@ -46,7 +46,8 @@ export function createTranslator(overrides?: Partial<LocaleText>): Translate {
     let text: string =
       (own(key) ? overrides![key] : ((loader?.half?.[key]) ?? (CORE_LOCALE_TEXT as Partial<Record<string, string>>)[key] ?? lazyText[key])) ?? key;
     if (vars) {
-      for (const k of Object.keys(vars)) text = text.split(`{${k}}`).join(String(vars[k]));
+      // One pass, so a value that holds `{name}` is not filled in again
+      text = text.replace(/\{([^{}]+)\}/g, (m, k: string) => (Object.prototype.hasOwnProperty.call(vars, k) ? String(vars[k]) : m));
     }
     return text;
   };

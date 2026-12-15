@@ -462,8 +462,8 @@ export interface GanttShiftDetail {
   rowId: RowId;
   /** `YYYY-MM-DD` */
   start: string;
-  /** `YYYY-MM-DD`, the last day of the task */
-  end: string;
+  /** `YYYY-MM-DD`, the last day of the task. A milestone ends where it starts. Left out when the task had no end, so none is made up. */
+  end?: string;
 }
 
 /** Detail of `cobalt-gantt-resize`: the dates a task has after the user dragged an edge of its bar. The same form as `cobalt-gantt-shift`. */
@@ -482,7 +482,7 @@ export interface GanttLinkDetail {
   /** The task that waits: the one the link is written on */
   rowId: RowId;
   action: 'add' | 'remove';
-  /** The task it waits on */
+  /** The task it waits on, as text: it is `String(row.id)`, so compare it with that when row ids are numbers */
   predecessorId: string;
   /** `'FS'`, `'SS'`, `'FF'` or `'SF'` */
   type: 'FS' | 'SS' | 'FF' | 'SF';
@@ -652,7 +652,7 @@ export interface ElementKanbanView<T extends Record<string, unknown> = Record<st
   swimlaneField?: string;
   /** The swimlanes in order. A value in the data that is not here gets a swimlane after them. */
   swimlanes?: string[];
-  /** A number column that sets the order of the cards in a lane. `cobalt-card-move` then holds `order`, a number that puts the card where it was dropped. Without it the order of the rows is kept. */
+  /** A number column that sets the order of the cards in a lane. `cobalt-card-move` then holds `order`, a number that puts the card where it was dropped, and `renumber` when no number fits between its neighbours. Without it the order of the rows is kept: a card put elsewhere in its lane still raises `cobalt-card-move` with `index` and `beforeId`, and the board does not announce the new place. */
   orderField?: string;
   /** Adds a button to each lane, and to each swimlane, that folds it away. A folded lane shows only its name and count. */
   collapsible?: boolean;
@@ -722,6 +722,8 @@ export interface CardMoveDetail {
   swimlane?: string;
   /** With `orderField`: a number that puts the card between its new neighbours. */
   order?: number;
+  /** With `orderField`, when no number fits between the neighbours (some have no order, or two share one): the order each other card of the lane must be written with. */
+  renumber?: Array<{ id: RowId; order: number }>;
 }
 
 /** Detail of `cobalt-item-edit`. */

@@ -30,7 +30,7 @@ export function mountKanban(env: BoardEnv, options: () => ElementKanbanView): Bo
   const seeds: Record<'lane' | 'swimlane', string | null> = { lane: null, swimlane: null };
   const reseed = (o: ElementKanbanView) => {
     for (const [kind, names] of [['lane', o.collapsedLanes], ['swimlane', o.collapsedSwimlanes]] as const) {
-      const seed = (names ?? []).join('\u0000');
+      const seed = [...(names ?? [])].sort().join('\u0000');
       if (seed === seeds[kind]) continue;
       seeds[kind] = seed;
       folded[kind] = new Set(names);
@@ -58,7 +58,7 @@ export function mountKanban(env: BoardEnv, options: () => ElementKanbanView): Bo
       { field: o.progressField, type: 'number' },
     ];
     const fields = itemFields(specs, rec, o.fieldLabels);
-    const withLane = (values: Rec) => heldLane(rows, o.laneField, values);
+    const withLane = (values: Rec) => (o.swimlaneField ? heldLane(rows, o.swimlaneField, heldLane(rows, o.laneField, values)) : heldLane(rows, o.laneField, values));
     close();
     open = env.openItem({
       heading: t(row ? 'itemEdit' : 'itemAdd'),
@@ -111,13 +111,16 @@ export function mountKanban(env: BoardEnv, options: () => ElementKanbanView): Bo
       return false;
     }
     env.emit('cobalt-card-move', { rowId: row.id, lane, ...move });
-    env.announce(
-      !sameLane
-        ? t('kanbanMoved', { title, lane: laneName(lane) })
-        : !sameSwim
-          ? t('kanbanMovedSwimlane', { title, swimlane: laneName(swimName as string) })
-          : t('kanbanReordered', { title, pos: move.index + 1, n: cell.length, lane: laneName(lane) })
-    );
+    // Without an order field the board cannot tell whether the page kept the new place in its lane, so it does not say it did
+    if (!sameLane || !sameSwim || o.orderField) {
+      env.announce(
+        !sameLane
+          ? t('kanbanMoved', { title, lane: laneName(lane) })
+          : !sameSwim
+            ? t('kanbanMovedSwimlane', { title, swimlane: laneName(swimName as string) })
+            : t('kanbanReordered', { title, pos: move.index + 1, n: cell.length, lane: laneName(lane) })
+      );
+    }
     if (wasRefused) draw();
     return true;
   };
@@ -141,6 +144,8 @@ export function mountKanban(env: BoardEnv, options: () => ElementKanbanView): Bo
   const draw = () => {
     const { o, lanes, swimlanes, cells, totals } = model();
     reseed(o);
+    // A card that was being dragged is gone with the old draw, and takes its end event with it
+    dragId = null;
     const collapse = Boolean(o.collapsible);
     const laneFolded = (l: number) => collapse && folded.lane.has(lanes[l]);
     const swimFolded = (s: number) => collapse && swimlanes !== null && folded.swimlane.has(swimlanes[s]);

@@ -6,6 +6,7 @@ import {
   ganttDays,
   ganttDuration,
   ganttItems,
+  ganttLinkGraph,
   ganttLinkPath,
   ganttModel,
   ganttScale,
@@ -150,6 +151,7 @@ const part: ElementPart = {
     let collapsed: Record<string, boolean> = {};
     let lastOptions: ElementGanttView | null = null;
     let lastRows: unknown = null;
+    let lastRaw: unknown = null;
     let dirty = true;
     let focusId: string | null = null;
     // The link the user selected, as `predecessor>successor`, and what to tell them when a link is refused
@@ -159,6 +161,10 @@ const part: ElementPart = {
     let notice = '';
     // The chart as it was last drawn, which the boxes read when they save
     let current: GanttModel<Record<string, unknown>> | null = null;
+    // Every data row of the grid, whatever a filter or a page shows: the checks for a loop read all of them, and the messages name them
+    let everyRow: { graph: ReturnType<typeof ganttLinkGraph>; ids: Set<string>; titles: Map<string, string> } | null = null;
+    // What ends the drags in progress, which hold listeners on the window until they end
+    const drags = new Set<() => void>();
     let closeBox: (() => void) | null = null;
     const layer = cx.slot('popups');
 
@@ -203,9 +209,9 @@ const part: ElementPart = {
         fields,
         range: [o.startField, o.endField],
         onSave: task && !can('edit') ? undefined : (text) => {
-          if (task && f.dependencyField && f.dependencyField in text) {
-            const loop = ganttLinksLoop(all, task.id, parseLinks(text[f.dependencyField]));
-            if (loop) return t('ganttLinkLoop', { path: loop.map((id) => all.find((p) => p.id === id)?.title ?? id).join(' → ') });
+          if (task && f.dependencyField && f.dependencyField in text && everyRow) {
+            const loop = ganttLinksLoop(everyRow.graph, task.id, parseLinks(text[f.dependencyField], everyRow.ids));
+            if (loop) return t('ganttLinkLoop', { path: loop.map((id) => everyRow?.titles.get(id) ?? id).join(' → ') });
           }
           dropBox();
           if (task) {
@@ -229,10 +235,12 @@ const part: ElementPart = {
       const o = options();
       if (!o || !chart) return;
       const state = cx.engine.getState();
-      if (!dirty && state.visibleRows === lastRows) return;
+      // The chart shows every row the grid's filters leave, not one page of them: there is no pager to turn to the others
+      if (!dirty && state.processedRows === lastRows && state.rawRows === lastRaw) return;
       dirty = false;
-      if (state.visibleRows !== lastRows) notice = '';
-      lastRows = state.visibleRows;
+      if (state.processedRows !== lastRows) notice = '';
+      lastRows = state.processedRows;
+      lastRaw = state.rawRows;
       const scroller = chart.querySelector<HTMLElement>('.cg-gantt-scroll');
       const scroll = { left: scroller?.scrollLeft ?? 0, top: scroller?.scrollTop ?? 0 };
       const active = chart.contains(root.activeElement) ? (root.activeElement as HTMLElement | SVGElement) : null;
@@ -242,8 +250,12 @@ const part: ElementPart = {
       if (focusedLink) selectedLink = focusedLink;
       chart.replaceChildren();
 
-      const rows = (state.visibleRows as Array<GridRow<Record<string, unknown>>>).filter((r) => !r.kind || r.kind === 'data');
+      const rows = (state.processedRows as Array<GridRow<Record<string, unknown>>>).filter((r) => !r.kind || r.kind === 'data');
       const titleField = o.titleField ?? state.visibleColumns[0]?.key ?? o.startField;
+      const every = (state.rawRows as Array<GridRow<Record<string, unknown>>>).filter((r) => !r.kind || r.kind === 'data');
+      const graph = ganttLinkGraph(every, o.dependencyField);
+      everyRow = { graph, ids: new Set(graph.map((g) => g.id)), titles: new Map(every.map((r) => [String(r.id), String(r.data[titleField] ?? r.id)])) };
+      const names = everyRow.titles;
       const todayDate = o.todayDate ?? new Date(ganttToday()).toISOString().slice(0, 10);
       const locale = cx.el.getAttribute('locale') ?? undefined;
       const weekFirst = resolveViewWeekStart(locale, o.weekStart) ?? 1;
@@ -256,11 +268,11 @@ const part: ElementPart = {
       const can = (what: 'edit' | 'create' | 'delete') => !readOnly && o.allow?.[what] !== false;
       const canOpen = can('edit') || can('delete');
 
-      const model = ganttModel(rows, { ...o, titleField }, { calendar, autoSchedule: o.autoSchedule, generalLabel: t('ganttGeneral') });
+      const model = ganttModel(rows, { ...o, titleField }, { calendar, autoSchedule: o.autoSchedule, generalLabel: t('ganttGeneral'), allRows: every });
       const { plan, tasks, hoursMode } = model;
       current = model;
       const planned = Boolean(plan?.result || plan?.timed);
-      const titleOf = (id: string) => tasks.find((p) => p.id === id)?.title ?? id;
+      const titleOf = (id: string) => names.get(id) ?? id;
 
       // The bar above the chart: the scale, the plan and the critical path
       const bar = el('div', 'cg-gantt-bar');
@@ -534,7 +546,7 @@ const part: ElementPart = {
         draw();
       };
       const linkTasks = (predecessorId: string, successorId: string, type: LinkType): string | null => {
-        const next = ganttAddLink(tasks, predecessorId, successorId, type);
+        const next = ganttAddLink(graph, predecessorId, successorId, type);
         if (!next.ok) return next.reason === 'exists' ? t('ganttLinkExists') : t('ganttLinkLoop', { path: next.path.map(titleOf).join(' → ') });
         const successor = tasks.find((p) => p.id === successorId)!;
         focusId = successorId;
@@ -544,7 +556,7 @@ const part: ElementPart = {
       };
       const unlink = (predecessorId: string, task: GanttTask<Record<string, unknown>>) => {
         const type = task.links.find((l) => l.id === predecessorId)?.type ?? 'FS';
-        const next = ganttRemoveLink(tasks, predecessorId, task.id);
+        const next = ganttRemoveLink(graph, predecessorId, task.id);
         focusId = task.id;
         selectedLink = null;
         notice = '';
@@ -632,12 +644,17 @@ const part: ElementPart = {
           node.style.transform = delta === 0 ? '' : `translateX(${delta * pxPerDay}px)`;
         };
         const end = (ev: PointerEvent) => {
-          window.removeEventListener('pointermove', move);
-          window.removeEventListener('pointerup', end);
-          window.removeEventListener('pointercancel', end);
+          cancel();
           node.style.transform = '';
           if (ev.type === 'pointerup') shiftBy(task, delta);
         };
+        const cancel = () => {
+          window.removeEventListener('pointermove', move);
+          window.removeEventListener('pointerup', end);
+          window.removeEventListener('pointercancel', end);
+          drags.delete(cancel);
+        };
+        drags.add(cancel);
         window.addEventListener('pointermove', move);
         window.addEventListener('pointerup', end);
         window.addEventListener('pointercancel', end);
@@ -659,13 +676,18 @@ const part: ElementPart = {
           }
         };
         const end = (ev: PointerEvent) => {
-          window.removeEventListener('pointermove', move);
-          window.removeEventListener('pointerup', end);
-          window.removeEventListener('pointercancel', end);
+          cancel();
           node.style.left = `${left0}px`;
           node.style.width = `${width0}px`;
           if (ev.type === 'pointerup') resizeBy(task, edge, ganttSnapDays(ev.clientX - startX, zoom, pxPerDay));
         };
+        const cancel = () => {
+          window.removeEventListener('pointermove', move);
+          window.removeEventListener('pointerup', end);
+          window.removeEventListener('pointercancel', end);
+          drags.delete(cancel);
+        };
+        drags.add(cancel);
         window.addEventListener('pointermove', move);
         window.addEventListener('pointerup', end);
         window.addEventListener('pointercancel', end);
@@ -708,9 +730,7 @@ const part: ElementPart = {
           find(ev);
         };
         const end = (ev: PointerEvent) => {
-          window.removeEventListener('pointermove', move);
-          window.removeEventListener('pointerup', end);
-          window.removeEventListener('pointercancel', end);
+          cancel();
           const hit = target as { id: string; edge: GanttEdge; node: HTMLElement } | null;
           hit?.node.classList.remove('cg-gantt-target');
           ghost.remove();
@@ -722,6 +742,13 @@ const part: ElementPart = {
             if (message) refuse(message);
           }
         };
+        const cancel = () => {
+          window.removeEventListener('pointermove', move);
+          window.removeEventListener('pointerup', end);
+          window.removeEventListener('pointercancel', end);
+          drags.delete(cancel);
+        };
+        drags.add(cancel);
         window.addEventListener('pointermove', move);
         window.addEventListener('pointerup', end);
         window.addEventListener('pointercancel', end);
@@ -942,6 +969,8 @@ const part: ElementPart = {
       dirty = true;
     };
     const close = (): void => {
+      // A drag that was under way ends with the chart: it must not raise an event from a chart that is gone
+      for (const stop of [...drags]) stop();
       dropBox();
       chart?.remove();
       chart = null;

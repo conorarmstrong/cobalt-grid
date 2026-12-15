@@ -326,7 +326,7 @@ export interface GanttLinkChange {
   /** The task that waits: the one the link is written on */
   rowId: RowId;
   action: 'add' | 'remove';
-  /** The task it waits on */
+  /** The task it waits on, as text: it is `String(row.id)`, so compare it with that when row ids are numbers */
   predecessorId: string;
   type: LinkType;
   /** Every link the task has now */

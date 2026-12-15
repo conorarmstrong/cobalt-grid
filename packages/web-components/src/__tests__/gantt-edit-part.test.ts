@@ -314,3 +314,73 @@ describe('the task box', () => {
     expect(q(el, '.cg-dlg').textContent).toContain('Waits on');
   });
 });
+
+describe('what the chart reads beyond the tasks it shows', () => {
+  const dragLinkFrom = (el: El, from: string, to: string) => {
+    const target = q(el, `[data-task-bar="${to}"]`);
+    target.getBoundingClientRect = () => ({ left: 100, width: 100, top: 0, height: 20, right: 200, bottom: 20, x: 100, y: 0, toJSON: () => ({}) });
+    (el.shadowRoot as any).elementFromPoint = () => target;
+    pointer(q(el, `[data-from="${from}"][data-link-handle="end"]`), 'pointerdown', 10, 10);
+    pointer(window, 'pointermove', 110, 30);
+    pointer(window, 'pointerup', 110, 30);
+  };
+  // B waits on A and C waits on B. A filter shows only A and C.
+  const chain = [task('a', '2026-12-07', '2026-12-08', { owner: 'qq' }), task('b', '2026-12-09', '2026-12-10', { deps: 'a' }), task('c', '2026-12-11', '2026-12-12', { deps: 'b', owner: 'qq' })];
+
+  it('refuses a link that makes a loop through a task a filter hides', async () => {
+    const { el, seen } = await run({}, chain);
+    el.gridEngine.setQuickSearch('qq');
+    await vi.waitFor(() => expect(all(el, '[data-task-bar]').map((b) => b.dataset.taskBar)).toEqual(['a', 'c']));
+    dragLinkFrom(el, 'c', 'a');
+    expect(seen).toEqual([]);
+    expect(q(el, '[data-link-error]').textContent).toBe('That link would make a loop: C → A → B → C');
+  });
+
+  it('refuses a loop typed into the Depends on box, with the hidden task named in the path', async () => {
+    const { el, seen } = await run({}, chain);
+    el.gridEngine.setQuickSearch('qq');
+    await vi.waitFor(() => expect(all(el, '[data-task-bar]')).toHaveLength(2));
+    q(el, '[data-item-id="a"]').click();
+    const dialog = q(el, '.cg-dlg');
+    const deps = dialog.querySelector<HTMLInputElement>('[name="deps"]')!;
+    deps.value = 'c';
+    deps.dispatchEvent(new Event('input', { bubbles: true }));
+    dialog.querySelector('form')!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+    expect(dialog.querySelector('.cg-dlg-err')!.textContent).toContain('C → A → B → C');
+    expect(seen).toEqual([]);
+  });
+
+  it('shows the cycle banner for a loop through a hidden task, with its name', async () => {
+    const loop = [task('a', '2026-12-07', '2026-12-08', { deps: 'c', owner: 'qq' }), task('b', '2026-12-09', '2026-12-10', { deps: 'a' }), task('c', '2026-12-11', '2026-12-12', { deps: 'b', owner: 'qq' })];
+    const { el } = await run({ autoSchedule: true }, loop);
+    el.gridEngine.setQuickSearch('qq');
+    await vi.waitFor(() => expect(all(el, '[data-task-bar]')).toHaveLength(2));
+    expect(q(el, '.cg-gantt-note-bad')!.textContent).toContain('B');
+  });
+
+  it('shows every filtered task when the grid is paged, as the pager is hidden', async () => {
+    const { el } = await run();
+    el.gridEngine.setPagination({ enabled: true, pageSize: 1 });
+    await vi.waitFor(() => expect(all(el, '[data-task-bar]').map((b) => b.dataset.taskBar)).toEqual(['a', 'b', 'c']));
+  });
+});
+
+describe('moving a task that has no end', () => {
+  it('keeps a milestone a milestone, and writes no end for a task that had none', async () => {
+    const { el, seen } = await run({ milestoneField: 'ms' }, [{ id: 'm', title: 'M', start: '2026-12-07', ms: true }, { id: 'n', title: 'N', start: '2026-12-07' }]);
+    key(q(el, '[data-task-bar="m"]'), 'ArrowRight');
+    key(q(el, '[data-task-bar="n"]'), 'ArrowRight');
+    expect(seen.map((s) => s.detail)).toEqual([{ rowId: 'm', start: '2026-12-08', end: '2026-12-08' }, { rowId: 'n', start: '2026-12-08', end: undefined }]);
+  });
+});
+
+describe('a drag when the chart goes', () => {
+  it('raises nothing when the chart is removed before the pointer is let go', async () => {
+    const { el, seen } = await run();
+    pointer(q(el, '[data-task-bar="a"]'), 'pointerdown', 100);
+    pointer(window, 'pointermove', 100 + 34 * 2);
+    el.ganttView = null;
+    pointer(window, 'pointerup', 100 + 34 * 2);
+    expect(seen).toEqual([]);
+  });
+});

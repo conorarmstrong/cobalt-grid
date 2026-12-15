@@ -13,6 +13,7 @@ import {
   ganttDuration,
   ganttItems,
   ganttLinkPath,
+  ganttLinkGraph,
   ganttModel,
   ganttScale,
   ganttShiftDates,
@@ -57,6 +58,8 @@ import {
   monthModel,
   moveChanges,
   newDayValues,
+  occurrenceBoxChanges,
+  occurrenceBoxRecord,
   occurrenceEdit,
   occurrenceMove,
   scopeChoice,
@@ -127,6 +130,10 @@ interface ViewEditorProps<T> extends ViewEditProps {
   onClose: () => void;
   /** Deletes a repeating event from an occurrence, which may ask which ones. */
   onDeleteOccurrence?: (row: GridRow<T>, occ: OccurrenceRef) => void;
+  /** Saves the box of one occurrence of a repeating event, which may ask which occurrences the change reaches */
+  onEditOccurrence?: (row: GridRow<T>, occ: OccurrenceRef, changes: Rec) => void;
+  /** The values the box shows for one occurrence, which are its own date and end */
+  occurrenceRecord?: (rec: Rec, occ: OccurrenceRef) => Rec;
   /** The values the box shows for an item, where the item keeps them in another form */
   record?: (rec: Rec) => Rec;
   /** The changes the box raises, in the form the item keeps them */
@@ -135,11 +142,12 @@ interface ViewEditorProps<T> extends ViewEditProps {
   check?: (text: Record<string, string>, row?: GridRow<T>) => string | undefined;
 }
 
-function ViewEditor<T>({ target, specs, range, t, onClose, onEditItem, onCreateItem, onDeleteItem, onDeleteOccurrence, fieldLabels, record, changed, check }: ViewEditorProps<T>) {
+function ViewEditor<T>({ target, specs, range, t, onClose, onEditItem, onCreateItem, onDeleteItem, onDeleteOccurrence, onEditOccurrence, occurrenceRecord, fieldLabels, record, changed, check }: ViewEditorProps<T>) {
   if (!target) return null;
   const row = target.row;
   const rec = row ? (row.data as Rec) : target.values;
-  const fields = itemFields(specs, record ? record(rec) : rec, fieldLabels);
+  const shown = target.occ && occurrenceRecord ? occurrenceRecord(rec, target.occ) : rec;
+  const fields = itemFields(specs, record ? record(shown) : shown, fieldLabels);
   return (
     <ItemEditor
       key={row ? `edit-${String(row.id)}` : 'new'}
@@ -154,7 +162,9 @@ function ViewEditor<T>({ target, specs, range, t, onClose, onEditItem, onCreateI
         onClose();
         if (row) {
           const changes = itemChanges(fields, text, rec);
-          if (Object.keys(changes).length > 0) onEditItem?.(row.id, changed ? changed(changes, rec) : changes);
+          if (Object.keys(changes).length === 0) return undefined;
+          if (target.occ && onEditOccurrence) onEditOccurrence(row, target.occ, changes);
+          else onEditItem?.(row.id, changed ? changed(changes, rec) : changes);
           return undefined;
         }
         // Everything filled in, with what the item started from
@@ -182,7 +192,7 @@ function arrowStep(e: React.KeyboardEvent): number {
 }
 
 /** After a move by keyboard the item is drawn somewhere else, so focus is put back on it. */
-function useRefocus(root: React.RefObject<HTMLElement | null>): (rowId: RowId) => void {
+function useRefocus(root: React.RefObject<HTMLElement | null>): ((rowId: RowId) => void) & { cancel: () => void } {
   const wanted = useRef<string | null>(null);
   useEffect(() => {
     if (wanted.current === null) return;
@@ -198,9 +208,13 @@ function useRefocus(root: React.RefObject<HTMLElement | null>): (rowId: RowId) =
     wanted.current = null;
     el.focus();
   });
-  return (rowId) => {
-    wanted.current = String(rowId);
-  };
+  return Object.assign(
+    (rowId: RowId) => {
+      wanted.current = String(rowId);
+    },
+    // A move that was refused draws nothing again, so the focus is not to be given back later
+    { cancel: () => void (wanted.current = null) }
+  );
 }
 
 /** Colours for chips that sit on a bar or a tint. Theme variables, with the old fixed colours as fallbacks. */
@@ -231,7 +245,7 @@ export interface KanbanViewProps<T = Record<string, unknown>> extends ViewLocale
   swimlaneField?: ColumnKey;
   /** The swimlanes in order. Any other value in the data gets a swimlane after them. */
   swimlanes?: string[];
-  /** A number field that sets the order of the cards in a lane. `onMoveCard` then says the number that puts the card where it was dropped. Without it the order of `rows` is kept. */
+  /** A number field that sets the order of the cards in a lane. `onMoveCard` then says the number that puts the card where it was dropped, and `renumber` when no number fits between its neighbours. Without it the order of `rows` is kept: a card put elsewhere in its lane still calls `onMoveCard` with `index` and `beforeId`, for an app that keeps the order in `rows`, and the view does not announce the new place. */
   orderField?: ColumnKey;
   /** Adds a button to each lane, and to each swimlane, that folds it away. */
   collapsible?: boolean;
@@ -275,12 +289,21 @@ export function KanbanView<T = Record<string, unknown>>({
   const [notice, setNotice] = useState('');
   // Why the last move was refused, shown above the board
   const [refused, setRefused] = useState('');
-  const folded = (names: string[] | undefined) => ({ seed: (names ?? []).join('\u0000'), set: new Set(names ?? []) });
+  // A region says nothing when its text is set again as it was, so a repeat gets an invisible mark that the one before did not have
+  const fresh = (text: string, was = refused) => (was === text ? `${text}\u200b` : text);
+  useEffect(() => {
+    if (!refused) return;
+    const id = setTimeout(() => setRefused(''), 8000);
+    return () => clearTimeout(id);
+  }, [refused]);
+  // The seed does not depend on the order of the names, so a parent that sorts them again does not undo the user's folding
+  const seedOf = (names: string[] | undefined) => [...(names ?? [])].sort().join('\u0000');
+  const folded = (names: string[] | undefined) => ({ seed: seedOf(names), set: new Set(names ?? []) });
   const [foldedLanes, setFoldedLanes] = useState(() => folded(collapsedLanes));
   const [foldedSwims, setFoldedSwims] = useState(() => folded(collapsedSwimlanes));
   // A new list in the props starts the folding again from that list
-  if (foldedLanes.seed !== (collapsedLanes ?? []).join('\u0000')) setFoldedLanes(folded(collapsedLanes));
-  if (foldedSwims.seed !== (collapsedSwimlanes ?? []).join('\u0000')) setFoldedSwims(folded(collapsedSwimlanes));
+  if (foldedLanes.seed !== seedOf(collapsedLanes)) setFoldedLanes(folded(collapsedLanes));
+  if (foldedSwims.seed !== seedOf(collapsedSwimlanes)) setFoldedSwims(folded(collapsedSwimlanes));
   const canOpen = Boolean(onEditItem || onDeleteItem);
   const rootRef = useRef<HTMLDivElement | null>(null);
   const refocus = useRefocus(rootRef);
@@ -293,8 +316,8 @@ export function KanbanView<T = Record<string, unknown>>({
   const swimFolded = (s: number) => Boolean(collapsible) && swimNames !== null && foldedSwims.set.has(swimNames[s]);
   const template = discoveredLanes.map((_, l) => (laneFolded(l) ? '56px' : 'minmax(240px, 1fr)')).join(' ') || 'minmax(240px, 1fr)';
 
-  /** A lane chosen in the edit box as the data holds it, which need not be text */
-  const withLane = (values: Rec): Rec => heldLane(rows, laneField, values);
+  /** A lane and a swimlane chosen in the edit box as the data holds them, which need not be text */
+  const withLane = (values: Rec): Rec => (swimlaneField ? heldLane(rows, swimlaneField, heldLane(rows, laneField, values)) : heldLane(rows, laneField, values));
   const laneName = (lane: string) => (lane === UNASSIGNED_LANE ? t('kanbanUnassigned') : lane);
 
   const fold = (kind: 'lane' | 'swimlane', name: string) => {
@@ -317,7 +340,7 @@ export function KanbanView<T = Record<string, unknown>>({
     const sameSwim = swimNames === null || swimlaneOf(row, swimlaneField as ColumnKey) === swimName;
     const limit = wipLimits?.[lane];
     if (!sameLane && wipBlock && limit !== undefined && kanbanWip(laneTotals[l], limit)?.full) {
-      setRefused(t('kanbanLaneFull', { lane: laneName(lane), limit }));
+      setRefused(fresh(t('kanbanLaneFull', { lane: laneName(lane), limit })));
       return false;
     }
     setRefused('');
@@ -325,13 +348,17 @@ export function KanbanView<T = Record<string, unknown>>({
     if (swimName !== undefined) move.swimlane = swimName;
     if (sameLane && sameSwim && move.index === cell.indexOf(row)) return false;
     onMoveCard?.(row.id, lane, move);
-    setNotice(
-      !sameLane
+    setNotice((was) => {
+      const text = !sameLane
         ? t('kanbanMoved', { title, lane: laneName(lane) })
         : !sameSwim
           ? t('kanbanMovedSwimlane', { title, swimlane: laneName(swimName as string) })
-          : t('kanbanReordered', { title, pos: move.index + 1, n: cell.length, lane: laneName(lane) })
-    );
+          : // Without an order field the board cannot tell whether the app kept the new place, so it does not say it did
+            orderField
+            ? t('kanbanReordered', { title, pos: move.index + 1, n: cell.length, lane: laneName(lane) })
+            : '';
+      return text ? fresh(text, was) : was;
+    });
     return true;
   };
 
@@ -440,7 +467,7 @@ export function KanbanView<T = Record<string, unknown>>({
         const next = kanbanStep(l, arrowStep(e), discoveredLanes.length, laneFolded);
         if (next < 0) return;
         refocus(row.id);
-        moveTo(row, discoveredLanes[next], swim, Infinity);
+        if (!moveTo(row, discoveredLanes[next], swim, Infinity)) refocus.cancel();
       } else if (e.altKey && onMoveCard && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) {
         e.preventDefault();
         const down = e.key === 'ArrowDown';
@@ -448,13 +475,13 @@ export function KanbanView<T = Record<string, unknown>>({
           const next = kanbanStep(swim, down ? 1 : -1, swimNames.length, swimFolded);
           if (next < 0) return;
           refocus(row.id);
-          moveTo(row, lane, next, Infinity);
+          if (!moveTo(row, lane, next, Infinity)) refocus.cancel();
           return;
         }
         const to = cell.indexOf(row) + (down ? 1 : -1);
         if (to < 0 || to >= cell.length) return;
         refocus(row.id);
-        moveTo(row, lane, swim, to);
+        if (!moveTo(row, lane, swim, to)) refocus.cancel();
       }
     };
     return (
@@ -466,6 +493,7 @@ export function KanbanView<T = Record<string, unknown>>({
         {...(canOpen || onMoveCard ? { tabIndex: 0, onKeyDown } : null)}
         onDragStart={(e) => {
           setDragRowId(row.id);
+          setRefused('');
           e.dataTransfer?.setData('text/plain', String(rec[titleField] ?? row.id));
         }}
         onDragEnd={() => {
@@ -707,7 +735,12 @@ export interface GanttViewProps<T = Record<string, unknown>> extends ViewLocaleP
   todayDate?: string;
   /** First day of the week, 0 (Sunday) to 6. Default from `locale`, else Monday. */
   weekStart?: number;
-  onShiftTask?: (rowId: RowId, nextStart: string, nextEnd: string) => void;
+  /**
+   * Called when the user moves a task by dragging its bar or with the arrow keys, with its new dates. With working hours they are
+   * `YYYY-MM-DDTHH:mm`. A calendar of working days is kept: the task takes as many working days as before. A time of day is kept. A milestone
+   * ends where it starts. `nextEnd` is left out when the task had no end, so none is made up.
+   */
+  onShiftTask?: (rowId: RowId, nextStart: string, nextEnd?: string) => void;
   /**
    * Called when the user changes the start or the end of a task: by dragging an edge of its bar, which snaps to the
    * scale and to the working days of `calendar`, or with Alt, Shift and Left or Right Arrow, and with Ctrl as well for the start.
@@ -746,11 +779,6 @@ export interface GanttViewProps<T = Record<string, unknown>> extends ViewLocaleP
 
 const LINK_TYPE_KEY = { FS: 'ganttLinkFS', SS: 'ganttLinkSS', FF: 'ganttLinkFF', SF: 'ganttLinkSF' } as const;
 
-/** Shows the link handles of a row while the pointer or the focus is in it */
-function showHandles(row: HTMLElement, on: boolean): void {
-  for (const h of row.querySelectorAll<HTMLElement>('[data-link-handle]')) h.style.opacity = on ? '1' : '0';
-}
-
 function signed(n: number): string {
   return n > 0 ? `+${n}` : String(n);
 }
@@ -779,12 +807,13 @@ export function GanttView<T = Record<string, unknown>>(props: GanttViewProps<T>)
     resourceField: props.resourceField,
     dependencyField: props.dependencyField,
   };
+  // The links of every row, read once for the rows given, and not again on each key typed in the box
+  const linked = useMemo(() => ganttLinkGraph(props.rows, props.dependencyField), [props.rows, props.dependencyField]);
+  const known = useMemo(() => new Set(linked.map((l) => l.id)), [linked]);
   // What the links typed into the box would make, so a loop is refused with its path
   const checkLinks = (text: Record<string, string>, row?: GridRow<T>) => {
     const field = props.dependencyField;
     if (!row || !field || !(field in text)) return undefined;
-    const known = new Set(props.rows.map((r) => String(r.id)));
-    const linked = props.rows.map((r) => ({ id: String(r.id), links: parseLinks((r.data as Rec)[field], known) }));
     const loop = ganttLinksLoop(linked, String(row.id), parseLinks(text[field], known));
     const title = (id: string) => String((props.rows.find((r) => String(r.id) === id)?.data as Rec | undefined)?.[props.titleField] ?? id);
     return loop ? t('ganttLinkLoop', { path: loop.map(title).join(' → ') }) : undefined;
@@ -922,16 +951,47 @@ function GanttTimeline<T = Record<string, unknown>>({
     onShiftTask(task.row.id, start, end);
   };
 
+  // A drag outlives the render it began in, so it reads the latest rows and callbacks, and ends when the view goes
+  interface Latest {
+    parsed: Array<(typeof parsed)[number]>;
+    shiftByDays: (task: (typeof parsed)[number], deltaDays: number) => void;
+    resizeTask: (task: (typeof parsed)[number], edge: GanttEdge, deltaDays: number) => void;
+    linkTasks: (predecessorId: string, successorId: string, type: LinkType) => string | null;
+  }
+  const live = useRef<Latest | null>(null);
+  const drags = useRef(new Set<() => void>());
+  useEffect(() => {
+    const open = drags.current;
+    return () => {
+      for (const stop of open) stop();
+      open.clear();
+    };
+  }, []);
+  /** Listens on the window for a drag, and returns what ends it. It also ends when the view is removed, without calling `onEnd`. */
+  const track = (listeners: Record<string, (ev: PointerEvent & MouseEvent) => void>, onEnd: (ev: PointerEvent & MouseEvent) => void, endEvents: string[]) => {
+    const stop = () => {
+      for (const [name, fn] of Object.entries(listeners)) window.removeEventListener(name, fn as EventListener);
+      for (const name of endEvents) window.removeEventListener(name, finish as EventListener);
+      drags.current.delete(stop);
+    };
+    const finish = (ev: PointerEvent & MouseEvent) => {
+      stop();
+      onEnd(ev);
+    };
+    for (const [name, fn] of Object.entries(listeners)) window.addEventListener(name, fn as EventListener);
+    for (const name of endEvents) window.addEventListener(name, finish as EventListener);
+    drags.current.add(stop);
+  };
+
   const handleBarDragStart = (e: React.MouseEvent, task: (typeof parsed)[number]) => {
     if (!onShiftTask || (e.target as HTMLElement).tagName === 'BUTTON' || (e.target as HTMLElement).closest('[data-edge]')) return;
     e.preventDefault();
     const startX = e.clientX;
-    const onUp = (ev: MouseEvent) => {
-      window.removeEventListener('mouseup', onUp);
+    track({}, (ev) => {
       const deltaDays = Math.round((ev.clientX - startX) / pxPerDay);
-      if (deltaDays !== 0) shiftByDays(task, deltaDays);
-    };
-    window.addEventListener('mouseup', onUp);
+      const now = live.current?.parsed.find((p) => p.id === task.id);
+      if (deltaDays !== 0 && now) live.current?.shiftByDays(now, deltaDays);
+    }, ['mouseup']);
   };
 
   // ---- Resizing a task by an edge, and linking and unlinking tasks ----
@@ -943,6 +1003,8 @@ function GanttTimeline<T = Record<string, unknown>>({
   const [ghost, setGhost] = useState<{ x1: number; y1: number; x2: number; y2: number } | null>(null);
   const [target, setTarget] = useState<string | null>(null);
   const [tabId, setTabId] = useState<string | null>(null);
+  // The task whose link handles show: the one the pointer is on, and the one that has the focus
+  const [handlesOf, setHandlesOf] = useState<{ hover: string | null; focus: string | null }>({ hover: null, focus: null });
   const barRefs = useRef(new Map<string, HTMLElement>());
   const linkRefs = useRef(new Map<string, SVGGElement>());
   const bodyRef = useRef<HTMLDivElement | null>(null);
@@ -976,6 +1038,10 @@ function GanttTimeline<T = Record<string, unknown>>({
     barRefs.current.get(task.id)?.focus();
   };
 
+  useEffect(() => {
+    live.current = { parsed, shiftByDays, resizeTask, linkTasks };
+  });
+
   const startResize = (e: React.PointerEvent, task: Task, edge: GanttEdge) => {
     if (!onResizeTask || e.button > 0) return;
     // A pointer that is not let go to the mouse events, which move the bar
@@ -983,16 +1049,11 @@ function GanttTimeline<T = Record<string, unknown>>({
     e.stopPropagation();
     const startX = e.clientX;
     const move = (ev: PointerEvent) => setPreview({ id: task.id, edge, delta: ganttSnapDays(ev.clientX - startX, zoom, pxPerDay) });
-    const end = (ev: PointerEvent) => {
-      window.removeEventListener('pointermove', move);
-      window.removeEventListener('pointerup', end);
-      window.removeEventListener('pointercancel', end);
+    track({ pointermove: move as never }, (ev) => {
       setPreview(null);
-      if (ev.type === 'pointerup') resizeTask(task, edge, ganttSnapDays(ev.clientX - startX, zoom, pxPerDay));
-    };
-    window.addEventListener('pointermove', move);
-    window.addEventListener('pointerup', end);
-    window.addEventListener('pointercancel', end);
+      const now = live.current?.parsed.find((p) => p.id === task.id);
+      if (ev.type === 'pointerup' && now) live.current?.resizeTask(now, edge, ganttSnapDays(ev.clientX - startX, zoom, pxPerDay));
+    }, ['pointerup', 'pointercancel']);
   };
 
   // Dragging from the handle at an end of a bar to another bar. The ends the two touch give the type. A click on the handle opens the Link to box.
@@ -1025,23 +1086,17 @@ function GanttTimeline<T = Record<string, unknown>>({
       setGhost({ x1, y1: origin.y, x2: ev.clientX - (rect?.left ?? 0), y2: ev.clientY - (rect?.top ?? 0) });
       find(ev);
     };
-    const end = (ev: PointerEvent) => {
-      window.removeEventListener('pointermove', move);
-      window.removeEventListener('pointerup', end);
-      window.removeEventListener('pointercancel', end);
+    track({ pointermove: move as never }, (ev) => {
       setGhost(null);
       setTarget(null);
       if (ev.type !== 'pointerup') return;
       const dropped = hit as { id: string; edge: GanttEdge } | null;
       if (!moved) setLinkFor(task.id);
-      else if (dropped) {
-        const message = linkTasks(task.id, dropped.id, ganttLinkType(from, dropped.edge));
+      else if (dropped && live.current) {
+        const message = live.current.linkTasks(task.id, dropped.id, ganttLinkType(from, dropped.edge));
         if (message) setNotice(message);
       }
-    };
-    window.addEventListener('pointermove', move);
-    window.addEventListener('pointerup', end);
-    window.addEventListener('pointercancel', end);
+    }, ['pointerup', 'pointercancel']);
   };
 
   const onBarKey = (e: React.KeyboardEvent, task: Task) => {
@@ -1572,10 +1627,10 @@ function GanttTimeline<T = Record<string, unknown>>({
                     key={`bar-${task.id}`}
                     data-task-bar={task.id}
                     data-critical={criticalIds.has(task.id) ? 'true' : undefined}
-                    onPointerEnter={onChangeLinks ? (e) => showHandles(e.currentTarget, true) : undefined}
-                    onPointerLeave={onChangeLinks ? (e) => showHandles(e.currentTarget, false) : undefined}
-                    onFocus={onChangeLinks ? (e) => showHandles(e.currentTarget, true) : undefined}
-                    onBlur={onChangeLinks ? (e) => showHandles(e.currentTarget, false) : undefined}
+                    onPointerEnter={onChangeLinks ? () => setHandlesOf((was) => ({ ...was, hover: task.id })) : undefined}
+                    onPointerLeave={onChangeLinks ? () => setHandlesOf((was) => ({ ...was, hover: was.hover === task.id ? null : was.hover })) : undefined}
+                    onFocus={onChangeLinks ? () => setHandlesOf((was) => ({ ...was, focus: task.id })) : undefined}
+                    onBlur={onChangeLinks ? () => setHandlesOf((was) => ({ ...was, focus: was.focus === task.id ? null : was.focus })) : undefined}
                     style={{
                       position: 'absolute',
                       top,
@@ -1748,7 +1803,7 @@ function GanttTimeline<T = Record<string, unknown>>({
                               cursor: 'crosshair',
                               zIndex: 6,
                               touchAction: 'none',
-                              opacity: ghost ? 1 : 0,
+                              opacity: ghost || handlesOf.hover === task.id || handlesOf.focus === task.id ? 1 : 0,
                             }}
                           />
                         );
@@ -1973,23 +2028,32 @@ export function CalendarView<T = Record<string, unknown>>({
     if (action.create) onCreateItem?.(action.create);
   };
   /** Takes the scope from the prop, or asks. A scope the callbacks cannot write becomes the whole series. */
-  const chooseScope = (kind: 'edit' | 'delete', run: (scope: OccurrenceScope) => void) => {
-    const choice = scopeChoice(kind, { canEdit: Boolean(onEditItem), canCreate: Boolean(onCreateItem), canDelete: Boolean(onDeleteItem) }, series, occurrenceScope);
+  const chooseScope = (kind: 'edit' | 'delete', occ: OccurrenceRef, run: (scope: OccurrenceScope) => void) => {
+    const choice = scopeChoice(kind, { canEdit: Boolean(onEditItem), canCreate: Boolean(onCreateItem), canDelete: Boolean(onDeleteItem) }, series, occurrenceScope, occ);
     if ('scope' in choice) return run(choice.scope);
     setScopeAsk({ kind, ...choice.ask, run });
   };
   /** A change to one occurrence of a repeating event. `all` is what writing it to the series row looks like. */
   const changeOccurrence = (row: GridRow<T>, occ: OccurrenceRef, next: { startMs: number; endMs: number }, all: Rec) => {
-    chooseScope('edit', (scope) => {
+    chooseScope('edit', occ, (scope) => {
       const plan = occurrenceEdit(row.data as Rec, series, occ, next, all, scope);
       if (plan) runAction(row, plan);
       else onEditItem?.(row.id, all);
     });
   };
+  /** The box of one occurrence was saved: a change to the rule is to the series, any other asks which occurrences it reaches */
+  const editOccurrence = (row: GridRow<T>, occ: OccurrenceRef, changes: Rec) => {
+    const { next, all, series: wholeSeries } = occurrenceBoxChanges(row.data as Rec, { dateField, endField, recurrenceField }, occ, changes);
+    if (wholeSeries) onEditItem?.(row.id, all);
+    else changeOccurrence(row, occ, next, all);
+  };
   const deleteOccurrence = (row: GridRow<T>, occ: OccurrenceRef) => {
-    chooseScope('delete', (scope) => {
+    chooseScope('delete', occ, (scope) => {
       if (scope === 'all' || !series) onDeleteItem?.(row.id);
-      else runAction(row, planOccurrenceDelete(row.data as Rec, series, occ, scope));
+      else {
+        const plan = planOccurrenceDelete(row.data as Rec, series, occ, scope);
+        if (plan) runAction(row, plan);
+      }
     });
   };
 
@@ -2297,6 +2361,8 @@ export function CalendarView<T = Record<string, unknown>>({
           { field: recurrenceField, type: 'text' },
         ]}
         onDeleteOccurrence={deleteOccurrence}
+        onEditOccurrence={series ? editOccurrence : undefined}
+        occurrenceRecord={(rec, occ) => occurrenceBoxRecord(rec, { dateField, endField }, occ)}
         {...{ onEditItem, onCreateItem, onDeleteItem, fieldLabels }}
       />
       {scopeAsk && (

@@ -43,7 +43,8 @@ const part: ElementPart = {
     const env: BoardEnv = {
       t,
       host,
-      rows: () => cx.engine.getState().visibleRows.filter((r) => !r.kind || r.kind === 'data') as GridRow<Rec>[],
+      // Every row the grid's filters leave, not one page of them: the pager is hidden in a board, so there is no way to the other pages
+      rows: () => cx.engine.getState().processedRows.filter((r) => !r.kind || r.kind === 'data') as GridRow<Rec>[],
       can: allow,
       emit: (name, detail) => cx.emit(name, detail),
       announce(text) {
@@ -92,8 +93,8 @@ const part: ElementPart = {
       update: sync,
       render(state) {
         // The board follows the rows the grid shows, which change with its filters, search and sort
-        if (state.visibleRows === rows) return;
-        rows = state.visibleRows;
+        if (state.processedRows === rows) return;
+        rows = state.processedRows;
         handle?.update();
       },
       dispose() {
