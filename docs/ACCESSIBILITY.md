@@ -1,43 +1,35 @@
 # Accessibility report
 
-This is what the checks in this repository show against WCAG 2.2 level AA, and what they do not. It is not a conformance claim. Nobody has audited Cobalt Grid against the full standard.
+This is what the checks in this repository show against WCAG 2.2 level AA, and what they do not. The rating of every criterion is in the [conformance report](CONFORMANCE.md). Nobody has audited Cobalt Grid independently.
 
 The figures come from the code on the `integration/roadmap` branch. Re-run the commands in [How to repeat the checks](#how-to-repeat-the-checks) before you rely on a number.
 
 ## Short version
 
-- An automated scan finds no violations of the WCAG 2.0 and 2.1 A and AA rules it knows, on 14 demo pages and 2 open menus, in Chromium.
-- A one-off scan with the WCAG 2.2 rule set finds one failure: the 24 pixel target size on the multi-view demo. The permanent suite does not include that rule set yet.
-- The built-in themes pass the text and focus ring contrast pairs listed below. The liquid glass theme is only partly measurable.
-- Unit tests check the ARIA roles and attributes the grid sets.
+- axe-core finds no violation of the WCAG 2.0, 2.1 and 2.2 A and AA rules it knows, in 68 scans of the React grid and the custom element, at rest and with menus, editors, panels and views open, in Chromium, Firefox and WebKit.
+- The built-in themes pass the text, status and focus ring contrast pairs listed below. The liquid glass theme is only partly measurable.
+- Every drag has a route of clicks except two, listed in [Pointer alternatives to dragging](#pointer-alternatives-to-dragging).
+- Unit tests check the ARIA roles and attributes the grid sets, and the live region messages.
 - No person has tested the grid with a screen reader. No disabled user has tested it. Whether it works well in practice is not known.
 
 ## What was checked automatically
 
-### axe-core on the demo pages
+### axe-core
 
-`e2e/accessibility.spec.ts` runs axe-core through Playwright. It opens each of the 14 demo pages, waits for the grid to paint, and scans with the tags `wcag2a`, `wcag2aa`, `wcag21a` and `wcag21aa`. It also scans the open column menu and the open cell menu. Any violation fails the test.
+`e2e/accessibility.spec.ts` runs axe-core 4.14.1 through Playwright with the tags `wcag2a`, `wcag2aa`, `wcag21a`, `wcag21aa` and `wcag22aa`. The WCAG 2.2 tag adds one rule, target size (2.5.8). It scans the 14 demo pages and 31 other states of the React grid, and 23 states of the custom element, one of them a check that axe reaches inside its shadow root. The full list is in [Scan coverage and results](CONFORMANCE.md#scan-coverage-and-results). Any violation fails the test, and no rule is excluded.
 
-Result on Chromium: 16 of 16 pass.
+Result: 68 of 68 pass in each of Chromium, Firefox and WebKit.
 
 What this does not show:
 
 - axe finds only the faults a program can see. It cannot tell whether a label makes sense, whether the reading order is sensible, or whether a keyboard route is usable.
-- It scans each page once, in one state. Editors, the chart, the filter builder and most other menus are not scanned open.
-- Only Chromium was run for this report.
+- For target size it measures what it can, and it cannot judge every exception.
+- The React devtools panel, a compound filter expression and some demo routes are not scanned.
 
-### WCAG 2.2 rules
+### Layout checks
 
-The WCAG 2.2 tag for axe adds one rule, target size (2.5.8). It is not in the permanent suite. A one-off run with the tag added gave:
-
-| Page | Result |
-| --- | --- |
-| 12 of the 13 demo pages there were at the time, and the 2 menus | No violations |
-| multiview | `target-size` on 8 buttons, for example the "Shift 1 day earlier" button |
-
-This is a known failure. The criterion asks for 24 by 24 CSS pixels, or enough spacing around smaller targets. Axe flags what it can measure. It cannot judge the exceptions.
-
-The other new 2.2 criteria are not checked by any tool in the repository. See the table below.
+- `e2e/reflow-text.spec.ts`: a 320 pixel wide view, the WCAG 1.4.12 text spacing overrides, and larger text with `--cg-font-size`.
+- `e2e/focus-not-obscured.spec.ts`: the active cell stays clear of the left and right pinned columns while arrowing across.
 
 ### Colour contrast of the themes
 
@@ -73,48 +65,19 @@ The stylesheet has a `prefers-reduced-motion: reduce` rule that cuts animations 
 
 ## Known gaps
 
-From the notes in [Keyboard and mouse](KEYBOARD.md#accessibility-semantics) and the feature matrix:
+The full list, with the criteria each affects, is under [Known issues](CONFORMANCE.md#known-issues) in the conformance report. In short:
 
-- Header cells are not in the Tab order. They are reached with the arrow keys from the body.
-- The active cell's id exists only while its row is drawn. After it scrolls far from view, `aria-activedescendant` points at nothing until the row returns.
-- The formula input's `aria-label` is fixed English text. The toolbar's label comes from `localeText` (`toolbarLabel`).
-- Cell validation messages are in the `title` attribute and are not announced.
-- Targets on the multi-view demo are under 24 pixels, as above.
-- The chart and the view components have their own fixed English text.
+- No screen reader testing yet.
+- Two drags have no route of clicks, listed below.
+- At 320 pixels, the open side bar leaves the rows about 1 pixel wide.
+- Extra text spacing can cut header titles. The full text stays in the DOM and in `title`.
+- Element cell tooltips use the browser's `title`, which shows on hover only.
+- The active cell's id exists only while its row is drawn.
+- The formula input's `aria-label` is fixed English text.
 
-Some of these may be closed on the current branch. The documents above say which.
+## WCAG 2.2 level A and AA, criterion by criterion
 
-## WCAG 2.2 level AA, criterion by criterion
-
-This table covers the criteria that most affect a data grid. It is not all 55 level A and AA criteria. "Tool" means an automated check in this repository. "Code" means the behaviour is in the source and documented, but only unit tests cover it. "Not tested" means nobody has checked.
-
-| Criterion | Evidence | Status |
-| --- | --- | --- |
-| 1.1.1 Non-text content | axe on 15 pages. Progress, rating and sparkline cells have text labels. | Tool |
-| 1.3.1 Info and relationships | axe. Grid, row, cell and header roles set in code. Whether the structure reads well in a screen reader is not known. | Tool, partly |
-| 1.3.2 Meaningful sequence | Not tested. | Not tested |
-| 1.3.4 Orientation | The grid does not lock orientation. Not tested on a device. | Not tested |
-| 1.4.1 Use of colour | Not tested. Colour rules that an app sets on cells are the app's to check. | Not tested |
-| 1.4.3 Contrast, minimum | Theme contrast test, axe colour rule on the pages. | Tool, with the limits above |
-| 1.4.4 Resize text | Not tested with browser zoom or text size changes. The sheet zoom is a separate feature. | Not tested |
-| 1.4.10 Reflow | Not tested. A grid scrolls in two directions by design. | Not tested |
-| 1.4.11 Non-text contrast | Focus ring pairs only. | Tool, partly |
-| 1.4.12 Text spacing | Not tested. Fixed row heights may clip text. | Not tested |
-| 1.4.13 Content on hover or focus | Not tested. | Not tested |
-| 2.1.1 Keyboard | Every action has a key route, listed in [KEYBOARD.md](KEYBOARD.md). No automated check of that claim covers every action. | Code |
-| 2.1.2 No keyboard trap | The keys that leave menus and the grid are in [KEYBOARD.md](KEYBOARD.md). Not tested with a tool. | Code |
-| 2.4.7 Focus visible | Active cell outline and focus ring in the stylesheet. Ring contrast is measured. | Tool, partly |
-| 2.4.11 Focus not obscured | Pinned columns and sticky headers may cover a focused cell. The grid scrolls it into view. Not tested. | Not tested |
-| 2.4.3 Focus order | Not tested by a person. `headerButtons` are not in the Tab order. F2 on a header cell moves into them, as in [KEYBOARD.md](KEYBOARD.md#header-navigation). | Code, partly |
-| 2.5.1 Pointer gestures | The only gestures that follow a path are the swipe of a row, pull to refresh and press and hold then drag. Each has a click route in the cell menu. The grid has no pinch or other multi-point gesture. | Code |
-| 2.5.7 Dragging movements | Every drag has a route of clicks, listed in [Pointer alternatives to dragging](#pointer-alternatives-to-dragging). Two gaps are named there. | Code, partly |
-| 2.5.8 Target size, minimum | One failure found, above. | Tool, fails on one page |
-| 3.2.6 Consistent help | No help feature. | Not applicable |
-| 3.3.1 Error identification | Invalid cells have `aria-invalid` and a `title`. Not announced. | Code, partly |
-| 3.3.7 Redundant entry | Not tested. | Not tested |
-| 3.3.8 Accessible authentication | The grid has no sign-in. | Not applicable |
-| 4.1.2 Name, role, value | axe. | Tool |
-| 4.1.3 Status messages | A polite live region announces sorting, filtering, column moves, edits, undo and redo, and the size of a selection. Validation messages are not announced. | Code, partly |
+Every criterion is rated, with its evidence, in the [conformance report](CONFORMANCE.md).
 
 ## Pointer alternatives to dragging
 
@@ -161,20 +124,20 @@ Two gaps remain.
 
 ## Languages
 
-The grid ships text in several languages and supports right-to-left layouts. Right-to-left layouts use logical CSS properties. The wording in every non-English pack was written without review by native speakers. Check any pack before you ship it to people who read that language. See [localeText keys](API.md#localetext-keys).
+The grid ships 33 language packs and supports right-to-left layouts, which use logical CSS properties. Each pack records whether a native speaker has reviewed it, in `LOCALE_REVIEW`. See [localeText keys](API.md#localetext-keys) and [TRANSLATING.md](TRANSLATING.md). Check an unreviewed pack before you ship it to people who read that language.
 
 ## How to repeat the checks
 
 ```sh
-# axe, on a port of your choice
-E2E_PORT=5415 npx playwright test e2e/accessibility.spec.ts --project=chromium
+# axe and the layout checks, one browser at a time, on a port of your choice
+E2E_PORT=5415 npx playwright test e2e/accessibility.spec.ts e2e/reflow-text.spec.ts e2e/focus-not-obscured.spec.ts e2e/pointer-alternatives.spec.ts --project=chromium
 
 # theme contrast and ARIA unit tests
 npx vitest run theme-contrast
 npx vitest run packages/react
 ```
 
-To see the WCAG 2.2 rule, add `'wcag22aa'` to the tag list in `e2e/accessibility.spec.ts`.
+Repeat with `--project=firefox` and `--project=webkit`.
 
 ## If you find a fault
 

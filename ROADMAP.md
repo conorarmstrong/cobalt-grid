@@ -37,7 +37,7 @@ Goal: make the grid easy to find, evaluate and switch to.
 
 | # | Item | Why | Done when |
 | --- | --- | --- | --- |
-| 5.7 | Check the locale packs | Fifteen language packs ship. None has been checked by a native speaker. 1.7.0 added machine translations for every string that was still English, so more text is unchecked. | Each pack is reviewed by a native speaker, or marked as unchecked in its file. |
+| 5.7 | Check the locale packs | 33 language packs ship, all machine translated. Each records its review status in `LOCALE_REVIEW`, and `docs/TRANSLATING.md` explains a review. None is reviewed yet. Irish and Czech are being reviewed by the maintainer. | The packs with the largest audiences are reviewed by native speakers, starting with German, French, Spanish, Japanese, Chinese and Portuguese. |
 
 ## Phase 6: Decisions to make
 
@@ -56,7 +56,7 @@ Goal: tidy what the shared renderer and the element work left open.
 
 | # | Item | Why | Done when |
 | --- | --- | --- | --- |
-| 8.16 | A published accessibility conformance report | axe runs on every demo, but no conformance report is published. AG Grid publishes one each release, and buyers ask for it. | After the screen reader pass in 2.2, a WCAG 2.2 AA report for the React grid and the element is in `docs/` and linked from the README. |
+| 8.16 | Update the conformance report after the screen reader pass | A self-rated WCAG 2.2 AA report for the React grid and the element is published in `docs/CONFORMANCE.md`. Criteria that depend on what a reader says are rated Partially Supports, because there has been no screen reader pass. | After 2.2, the report's remarks give the real results and its ratings are raised where the pass supports it. |
 
 ## Not planned
 

@@ -228,13 +228,13 @@ Each table has Cobalt Grid first. A Paid cell names the edition where a page doe
 
 | Feature | Cobalt Grid | AG Grid | MUI X | Handsontable | Syncfusion | DevExtreme | Kendo | TanStack Table | Tabulator |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| Published accessibility statement | Partial, axe checks but no published report | Yes | Partial | Paid | Paid | Paid | Yes | Not checked | Not checked |
+| Published accessibility statement | Yes, self-rated WCAG 2.2 AA report | Yes | Partial | Paid | Paid | Paid | Yes | Not checked | Not checked |
 | Changeable keyboard shortcuts | Yes | Yes | Yes | Not checked | Not checked | Not checked | Not checked | Not checked | Yes |
 | Right-to-left layout | Yes | Yes | Not checked | Paid | Paid | Paid | Yes | Not checked | Not checked |
 | Touch and pen support | Yes | Yes | Yes | Not checked | Not checked | Not checked | Not checked | Not checked | Not checked |
 | Languages shipped | Partial, 33 packs, machine translated, review status in each pack | Yes | Yes | Yes | Yes | Not checked | Yes | Not checked | Yes |
 
-- Published accessibility statement, Cobalt Grid: Partial. Axe scans on 14 demos, no audit and no screen reader pass.
+- Published accessibility statement, Cobalt Grid: Yes. A self-rated WCAG 2.2 AA report in [CONFORMANCE.md](CONFORMANCE.md). No screen reader pass yet and no independent audit.
 - Published accessibility statement, AG Grid: VPAT and WCAG 2.2 AA report.
 - Published accessibility statement, MUI X: Partial. Aims at WCAG 2.2 AA, no report.
 - Published accessibility statement, Handsontable: Paid. Targets WCAG 2.2 A and AA.
@@ -242,7 +242,7 @@ Each table has Cobalt Grid first. A Paid cell names the edition where a page doe
 - Published accessibility statement, DevExtreme: Paid. Aims at WCAG, ARIA and Section 508.
 - Published accessibility statement, Kendo: Accessibility listed as free.
 - Published accessibility statement: Read the Accessibility page for what is and is not checked.
-- Languages shipped, Cobalt Grid: Partial. 15, machine translated and not reviewed.
+- Languages shipped, Cobalt Grid: Partial. 33, machine translated, none reviewed yet.
 - Languages shipped, AG Grid: 20 to 50 in the survey.
 - Languages shipped, MUI X: 20 to 50 in the survey.
 - Languages shipped, Handsontable: 22 dictionaries.

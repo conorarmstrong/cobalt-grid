@@ -4,8 +4,33 @@ All notable changes to Cobalt Grid are recorded here. The format follows [Keep a
 
 ## [Unreleased]
 
+### Added
+
+- `docs/CONFORMANCE.md`, a self-rated WCAG 2.2 AA conformance report for the React grid and the custom element, in the structure of the VPAT 2.5.
+- 18 language packs: da, fi, nb, cs, sk, hu, ro, bg, el, hr, sl, uk, ca, et, lv, lt, ga and mt, for 33 in all.
+- `LOCALE_REVIEW` and `LocaleReview` give the review status of each pack, and `docs/TRANSLATING.md` explains how to review one.
+- A test checks keys, placeholders, untranslated text and long strings in every pack.
+- Column menu entries Move left, Move right, Set width, and Widen or Narrow pinned area, in the React grid and the element.
+- Cell menu entries Fill down, up, right and left, Move row up and down with `enableRowDrag`, Make row taller or shorter and Reset row height, and Refresh with `onRefresh`, in both.
+- F2 on a header cell moves focus into its `headerButtons`, with arrow keys between them and Escape to return, in both.
+- `aria-label` and `aria-labelledby` on `<cobalt-grid>` name the grid inside its shadow root. The Solid and Angular wrappers take `ariaLabel` and `ariaLabelledby`.
+- The element announces edits, undo and redo, paste and fill, selection size and refused changes, as the React grid does. The wording is shared in `@cobalt-grid/dom/announce`.
+- axe scans with the WCAG 2.2 tag of 68 states of the React grid and the element, in Chromium, Firefox and WebKit, and end-to-end checks of reflow, text spacing, focus beside pinned columns and the click routes.
+
+### Changed
+
+- React tooltips also show for the active cell or header, hide on Escape without moving focus, and stay while the pointer is on them. The element's header tooltip does the same.
+- With `enableRowDrag` alone, Alt + Shift + Up and Down move the active row in the element, as in the React grid.
+- Status badges mix 45% of their colour into the text, not 70%, and the alpine success colour is darker, so both pass contrast on light themes.
+
 ### Fixed
 
+- Pivot group rows sit in a `treegrid`, so their `aria-expanded` is valid.
+- The find bar no longer covers toolbar buttons.
+- The floating filter input and clear button, the theme designer checkboxes and the element's filter select are at least 24 pixels.
+- Contrast of the clear filters chip, Kanban avatars, the element's context menu hint, and the accent button text in the element's alpine and paper themes.
+- The element's Gantt no longer nests buttons in a task bar, and its resource list and devtools lists scroll by keyboard.
+- Enter or Space on a header button in the element no longer goes to the grid cells.
 - A language pack that finishes loading after the React grid unmounts no longer updates the unmounted grid.
 
 ## [2.4.0] - 2026-12-15

@@ -142,7 +142,9 @@ See [Getting started](docs/GETTING_STARTED.md) for Vue, Angular, Svelte, Solid, 
 
 **Accessibility and theming**
 
-- ARIA grid roles, `aria-sort`, `aria-activedescendant` and live announcements for sorting and filtering.
+- A self-rated [WCAG 2.2 AA conformance report](docs/CONFORMANCE.md) for the React grid and the custom element, backed by axe scans of 68 states in three browsers.
+- ARIA grid roles, `aria-sort`, `aria-activedescendant` and live announcements for sorting, filtering, edits, undo and selection.
+- Every drag has a route of clicks in a menu, for WCAG 2.5.7, except the two listed in [ACCESSIBILITY.md](docs/ACCESSIBILITY.md#pointer-alternatives-to-dragging).
 - A full keyboard model: arrows, Home and End, Page Up and Down, Tab, F2, Enter, Escape, type to edit, and the usual clipboard and undo shortcuts. Header cells take focus, so sorting, resizing, moving and the column menu work from the keyboard.
 - Honours `prefers-reduced-motion` and forced-colours mode.
 - Right-to-left layout, and automatic row height for wrapped text.
