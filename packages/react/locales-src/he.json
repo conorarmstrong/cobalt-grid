@@ -635,5 +635,20 @@
   "ganttResizeStart": "גרור כדי לשנות את ההתחלה",
   "ganttResizeEnd": "גרור כדי לשנות את הסיום",
   "ganttProgressHandle": "גררו כדי לקבוע אחוז השלמה",
-  "ganttProgressSet": "{title}: {pct}% הושלמו"
+  "ganttProgressSet": "{title}: {pct}% הושלמו",
+  "moveColumnLeft": "העברה שמאלה",
+  "moveColumnRight": "העברה ימינה",
+  "setColumnWidth": "הגדרת רוחב…",
+  "columnWidthLabel": "רוחב בפיקסלים",
+  "columnWidthApply": "החלה",
+  "fillDown": "מילוי למטה",
+  "fillUp": "מילוי למעלה",
+  "fillRight": "מילוי ימינה",
+  "fillLeft": "מילוי שמאלה",
+  "rowTaller": "הגדלת גובה השורה",
+  "rowShorter": "הקטנת גובה השורה",
+  "rowResetHeight": "איפוס גובה השורה",
+  "refreshNow": "רענון",
+  "pinnedAreaWider": "הרחבת האזור הנעוץ",
+  "pinnedAreaNarrower": "צמצום האזור הנעוץ"
 }

@@ -3066,6 +3066,8 @@ function CobaltGridView<T = Record<string, unknown>>(props: CobaltGridProps<T>) 
     parseMatrix: parseClipboardMatrix,
     coerce: coercePastedValue,
     deleteCells,
+    fill: (source, target) => whenFillLoaded(() => runFill(source, target)),
+    resizeRow: rowResize.adjust,
     insertRow,
     deleteRows,
     openChart: enableCharts ? () => setChartState({ open: true, type: 'bar' }) : null,
@@ -3489,6 +3491,8 @@ function CobaltGridView<T = Record<string, unknown>>(props: CobaltGridProps<T>) 
             onAutoSizeAll={() => autoSizeAsked()}
             onRename={setRenamingKey}
             userColumns={userColumns}
+            rtl={rtl}
+            pinnedAreas={resizablePinnedAreas ? { layout, set: api.setPinnedArea } : undefined}
             onFilterShown={(shown) => filterGroupEvents.current[shown ? 'onFilterOpened' : 'onFilterClosed']?.({ ui: 'columnMenu', colKey: popover.column.key })}
             onClose={closePopover}
             chooseTotal={enableColumnTotals}

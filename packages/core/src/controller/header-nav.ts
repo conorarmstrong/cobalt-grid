@@ -14,6 +14,19 @@ export const bandLevelOf = (level: HeaderLevel): number | null =>
 /** Pixels added or removed by one Alt + Shift + Left or Right press. */
 export const RESIZE_STEP = 10;
 
+/**
+ * The header button a key moves to, from the button `from` among the `tools` of one header cell. Left and Right
+ * follow the screen, so `rtl` turns them round. Null when the key does not move between buttons.
+ */
+export function headerToolTarget<E>(tools: E[], from: E, key: string, rtl: boolean): E | null {
+  const at = tools.indexOf(from);
+  if (at < 0) return null;
+  if (key === 'Home') return tools[0];
+  if (key === 'End') return tools[tools.length - 1];
+  if (key !== 'ArrowLeft' && key !== 'ArrowRight') return null;
+  return tools[at + ((key === 'ArrowRight') !== rtl ? 1 : -1)] ?? null;
+}
+
 /** Where header focus sits, as a column index in the current layout. */
 export interface HeaderFocusTarget {
   level: HeaderLevel;

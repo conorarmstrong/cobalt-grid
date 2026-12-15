@@ -98,9 +98,15 @@ Arrow Up from the first body row, with no modifier, moves to the last of these r
 | Alt + Down, Shift + F10, Menu key | Header cell or floating filter cell | Open the column menu below the cell. The floating filter cell opens it on the filter tab. Needs `enableColumnMenu`, and the column must not set `suppressMenu`. |
 | Enter, Space | Column band | Collapse or expand the band, when it has more than one column. This works on a band at any level. |
 | Enter, F2 | Floating filter cell | Move focus into the filter input or select. |
+| F2 | Header cell | Move focus into the first of its `headerButtons`, if it has any. The buttons are not in the Tab order. Does nothing without them. |
+| Left, Right, Home, End | A header button | Move to the previous, next, first or last button of the cell. Right and Left follow the screen, so they turn round in a right-to-left grid. |
+| Enter, Space | A header button | Press it. A press does not sort the column. |
+| Escape | A header button | Return to the header cell. The header cell stays the focused one. |
 | Escape | Inside a floating filter input | Return focus to the floating filter cell. The filter stays applied. |
 | Escape | Any header row | Return to the active cell. |
 | Tab, Shift + Tab | Any header row | Leave the grid. Focus returns to the body cells. |
+
+The column menu is also the click route for the drags. Move left and Move right do what dragging a header does, and Set width, which opens a number box, does what dragging its edge does. Both follow the keys above: Ctrl or Cmd + Shift + Left or Right, and Alt + Shift + Left or Right. See [Pointer alternatives to dragging](ACCESSIBILITY.md#pointer-alternatives-to-dragging).
 
 Pinning and hiding a column from the keyboard goes through the column menu. Focus the header cell, press Alt + Down (or Shift + F10 or the Menu key), and pick Pin left, Pin right, Unpin or Hide column with the arrow keys and Enter. This is the keyboard path for what `dragToPin` and `dragToHide` do with a pointer or a finger. Ctrl or Cmd + Shift + Left or Right moves the column.
 
@@ -411,9 +417,9 @@ These actions are pointer only. Use the API from your own controls when keyboard
 | Action | Alternative |
 | --- | --- |
 | Autosize a column to its content | Choose Autosize in the column menu, or call `api.autoSizeColumns`. |
-| Group by dragging to the panel | `engine.setGrouping`. |
-| Reorder rows by dragging | `engine.moveRow`. |
-| Fill by dragging the handle | Ctrl + D fills down. `fillUp`, `fillRight` and `fillLeft` have no key until you set one. |
+| Group by dragging to the panel | Choose Group by in the column menu, or call `engine.setGrouping`. |
+| Reorder rows by dragging | Alt + Shift + Up or Down, Move row up and Move row down in the cell menu with `enableRowDrag`, or `engine.moveRow`. |
+| Fill by dragging the handle | Ctrl + D fills down. `fillUp`, `fillRight` and `fillLeft` have no key until you set one. The cell menu has Fill down, Fill up, Fill right and Fill left. |
 
 The toolbar controls, the floating filter inputs and the formula bar are native inputs and buttons, so they are reachable with Tab.
 

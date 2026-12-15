@@ -1969,6 +1969,7 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
       rawAt: (r, c) => this.#rawAt(r, c),
       isEditable: (col, row) => this.#isEditable(col, row),
       focusGrid: () => this.#focusGrid(),
+      fillOn: () => this.#ui?.fillHandleOn() ?? false,
       swipeActions: () => this.#pv.swipeActions,
     };
   }
@@ -2067,6 +2068,10 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
       this.#menu = new m.MenuController<T>(this.#ctx, this.#shadow, this, {
         autosize: (keys) => this.#autosize(keys),
         canGroup: () => this.hasAttribute('group-panel'),
+        pinnedAreas: () => {
+          const layout = this.#colLayout;
+          return layout && this.hasAttribute('resizable-pinned-areas') ? { layout: layout as ColumnLayout<Record<string, unknown>>, set: (side, change) => void this.setPinnedArea(side, change) } : null;
+        },
         withExtras: (fn) => this.#withX(fn),
       });
     }

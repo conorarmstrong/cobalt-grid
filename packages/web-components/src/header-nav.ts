@@ -1,6 +1,6 @@
 import { groupBands, groupKeyAt, groupPath } from '@cobalt-grid/core';
 import type { HeaderFocusTarget, HeaderLevel, HeaderNavLayout } from '@cobalt-grid/core/internal';
-import { bandLevelOf, headerLevels, HeaderNav as Nav, RESIZE_STEP } from '@cobalt-grid/core/internal/lazy';
+import { bandLevelOf, headerLevels, headerToolTarget, HeaderNav as Nav, RESIZE_STEP } from '@cobalt-grid/core/internal/lazy';
 import type { ColumnLayout } from '@cobalt-grid/dom/layout';
 import type { GridContext } from './context.js';
 import { columnStepForKey } from './column-rules.js';
@@ -100,6 +100,26 @@ export class HeaderNav<T extends Record<string, unknown>> {
 
     // A key from inside the grid, such as a floating filter, is not the grid's own. The grid's own come from the viewport, which has the focus.
     if (e.target !== e.currentTarget && !this.#hooks.isGrid(e.target)) {
+      // A header button: Left and Right, Home and End move between the buttons of the cell, and Escape returns to the cell
+      const tool = e.target instanceof Element ? e.target.closest<HTMLElement>('.cg-header-tool') : null;
+      if (tool) {
+        const cell = tool.closest<HTMLElement>('[data-col-key]');
+        const tools = cell ? Array.from(cell.querySelectorAll<HTMLElement>('.cg-header-tool')) : [];
+        const to = headerToolTarget(tools, tool, key, cell ? getComputedStyle(cell).direction === 'rtl' : false);
+        if (to) {
+          to.focus();
+          e.preventDefault();
+          return true;
+        }
+        if (key === 'Escape' && cell?.dataset.colKey) {
+          this.#nav.set('header', cell.dataset.colKey);
+          this.#hooks.focusGrid();
+          e.preventDefault();
+          return true;
+        }
+        // Any other key is the button's own: Enter and Space press it, and the cells do not take it
+        return true;
+      }
       // Escape inside a floating filter input returns focus to its cell
       const cell = e.target instanceof Element ? e.target.closest<HTMLElement>('[data-filter-col]') : null;
       if (key === 'Escape' && cell?.dataset.filterCol) {
@@ -169,7 +189,10 @@ export class HeaderNav<T extends Record<string, unknown>> {
     }
 
     if (key === 'Enter' || key === ' ' || key === 'F2') {
-      if (target.level === 'header' && key !== 'F2') {
+      if (target.level === 'header' && key === 'F2') {
+        // The buttons of `headerButtons` are not in the tab order. F2 moves focus into the first one.
+        this.#hooks.byId(this.#hooks.idOf('header', target.ci))?.querySelector<HTMLElement>('.cg-header-tool')?.focus();
+      } else if (target.level === 'header') {
         if (col.sortable !== false) engine.toggleSort(col.key, engine.isMultiSortGesture({ shiftKey: e.shiftKey, ctrlKey: mod }));
       } else if (targetBand !== null && key !== 'F2') {
         const path = groupPath(col);

@@ -30,6 +30,8 @@ import { columnFilterForMenu, multiFilterParts, operatorChoices, withMultiPart }
 import { canGroupColumn, canHideColumn, canPinColumn } from '@cobalt-grid/core/internal';
 import { DATE_OPS, NUMBER_OPS, TEXT_OPS } from '@cobalt-grid/core/internal/lazy';
 import type { Translate } from './locale.js';
+import type { ColumnLayout } from './layout.js';
+import { PINNED_CLICK_STEP, pinnedAreaOf, type PinnedSide } from '@cobalt-grid/dom/pinned-areas';
 import { portalHost } from './portalHost.js';
 import { MenuList, type MenuEntry } from './menuTree.js';
 
@@ -637,6 +639,39 @@ export interface ColumnMenuProps<T> {
   transformItems?: (defaults: MenuEntry[]) => MenuEntry[];
   /** Called with `true` when the Filter tab is on show, and with `false` when it goes away or the menu closes. */
   onFilterShown?: (shown: boolean) => void;
+  /** Right-to-left grid: Move left and Move right swap places in the order of columns */
+  rtl?: boolean;
+  /** With `resizablePinnedAreas`: the layout, and what sets a pinned area, so a pinned column's menu can widen and narrow its area by click */
+  pinnedAreas?: { layout: ColumnLayout<T>; set: (side: PinnedSide, change: { width?: number | null; collapsed?: boolean }) => void };
+}
+
+/** The small form behind Set width: one number box. It is the click route to what Alt + Shift + Left and Right and the resize handle do. */
+function WidthForm<T>({ column, engine, t, onClose }: { column: ColumnDef<T>; engine: GridEngine<T>; t: Translate; onClose: () => void }) {
+  const [text, setText] = useState(String(Math.round(engine.getColumnWidth(column.key))));
+  const box = useRef<HTMLInputElement | null>(null);
+  useEffect(() => {
+    box.current?.focus();
+    box.current?.select();
+  }, []);
+  return (
+    <form
+      className="cg-filter-panel cg-width-form"
+      onSubmit={(e) => {
+        e.preventDefault();
+        const n = Number(text);
+        if (text.trim() !== '' && Number.isFinite(n)) engine.setColumnWidth(column.key, n);
+        onClose();
+      }}
+    >
+      <label className="cg-check-row">
+        <span className="cg-check-label">{t('columnWidthLabel')}</span>
+        <input ref={box} type="number" className="cg-input" min={column.minWidth ?? 48} max={column.maxWidth ?? 1200} step={1} value={text} onChange={(e) => setText(e.target.value)} />
+      </label>
+      <button type="submit" className="cg-btn cg-btn-primary">
+        {t('columnWidthApply')}
+      </button>
+    </form>
+  );
 }
 
 export function ColumnMenu<T>({
@@ -654,11 +689,16 @@ export function ColumnMenu<T>({
   transformItems,
   chooseTotal,
   onFilterShown,
+  rtl,
+  pinnedAreas,
 }: ColumnMenuProps<T>) {
   const filterable = column.filterable !== false && column.dataType !== 'sparkline';
   const [tab, setTab] = useState<'general' | 'filter' | 'columns'>(
     initialTab === 'filter' && !filterable ? 'general' : initialTab
   );
+  const [sizing, setSizing] = useState(false);
+  // Set width keeps the popover open, which the list closes after every choice
+  const wantsSize = useRef(false);
   const filterShown = useRef(onFilterShown);
   filterShown.current = onFilterShown;
   useEffect(() => {
@@ -702,8 +742,35 @@ export function ColumnMenu<T>({
   );
   if (!canPinColumn(column)) items.splice(items.length - 2, 2);
   else if (pin) items.push({ key: 'unpin', label: t('unpin'), onSelect: () => engine.setColumnPinned(column.key, null) });
+  // Clicks for what the handle on a pinned area drags
+  const area = pinnedAreas ? pinnedAreaOf(pinnedAreas.layout, column.key) : null;
+  if (pinnedAreas && area) {
+    const to = (by: number) => () => pinnedAreas.set(area.side, { width: Math.round(Math.max(0, Math.min(area.total, area.size + by))), collapsed: false });
+    items.push(
+      { key: 'pinnedAreaWider', label: t('pinnedAreaWider'), disabled: area.size >= area.total, onSelect: to(PINNED_CLICK_STEP) },
+      { key: 'pinnedAreaNarrower', label: t('pinnedAreaNarrower'), disabled: area.size <= 0, onSelect: to(-PINNED_CLICK_STEP) }
+    );
+  }
+  // Clicks for what a header drag moves and a handle drag resizes
+  if (column.reorderable !== false) {
+    const at = state.visibleColumns.findIndex((c) => c.key === column.key);
+    const step = (side: -1 | 1): MenuEntry => {
+      // Left and right are on the screen, so they swap in a right-to-left grid
+      const dir = (rtl ? -side : side) as -1 | 1;
+      const other = state.visibleColumns[at + dir];
+      const position = dir > 0 ? 'after' : 'before';
+      return {
+        key: side < 0 ? 'moveColumnLeft' : 'moveColumnRight',
+        label: t(side < 0 ? 'moveColumnLeft' : 'moveColumnRight'),
+        disabled: !other || !engine.canMoveColumn(column.key, other.key, position),
+        onSelect: () => other && engine.moveColumn(column.key, other.key, position),
+      };
+    };
+    items.push({ kind: 'separator', key: 'separatorMove' }, step(-1), step(1));
+  }
+  items.push({ kind: 'separator', key: 'separatorSize' });
+  if (column.resizable !== false) items.push({ key: 'setColumnWidth', label: t('setColumnWidth'), onSelect: () => void (wantsSize.current = true) });
   items.push(
-    { kind: 'separator', key: 'separatorSize' },
     { key: 'autosizeColumn', label: t('autosizeColumn'), icon: 'autosize', onSelect: () => onAutoSize(column.key) },
     { key: 'autosizeAll', label: t('autosizeAll'), onSelect: onAutoSizeAll }
   );
@@ -768,14 +835,29 @@ export function ColumnMenu<T>({
             aria-label={label}
             title={label}
             className={`cg-tab${tab === id ? ' cg-tab-active' : ''}`}
-            onClick={() => setTab(id)}
+            onClick={() => {
+              setTab(id);
+              setSizing(false);
+            }}
           >
             <Icon name={icon} />
             {id === 'filter' && hasFilter && <span className="cg-dot" />}
           </button>
         ))}
       </div>
-      {tab === 'general' && <MenuList items={transformItems ? transformItems(items) : items} onDone={onClose} allowShiftTab />}
+      {tab === 'general' && !sizing && (
+        <MenuList
+          items={transformItems ? transformItems(items) : items}
+          onDone={() => {
+            if (wantsSize.current) {
+              wantsSize.current = false;
+              setSizing(true);
+            } else onClose();
+          }}
+          allowShiftTab
+        />
+      )}
+      {tab === 'general' && sizing && <WidthForm column={column} engine={engine} t={t} onClose={onClose} />}
       {tab === 'filter' && <FilterPanel column={column} engine={engine} state={state} t={t} locale={locale} onClose={onClose} />}
       {tab === 'columns' && <ColumnsPanel engine={engine} state={state} t={t} />}
     </div>

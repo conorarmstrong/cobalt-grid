@@ -103,10 +103,11 @@ This table covers the criteria that most affect a data grid. It is not all 55 le
 | 1.4.13 Content on hover or focus | Not tested. | Not tested |
 | 2.1.1 Keyboard | Every action has a key route, listed in [KEYBOARD.md](KEYBOARD.md). No automated check of that claim covers every action. | Code |
 | 2.1.2 No keyboard trap | The keys that leave menus and the grid are in [KEYBOARD.md](KEYBOARD.md). Not tested with a tool. | Code |
-| 2.4.3 Focus order | Not tested by a person. | Not tested |
 | 2.4.7 Focus visible | Active cell outline and focus ring in the stylesheet. Ring contrast is measured. | Tool, partly |
 | 2.4.11 Focus not obscured | Pinned columns and sticky headers may cover a focused cell. The grid scrolls it into view. Not tested. | Not tested |
-| 2.5.7 Dragging movements | Column moving and resizing have key routes. Other drag features, such as row drag and the fill handle, have not been checked one by one for a single-pointer or key route. | Code, partly |
+| 2.4.3 Focus order | Not tested by a person. `headerButtons` are not in the Tab order. F2 on a header cell moves into them, as in [KEYBOARD.md](KEYBOARD.md#header-navigation). | Code, partly |
+| 2.5.1 Pointer gestures | The only gestures that follow a path are the swipe of a row, pull to refresh and press and hold then drag. Each has a click route in the cell menu. The grid has no pinch or other multi-point gesture. | Code |
+| 2.5.7 Dragging movements | Every drag has a route of clicks, listed in [Pointer alternatives to dragging](#pointer-alternatives-to-dragging). Two gaps are named there. | Code, partly |
 | 2.5.8 Target size, minimum | One failure found, above. | Tool, fails on one page |
 | 3.2.6 Consistent help | No help feature. | Not applicable |
 | 3.3.1 Error identification | Invalid cells have `aria-invalid` and a `title`. Not announced. | Code, partly |
@@ -114,6 +115,49 @@ This table covers the criteria that most affect a data grid. It is not all 55 le
 | 3.3.8 Accessible authentication | The grid has no sign-in. | Not applicable |
 | 4.1.2 Name, role, value | axe. | Tool |
 | 4.1.3 Status messages | A polite live region announces sorting, filtering, column moves, edits, undo and redo, and the size of a selection. Validation messages are not announced. | Code, partly |
+
+## Pointer alternatives to dragging
+
+WCAG 2.2 criterion 2.5.7 asks for a way to do every drag with a single pointer and no dragging, such as clicks or taps, unless the drag is essential. A key route does not meet it. This table lists each drag, the clicks that do the same, and the test. "Both" is the React grid and the custom element. Rows marked "existing" had their route before this was checked, and the test shows it works.
+
+| Drag | Grid | Route of clicks | Test |
+| --- | --- | --- | --- |
+| Move a column by its header | Both | Column menu: Move left, Move right | `pointer-alternatives` |
+| Resize a column by its edge | Both | Column menu: Set width, which opens a number box. Double click on the edge autosizes (existing). | `pointer-alternatives` |
+| Drag a header to the edge to pin it (`dragToPin`) | React | Column menu: Pin left, Pin right, Unpin (existing) | `grid-parity`, `cobalt-grid.interaction` |
+| Drag a header out to hide it (`dragToHide`) | React | Column menu: Hide column (existing) | `grid-parity` |
+| Drag a header to the group panel | Both | Column menu: Group by (existing). The element needs `group-panel`. | `p2-columns`, `group-menu-part` |
+| Drag a row by its handle, by any part of it, or by press and hold (`enableRowDrag`) | Both | Cell menu: Move row up, Move row down. Locked rows are stepped over and a sort or group turns the entries off. | `pointer-alternatives`, `row-extras` |
+| Drag rows to another grid (`rowDragGroup`) | Both | Cell menu with `enableRowActions`: Cut rows in one grid, Paste rows above or below in the other (existing) | `row-extras` |
+| Drag rows onto a group or a parent (`rowDragInto`) | Both | Change the cell the drop would set: the group column, or the parent id | `cell-editing` |
+| Resize a row by its bottom edge (`enableRowResize`) | Both | Cell menu: Make row taller, Make row shorter, Reset row height | `pointer-alternatives` |
+| Drag the fill handle | Both | Cell menu: Fill down, Fill up, Fill right, Fill left. They show when the selection has more than one row or column along that way. | `pointer-alternatives` |
+| Select a range by dragging over cells | Both | Click a cell, then Shift and click another (existing, mouse and pen). Column and row checkboxes select whole columns and rows. See the gap below for a finger. | `cobalt-grid.interaction` |
+| Drag the corner handles of a selection (touch) | Both | None for a finger. See the gap below. | none |
+| Drag a cell range out, or drop text or a file on a cell (`enableCellDragOut`, `enableCellDrop`) | React | Cell menu: Copy, Paste (existing) | `cell-dnd` |
+| Drop a file to import it (`fileImport`) | Both | The app's own file input, with `api.importFile` or `element.importFile`. A file comes from outside the page, so the grid has no control for it. | `file-import` |
+| Drag a column in the side bar columns panel | Both | The Move up and Move down buttons, and the buttons that group or add a value (existing) | `panels`, `sidebar-part` |
+| Drag a field in the pivot panel | Both | The area list beside each field, and the up and down buttons (existing) | `pivot-panel`, `pivot-part` |
+| Reorder group and column pills (filter pills) | Both | Column pills: the column menu Move left and Move right. Group pills: remove one and add it again from the list, which sets the order. | `pointer-alternatives`, `filter-tools-grid` |
+| Drag a pinned area edge (`resizablePinnedAreas`) | Both | Column menu of a pinned column: Widen pinned area, Narrow pinned area. Double click on the edge collapses it (existing). | `pointer-alternatives` |
+| Pull to refresh | Both | Cell menu: Refresh, when `onRefresh` is set or the element has `pull-to-refresh` | `pointer-alternatives` |
+| Swipe a row for its buttons | Both | Cell menu: Row actions (existing) | `touch-gestures`, `editing-tools` |
+| Drag a progress bar in a cell | Both | A click on the bar sets the value where it lands (existing) | `edit-extras` |
+| Scrub the index bar | Both | A click on a letter (existing) | `row-extras` |
+| Drag a Kanban card to another lane or swimlane | Both | The card box has the lane and swimlane lists (existing). It needs `onEditItem`. | `kanban-board`, `kanban-part` |
+| Drag a Kanban card to another place in its lane | Both | None. See the gap below. | none |
+| Drag a Gantt bar | Both | The task box has the dates (existing, needs `onEditItem`). The small arrows on a wide bar move it by a day (existing). | `gantt-editing`, `gantt-edit-part` |
+| Drag a Gantt bar edge, its progress handle | Both | The task box has the dates and the percent complete (existing, needs `onEditItem`) | `gantt-editing`, `gantt-progress` |
+| Drag from a Gantt link handle to another bar | Both | A click on the handle opens the Link to box (existing) | `gantt-editing`, `gantt-edit-part` |
+| Drag or resize a calendar event | Both | A click opens the event box with its dates and times (existing, needs `onEditItem`) | `view-editing`, `calendar-part` |
+| Drag a sheet tab (workbook) | React | Right click or press and hold on the tab: Move left, Move right (existing) | `cobalt-workbook` |
+
+The routes for a column, a row and a cell are entries in menus the grid already had, so they use the menu's keys too. A key is not enough for 2.5.7 alone, but it is the route for 2.1.1, and each row of the table has one in [KEYBOARD.md](KEYBOARD.md).
+
+Two gaps remain.
+
+- **A finger cannot extend a selection without the corner handles.** Shift and click is a key with a click, and a finger has no Shift key. The corner handles are drags. A tap on a column header or a row checkbox selects that column or row, but a block of cells in between has no tap route.
+- **A Kanban card cannot be put in another place in its lane by clicks.** Alt and Up or Down move it from the keyboard. With the lane lists in the card box a card can go to another lane, where it lands last.
 
 ## Languages
 

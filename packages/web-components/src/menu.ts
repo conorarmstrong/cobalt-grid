@@ -1,4 +1,6 @@
 import type { ColumnDef } from '@cobalt-grid/core';
+import type { ColumnLayout } from '@cobalt-grid/dom/layout';
+import { PINNED_CLICK_STEP, pinnedAreaOf } from '@cobalt-grid/dom/pinned-areas';
 import { canGroupColumn, canHideColumn, canPinColumn } from './column-rules.js';
 import type { GridContext } from './context.js';
 import { el } from './dom.js';
@@ -8,6 +10,8 @@ export interface MenuActions {
   autosize(colKeys?: string[]): void;
   /** True when the grid has a group panel, so the menu offers to group by a column */
   canGroup?(): boolean;
+  /** With `resizable-pinned-areas`: the layout, and what sets a pinned area. Null without the attribute. */
+  pinnedAreas?(): { layout: ColumnLayout<Record<string, unknown>>; set(side: 'left' | 'right', change: { width?: number | null; collapsed?: boolean }): void } | null;
   /** Runs a function with the column extras, which load on first use. Renaming, and adding or removing columns, are theirs. */
   withExtras?(fn: (x: { startRename(key: string): void; userColumn(kind: 'add' | 'duplicate' | 'remove', key: string): void }) => void): void;
 }
@@ -72,6 +76,56 @@ export class MenuController<T extends Record<string, unknown>> {
       item(t('pinRight'), () => engine.setColumnPinned(col.key, 'right'), pin === 'right');
       if (pin) item(t('unpin'), () => engine.setColumnPinned(col.key, null));
       sep();
+    }
+    // Clicks for what the handle on a pinned area drags
+    const areas = this.#actions.pinnedAreas?.();
+    const area = areas && pinnedAreaOf(areas.layout, col.key);
+    if (areas && area) {
+      const to = (by: number) => () => areas.set(area.side, { width: Math.round(Math.max(0, Math.min(area.total, area.size + by))), collapsed: false });
+      if (area.size < area.total) item(t('pinnedAreaWider'), to(PINNED_CLICK_STEP));
+      if (area.size > 0) item(t('pinnedAreaNarrower'), to(-PINNED_CLICK_STEP));
+      sep();
+    }
+    // Clicks for what a header drag moves and a handle drag resizes
+    if (col.reorderable !== false) {
+      const cols = state.visibleColumns;
+      const at = cols.findIndex((c) => c.key === col.key);
+      let moved = false;
+      for (const side of [-1, 1] as const) {
+        // Left and right are on the screen, so they swap in a right-to-left grid
+        const dir = this.#ctx.isRtl() ? -side : side;
+        const other = cols[at + dir];
+        const position = dir > 0 ? 'after' : 'before';
+        if (!other || !engine.canMoveColumn(col.key, other.key, position)) continue;
+        item(t(side < 0 ? 'moveColumnLeft' : 'moveColumnRight'), () => engine.moveColumn(col.key, other.key, position));
+        moved = true;
+      }
+      if (moved) sep();
+    }
+    if (col.resizable !== false) {
+      const b = el('button', 'mi', { type: 'button', role: 'menuitem' });
+      b.append(el('span', 'chk'), Object.assign(el('span'), { textContent: t('setColumnWidth') }));
+      b.addEventListener('click', () => {
+        // The menu gives way to a small form, in the same popover
+        const form = el('form', 'fp');
+        const label = el('label', 'ck');
+        const input = el('input', undefined, { type: 'number', step: '1', min: String(col.minWidth ?? 48), max: String(col.maxWidth ?? 1200) });
+        input.value = String(Math.round(engine.getColumnWidth(col.key)));
+        label.append(Object.assign(el('span'), { textContent: t('columnWidthLabel') }), input);
+        const row = el('div', 'seg');
+        row.append(Object.assign(el('button', undefined, { type: 'submit' }), { textContent: t('columnWidthApply') }));
+        form.append(label, row);
+        form.addEventListener('submit', (e) => {
+          e.preventDefault();
+          const n = Number(input.value);
+          close();
+          if (input.value.trim() !== '' && Number.isFinite(n)) engine.setColumnWidth(col.key, n);
+        });
+        body.replaceChildren(form);
+        input.focus();
+        input.select();
+      });
+      menu.appendChild(b);
     }
     item(t('autosizeColumn'), () => this.#actions.autosize([col.key]));
     item(t('autosizeAll'), () => this.#actions.autosize());

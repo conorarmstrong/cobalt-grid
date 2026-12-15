@@ -5,7 +5,10 @@ import type { UseCobaltGridResult } from '../../hooks/useCobaltGrid.js';
 import { chooseExport, type ExportOptions } from './exportSelection.js';
 import { selectedRowRanges } from './copyRows.js';
 import { pinMenuItems } from './pinMenus.js';
-import { rowActionItems } from './rowActions.js';
+import { rowActionItems, rowMoveItems } from './rowActions.js';
+import { fillFromEdge } from './fillEdge.js';
+import { normalizeRect } from './layout.js';
+import { ROW_RESIZE_STEP } from '@cobalt-grid/core/internal/lazy';
 import type { MenuEntry } from './menuTree.js';
 import type { Translate } from './locale.js';
 import type { PasteMode, PasteSpecial } from './selectionExtras.js';
@@ -33,6 +36,10 @@ export interface PopupHost<T> {
   /** Reads pasted text for a column, as a paste does */
   coerce: (raw: string, column: ColumnDef<T>) => unknown;
   deleteCells: (ranges: CellRange[]) => void;
+  /** Fills `target` from `source`, as the fill handle does once its code has loaded */
+  fill: (source: CellRange, target: CellRange) => void;
+  /** Makes a row taller or shorter by pixels, or clears its height with `null` */
+  resizeRow: (row: GridRow<T>, by: number | null) => void;
   insertRow: UseCobaltGridResult<T>['insertRow'];
   deleteRows: UseCobaltGridResult<T>['deleteRows'];
   openChart: (() => void) | null;
@@ -125,6 +132,16 @@ export function contextItems<T>(host: PopupHost<T>, rowIndex: number, colIndex: 
     },
     { key: 'clearCells', label: t('clearCells'), icon: 'trash', shortcut: 'Del', onSelect: () => host.deleteCells(s.selectionRanges) },
   ];
+  // A click for what the fill handle drags and Ctrl + D do. Each shows when the selection has more than one row or column along that way.
+  if (props.enableFillHandle !== false && !s.readOnly) {
+    const block = normalizeRect(range);
+    const fills = (['down', 'up', 'right', 'left'] as const).flatMap((way) => {
+      const fill = fillFromEdge(block, way);
+      const key = `fill${way[0].toUpperCase()}${way.slice(1)}` as 'fillDown' | 'fillUp' | 'fillRight' | 'fillLeft';
+      return fill ? [{ key, label: t(key), shortcut: way === 'down' ? k('D') : undefined, onSelect: () => host.fill(fill.source, fill.target) }] : [];
+    });
+    if (fills.length > 0) items.push({ kind: 'separator', key: 'separatorFill' }, ...fills);
+  }
   const menuRow = s.visibleRows[rowIndex];
   if (menuRow?.kind === 'group' && !menuRow.total && menuRow.groupKey) {
     const key = menuRow.groupKey;
@@ -149,6 +166,16 @@ export function contextItems<T>(host: PopupHost<T>, rowIndex: number, colIndex: 
     }
     if (!sse || sse.remove) items.push({ key: 'deleteRows', label: t('deleteRows'), icon: 'trash', onSelect: () => host.deleteRows(doomed) });
     if (props.enableRowActions && !sse) items.push(...rowActionItems(host, menuRow));
+    else if (props.enableRowDrag && !sse) items.push({ kind: 'separator', key: 'separatorRowActions' }, ...rowMoveItems(host, menuRow));
+    if (props.enableRowResize && !sse) {
+      const set = (by: number | null) => () => host.resizeRow(menuRow, by);
+      items.push(
+        { kind: 'separator', key: 'separatorRowHeight' },
+        { key: 'rowTaller', label: t('rowTaller'), shortcut: 'Alt+Shift+PageUp', onSelect: set(ROW_RESIZE_STEP) },
+        { key: 'rowShorter', label: t('rowShorter'), shortcut: 'Alt+Shift+PageDown', onSelect: set(-ROW_RESIZE_STEP) }
+      );
+      if (engine.getRowHeightOverrides().has(menuRow.id)) items.push({ key: 'rowResetHeight', label: t('rowResetHeight'), shortcut: 'Alt+Shift+Home', onSelect: set(null) });
+    }
     const pins = pinMenuItems({ engine, props, t }, menuRow, s.selectedRowIds);
     if (pins.length > 0) items.push({ kind: 'separator', key: 'separatorPins' }, ...pins);
   }
@@ -175,6 +202,8 @@ export function contextItems<T>(host: PopupHost<T>, rowIndex: number, colIndex: 
   if (host.openChart) {
     items.push({ kind: 'separator', key: 'separatorChart' }, { key: 'chartRange', label: t('chartRange'), icon: 'chart', onSelect: host.openChart });
   }
+  // The click for what pulling the grid down does
+  if (props.onRefresh) items.push({ kind: 'separator', key: 'separatorRefresh' }, { key: 'refresh', label: t('refreshNow'), onSelect: () => void props.onRefresh?.() });
   items.push(
     { kind: 'separator', key: 'separatorExport' },
     { key: 'exportXlsx', label: `${t('export')} ${t('exportXlsx')}`, icon: 'download', onSelect: () => host.exportAs('xlsx') },

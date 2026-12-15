@@ -481,7 +481,7 @@ export class RowExtras<T extends Record<string, unknown>> {
       ) as RowDrag<T>;
       // Alt + Shift + Up and Down step the active row
       const onKey = (e: KeyboardEvent) => {
-        if (!this.#o.enableRowActions || !e.altKey || !e.shiftKey || (e.key !== 'ArrowUp' && e.key !== 'ArrowDown') || e.target instanceof HTMLInputElement) return;
+        if (!(this.#o.enableRowActions || this.#o.enableRowDrag) || !e.altKey || !e.shiftKey || (e.key !== 'ArrowUp' && e.key !== 'ArrowDown') || e.target instanceof HTMLInputElement) return;
         if (this.#drag?.moveByKey(e.key === 'ArrowUp' ? -1 : 1)) {
           e.preventDefault();
           e.stopPropagation();
@@ -546,7 +546,7 @@ export class RowExtras<T extends Record<string, unknown>> {
   menuItems(params: ContextMenuParams<T>, defaults: MenuEntry[]): MenuEntry[] {
     const o = this.#o;
     const row = params.row;
-    if (!o.enableRowActions || !row || !plain(row as never)) return defaults;
+    if (!(o.enableRowActions || o.enableRowDrag) || !row || !plain(row as never)) return defaults;
     const host = this.#host;
     const t = host.ctx.t;
     const engine = this.#engine;
@@ -581,7 +581,18 @@ export class RowExtras<T extends Record<string, unknown>> {
       const target = s.visibleRows[here + dir];
       if (target && plain(target as never)) engine.moveRow(row.id, target.id, 'ui');
     };
-    const can = (dir: -1 | 1) => free && plain(s.visibleRows[here + dir] as never);
+    const locked = (r: GridRow<T> | undefined) => !r || o.isRowLocked?.(r) === true;
+    const can = (dir: -1 | 1) => free && !locked(row) && plain(s.visibleRows[here + dir] as never) && !locked(s.visibleRows[here + dir] as GridRow<T>);
+    // A click for what a row drag does. `enableRowDrag` alone has no cut or paste.
+    if (!o.enableRowActions) {
+      if (s.readOnly) return defaults;
+      return [
+        ...defaults,
+        { kind: 'separator' },
+        { label: t('moveRowUp'), shortcut: 'Alt+Shift+Up', disabled: !can(-1), onSelect: () => step(-1) },
+        { label: t('moveRowDown'), shortcut: 'Alt+Shift+Down', disabled: !can(1), onSelect: () => step(1) },
+      ];
+    }
     return [
       ...defaults,
       { kind: 'separator' },
