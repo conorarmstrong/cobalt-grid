@@ -57,6 +57,7 @@ The stylesheet has a `prefers-reduced-motion: reduce` rule that cuts animations 
 ## What has not been tested by people
 
 - No screen reader pass. NVDA, JAWS, VoiceOver, TalkBack and Narrator have not been used on the grid by the maintainers or by anyone who reported back. The ARIA design follows the grid pattern, but how each reader announces it is unknown.
+  The [screen reader pass script](SCREEN_READER_PASS.md) is a two-hour test plan for VoiceOver and NVDA, with a template for the results.
 - No keyboard-only walkthrough by someone who depends on it.
 - No test with switch devices, voice control, magnification or high contrast mode on a real system.
 - No test with disabled users.
