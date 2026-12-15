@@ -236,6 +236,10 @@ overlays
   - 1 div.cg-overlay-anchors
   - 1 i.probe
 
+page-scroll
+  + 1 div.cg-viewport
+  - 1 div.cg-paged cg-viewport
+
 range-highlights
   - 1 span.cg-mark cg-mark-bottom cg-mark-end cg-mark-h
   - 1 span.cg-mark cg-mark-bottom cg-mark-h cg-mark-start

@@ -226,16 +226,26 @@ export interface ViewModesProps<T> {
 export function ViewModes<T>({ engine, state, options, selectable, t, root, viewport, header, bottom }: ViewModesProps<T>): React.ReactElement | null {
   const [cards, setCards] = React.useState(false);
   const handle = React.useRef<ViewModesHandle | null>(null);
-  React.useEffect(() => {
-    handle.current = attachViewModes({ root: root.current, viewport: viewport.current, header: () => header.current, bottom: () => bottom.current, engine, setCards }, options);
-    return () => {
+  const attachedTo = React.useRef<HTMLElement | null>(null);
+  React.useEffect(
+    () => () => {
       handle.current?.dispose();
       handle.current = null;
-    };
-    // The options are given to `update` after each render, so only the engine starts it again
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [engine]);
-  React.useEffect(() => handle.current?.update(options));
+    },
+    [engine],
+  );
+  // The options are given to `update` after each render. A new engine, or a viewport node that the live body
+  // put in place of the first one, starts it again on the node in the page.
+  React.useEffect(() => {
+    const el = viewport.current;
+    if (handle.current && attachedTo.current === el) {
+      handle.current.update(options);
+      return;
+    }
+    handle.current?.dispose();
+    handle.current = attachViewModes({ root: root.current, viewport: el, header: () => header.current, bottom: () => bottom.current, engine, setCards }, options);
+    attachedTo.current = el;
+  });
   // The table is hidden, not removed, so the grid keeps its place and its state. React never sets this style.
   React.useLayoutEffect(() => {
     const main = root.current?.querySelector<HTMLElement>('.cg-main');

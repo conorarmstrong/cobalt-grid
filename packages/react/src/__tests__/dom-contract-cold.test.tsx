@@ -35,16 +35,10 @@ const expected = (name: string, cursors: boolean): string => {
   const text = read(name);
   return (KNOWN[name] ?? ((t: string) => t))(cursors ? text : text.replace(ANNOUNCER, ''));
 };
-// KNOWN DIFFERENCE, today. A grid with `pageScroll` has `cg-paged` on its viewport when every part is loaded. Cold, the first
-// render is static markup, the live view replaces the viewport node when it arrives, and the page-scroll mode is attached to the
-// node that is gone, so the live viewport has no `cg-paged`. It is a bug of today. The expectation below pins it, so a change
-// cannot make it worse. When it is fixed, delete this entry.
-//
 // KNOWN DIFFERENCE, today. A grid with `swipeActions` has `cg-swipe-on` on its root when the touch code is loaded, which the touch
 // module adds to the root itself. Cold, that code loads on the first touch input, so the root has no `cg-swipe-on` until then.
 const KNOWN: Record<string, (text: string) => string> = {
   touch: (text) => text.replace('class="cg-root cg-swipe-on ', 'class="cg-root '),
-  'page-scroll': (text) => text.replace('class="cg-paged cg-viewport"', 'class="cg-viewport"'),
 };
 const read = (name: string): string => readFileSync(join(dirname(fileURLToPath(import.meta.url)), '__snapshots__', 'dom-contract-root', `${name}.html`), 'utf8');
 

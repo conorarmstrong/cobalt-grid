@@ -31,6 +31,10 @@ All notable changes to Cobalt Grid are recorded here. The format follows [Keep a
 - The trading demo sends its ticks as live updates and shows the pause button.
 - The `dom base css` size budget is raised for the control border token in each theme.
 
+### Fixed
+
+- A React grid with `pageScroll` that loaded its parts after the first render lost the `cg-paged` class, so it scrolled inside itself instead of with the page. The page scroll now moves to the viewport node in the page.
+
 ## [2.5.0] - 2026-12-15
 
 ### Added
