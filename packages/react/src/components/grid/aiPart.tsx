@@ -204,7 +204,28 @@ export function AskBox<T>({ api, t, hook, sampleRows, timeoutMs, voice }: AskBox
   const [chips, setChips] = useState<string[]>([]);
   const last = useRef<NaturalLanguageFilterResult | null>(null);
   const gone = useRef(false);
-  useEffect(() => () => void (gone.current = true), []);
+  // Set again on mount: StrictMode runs the cleanup once before the real mount
+  useEffect(() => {
+    gone.current = false;
+    return () => void (gone.current = true);
+  }, []);
+  // What the filters were when the chips were made. A change made elsewhere makes the chips and Undo stale.
+  const applied = useRef('');
+  const filterKey = () => {
+    const s = api.engine.getState();
+    return JSON.stringify([s.filters, s.compoundFilter ?? null, s.quickSearch]);
+  };
+  useEffect(
+    () =>
+      api.engine.subscribe(() => {
+        if (!last.current || filterKey() === applied.current) return;
+        last.current = null;
+        setChips([]);
+        setNote('');
+      }),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [api.engine],
+  );
 
   const run = async () => {
     if (busy || text.trim() === '') return;
@@ -218,6 +239,7 @@ export function AskBox<T>({ api, t, hook, sampleRows, timeoutMs, voice }: AskBox
     }
     if (gone.current) return;
     last.current = r.ok ? r : null;
+    applied.current = filterKey();
     setChips(r.ok ? r.chips : []);
     if (r.source === 'model') {
       api.audit.record({ actor: 'ai', actorLabel: 'plain-language filter', action: 'ai-tool', summary: `filter: ${r.summary}`, changes: [], approved: true });

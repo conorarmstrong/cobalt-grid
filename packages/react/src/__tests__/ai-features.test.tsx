@@ -26,12 +26,13 @@ const COLUMNS = [
 ];
 const ROWS: Rec[] = Array.from({ length: 8 }, (_, i) => ({ id: i + 1, name: `n${i + 1}`, qty: i * 10, team: i % 2 ? 'a' : 'b' }));
 
-async function mount(props: Partial<CobaltGridProps<Rec>> = {}) {
+async function mount(props: Partial<CobaltGridProps<Rec>> = {}, strict = false) {
   const container = document.createElement('div');
   document.body.appendChild(container);
   const root = createRoot(container);
   let api: CobaltGridApi<Rec> | null = null;
-  act(() => root.render(<CobaltGrid<Rec> rows={ROWS} columns={COLUMNS} getRowId={(d) => d.id as number} rowHeight={30} showToolbar {...props} onGridReady={(a) => (api = a)} />));
+  const wrap = (node: React.ReactElement) => (strict ? <React.StrictMode>{node}</React.StrictMode> : node);
+  act(() => root.render(wrap(<CobaltGrid<Rec> rows={ROWS} columns={COLUMNS} getRowId={(d) => d.id as number} rowHeight={30} showToolbar {...props} onGridReady={(a) => (api = a)} />)));
   live.push({ root, container });
   await act(async () => {
     await aiPart.load();
@@ -92,6 +93,32 @@ describe('plain-language filter box', () => {
     act(() => undo.click());
     expect(g.api().state.filters).toHaveLength(0);
     expect(g.container.querySelectorAll('.cg-ask-chip')).toHaveLength(0);
+  });
+
+  it('finishes an ask under StrictMode, which mounts and cleans up once first', async () => {
+    const hook = vi.fn(async () => [{ colKey: 'qty', operator: 'gte', value: 50 }]);
+    const g = await mount({ naturalLanguageFilter: hook }, true);
+    type(g.container.querySelector<HTMLInputElement>('.cg-ask-input')!, 'big ones');
+    await act(async () => {
+      g.container.querySelector<HTMLButtonElement>('.cg-ask button[type="submit"]')!.click();
+    });
+    expect(g.container.querySelector('.cg-ask-note')!.textContent).toMatch(/Applied/);
+    expect(g.container.querySelectorAll('.cg-ask-chip')).toHaveLength(1);
+    expect(g.container.querySelector<HTMLButtonElement>('.cg-ask button[type="submit"]')!.disabled).toBe(false);
+  });
+
+  it('drops the chips and the undo button when the filters change elsewhere', async () => {
+    const hook = vi.fn(async () => [{ colKey: 'qty', operator: 'gte', value: 50 }]);
+    const g = await mount({ naturalLanguageFilter: hook });
+    type(g.container.querySelector<HTMLInputElement>('.cg-ask-input')!, 'big ones');
+    await act(async () => {
+      g.container.querySelector<HTMLButtonElement>('.cg-ask button[type="submit"]')!.click();
+    });
+    expect(g.container.querySelectorAll('.cg-ask-chip')).toHaveLength(1);
+    act(() => g.api().engine.setFilters([]));
+    expect(g.container.querySelectorAll('.cg-ask-chip')).toHaveLength(0);
+    expect([...g.container.querySelectorAll<HTMLButtonElement>('.cg-ask button')].some((b) => b.textContent === 'Undo')).toBe(false);
+    expect(g.container.querySelector('.cg-ask-note')!.textContent).toBe('');
   });
 
   it('waits for the model as long as aiTimeoutMs, then the built-in reader answers', async () => {
