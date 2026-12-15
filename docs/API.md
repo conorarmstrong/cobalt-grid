@@ -3132,6 +3132,28 @@ const unlink = linkGrids(customers.gridEngine, orders.gridEngine, { match: { fro
 
 Every option and the rules above are the same. `alignedGrids` keeps the columns and the sideways scroll of elements in step: see [Page scroll, cards and aligned grids in the element](#page-scroll-cards-and-aligned-grids-in-the-element).
 
+### An engine you made, in the element
+
+The element makes its own engine. Set `engine` to show one you made instead, such as a transposed view or the engine of a workbook sheet. It works before the element is in the page and after.
+
+```js
+import { createTransposedView } from '@cobalt-grid/core/link';
+
+const view = createTransposedView(main.gridEngine, { labelColumn: 'name' });
+sideways.engine = view.engine; // a second <cobalt-grid>
+// later
+sideways.engine = null; // back to the element's own engine
+view.destroy();
+```
+
+- Who destroys it: you do. The element never destroys an engine it was given. It stops following it when the element leaves the page, and follows it again when it is back. Clear `engine` or give the element another one before you destroy yours, as the element would draw a stopped engine.
+- Switching: setting another engine, or `null`, takes the grid back to a fresh state on the new engine. An open editor closes. The undo history is the new engine's own. The parts that are on, such as the side bar, start again on the new engine. Selection and scroll are not carried over. `null` goes back to the engine the element made, with the rows it had.
+- Attributes and the engine: an attribute that is there is applied to the engine you gave: `locale`, `currency`, `read-only`, `quick-search`, `pagination`, `page-size`, `row-height` and `track-data-mutations`. An attribute that is not there leaves the option of your engine as it is. So `read-only` is not turned off by its absence. Remove an attribute that was there and the element puts back its default.
+- `columns` and `rows` set on the element go to the engine it shows now. Do not set them with an engine you made. Set the data on your engine.
+- `gridEngine` is the same engine as `engine`, and stays read-only.
+- Undo and redo: a grid that shows the `engine` of `createTransposedView` undoes and redoes the source's history. Ctrl+Z and Ctrl+Y, `undo()`, `redo()`, `canUndo`, `canRedo` and the Undo and Redo buttons act on the source, so an undo in the sideways grid takes the edit back in the source grid and in itself. This is the same as the React grid.
+- The wrappers take it as a prop named `engine`: Vue, Preact and Solid as a prop, Svelte as a prop (keep the engine out of `$state`, or use `$state.raw`), Angular as `[engine]`, and Lit as `.engine=${engine}`. Do not give a wrapper both `engine` and `columns` or `rows`, as those would be set on the engine you made. Lit sets an object or array binding again on every render, so with Lit pass `engine` alone.
+
 ### A live sideways grid
 
 `createTransposedView(source, options?)` makes an engine that shows the visible rows of `source` as columns and its visible columns as rows, so a record reads down the page. It is not a copy, as `transposeGrid` makes. It follows the source, and edits go back to it.
@@ -4625,6 +4647,7 @@ What it does not have is listed in [Not in the element](#not-in-the-element). Se
 | `masterDetail` | `Partial<MasterDetailConfig<T>>` | Get or set. `enabled`, `detailHeight` (default 220) and `isRowMaster`, as the React grid's `masterDetail`. |
 | `autoMergeColumns` | `string[]` | Get or set. Column keys whose equal, vertically neighbouring cells draw as one tall cell. Empty cells and group rows never merge. |
 | `gridEngine` | `GridEngine<T>` | Read-only access to the engine, for anything the element does not expose. |
+| `engine` | `GridEngine<T> \| null` | Get or set. The engine the grid shows. Set an engine you made, such as the `engine` of `createTransposedView`, before or after the element is in the page. `null` or `undefined` goes back to the engine the element made. See [An engine you made, in the element](#an-engine-you-made-in-the-element). |
 | `selectedRowIds` | `Set<RowId>` | Get or set the keys of the rows ticked with `row-selection`. Set it from any iterable of keys. |
 | `contextMenuItems` | `(params: ContextMenuParams, defaults: MenuEntry[]) => MenuEntry[]` | Replaces the cell context menu. It gets the cell (`row`, `column`, `rowIndex`, `colIndex` and the `element`) and the default entries, and returns the whole list. An entry is `{ label, onSelect, shortcut?, checked?, disabled?, danger?, items? }` or `{ kind: 'separator' }`. `danger` draws the entry in the danger colour. Entries with `items` show those as an indented group under the label. |
 | `swipeActions` | `SwipeActions<T>` | Buttons a row shows when a finger or pen swipes it sideways. See [Touch and pen in the element](#touch-and-pen-in-the-element). |
@@ -5130,7 +5153,6 @@ The element does not have these React grid features:
 - The developer tools panel (`CobaltGridDevtools`). It is a React component that reads the grid through React hooks. `engine.getState()` and `engine.subscribe` give the same data from the element's `gridEngine`.
 - The multi views (`KanbanView`, `GanttView` and `CalendarView`). They are React components that take `rows` as a prop, keep their own edit dialogs and drag state, and are not bound to a grid engine. They stay React only unless someone asks for them.
 - The standalone React components `PivotPanel`, `PivotRecordsDialog` and `PivotTreeMap`, which take an engine and sit anywhere on the page. The element has the same panel, records dialog and tree map inside the grid: see `pivot-panel`, `pivot-drill-down` and `pivot-tree-map`.
-- Undo and redo in a grid that shows a transposed view acting on the source's history. The element makes its own engine and cannot show an engine that you made, so it cannot show a transposed view at all. Call `undo` and `redo` of the source engine.
 - The other keys of `groupHeaders` (`render`, `icon`, `rename`, `names`, `onRename`, `onClick`), which draw React nodes or keep names in the grid. The element has `menu` and `onContextMenu`.
 - The grid options `features`, `rowSelectColumn` and `rowDragColumn`. Use the column options and the attributes of the element in place of `features`.
 - `cellRenderer` and `renderCell` as React nodes. The element takes DOM nodes, `mountCell` or the framework slots instead. Its `cellRenderer` property draws every cell, as the React grid's `renderCell` does. Its `headerRenderer` takes a DOM function, as `floatingFilterComponent` does: see [Your own content in the header](#your-own-content-in-the-header).

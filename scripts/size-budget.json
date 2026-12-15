@@ -27,7 +27,7 @@
     "gzip": 375100
   },
   "vue": {
-    "minified": 9170,
+    "minified": 9400,
     "gzip": 3235
   },
   "svelte": {
