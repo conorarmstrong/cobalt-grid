@@ -283,11 +283,11 @@ Each table has Cobalt Grid first. A Paid cell names the edition where a page doe
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | MCP server for coding assistants | Yes | Yes | Not checked | Not checked | Partial | Not checked | Not checked | Not checked | Not checked |
 | Chat or prompt panel with your model | Yes | Paid, Enterprise | Paid, Premium | Not checked | Paid | Paid | Paid, Premium | Not checked | Not checked |
-| Filters written in plain language | Partial, a basic phrase reader | Not checked | Paid | Not checked | Paid | Not checked | Not checked | Not checked | Not checked |
+| Filters written in plain language | Yes | Not checked | Paid | Not checked | Paid | Not checked | Not checked | Not checked | Not checked |
 
 - MCP server for coding assistants, Syncfusion: Partial. WebMCP support in Volume 3.
 - Chat or prompt panel with your model: Cobalt edits from an assistant go through a proposal and approval step.
-- Filters written in plain language, Cobalt Grid: Partial. A built-in English parser.
+- Filters written in plain language, Cobalt Grid: your own model through a function you pass, with a built-in English reader as the fallback. The grid ships no model and no key. The reader handles dates, ranges, negation, and and or across columns, and values the columns hold. It is English only.
 
 ## Other grids in the survey
 

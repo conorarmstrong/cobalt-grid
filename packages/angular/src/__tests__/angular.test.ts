@@ -144,7 +144,7 @@ class EngineHost {
 @Component({
   standalone: true,
   imports: [CobaltGridComponent],
-  template: `<cobalt-grid-ng [columns]="columns" [rows]="rows" [cardView]="cards" [chat]="chatOptions" [propertyGrid]="props" [sideBar]="bar" [ganttView]="gantt" [devtools]="tools" pageScroll trackDataMutations (cobaltPropertyChange)="propChanges.push($event)" (cobaltSideBarChange)="barChanges.push($event)" (cobaltGanttShift)="ganttShifts.push($event)" (cobaltGanttSchedule)="ganttPlans.push($event)" />`,
+  template: `<cobalt-grid-ng [columns]="columns" [rows]="rows" [cardView]="cards" [chat]="chatOptions" [propertyGrid]="props" [sideBar]="bar" [ganttView]="gantt" [devtools]="tools" [naturalLanguageFilter]="ask" pageScroll trackDataMutations (cobaltPropertyChange)="propChanges.push($event)" (cobaltSideBarChange)="barChanges.push($event)" (cobaltGanttShift)="ganttShifts.push($event)" (cobaltGanttSchedule)="ganttPlans.push($event)" />`,
 })
 class ModesHost {
   columns = [{ key: 'name', title: 'Name', width: 120 }];
@@ -154,6 +154,7 @@ class ModesHost {
   props = { object: { a: 1 } };
   propChanges: unknown[] = [];
   bar = { open: 'columns', position: 'start' as const };
+  ask = async () => [];
   barChanges: unknown[] = [];
   gantt = { titleField: 'name', startField: 'start', endField: 'end' };
   ganttShifts: unknown[] = [];
@@ -304,6 +305,7 @@ describe('@cobalt-grid/angular', () => {
     for (const a of ['page-scroll', 'track-data-mutations']) expect(el.hasAttribute(a), a).toBe(true);
     expect(typeof host.grid.openChat).toBe('function');
     expect(e.sideBar).toBe(host.bar);
+    expect(e.naturalLanguageFilter).toBe(host.ask);
     for (const m of ['openSideBar', 'closeSideBar', 'getSideBarPanel'] as const) expect(typeof host.grid[m], m).toBe('function');
     el.dispatchEvent(new CustomEvent('cobalt-side-bar-change', { detail: { open: 'filters' } }));
     expect(host.barChanges).toEqual([{ open: 'filters' }]);

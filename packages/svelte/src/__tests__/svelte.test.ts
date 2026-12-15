@@ -214,6 +214,13 @@ describe('@cobalt-grid/svelte', () => {
     expect(onPlan).toHaveBeenCalledWith({ changes: [] });
   });
 
+  it('passes the plain-language filter hook to the element', async () => {
+    const naturalLanguageFilter = async () => [];
+    const { el: get } = put(CobaltGrid, { columns, rows, naturalLanguageFilter });
+    await ready();
+    expect((get() as unknown as HTMLElement & Record<string, unknown>).naturalLanguageFilter).toBe(naturalLanguageFilter);
+  });
+
   it('binds rows after a cell edit without resetting the grid', async () => {
     let bound: unknown[] = rows;
     const { el } = put(Harness, {

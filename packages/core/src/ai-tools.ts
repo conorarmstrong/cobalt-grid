@@ -13,8 +13,17 @@ import { applyNaturalLanguageQuery, type NLQueryAction } from './natural-languag
 /** What your model returns for a plain-language filter: the column filters that replace the current ones. */
 export type FilterModel = ColumnFilter[];
 
-/** Your own model, behind the grid. It gets the user's words and the grid's schema, and returns a `FilterModel`. */
-export type NaturalLanguageFilterHook = (text: string, schema: AIGridSchema) => FilterModel | Promise<FilterModel>;
+/** What a `NaturalLanguageFilterHook` is given besides the words and the schema. */
+export interface NaturalLanguageFilterCall {
+  /** Aborted when the grid gives up waiting, so a request can be cancelled. */
+  signal: AbortSignal;
+}
+
+/**
+ * Your own model, behind the grid. It gets the user's words and the grid's schema, and returns a `FilterModel`.
+ * The schema holds column keys, titles and types, and holds no cell values unless `sampleRows` is set.
+ */
+export type NaturalLanguageFilterHook = (text: string, schema: AIGridSchema, call: NaturalLanguageFilterCall) => FilterModel | Promise<FilterModel>;
 
 /** A filter `validateFilterModel` refused, and why. */
 export interface RejectedFilter {
@@ -149,8 +158,10 @@ export interface NaturalLanguageFilterOptions {
   ask?: NaturalLanguageFilterHook;
   /** Run the built-in English parser when there is no model, it fails, or its answer is refused. Default `true`. */
   fallback?: boolean;
-  /** How many rows of sample values go to the model in the schema, 0 to 5. Default 5. */
+  /** How many rows of sample values go to the model in the schema, 0 to 5. Default 0: the model sees the columns and never a row. */
   sampleRows?: number;
+  /** Milliseconds to wait for the model before the built-in parser answers instead. 0 waits for ever. Default 20000. */
+  timeoutMs?: number;
 }
 
 export interface NaturalLanguageFilterResult {
@@ -168,6 +179,8 @@ export interface NaturalLanguageFilterResult {
   error?: string;
   /** What the parser did, when it answered */
   action?: NLQueryAction;
+  /** What was applied, one short text each, for the user to read: `Price > 50`, `Region in EMEA, APAC`. Empty when nothing was. */
+  chips: string[];
   /** Puts the filters and the search back as they were before this call */
   undo: () => void;
 }
@@ -191,6 +204,66 @@ function snapshot<T>(engine: GridEngine<T>): () => void {
   };
 }
 
+const OPERATOR_TEXT: Record<string, string> = {
+  equals: '=',
+  notEquals: '!=',
+  gt: '>',
+  gte: '>=',
+  lt: '<',
+  lte: '<=',
+  contains: 'contains',
+  notContains: 'does not contain',
+  startsWith: 'starts with',
+  endsWith: 'ends with',
+  regex: 'matches',
+};
+
+function describeCondition(c: FilterCondition): string {
+  const v = (x: unknown) => (x === null || x === undefined ? '' : String(x));
+  switch (c.operator) {
+    case 'between': return `between ${v(c.value)} and ${v(c.valueTo)}`;
+    case 'in': return `in ${(c.value as unknown[]).map(v).join(', ')}`;
+    case 'notIn': return `not in ${(c.value as unknown[]).map(v).join(', ')}`;
+    case 'isEmpty': return 'is empty';
+    case 'isNotEmpty': return 'is not empty';
+    case 'relative': return `is ${v(c.value).replace(/([a-z])([A-Z0-9])/g, '$1 $2').toLowerCase()}`;
+    default: return `${OPERATOR_TEXT[c.operator] ?? c.operator} ${v(c.value)}`;
+  }
+}
+
+/** One short text for a filter: `Price > 50`. More conditions on the column follow, joined by their logic. */
+function describeFilter<T>(f: ColumnFilter, columns: ReadonlyArray<ColumnDef<T>>): string {
+  const title = columns.find((c) => c.key === f.colKey)?.title ?? String(f.colKey);
+  let text = `${title} ${describeCondition(f)}`;
+  const join = (f.extraLogic ?? 'AND').toLowerCase();
+  for (const x of f.extraConditions ?? []) {
+    const more = describeCondition(x);
+    // "Price < 10 or > 80" reads better than "Price < 10 or price > 80"
+    text += ` ${join} ${more}`;
+  }
+  return text;
+}
+
+/** Waits for the model, and gives up after `ms`. Resolves to the answer, or throws. */
+async function askWithin(ms: number, run: (signal: AbortSignal) => FilterModel | Promise<FilterModel>): Promise<FilterModel> {
+  const controller = new AbortController();
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const answer = Promise.resolve().then(() => run(controller.signal));
+  if (!(ms > 0)) return answer;
+  const limit = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => {
+      controller.abort();
+      reject(new Error(`The model timed out after ${ms} ms.`));
+    }, ms);
+  });
+  answer.catch(() => undefined);
+  try {
+    return await Promise.race([answer, limit]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 /**
  * Applies a filter written in plain words. With `ask`, your model turns the words into a `FilterModel`, which is
  * checked by `validateFilterModel` and applied only when every filter passes. When the model throws, answers
@@ -209,6 +282,7 @@ export async function applyNaturalLanguageFilter<T>(
     filters: [],
     rejected: [],
     summary,
+    chips: [],
     undo,
     ...extra,
   });
@@ -219,9 +293,10 @@ export async function applyNaturalLanguageFilter<T>(
   if (options.ask) {
     try {
       const s = engine.getState();
-      const limit = Math.max(0, Math.min(5, Math.floor(options.sampleRows ?? 5)));
+      const limit = Math.max(0, Math.min(5, Math.floor(options.sampleRows ?? 0)));
       const schema = generateAISchema(s.columns, s.rawRows, limit);
-      const answer = await options.ask(words, schema);
+      const ask = options.ask;
+      const answer = await askWithin(options.timeoutMs ?? 20000, (signal) => ask(words, schema, { signal }));
       const checked = validateFilterModel(answer, s.columns);
       if (checked.rejected.length === 0) {
         engine.setFilters(checked.filters);
@@ -232,6 +307,7 @@ export async function applyNaturalLanguageFilter<T>(
           filters: checked.filters,
           rejected: [],
           summary: n === 0 ? 'Cleared the column filters.' : `Applied ${n} filter${n === 1 ? '' : 's'}.`,
+          chips: checked.filters.map((f) => describeFilter(f, s.columns)),
           undo,
         };
       }
@@ -245,7 +321,7 @@ export async function applyNaturalLanguageFilter<T>(
   }
   const action = applyNaturalLanguageQuery(engine, words);
   if (action.type === 'unknown') return none(action.summary, { rejected: refused, error, action });
-  return { ok: true, source: 'parser', filters: [], rejected: refused, summary: action.summary, error, action, undo };
+  return { ok: true, source: 'parser', filters: [], rejected: refused, summary: action.summary, error, action, chips: action.chips ?? [action.summary], undo };
 }
 
 // ==================== TOOLS FOR A CHAT THAT DRIVES THE GRID ====================

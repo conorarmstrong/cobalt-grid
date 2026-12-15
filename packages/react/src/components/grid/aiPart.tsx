@@ -200,6 +200,7 @@ export function AskBox<T>({ api, t, hook, sampleRows, voice }: AskBoxProps<T>) {
   const [text, setText] = useState('');
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState('');
+  const [chips, setChips] = useState<string[]>([]);
   const last = useRef<NaturalLanguageFilterResult | null>(null);
   const gone = useRef(false);
   useEffect(() => () => void (gone.current = true), []);
@@ -212,10 +213,11 @@ export function AskBox<T>({ api, t, hook, sampleRows, voice }: AskBoxProps<T>) {
     try {
       r = await applyNaturalLanguageFilter(api.engine, text, { ask: hook === true ? undefined : hook, sampleRows });
     } catch (e) {
-      r = { ok: false, source: 'none', filters: [], rejected: [], summary: e instanceof Error ? e.message : String(e), undo: () => undefined };
+      r = { ok: false, source: 'none', filters: [], rejected: [], chips: [], summary: e instanceof Error ? e.message : String(e), undo: () => undefined };
     }
     if (gone.current) return;
     last.current = r.ok ? r : null;
+    setChips(r.ok ? r.chips : []);
     if (r.source === 'model') {
       api.audit.record({ actor: 'ai', actorLabel: 'plain-language filter', action: 'ai-tool', summary: `filter: ${r.summary}`, changes: [], approved: true });
     }
@@ -251,10 +253,21 @@ export function AskBox<T>({ api, t, hook, sampleRows, voice }: AskBoxProps<T>) {
             last.current?.undo();
             last.current = null;
             setNote('');
+            setChips([]);
           }}
         >
           {t('chatUndo')}
         </button>
+      )}
+      {chips.length > 0 && !busy && (
+        // The note says the same to a screen reader
+        <span className="cg-ask-chips" aria-hidden="true">
+          {chips.map((c, i) => (
+            <span key={i} className="cg-ask-chip">
+              {c}
+            </span>
+          ))}
+        </span>
       )}
       <span className="cg-ask-note" role="status" aria-live="polite">
         {note}

@@ -477,6 +477,14 @@ describe('@cobalt-grid/vue v-model, props and events', () => {
     w.unmount();
   });
 
+  it('passes the plain-language filter hook to the element', async () => {
+    const naturalLanguageFilter = async () => [];
+    const w = mount(CobaltGrid, { props: { columns, rows, naturalLanguageFilter }, attachTo: document.body });
+    await ready();
+    expect((w.element as GridEl & Record<string, unknown>).naturalLanguageFilter).toBe(naturalLanguageFilter);
+    w.unmount();
+  });
+
   it('passes devtools to the element, and gives the handle its methods', async () => {
     const w = mount(CobaltGrid, { props: { columns, rows, devtools: true }, attachTo: document.body });
     await ready();

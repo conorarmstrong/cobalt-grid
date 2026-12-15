@@ -178,6 +178,21 @@ describe('@cobalt-grid/lit', () => {
     expect(seen).toEqual(['1:2026-12-08', 'plan:0']);
   });
 
+  it('types the plain-language filter hook on the element', async () => {
+    await defineCobaltGrid();
+    const grid = document.createElement('cobalt-grid');
+    document.body.append(grid);
+    const hook = async (_text: string, schema: { columns: unknown[] }, call: { signal: AbortSignal }) => {
+      void schema.columns;
+      void call.signal;
+      return [{ colKey: 'name', operator: 'contains', value: 'a' }];
+    };
+    grid.naturalLanguageFilter = hook;
+    expect(grid.naturalLanguageFilter).toBe(hook);
+    grid.naturalLanguageFilter = true;
+    expect(grid.naturalLanguageFilter).toBe(true);
+  });
+
   it('types devtools and its methods on the element', async () => {
     await defineCobaltGrid();
     const grid = document.createElement('cobalt-grid');
