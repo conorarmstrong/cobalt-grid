@@ -13,7 +13,7 @@ To propose a change to this page, open an issue. See [CONTRIBUTING.md](CONTRIBUT
 | Area | State |
 | --- | --- |
 | Release | 2.4.0, on npm. 2.0.0 was the first release on npm, on 13 December 2026. |
-| Tests | About 8,516 unit and component tests in jsdom, run in three time zones in CI, 1,284 Playwright tests across three browsers, 121 protocol conformance checks and the reference servers' own tests. |
+| Tests | About 8,517 unit and component tests in jsdom, run in three time zones in CI, 1,284 Playwright tests across three browsers, 121 protocol conformance checks and the reference servers' own tests. |
 | CI | Lint, build, size budget, typecheck, coverage, benchmarks, package checks, and consumer smoke tests for Vite and Next.js. A release workflow runs on each tag. It builds and tests, and publishes to npm with provenance. |
 | Packages | Thirteen, ESM only: core, dom, react, web-components, vue, svelte, solid, preact, lit, angular, sync, codemod and mcp. The custom element also ships as one bundled file. |
 | Renderers | One shared renderer, `@cobalt-grid/dom`, draws the body and header of the React grid, the custom element and the wrappers. The element has nearly every React feature, including the Kanban, calendar and Gantt views, the developer tools and the theme designer. It still lacks a few, listed in [Not in the element](docs/API.md#not-in-the-element). |

@@ -26,7 +26,7 @@ This guide takes you from an empty page to a grid with editing, filtering, group
 
 ## Install
 
-Every package is on npm at 2.0.0. Install the one you need:
+Every package is on npm at 2.4.0. Install the one you need:
 
 ```bash
 npm install @cobalt-grid/react        # React 18 or 19
@@ -919,7 +919,7 @@ Formulas can name another sheet, as in `=SUM(Orders!B1:B9)` or `='Q1 Sales'!A1`.
 
 ## The custom element
 
-`<cobalt-grid>` is a Shadow DOM element for pages that are not React. It draws with the same renderer as the React grid, on top of the same engine. It virtualises rows and columns, so it stays fast with a million rows. It has pinned columns, a column menu with sort, pin, hide and autosize, condition and set filters, an optional floating filter row, page controls, range selection with keyboard navigation and copy, header-click sorting (Shift for several columns), double-click editing, formulas, CSV, XLSX and PDF export buttons, and the same seven themes as the React grid. Row checkboxes, the context menu, undo and redo, paste, the fill handle, cell renderers, the group panel, charts, the pivot panel, touch gestures, find, the chat panel, the property grid and the side bar are in the element too, each switched on by an attribute or a property. The features it loads on demand download the first time one is set. It lacks a few React features, such as the theme designer and the Kanban, Gantt and calendar views. The full list is in [Not in the element](API.md#not-in-the-element).
+`<cobalt-grid>` is a Shadow DOM element for pages that are not React. It draws with the same renderer as the React grid, on top of the same engine. It virtualises rows and columns, so it stays fast with a million rows. It has pinned columns, a column menu with sort, pin, hide and autosize, condition and set filters, an optional floating filter row, page controls, range selection with keyboard navigation and copy, header-click sorting (Shift for several columns), double-click editing, formulas, CSV, XLSX and PDF export buttons, and the same seven themes as the React grid. Row checkboxes, the context menu, undo and redo, paste, the fill handle, cell renderers, the group panel, charts, the pivot panel, touch gestures, find, the chat panel, the property grid and the side bar are in the element too, each switched on by an attribute or a property. The features it loads on demand download the first time one is set. It has the Kanban, Gantt and calendar views, and the theme designer as `<cobalt-theme-designer>`. It lacks the headless parts. The full list is in [Not in the element](API.md#not-in-the-element).
 
 Importing the package registers the element. Attributes, properties, methods and events are listed in the [API reference](API.md#the-custom-element).
 

@@ -120,7 +120,7 @@ All variables are declared on `.cg-vars`. The "Default" column shows the obsidia
 
 ### Charts
 
-The chart drawer, the charts made from models and the sparklines read these. Each is defined in terms of the variables above, so a theme changes the charts with no extra work. Set them on the grid, or pass a `ChartTheme` object to one chart. See [Chart themes](API.md#chart-themes). The custom element has no chart drawer and does not define them.
+The chart drawer, the charts made from models and the sparklines read these. Each is defined in terms of the variables above, so a theme changes the charts with no extra work. Set them on the grid, or pass a `ChartTheme` object to one chart. See [Chart themes](API.md#chart-themes). The custom element defines them on its chart stack, and takes a `ChartTheme` in a chart model.
 
 | Variable | Default | Controls |
 | --- | --- | --- |

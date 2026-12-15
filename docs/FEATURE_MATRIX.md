@@ -32,7 +32,7 @@ The Kendo column is KendoReact Data Grid. Its Paid cells are its Premium tier. K
 
 | Source | Read on | What it gave |
 | --- | --- | --- |
-| This repository at 2.0.0 | 14 December 2026 | Every Cobalt Grid mark, size and count. |
+| This repository at 2.4.0 | 15 December 2026 | Every Cobalt Grid mark, size and count. |
 | AG Grid pages: pricing, Community versus Enterprise, per-feature pages | 10 and 14 December 2026 | AG Grid 37.0.0 editions. |
 | A survey of 12 grids and 321 items, behind roadmap Phase 7 | 11 December 2026 | Which grids have each feature, and which sell it. Versions: AG Grid 37.0.0, MUI X Data Grid 9.19.0, Ext JS 7.8 to 8.0, RevoGrid 4.34.0 and Pro, LyteNyte 2.2, Tabulator 6.7.1, Mantine React Table 2.0.0-beta.9, Simple Table 4.3.4, Glide Data Grid 6.0.4-alpha25, SVAR React DataGrid 2.7.9, TanStack Table 9.3.1, react-data-grid 7.0.0-beta.64. |
 | Official pages of Handsontable, Syncfusion, DevExtreme, Kendo, MUI X, TanStack Table and Tabulator | 14 December 2026 | Licences, prices where shown, frameworks and feature lists. URLs below. |
@@ -158,7 +158,7 @@ Each table has Cobalt Grid first. A Paid cell names the edition where a page doe
 - Pivot: Cobalt pivots in the grid, with totals, subtotals and a heat map.
 - Tree data, Syncfusion: Partial. Newer React grid, and a separate Tree Grid.
 - Tree data, DevExtreme: Partial. Separate TreeList component.
-- Master-detail rows: The element draws the panel through renderDetailRow. Detail grids are React only.
+- Master-detail rows: The element draws the panel through renderDetailRow. The element also has detail grids, as `detailGrid` in `rowOptions`.
 - Side bar with tool panels: Cobalt has columns, filters and pivot panels, with saved filters and a filter expression box. The element has the same side bar, and can draw the pivot panel, saved filters and filter pills in the grid as well.
 
 ### Export and import
@@ -316,7 +316,7 @@ The survey of 11 December 2026 also read these grids. The count is how many of t
 8. A formula that names another sheet counts rows in that sheet's stored order. `INDIRECT` reads A1 text only. There are no R1C1 references.
 9. PDF export needs a TrueType font from you for text beyond Western European. It does not shape Devanagari or Thai.
 10. A few actions are pointer only: dragging to group, dragging rows, dragging the fill handle and double-clicking to autosize. Each has a menu or API route instead.
-11. About 8,516 unit tests and 1,284 Playwright tests pass. That shows the code does what the tests say. It does not replace years of use.
+11. About 8,517 unit tests and 1,284 Playwright tests pass. That shows the code does what the tests say. It does not replace years of use.
 
 ## When to pick something else
 

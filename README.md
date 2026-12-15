@@ -10,7 +10,7 @@
 </p>
 
 <p align="center">
-  <img alt="npm version 2.0.0" src="https://img.shields.io/npm/v/@cobalt-grid/react?color=2f55f4">
+  <img alt="npm version" src="https://img.shields.io/npm/v/@cobalt-grid/react?color=2f55f4">
   <img alt="MIT licence" src="https://img.shields.io/badge/licence-MIT-2f55f4">
   <img alt="TypeScript strict" src="https://img.shields.io/badge/TypeScript-strict-2f55f4">
   <img alt="Zero runtime dependencies in core" src="https://img.shields.io/badge/core%20dependencies-0-2f55f4">
@@ -52,7 +52,7 @@ Install from npm. React apps use `@cobalt-grid/react`:
 npm install @cobalt-grid/react
 ```
 
-For the custom element, use `@cobalt-grid/web-components`. For the engine alone, use `@cobalt-grid/core`. Every package is on npm at 2.0.0 with provenance.
+For the custom element, use `@cobalt-grid/web-components`. For the engine alone, use `@cobalt-grid/core`. Every package is on npm at 2.4.0 with provenance.
 
 To run the demos on your own machine:
 
