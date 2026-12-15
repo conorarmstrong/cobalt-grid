@@ -51,6 +51,7 @@ export default defineConfig({
       '@cobalt-grid/dom/internal': pkg('dom/src/internal.ts'),
       '@cobalt-grid/dom/header-css': pkg('dom/src/header-css.ts'),
       '@cobalt-grid/dom/header': pkg('dom/src/header.ts'),
+      '@cobalt-grid/dom/announce': pkg('dom/src/announce.ts'),
       '@cobalt-grid/dom/select-summary': pkg('dom/src/select-summary.ts'),
       '@cobalt-grid/dom/layout': pkg('dom/src/layout.ts'),
       '@cobalt-grid/dom/classes': pkg('dom/src/classes.ts'),

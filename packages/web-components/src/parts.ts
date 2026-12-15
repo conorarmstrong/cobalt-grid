@@ -1,5 +1,8 @@
 import { createLazyPart } from '@cobalt-grid/core/internal';
 
+/** What the element says aloud about edits, the size of a selection and refused changes. Loads the first time one happens. */
+export const announcePart = lazyPart(() => import('./announce.js'));
+
 /** Undo, paste, fill, row selection and the other parts of editing. Loads when a grid can be edited. */
 export const editingPart = createLazyPart('editing', () => import('./editing.js'));
 

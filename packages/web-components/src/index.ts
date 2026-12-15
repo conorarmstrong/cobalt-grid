@@ -12,6 +12,8 @@ import {
   revalidateGridRows,
   validateGridRows,
   type CellAddress,
+  type CellChangeSource,
+  type CellMutation,
   type CellRange,
   type ArrowExportOptions,
   type BackgroundExportOptions,
@@ -47,7 +49,7 @@ import type { Extras } from './extras.js';
 import type { RowExtras } from './row-extras.js';
 import type { RowExtrasHost, RowOptions } from './row-options.js';
 import type { ElementExportEvent, ElementExportFormat, ElementExportOptions, ElementExportShape, ExportMoreHost, ExportSelect } from './export-more.js';
-import { cellFeaturesPart, columnExtrasPart, editingPart, exportMorePart, extrasPart, gesturesPart, headerPart, menuPart, pagerPart, rowExtrasPart, rowFeaturesPart, selectionPart, themesPart, toolsPart, lazyPart } from './parts.js';
+import { announcePart, cellFeaturesPart, columnExtrasPart, editingPart, exportMorePart, extrasPart, gesturesPart, headerPart, menuPart, pagerPart, rowExtrasPart, rowFeaturesPart, selectionPart, themesPart, toolsPart, lazyPart } from './parts.js';
 import { cellsNeeded, rowsNeeded } from './feature-needs.js';
 import { PART_ATTRS, PART_METHODS, PART_PROPS } from './ext/triggers.js';
 import type { PartHost } from './ext/host.js';
@@ -156,6 +158,7 @@ interface Snapshot {
   order: unknown;
   rowSel: unknown;
   groups: unknown;
+  rejectionSeq: number;
 }
 
 function firstChangedKey(a: Record<string, unknown>, b: Record<string, unknown>): string | undefined {
@@ -1219,6 +1222,10 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
   }
 
   #emit(name: string, detail: Record<string, unknown>): void {
+    if (name === 'cobalt-cells-changed') {
+      const { changes, source } = detail as { changes: CellMutation[]; source: CellChangeSource };
+      this.#whenAnnouncing((m) => this.#say(m.changeAnnouncement(changes, source, this.#engine.getState().columns, this.#ctx.t)));
+    }
     this.dispatchEvent(
       new CustomEvent(name, {
         detail,
@@ -2716,6 +2723,32 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
     this.#partNoticeTimer = window.setTimeout(() => bar.setAttribute('role', 'status'), 1000);
   }
 
+  #saidMark = 0;
+  #selectionTimer: ReturnType<typeof setTimeout> | undefined;
+
+  /** Says text through the live region. The same text twice in a row still needs a change of text, so every other one ends in a zero-width space. */
+  #say(text: string | null): void {
+    if (!text || !this.#shellMounted) return;
+    this.#saidMark++;
+    this.#liveEl.textContent = text + (this.#saidMark % 2 ? '' : '\u200b');
+  }
+
+  /** Runs `fn` with the announcing code, which downloads the first time something is announced */
+  #whenAnnouncing(fn: (m: NonNullable<ReturnType<typeof announcePart.get>>) => void): void {
+    const m = announcePart.get();
+    if (m) fn(m);
+    else void announcePart.load().then((loaded) => loaded && fn(loaded));
+  }
+
+  /** Says the size of a selection of several cells once it has stopped changing, so a drag does not read out every size */
+  #announceSelection(ranges: CellRange[]): void {
+    clearTimeout(this.#selectionTimer);
+    const last = ranges.length === 1 ? ranges[0] : undefined;
+    // One cell, or several ranges, says nothing, and the code is not loaded for it
+    if (!last || (last.start.rowIndex === last.end.rowIndex && last.start.colIndex === last.end.colIndex)) return;
+    this.#selectionTimer = setTimeout(() => this.#whenAnnouncing((m) => this.#say(m.selectionAnnouncement(this.#engine.getState().selectionRanges, this.#ctx.t))), 250);
+  }
+
   #sortText(state: GridState<T>): string {
     const t = this.#ctx.t;
     const first = state.sortModel[0];
@@ -2742,6 +2775,7 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
       order: state.columnOrder,
       rowSel: state.selectedRowIds,
       groups: groupSnapshot(state),
+      rejectionSeq: state.pendingChanges.rejectionSeq,
     };
     const prev = this.#prev;
     this.#prev = snap;
@@ -2775,6 +2809,11 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
     const was = prev.active as CellAddress | null;
     const followed = was && state.activeCell && was.rowId !== undefined && was.rowId === state.activeCell.rowId && was.colKey === state.activeCell.colKey;
     if (prev.active !== snap.active && !followed && this.#headerNav?.target) this.#headerNav.clear();
+    if (prev.ranges !== snap.ranges) this.#announceSelection(state.selectionRanges as CellRange[]);
+    if (prev.rejectionSeq !== snap.rejectionSeq) {
+      const latest = Object.values(state.pendingChanges.rejections).find((r) => r.seq === state.pendingChanges.rejectionSeq);
+      if (latest) this.#whenAnnouncing((m) => this.#say(m.rejectionAnnouncement(latest, this.#ctx.t)));
+    }
     if (prev.ranges !== snap.ranges || prev.active !== snap.active) {
       this.#emit('cobalt-selection-change', { activeCell: state.activeCell, ranges: state.selectionRanges as CellRange[] });
     }
