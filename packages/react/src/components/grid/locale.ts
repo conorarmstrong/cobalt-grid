@@ -1,7 +1,7 @@
 // Every user-visible string in the grid is in `localeCore.ts`, which the grid shows at once, or in
 // `localeLazy.ts`, which loads with the parts. Pass a partial override through the `localeText` prop
 // to translate or reword the UI.
-import { useEffect, useMemo, useReducer } from 'react';
+import { useEffect, useMemo, useReducer, useRef } from 'react';
 import { CORE_LOCALE_TEXT } from './localeCore.js';
 import type { DEFAULT_LOCALE_TEXT } from './localeDefault.js';
 import type { LocaleCode } from './localePacks.js';
@@ -62,12 +62,20 @@ export function createTranslator(overrides?: Partial<LocaleText>): Translate {
  */
 export function useLocaleText(input: LocalePack | LocaleCode | undefined): LocalePack | undefined {
   const [version, bump] = useReducer((n: number) => n + 1, 0);
+  const mounted = useRef(true);
   const pack = typeof input === 'string' ? packCore.get(input) : input;
   const loader = pack?.[LAZY_PACK];
   if (loader) wanted.add(loader);
   useEffect(() => {
-    if (typeof input === 'string' || loader) void import('./localeLoad.js').then((m) => m.settle(input, bump));
+    if (typeof input === 'string' || loader) void import('./localeLoad.js').then((m) => m.settle(input, () => mounted.current && bump()));
   }, [input, loader, version]);
+  // A pack can arrive after the grid unmounts: the update is then dropped.
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
   // `version` is not read, it makes a new object when something arrives
   // eslint-disable-next-line react-hooks/exhaustive-deps
   return useMemo(() => pack && { ...pack }, [pack, version]);

@@ -4,6 +4,10 @@ All notable changes to Cobalt Grid are recorded here. The format follows [Keep a
 
 ## [Unreleased]
 
+### Fixed
+
+- A language pack that finishes loading after the React grid unmounts no longer updates the unmounted grid.
+
 ## [2.4.0] - 2026-12-15
 
 The element and the five framework packages now have every view React has: Kanban, calendar, Gantt, the developer tools and the theme designer. The plain-language filter reads more, and a benchmark compares the grid with others. The React first load is about 139.7 kB gzipped, and the element about 84.7 kB.
