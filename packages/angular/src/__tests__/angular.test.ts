@@ -160,7 +160,7 @@ class ModesHost {
   ganttShifts: unknown[] = [];
   ganttPlans: unknown[] = [];
   tools = true;
-  board = { laneField: 'stage', titleField: 'title' };
+  board = { laneField: 'stage', titleField: 'title', swimlaneField: 'team', wipLimits: { Done: 3 }, wipBlock: true, orderField: 'n', collapsible: true };
   cal = { titleField: 'title', dateField: 'start' };
   boardEvents: unknown[] = [];
   @ViewChild(CobaltGridComponent) grid!: CobaltGridComponent;
@@ -316,11 +316,11 @@ describe('@cobalt-grid/angular', () => {
     expect(e.ganttView).toBe(host.gantt);
     expect(e.kanbanView).toBe(host.board);
     expect(e.calendarView).toBe(host.cal);
-    el.dispatchEvent(new CustomEvent('cobalt-card-move', { detail: { rowId: 1, lane: 'Done' } }));
+    el.dispatchEvent(new CustomEvent('cobalt-card-move', { detail: { rowId: 1, lane: 'Done', index: 0, beforeId: null, swimlane: 'Red', order: 2 } }));
     el.dispatchEvent(new CustomEvent('cobalt-item-edit', { detail: { rowId: 1, changes: { title: 'x' } } }));
     el.dispatchEvent(new CustomEvent('cobalt-item-create', { detail: { values: { title: 'y' } } }));
     el.dispatchEvent(new CustomEvent('cobalt-item-delete', { detail: { rowId: 2 } }));
-    expect(host.boardEvents).toEqual([['move', { rowId: 1, lane: 'Done' }], ['edit', { rowId: 1, changes: { title: 'x' } }], ['create', { values: { title: 'y' } }], ['delete', { rowId: 2 }]]);
+    expect(host.boardEvents).toEqual([['move', { rowId: 1, lane: 'Done', index: 0, beforeId: null, swimlane: 'Red', order: 2 }], ['edit', { rowId: 1, changes: { title: 'x' } }], ['create', { values: { title: 'y' } }], ['delete', { rowId: 2 }]]);
     el.dispatchEvent(new CustomEvent('cobalt-gantt-shift', { detail: { rowId: 1, start: '2026-12-08', end: '2026-12-09' } }));
     el.dispatchEvent(new CustomEvent('cobalt-gantt-schedule', { detail: { changes: [] } }));
     expect(host.ganttShifts).toEqual([{ rowId: 1, start: '2026-12-08', end: '2026-12-09' }]);

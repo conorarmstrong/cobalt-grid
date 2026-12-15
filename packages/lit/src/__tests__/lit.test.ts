@@ -213,11 +213,11 @@ describe('@cobalt-grid/lit', () => {
     grid.addEventListener('cobalt-item-edit', (e) => seen.push(`edit ${e.detail.rowId} ${Object.keys(e.detail.changes)}`));
     grid.addEventListener('cobalt-item-create', (e) => seen.push(`create ${Object.keys(e.detail.values)}`));
     grid.addEventListener('cobalt-item-delete', (e) => seen.push(`delete ${e.detail.rowId}`));
-    grid.kanbanView = { laneField: 'stage', titleField: 'title' };
-    expect(grid.kanbanView).toEqual({ laneField: 'stage', titleField: 'title' });
+    grid.kanbanView = { laneField: 'stage', titleField: 'title', swimlaneField: 'team', wipLimits: { Done: 3 }, wipBlock: true, orderField: 'n', collapsible: true };
+    expect(grid.kanbanView).toEqual({ laneField: 'stage', titleField: 'title', swimlaneField: 'team', wipLimits: { Done: 3 }, wipBlock: true, orderField: 'n', collapsible: true });
     grid.calendarView = { titleField: 'title', dateField: 'start', view: 'week' };
     expect(grid.calendarView?.view).toBe('week');
-    for (const [n, detail] of [['cobalt-card-move', { rowId: 1, lane: 'Done' }], ['cobalt-item-edit', { rowId: 2, changes: { title: 'x' } }], ['cobalt-item-create', { values: { title: 'y' } }], ['cobalt-item-delete', { rowId: 3 }]] as const) grid.dispatchEvent(new CustomEvent(n, { detail }));
+    for (const [n, detail] of [['cobalt-card-move', { rowId: 1, lane: 'Done', index: 0, beforeId: null, swimlane: 'Red', order: 2 }], ['cobalt-item-edit', { rowId: 2, changes: { title: 'x' } }], ['cobalt-item-create', { values: { title: 'y' } }], ['cobalt-item-delete', { rowId: 3 }]] as const) grid.dispatchEvent(new CustomEvent(n, { detail }));
     expect(seen).toEqual(['move 1 Done', 'edit 2 title', 'create title', 'delete 3']);
   });
 

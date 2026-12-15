@@ -36,6 +36,12 @@ export function laneOf<T>(row: GridRow<T>, laneField: ColumnKey): string {
   return String((row.data as Record<string, unknown>)[laneField] ?? UNASSIGNED_LANE);
 }
 
+/** The swimlane of a card. A card whose swimlane field is empty is in the same swimlane as one with no value, which the views name `Unassigned`. */
+export function swimlaneOf<T>(row: GridRow<T>, field: ColumnKey): string {
+  const v = (row.data as Record<string, unknown>)[field];
+  return v === null || v === undefined || v === '' ? UNASSIGNED_LANE : String(v);
+}
+
 /** Lanes in `lanes` set the order. Any other lane value in the data is appended so no card is hidden. */
 export function kanbanLanes<T>(rows: GridRow<T>[], laneField: ColumnKey, lanes?: string[]): string[] {
   return Array.from(new Set([...(lanes ?? []), ...dataRowsOf(rows).map((r) => laneOf(r, laneField))]));
@@ -105,10 +111,10 @@ export function kanbanBoard<T>(rows: GridRow<T>[], o: KanbanBoardOptions): Kanba
   const lanes = kanbanLanes(rows, o.laneField, o.lanes);
   const data = dataRowsOf(rows);
   const field = o.swimlaneField;
-  const swimlanes = field ? Array.from(new Set([...(o.swimlanes ?? []), ...data.map((r) => laneOf(r, field))])) : null;
+  const swimlanes = field ? Array.from(new Set([...(o.swimlanes ?? []), ...data.map((r) => swimlaneOf(r, field))])) : null;
   const order = o.orderField;
   const ordered = order ? [...data].sort((a, b) => (orderOf(a, order) ?? Infinity) - (orderOf(b, order) ?? Infinity) || 0) : data;
-  const cells = (swimlanes ?? [null]).map((s) => lanes.map((l) => ordered.filter((r) => laneOf(r, o.laneField) === l && (s === null || laneOf(r, field as ColumnKey) === s))));
+  const cells = (swimlanes ?? [null]).map((s) => lanes.map((l) => ordered.filter((r) => laneOf(r, o.laneField) === l && (s === null || swimlaneOf(r, field as ColumnKey) === s))));
   return { lanes, swimlanes, cells };
 }
 

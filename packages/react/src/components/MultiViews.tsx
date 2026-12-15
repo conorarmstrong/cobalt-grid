@@ -40,6 +40,7 @@ import {
   kanbanWip,
   laneAccent,
   laneOf,
+  swimlaneOf,
   monthModel,
   moveChanges,
   newDayValues,
@@ -289,7 +290,7 @@ export function KanbanView<T = Record<string, unknown>>({
     const title = String(rec[titleField] ?? row.id);
     const sameLane = laneOf(row, laneField) === lane;
     const swimName = swimNames ? swimNames[swim] : undefined;
-    const sameSwim = swimNames === null || laneOf(row, swimlaneField as ColumnKey) === swimName;
+    const sameSwim = swimNames === null || swimlaneOf(row, swimlaneField as ColumnKey) === swimName;
     const limit = wipLimits?.[lane];
     if (!sameLane && wipBlock && limit !== undefined && kanbanWip(laneTotals[l], limit)?.full) {
       setRefused(t('kanbanLaneFull', { lane: laneName(lane), limit }));

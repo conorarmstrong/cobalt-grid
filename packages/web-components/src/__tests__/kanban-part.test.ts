@@ -78,16 +78,16 @@ describe('kanbanView', () => {
     target.dispatchEvent(new Event('dragover', { bubbles: true, cancelable: true }));
     expect(target.classList.contains('cg-over')).toBe(true);
     target.dispatchEvent(new Event('drop', { bubbles: true, cancelable: true }));
-    expect(log).toEqual([['cobalt-card-move', { rowId: 1, lane: 'Done' }]]);
+    expect(log).toEqual([['cobalt-card-move', { rowId: 1, lane: 'Done', index: 1, beforeId: null }]]);
   });
 
   it('moves a card by Alt and an arrow key, and announces it, and does nothing past the last lane', async () => {
     const { el, log } = await mount();
     const card = lane(el, 'In Progress').querySelector<HTMLElement>('.cg-kb-card')!;
     key(card, 'ArrowRight', { altKey: true });
-    expect(log).toEqual([['cobalt-card-move', { rowId: 2, lane: 'Done' }]]);
+    expect(log).toEqual([['cobalt-card-move', { rowId: 2, lane: 'Done', index: 1, beforeId: null }]]);
     key(card, 'ArrowLeft', { altKey: true });
-    expect(log[1]).toEqual(['cobalt-card-move', { rowId: 2, lane: 'Todo' }]);
+    expect(log[1]).toEqual(['cobalt-card-move', { rowId: 2, lane: 'Todo', index: 2, beforeId: null }]);
     await until(() => expect(q(el, '.cg-board-live')!.textContent).toBe('Fix bug moved to Todo'));
     const last = lane(el, 'Unassigned').querySelector<HTMLElement>('.cg-kb-card')!;
     key(last, 'ArrowRight', { altKey: true });
@@ -98,7 +98,7 @@ describe('kanbanView', () => {
     const { el, log } = await mount({}, { dir: 'rtl' });
     const card = lane(el, 'In Progress').querySelector<HTMLElement>('.cg-kb-card')!;
     key(card, 'ArrowRight', { altKey: true });
-    expect(log).toEqual([['cobalt-card-move', { rowId: 2, lane: 'Todo' }]]);
+    expect(log).toEqual([['cobalt-card-move', { rowId: 2, lane: 'Todo', index: 2, beforeId: null }]]);
   });
 
   it('moves focus between cards with the arrow keys, from one tab stop', async () => {
@@ -200,5 +200,209 @@ describe('kanbanView', () => {
   it('leaves the board code unloaded while the property is unset', async () => {
     const { el } = await mount(null);
     expect(q(el, '.cg-board')).toBeNull();
+  });
+});
+
+const cell = (el: El, name: string, swim: string) => all(el, '.cg-kb-lane').find((l) => l.dataset.lane === name && l.dataset.swimlane === swim)!;
+const idsIn = (node: Element) => [...node.querySelectorAll<HTMLElement>('.cg-kb-card')].map((n) => n.dataset.itemId);
+const cardById = (el: El, id: string) => q(el, `[data-item-id="${id}"]`)!;
+const rectAt = (node: Element, top: number) => ((node as HTMLElement).getBoundingClientRect = () => ({ top, height: 20, bottom: top + 20, left: 0, right: 100, width: 100, x: 0, y: top, toJSON: () => ({}) }));
+const dropOn = (el: El, id: string, target: Element, clientY?: number) => {
+  cardById(el, id).dispatchEvent(new Event('dragstart', { bubbles: true }));
+  target.dispatchEvent(new Event('dragover', { bubbles: true, cancelable: true }));
+  const drop = new Event('drop', { bubbles: true, cancelable: true });
+  if (clientY !== undefined) Object.assign(drop, { clientY });
+  target.dispatchEvent(drop);
+};
+const SWIM = { swimlaneField: 'owner', swimlanes: ['Ada Lovelace', 'Linus'] };
+
+describe('kanbanView work in progress limits', () => {
+  it('shows count and limit, marks a lane over its limit, and labels it for a screen reader', async () => {
+    const { el } = await mount({ wipLimits: { Todo: 1, 'In Progress': 1, Done: 5 } });
+    expect(lane(el, 'Todo').querySelector('.cg-kb-count')!.textContent).toBe('2/1');
+    expect(lane(el, 'Todo').dataset.overLimit).toBe('true');
+    expect(lane(el, 'Todo').getAttribute('aria-label')).toBe('Todo, 2 of 1 cards, over the limit');
+    expect(lane(el, 'In Progress').dataset.overLimit).toBeUndefined();
+    expect(lane(el, 'In Progress').getAttribute('aria-label')).toBe('In Progress, 1 of 1 cards');
+    expect(lane(el, 'Done').querySelector('.cg-kb-count')!.textContent).toBe('1/5');
+    expect(lane(el, 'Unassigned').querySelector('.cg-kb-count')!.textContent).toBe('1');
+  });
+
+  it('moves into a full lane without wipBlock, and refuses with a message and no event with it', async () => {
+    const { el, log } = await mount({ wipLimits: { Done: 1 } });
+    key(cardById(el, '2'), 'ArrowRight', { altKey: true });
+    expect(log).toHaveLength(1);
+    const blocked = await mount({ wipLimits: { Done: 1 }, wipBlock: true });
+    key(cardById(blocked.el, '2'), 'ArrowRight', { altKey: true });
+    expect(blocked.log).toEqual([]);
+    expect(q(blocked.el, '.cg-kb-refused')!.getAttribute('role')).toBe('alert');
+    expect(q(blocked.el, '.cg-kb-refused')!.textContent).toBe('Done is full. The limit is 1.');
+    await until(() => expect(q(blocked.el, '.cg-board-live')!.textContent).toBe('Done is full. The limit is 1.'));
+    dropOn(blocked.el, '1', lane(blocked.el, 'Done'));
+    expect(blocked.log).toEqual([]);
+  });
+
+  it('does not refuse a move inside a full lane, and clears the message at the next move', async () => {
+    const { el, log } = await mount({ wipLimits: { Todo: 1, Done: 1 }, wipBlock: true });
+    key(cardById(el, '1'), 'ArrowDown', { altKey: true });
+    expect(log).toEqual([['cobalt-card-move', { rowId: 1, lane: 'Todo', index: 1, beforeId: null }]]);
+    key(cardById(el, '2'), 'ArrowRight', { altKey: true });
+    expect(q(el, '.cg-kb-refused')).not.toBeNull();
+    key(cardById(el, '1'), 'ArrowDown', { altKey: true });
+    expect(q(el, '.cg-kb-refused')).toBeNull();
+  });
+});
+
+describe('kanbanView order inside a lane', () => {
+  it('reports the place of a card dropped between two others', async () => {
+    const { el, log } = await mount();
+    const extra = await mount({}, {});
+    expect(extra.log).toEqual([]);
+    el.rows = [...ROWS, { id: 6, title: 'Third', stage: 'Todo', owner: '', done: 0 }];
+    await until(() => expect(cardById(el, '6')).not.toBeNull());
+    rectAt(cardById(el, '1'), 0);
+    rectAt(cardById(el, '4'), 40);
+    rectAt(cardById(el, '6'), 80);
+    dropOn(el, '1', lane(el, 'Todo'), 70);
+    expect(log).toEqual([['cobalt-card-move', { rowId: 1, lane: 'Todo', index: 1, beforeId: 6 }]]);
+  });
+
+  it('does not report a drop where the card already is', async () => {
+    const { el, log } = await mount();
+    rectAt(cardById(el, '1'), 0);
+    rectAt(cardById(el, '4'), 40);
+    dropOn(el, '1', lane(el, 'Todo'), 5);
+    expect(log).toEqual([]);
+  });
+
+  it('moves a card up and down with Alt and the arrows, announces the place, and stops at the ends', async () => {
+    const { el, log } = await mount();
+    key(cardById(el, '4'), 'ArrowUp', { altKey: true });
+    expect(log).toEqual([['cobalt-card-move', { rowId: 4, lane: 'Todo', index: 0, beforeId: 1 }]]);
+    await until(() => expect(q(el, '.cg-board-live')!.textContent).toBe('Plan is now number 1 of 2 in Todo'));
+    key(cardById(el, '1'), 'ArrowUp', { altKey: true });
+    key(cardById(el, '4'), 'ArrowDown', { altKey: true });
+    expect(log).toHaveLength(1);
+  });
+
+  it('sorts by the order field and reports a number between the new neighbours', async () => {
+    const { el, log } = await mount({ orderField: 'done' });
+    expect(cardTitles(el, 'Todo')).toEqual(['Plan', 'Write docs']);
+    key(cardById(el, '4'), 'ArrowDown', { altKey: true });
+    expect(log).toEqual([['cobalt-card-move', { rowId: 4, lane: 'Todo', index: 1, beforeId: null, order: 11 }]]);
+  });
+
+  it('does not reorder when moving is off', async () => {
+    const { el, log } = await mount({ allow: { move: false } });
+    key(cardById(el, '4'), 'ArrowUp', { altKey: true });
+    expect(log).toEqual([]);
+  });
+});
+
+describe('kanbanView swimlanes', () => {
+  it('draws a row of lanes for each swimlane in order, with the cards in their cells and a count', async () => {
+    const { el } = await mount(SWIM);
+    expect(all(el, '.cg-kb-swimlane').map((s) => s.dataset.swimlane)).toEqual(['Ada Lovelace', 'Linus', 'Grace Hopper', 'Unassigned']);
+    expect(q(el, '[data-swimlane="Unassigned"]')!.getAttribute('aria-label')).toBe('Unassigned, 2 cards');
+    expect(idsIn(cell(el, 'Todo', 'Ada Lovelace'))).toEqual(['1']);
+    expect(idsIn(cell(el, 'Todo', 'Linus'))).toEqual(['4']);
+    expect(idsIn(cell(el, 'Done', 'Unassigned'))).toEqual(['3']);
+    expect(all(el, '.cg-kb-lanehead').map((l) => l.dataset.lane)).toEqual(['Todo', 'In Progress', 'Done', 'Unassigned']);
+    expect(q(el, '.cg-kb-lanehead[data-lane="Todo"] .cg-kb-count')!.textContent).toBe('2');
+  });
+
+  it('checks a lane limit over every swimlane', async () => {
+    const { el } = await mount({ ...SWIM, wipLimits: { Todo: 1 } });
+    expect(q(el, '.cg-kb-lanehead[data-lane="Todo"]')!.dataset.overLimit).toBe('true');
+  });
+
+  it('moves a card to another swimlane by drop, and says the swimlane', async () => {
+    const { el, log } = await mount(SWIM);
+    dropOn(el, '1', cell(el, 'Todo', 'Linus'));
+    expect(log).toEqual([['cobalt-card-move', { rowId: 1, lane: 'Todo', index: 1, beforeId: null, swimlane: 'Linus' }]]);
+    dropOn(el, '1', cell(el, 'Done', 'Linus'));
+    expect(log[1]).toEqual(['cobalt-card-move', { rowId: 1, lane: 'Done', index: 0, beforeId: null, swimlane: 'Linus' }]);
+  });
+
+  it('moves across swimlanes with Alt, Shift and the up and down arrows, and across lanes inside the swimlane', async () => {
+    const { el, log } = await mount(SWIM);
+    key(cardById(el, '1'), 'ArrowDown', { altKey: true, shiftKey: true });
+    expect(log).toEqual([['cobalt-card-move', { rowId: 1, lane: 'Todo', index: 1, beforeId: null, swimlane: 'Linus' }]]);
+    key(cardById(el, '1'), 'ArrowUp', { altKey: true, shiftKey: true });
+    expect(log).toHaveLength(1);
+    key(cardById(el, '4'), 'ArrowUp', { altKey: true, shiftKey: true });
+    expect(log[1]).toEqual(['cobalt-card-move', { rowId: 4, lane: 'Todo', index: 1, beforeId: null, swimlane: 'Ada Lovelace' }]);
+    key(cardById(el, '1'), 'ArrowRight', { altKey: true });
+    expect(log[2]).toEqual(['cobalt-card-move', { rowId: 1, lane: 'In Progress', index: 0, beforeId: null, swimlane: 'Ada Lovelace' }]);
+    await until(() => expect(q(el, '.cg-board-live')!.textContent).toBe('Write docs moved to In Progress'));
+  });
+
+  it('adds a card with its lane and swimlane filled in', async () => {
+    const { el } = await mount(SWIM);
+    (cell(el, 'Done', 'Linus').querySelector('.cg-kb-add') as HTMLElement).click();
+    const dlg = q(el, '[role="dialog"]')!;
+    expect(dlg.querySelector<HTMLSelectElement>('[name="stage"]')!.value).toBe('Done');
+    expect(dlg.querySelector<HTMLSelectElement>('[name="owner"]')!.value).toBe('Linus');
+  });
+
+  it('keeps one tab stop, and the side arrows stay inside the swimlane', async () => {
+    const { el } = await mount(SWIM);
+    expect(all(el, '.cg-kb-card').filter((c) => c.tabIndex === 0)).toHaveLength(1);
+    const a = cardById(el, '1');
+    a.focus();
+    key(a, 'ArrowRight');
+    expect(el.shadowRoot!.activeElement).toBe(a);
+  });
+});
+
+describe('kanbanView folding', () => {
+  it('has no fold buttons unless collapsible', async () => {
+    const { el } = await mount();
+    expect(q(el, '.cg-kb-fold')).toBeNull();
+  });
+
+  it('folds a lane away, keeps the count, tells onCollapse, and opens it again', async () => {
+    const onCollapse = vi.fn();
+    const { el } = await mount({ collapsible: true, onCollapse });
+    const btn = q(el, '[data-fold="lane:Todo"]')!;
+    expect(btn.getAttribute('aria-label')).toBe('Collapse Todo');
+    expect(btn.getAttribute('aria-expanded')).toBe('true');
+    btn.click();
+    expect(onCollapse).toHaveBeenCalledWith({ lane: 'Todo', collapsed: true });
+    expect(lane(el, 'Todo').querySelector('.cg-kb-card')).toBeNull();
+    expect(lane(el, 'Todo').dataset.folded).toBe('');
+    expect(lane(el, 'Todo').getAttribute('aria-label')).toBe('Todo, 2 cards');
+    const open = q(el, '[data-fold="lane:Todo"]')!;
+    expect(open.getAttribute('aria-label')).toBe('Expand Todo');
+    expect(open.getAttribute('aria-expanded')).toBe('false');
+    open.click();
+    expect(onCollapse).toHaveBeenLastCalledWith({ lane: 'Todo', collapsed: false });
+    expect(cardTitles(el, 'Todo')).toEqual(['Write docs', 'Plan']);
+  });
+
+  it('starts with the lanes and swimlanes it is given folded, and starts again from a new list', async () => {
+    const { el } = await mount({ ...SWIM, collapsible: true, collapsedLanes: ['Done'], collapsedSwimlanes: ['Linus'] });
+    expect(cardById(el, '3')).toBeNull();
+    expect(cardById(el, '4')).toBeNull();
+    expect(cardById(el, '1')).not.toBeNull();
+    el.kanbanView = { ...VIEW, ...SWIM, collapsible: true, collapsedLanes: [], collapsedSwimlanes: ['Linus'] };
+    await until(() => expect(cardById(el, '3')).not.toBeNull());
+  });
+
+  it('folds a swimlane away and tells onCollapse', async () => {
+    const onCollapse = vi.fn();
+    const { el } = await mount({ ...SWIM, collapsible: true, onCollapse });
+    q(el, '[data-fold="swimlane:Linus"]')!.click();
+    expect(onCollapse).toHaveBeenCalledWith({ swimlane: 'Linus', collapsed: true });
+    expect(cardById(el, '4')).toBeNull();
+    expect(q(el, '[data-swimlane="Linus"]')!.getAttribute('aria-label')).toBe('Linus, 1 cards');
+  });
+
+  it('takes no drop on a folded lane, and Alt and a side arrow go past it', async () => {
+    const { el, log } = await mount({ collapsible: true, collapsedLanes: ['In Progress'] });
+    dropOn(el, '1', lane(el, 'In Progress'));
+    expect(log).toEqual([]);
+    key(cardById(el, '1'), 'ArrowRight', { altKey: true });
+    expect(log).toEqual([['cobalt-card-move', { rowId: 1, lane: 'Done', index: 1, beforeId: null }]]);
   });
 });

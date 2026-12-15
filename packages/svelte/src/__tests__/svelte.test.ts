@@ -223,7 +223,7 @@ describe('@cobalt-grid/svelte', () => {
   });
 
   it('passes the Kanban and calendar views to the element and calls the handlers of their events', async () => {
-    const kanbanView = { laneField: 'stage', titleField: 'title' };
+    const kanbanView = { laneField: 'stage', titleField: 'title', swimlaneField: 'team', wipLimits: { Done: 3 }, wipBlock: true, orderField: 'n', collapsible: true };
     const calendarView = { titleField: 'title', dateField: 'start' };
     const onMove = vi.fn();
     const onEdit = vi.fn();
@@ -234,11 +234,11 @@ describe('@cobalt-grid/svelte', () => {
     const el = get() as unknown as HTMLElement & Record<string, unknown>;
     expect(el.kanbanView).toBe(kanbanView);
     expect(el.calendarView).toBe(calendarView);
-    el.dispatchEvent(new CustomEvent('cobalt-card-move', { detail: { rowId: 1, lane: 'Done' } }));
+    el.dispatchEvent(new CustomEvent('cobalt-card-move', { detail: { rowId: 1, lane: 'Done', index: 0, beforeId: null, swimlane: 'Red', order: 2 } }));
     el.dispatchEvent(new CustomEvent('cobalt-item-edit', { detail: { rowId: 1, changes: { title: 'x' } } }));
     el.dispatchEvent(new CustomEvent('cobalt-item-create', { detail: { values: { title: 'y' } } }));
     el.dispatchEvent(new CustomEvent('cobalt-item-delete', { detail: { rowId: 2 } }));
-    expect(onMove).toHaveBeenCalledWith({ rowId: 1, lane: 'Done' });
+    expect(onMove).toHaveBeenCalledWith({ rowId: 1, lane: 'Done', index: 0, beforeId: null, swimlane: 'Red', order: 2 });
     expect(onEdit).toHaveBeenCalledWith({ rowId: 1, changes: { title: 'x' } });
     expect(onCreate).toHaveBeenCalledWith({ values: { title: 'y' } });
     expect(onDelete).toHaveBeenCalledWith({ rowId: 2 });

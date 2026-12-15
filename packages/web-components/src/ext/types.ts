@@ -610,6 +610,24 @@ export interface ElementKanbanView<T extends Record<string, unknown> = Record<st
   lanes?: string[];
   /** Labels for the box that adds and changes a card, by field. Without one the name of the field is used, as `Start date` for `startDate`. */
   fieldLabels?: Record<string, string>;
+  /** The most cards a lane should hold, by lane name. A lane over its limit is marked, and its count shows as `count/limit`. */
+  wipLimits?: Record<string, number>;
+  /** Refuses a move into a lane that is already at its limit, and says so. A move inside a lane is never refused. */
+  wipBlock?: boolean;
+  /** A second column whose value is the swimlane of a card: a row of lanes. A card moves to another swimlane by drag or by Alt, Shift and Up or Down Arrow. A card with no value is in `Unassigned`. */
+  swimlaneField?: string;
+  /** The swimlanes in order. A value in the data that is not here gets a swimlane after them. */
+  swimlanes?: string[];
+  /** A number column that sets the order of the cards in a lane. `cobalt-card-move` then holds `order`, a number that puts the card where it was dropped. Without it the order of the rows is kept. */
+  orderField?: string;
+  /** Adds a button to each lane, and to each swimlane, that folds it away. A folded lane shows only its name and count. */
+  collapsible?: boolean;
+  /** The lanes that start folded away. Set it again with other names to change them. */
+  collapsedLanes?: string[];
+  /** The swimlanes that start folded away. */
+  collapsedSwimlanes?: string[];
+  /** Called when the user folds away or opens a lane or a swimlane. */
+  onCollapse?: (change: { lane?: string; swimlane?: string; collapsed: boolean }) => void;
   allow?: ElementBoardAllow;
   /** Draws the inside of a card in place of the title, bar and foot. Fill `host`, or return text or a node. Return a function to clean up. The card keeps its own box, keys and drag. */
   renderCard?: (params: ElementKanbanCardParams<T>, host: HTMLElement) => string | Node | null | void | (() => void);
@@ -662,6 +680,14 @@ export interface CardMoveDetail {
   rowId: RowId;
   /** The lane the card was moved to, as the board names it. `'Unassigned'` for the lane of cards with no value. */
   lane: string;
+  /** The place of the card among the cards of its new lane and swimlane, counted without the card itself. 0 is first. */
+  index: number;
+  /** The id of the card it now stands before, or `null` when it is last. */
+  beforeId: RowId | null;
+  /** The swimlane the card was put in. Only when the board has `swimlaneField`. `'Unassigned'` for the swimlane of cards with no value. */
+  swimlane?: string;
+  /** With `orderField`: a number that puts the card between its new neighbours. */
+  order?: number;
 }
 
 /** Detail of `cobalt-item-edit`. */

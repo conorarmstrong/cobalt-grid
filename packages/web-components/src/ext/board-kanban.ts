@@ -1,11 +1,11 @@
-import { UNASSIGNED_LANE, heldLane, initials, itemChanges, itemFields, kanbanCards, kanbanLanes, laneAccent, type ItemFieldSpec } from '@cobalt-grid/core/internal/lazy';
+import { UNASSIGNED_LANE, heldLane, initials, itemChanges, itemFields, kanbanBoard, kanbanDropIndex, kanbanPlace, kanbanStep, kanbanWip, laneAccent, laneOf, swimlaneOf, type ItemFieldSpec } from '@cobalt-grid/core/internal/lazy';
 import type { GridRow, RowId } from '@cobalt-grid/core';
 import { arrowStep, findItem, type BoardEnv, type BoardHandle } from './board-ui.js';
 import { h } from './h.js';
 import type { ElementKanbanView } from './types.js';
 
-// The Kanban board of the element: lanes from a column, cards that move between lanes by drag or by Alt and an arrow key, and a box to add,
-// change and delete a card. The lanes, the colours and what the box writes are the React `KanbanView`'s, from `@cobalt-grid/core/internal/lazy`.
+// The Kanban board of the element: lanes from a column, swimlanes from a second one, work in progress limits, cards that move between lanes
+// and swimlanes and change place in a lane by drag or by Alt and an arrow key, lanes that fold away, and a box to add, change and delete a card. The lanes, the colours and what the box writes are the React `KanbanView`'s, from `@cobalt-grid/core/internal/lazy`.
 
 type Rec = Record<string, unknown>;
 type Row = GridRow<Rec>;
@@ -21,9 +21,22 @@ export function mountKanban(env: BoardEnv, options: () => ElementKanbanView): Bo
   const model = () => {
     const o = options();
     const rows = env.rows();
-    const lanes = kanbanLanes(rows, o.laneField, o.lanes);
-    return { o, rows, lanes, cards: kanbanCards(rows, o.laneField, lanes) };
+    const board = kanbanBoard(rows, o);
+    const totals = board.lanes.map((_, l) => board.cells.reduce((n, sw) => n + sw[l].length, 0));
+    return { o, rows, ...board, totals };
   };
+  // Which lanes and swimlanes are folded away. A new list in the options starts them again from that list.
+  const folded = { lane: new Set<string>(), swimlane: new Set<string>() };
+  const seeds: Record<'lane' | 'swimlane', string | null> = { lane: null, swimlane: null };
+  const reseed = (o: ElementKanbanView) => {
+    for (const [kind, names] of [['lane', o.collapsedLanes], ['swimlane', o.collapsedSwimlanes]] as const) {
+      const seed = (names ?? []).join('\u0000');
+      if (seed === seeds[kind]) continue;
+      seeds[kind] = seed;
+      folded[kind] = new Set(names);
+    }
+  };
+  let refused = '';
   const canOpen = () => env.can('edit') || env.can('delete');
 
   const close = () => {
@@ -32,13 +45,14 @@ export function mountKanban(env: BoardEnv, options: () => ElementKanbanView): Bo
   };
 
   /** The box for a card, or for a new one that starts in a lane */
-  const edit = (target: { row: Row } | { lane: string }) => {
-    const { o, rows, lanes } = model();
+  const edit = (target: { row: Row } | { lane: string; swimlane?: string }) => {
+    const { o, rows, lanes, swimlanes } = model();
     const row = 'row' in target ? target.row : undefined;
-    const rec: Rec = 'row' in target ? target.row.data : target.lane === UNASSIGNED_LANE ? {} : { [o.laneField]: target.lane };
+    const rec: Rec = 'row' in target ? target.row.data : { ...(target.lane === UNASSIGNED_LANE ? {} : { [o.laneField]: target.lane }), ...(o.swimlaneField && target.swimlane !== undefined && target.swimlane !== UNASSIGNED_LANE ? { [o.swimlaneField]: target.swimlane } : {}) };
     const specs: ItemFieldSpec[] = [
       { field: o.titleField, type: 'text', required: true },
       { field: o.laneField, type: 'select', options: lanes.map((l) => ({ value: l === UNASSIGNED_LANE ? '' : l, label: laneName(l) })) },
+      ...(o.swimlaneField && swimlanes ? [{ field: o.swimlaneField, type: 'select' as const, options: swimlanes.map((l) => ({ value: l === UNASSIGNED_LANE ? '' : l, label: laneName(l) })) }] : []),
       { field: o.subtitleField, type: 'text' },
       { field: o.badgeField, type: 'text' },
       { field: o.progressField, type: 'number' },
@@ -70,63 +84,182 @@ export function mountKanban(env: BoardEnv, options: () => ElementKanbanView): Bo
     });
   };
 
-  const moveCard = (row: Row, lane: string) => {
-    env.emit('cobalt-card-move', { rowId: row.id, lane });
-    const o = options();
-    env.announce(t('kanbanMoved', { title: String(row.data[o.titleField] ?? row.id), lane: laneName(lane) }));
-  };
-
   const focusCard = (id: string) => findItem(host, id)?.focus();
 
+  /** Puts a card in a lane and swimlane at `index`, or last, and tells the page. Returns whether it did. */
+  const moveTo = (row: Row, lane: string, swim: number, index: number): boolean => {
+    const { o, lanes, swimlanes, cells, totals } = model();
+    const l = lanes.indexOf(lane);
+    const cell = cells[swim][l];
+    const title = String(row.data[o.titleField] ?? row.id);
+    const sameLane = laneOf(row, o.laneField) === lane;
+    const swimName = swimlanes ? swimlanes[swim] : undefined;
+    const sameSwim = swimlanes === null || swimlaneOf(row, o.swimlaneField as string) === swimName;
+    const limit = o.wipLimits?.[lane];
+    if (!sameLane && o.wipBlock && limit !== undefined && kanbanWip(totals[l], limit)?.full) {
+      refused = t('kanbanLaneFull', { lane: laneName(lane), limit });
+      env.announce(refused);
+      draw();
+      return false;
+    }
+    const wasRefused = refused !== '';
+    refused = '';
+    const move = kanbanPlace(cell, row.id, index, o.orderField);
+    if (swimName !== undefined) move.swimlane = swimName;
+    if (sameLane && sameSwim && move.index === cell.indexOf(row)) {
+      if (wasRefused) draw();
+      return false;
+    }
+    env.emit('cobalt-card-move', { rowId: row.id, lane, ...move });
+    env.announce(
+      !sameLane
+        ? t('kanbanMoved', { title, lane: laneName(lane) })
+        : !sameSwim
+          ? t('kanbanMovedSwimlane', { title, swimlane: laneName(swimName as string) })
+          : t('kanbanReordered', { title, pos: move.index + 1, n: cell.length, lane: laneName(lane) })
+    );
+    if (wasRefused) draw();
+    return true;
+  };
+
+  const fold = (kind: 'lane' | 'swimlane', name: string) => {
+    const set = folded[kind];
+    const collapsed = !set.delete(name);
+    if (collapsed) set.add(name);
+    options().onCollapse?.(kind === 'lane' ? { lane: name, collapsed } : { swimlane: name, collapsed });
+    draw();
+  };
+
+  const toggle = (kind: 'lane' | 'swimlane', name: string): HTMLElement => {
+    const isFolded = folded[kind].has(name);
+    const label = t(isFolded ? 'kanbanExpand' : 'kanbanCollapse', { name: laneName(name) });
+    const btn = h('button', { type: 'button', class: 'btn cg-kb-fold', title: label, 'aria-label': label, 'aria-expanded': String(!isFolded), 'data-fold': `${kind}:${name}` }, isFolded ? '\u25B4' : '\u25BE');
+    btn.addEventListener('click', () => fold(kind, name));
+    return btn;
+  };
+
   const draw = () => {
-    const { o, lanes, cards } = model();
+    const { o, lanes, swimlanes, cells, totals } = model();
+    reseed(o);
+    const collapse = Boolean(o.collapsible);
+    const laneFolded = (l: number) => collapse && folded.lane.has(lanes[l]);
+    const swimFolded = (s: number) => collapse && swimlanes !== null && folded.swimlane.has(swimlanes[s]);
     const active = (host.getRootNode() as ShadowRoot | Document).activeElement;
     const focused = active && host.contains(active) ? active.getAttribute('data-item-id') : null;
-    const ids = cards.flat().map((r) => String(r.id));
+    const shown = cells.flatMap((sw, s) => sw.flatMap((c, l) => (swimFolded(s) || laneFolded(l) ? [] : c)));
+    const ids = shown.map((r) => String(r.id));
     const entry = current !== null && ids.includes(current) ? current : ids[0];
     for (const c of cleanups.splice(0)) c();
-    const board = h('div', { class: 'cg-kb', role: 'group', 'aria-label': t('kanbanBoard') });
-    board.style.gridTemplateColumns = `repeat(${Math.max(1, lanes.length)}, minmax(240px, 1fr))`;
-    lanes.forEach((lane, laneIdx) => {
-      const accent = laneAccent(lane, laneIdx);
-      const column = h('div', { class: 'cg-kb-lane', role: 'group', 'aria-label': t('kanbanLaneLabel', { lane: laneName(lane), n: cards[laneIdx].length }), 'data-lane': lane });
-      column.style.setProperty('--cg-kb-accent', accent);
-      column.addEventListener('dragover', (e) => {
-        if (dragId === null || !env.can('move')) return;
-        e.preventDefault();
-        column.classList.add('cg-over');
-      });
-      column.addEventListener('dragleave', (e) => {
-        if (!column.contains(e.relatedTarget as Node | null)) column.classList.remove('cg-over');
-      });
-      column.addEventListener('drop', (e) => {
-        e.preventDefault();
-        column.classList.remove('cg-over');
-        const row = cards.flat().find((r) => r.id === dragId);
-        dragId = null;
-        if (row && lane !== laneOfRow(row, o.laneField)) moveCard(row, lane);
-      });
-      const head = h('div', { class: 'cg-kb-head' }, h('div', { class: 'cg-kb-name' }, h('span', { class: 'cg-kb-dot', 'aria-hidden': 'true' }), h('span', {}, laneName(lane))), h('span', { class: 'cg-kb-count' }, String(cards[laneIdx].length)));
-      if (env.can('create')) {
+    const template = `${lanes.map((_, l) => (laneFolded(l) ? '56px' : 'minmax(240px, 1fr)')).join(' ') || 'minmax(240px, 1fr)'}`;
+    const board = h('div', { class: swimlanes ? 'cg-kb cg-kb-swim' : 'cg-kb', role: 'group', 'aria-label': t('kanbanBoard') });
+    if (!swimlanes) board.style.gridTemplateColumns = template;
+
+    const laneLabel = (lane: string, l: number) => {
+      const wip = kanbanWip(totals[l], o.wipLimits?.[lane]);
+      return wip ? t(wip.over ? 'kanbanLaneOver' : 'kanbanLaneLimit', { lane: laneName(lane), n: totals[l], limit: wip.limit }) : t('kanbanLaneLabel', { lane: laneName(lane), n: totals[l] });
+    };
+    const head = (lane: string, l: number, addTo: (() => void) | null) => {
+      const wip = kanbanWip(totals[l], o.wipLimits?.[lane]);
+      const count = h('span', { class: 'cg-kb-count', 'data-over-limit': wip?.over ? 'true' : undefined }, wip ? `${totals[l]}/${wip.limit}` : String(totals[l]));
+      const top = h('div', { class: 'cg-kb-head' }, h('div', { class: 'cg-kb-name' }, h('span', { class: 'cg-kb-dot', 'aria-hidden': 'true' }), h('span', {}, laneName(lane))), count);
+      if (collapse) top.append(toggle('lane', lane));
+      if (addTo && !laneFolded(l) && env.can('create')) {
         const add = h('button', { type: 'button', class: 'btn cg-kb-add', title: t('itemAdd'), 'aria-label': `${t('itemAdd')}: ${laneName(lane)}` }, '+');
-        add.addEventListener('click', () => edit({ lane }));
-        head.append(add);
+        add.addEventListener('click', addTo);
+        top.append(add);
       }
-      const list = h('div', { class: 'cg-kb-cards', role: 'list', 'aria-label': laneName(lane) });
-      for (const row of cards[laneIdx]) list.append(card(row, lane, laneIdx, String(row.id) === entry));
-      column.append(head, list);
-      board.append(column);
-    });
-    host.replaceChildren(board);
+      return top;
+    };
+    const dropOn = (node: HTMLElement, lane: string, l: number, swim: number) => {
+      node.addEventListener('dragover', (e) => {
+        if (dragId === null || !env.can('move') || laneFolded(l)) return;
+        e.preventDefault();
+        node.classList.add('cg-over');
+      });
+      node.addEventListener('dragleave', (e) => {
+        if (!node.contains(e.relatedTarget as Node | null)) node.classList.remove('cg-over');
+      });
+      node.addEventListener('drop', (e) => {
+        e.preventDefault();
+        node.classList.remove('cg-over');
+        const row = cells.flat(2).find((r) => r.id === dragId);
+        dragId = null;
+        if (!row || laneFolded(l)) return;
+        const mids = Array.from(node.querySelectorAll<HTMLElement>('[data-item-id]'))
+          .filter((n) => n.dataset.itemId !== String(row.id))
+          .map((n) => {
+            const r = n.getBoundingClientRect();
+            return r.top + r.height / 2;
+          });
+        moveTo(row, lane, swim, kanbanDropIndex(mids, e.clientY));
+      });
+    };
+    const list = (lane: string, l: number, swim: number) => {
+      const ul = h('div', { class: 'cg-kb-cards', role: 'list', 'aria-label': swimlanes ? `${laneName(lane)}, ${laneName(swimlanes[swim])}` : laneName(lane) });
+      for (const row of cells[swim][l]) ul.append(card(row, lane, l, swim, String(row.id) === entry, { laneFolded, swimFolded }));
+      return ul;
+    };
+
+    if (!swimlanes) {
+      lanes.forEach((lane, l) => {
+        const wip = kanbanWip(totals[l], o.wipLimits?.[lane]);
+        const column = h('div', { class: 'cg-kb-lane', role: 'group', 'aria-label': laneLabel(lane, l), 'data-lane': lane, 'data-over-limit': wip?.over ? 'true' : undefined, 'data-folded': laneFolded(l) ? '' : undefined });
+        column.style.setProperty('--cg-kb-accent', laneAccent(lane, l));
+        dropOn(column, lane, l, 0);
+        column.append(head(lane, l, () => edit({ lane })));
+        if (!laneFolded(l)) column.append(list(lane, l, 0));
+        board.append(column);
+      });
+    } else {
+      const heads = h('div', { class: 'cg-kb-row' });
+      heads.style.gridTemplateColumns = template;
+      lanes.forEach((lane, l) => {
+        const wip = kanbanWip(totals[l], o.wipLimits?.[lane]);
+        const column = h('div', { class: 'cg-kb-lanehead', role: 'group', 'aria-label': laneLabel(lane, l), 'data-lane': lane, 'data-over-limit': wip?.over ? 'true' : undefined, 'data-folded': laneFolded(l) ? '' : undefined });
+        column.style.setProperty('--cg-kb-accent', laneAccent(lane, l));
+        column.append(head(lane, l, null));
+        heads.append(column);
+      });
+      board.append(heads);
+      swimlanes.forEach((swim, s) => {
+        const count = cells[s].reduce((n, c) => n + c.length, 0);
+        const isFolded = swimFolded(s);
+        const section = h('section', { class: 'cg-kb-swimlane', role: 'group', 'aria-label': t('kanbanSwimlaneLabel', { swimlane: laneName(swim), n: count }), 'data-swimlane': swim });
+        const top = h('div', { class: 'cg-kb-swim-head' });
+        if (collapse) top.append(toggle('swimlane', swim));
+        top.append(h('span', { class: 'cg-kb-swim-name' }, laneName(swim)), h('span', { class: 'cg-kb-count' }, String(count)));
+        section.append(top);
+        if (!isFolded) {
+          const row = h('div', { class: 'cg-kb-row' });
+          row.style.gridTemplateColumns = template;
+          lanes.forEach((lane, l) => {
+            const column = h('div', { class: 'cg-kb-lane', role: 'group', 'aria-label': `${laneName(lane)}, ${laneName(swim)}`, 'data-lane': lane, 'data-swimlane': swim, 'data-folded': laneFolded(l) ? '' : undefined });
+            column.style.setProperty('--cg-kb-accent', laneAccent(lane, l));
+            dropOn(column, lane, l, s);
+            if (!laneFolded(l)) {
+              if (env.can('create')) {
+                const add = h('button', { type: 'button', class: 'btn cg-kb-add', title: t('itemAdd'), 'aria-label': `${t('itemAdd')}: ${laneName(lane)}, ${laneName(swim)}` }, '+');
+                add.addEventListener('click', () => edit({ lane, swimlane: swim }));
+                column.append(add);
+              }
+              column.append(list(lane, l, s));
+            }
+            row.append(column);
+          });
+          section.append(row);
+        }
+        board.append(section);
+      });
+    }
+    host.replaceChildren(...(refused !== '' ? [h('div', { class: 'cg-kb-refused', role: 'alert' }, refused)] : []), board);
     if (focused !== null) focusCard(focused);
   };
 
-  const laneOfRow = (row: Row, field: string) => String(row.data[field] ?? UNASSIGNED_LANE);
-
-  const card = (row: Row, lane: string, laneIdx: number, entry: boolean): HTMLElement => {
-    const { o, lanes, cards } = model();
+  const card = (row: Row, lane: string, laneIdx: number, swim: number, entry: boolean, fold: { laneFolded: (l: number) => boolean; swimFolded: (s: number) => boolean }): HTMLElement => {
+    const { o, lanes, swimlanes, cells } = model();
     const rec = row.data;
     const id = String(row.id);
+    const cell = cells[swim][laneIdx];
     const title = String(rec[o.titleField] ?? row.id);
     const node = h('div', { class: 'cg-kb-card', role: 'listitem', 'data-item-id': id, tabindex: entry ? 0 : -1, draggable: env.can('move') ? 'true' : undefined, 'data-open': canOpen() ? '' : undefined, 'aria-label': title });
     node.addEventListener('focus', () => (current = id));
@@ -170,25 +303,41 @@ export function mountKanban(env: BoardEnv, options: () => ElementKanbanView): Bo
         e.preventDefault();
         const step = arrowStep(e);
         if (e.altKey) {
-          // Alt moves the card to the next lane. Focus follows it when the page has written the move.
-          const next = lanes[laneIdx + step];
-          if (next !== undefined && env.can('move')) {
+          // Alt moves the card to the next lane that is open. Focus follows it when the page has written the move.
+          const next = kanbanStep(laneIdx, step, lanes.length, fold.laneFolded);
+          if (next >= 0 && env.can('move')) {
             current = id;
-            moveCard(row, next);
+            moveTo(row, lanes[next], swim, Infinity);
           }
           return;
         }
-        // Without Alt the arrow goes to the card beside, at the same height in the next lane that has one
+        // Without Alt the arrow goes to the card beside, at the same height in the next lane that has one, in the same swimlane
         for (let l = laneIdx + step; l >= 0 && l < lanes.length; l += step) {
-          const there = cards[l];
-          if (there.length > 0) return focusCard(String(there[Math.min(there.length - 1, cards[laneIdx].indexOf(row))].id));
+          const there = fold.laneFolded(l) ? [] : cells[swim][l];
+          if (there.length > 0) return focusCard(String(there[Math.min(there.length - 1, cell.indexOf(row))].id));
         }
         return;
       }
       if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
         e.preventDefault();
-        const here = cards[laneIdx];
-        const next = here[here.indexOf(row) + (e.key === 'ArrowDown' ? 1 : -1)];
+        const down = e.key === 'ArrowDown';
+        if (e.altKey) {
+          if (!env.can('move')) return;
+          if (e.shiftKey && swimlanes) {
+            // Alt and Shift move the card to the next swimlane that is open
+            const next = kanbanStep(swim, down ? 1 : -1, swimlanes.length, fold.swimFolded);
+            if (next < 0) return;
+            current = id;
+            moveTo(row, lane, next, Infinity);
+            return;
+          }
+          const to = cell.indexOf(row) + (down ? 1 : -1);
+          if (to < 0 || to >= cell.length) return;
+          current = id;
+          moveTo(row, lane, swim, to);
+          return;
+        }
+        const next = cell[cell.indexOf(row) + (down ? 1 : -1)];
         if (next) focusCard(String(next.id));
       }
     });

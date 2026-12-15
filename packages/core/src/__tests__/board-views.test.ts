@@ -40,11 +40,12 @@ describe('kanban swimlanes, limits and order', () => {
     row(2, { s: 'Todo', team: 'B', n: 1 }),
     row(3, { s: 'Done', team: 'A', n: 2 }),
     row(4, { s: 'Todo', team: null, n: null }),
+    row(5, { s: 'Done', team: '', n: 5 }),
   ];
   it('splits the cards into a cell for each swimlane and lane, with the swimlanes in order and the rest appended', () => {
     const b = kanbanBoard(rows, { laneField: 's', lanes: ['Todo', 'Done'], swimlaneField: 'team', swimlanes: ['B', 'A'] });
     expect(b.swimlanes).toEqual(['B', 'A', 'Unassigned']);
-    expect(b.cells.map((sw) => sw.map((c) => c.map((r) => r.id)))).toEqual([[[2], []], [[1], [3]], [[4], []]]);
+    expect(b.cells.map((sw) => sw.map((c) => c.map((r) => r.id)))).toEqual([[[2], []], [[1], [3]], [[4], [5]]]);
   });
   it('has one swimlane and no names without a swimlane field', () => {
     const b = kanbanBoard(rows, { laneField: 's' });
