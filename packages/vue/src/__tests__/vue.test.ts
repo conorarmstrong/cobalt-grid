@@ -446,6 +446,19 @@ describe('@cobalt-grid/vue v-model, props and events', () => {
     w.unmount();
   });
 
+  it('passes the Gantt view to the element and re-emits its events', async () => {
+    const ganttView = { titleField: 'name', startField: 'start', endField: 'end' };
+    const w = mount(CobaltGrid, { props: { columns, rows, ganttView }, attachTo: document.body });
+    await ready();
+    const el = w.element as GridEl & Record<string, unknown>;
+    expect(el.ganttView).toBe(ganttView);
+    el.dispatchEvent(new CustomEvent('cobalt-gantt-shift', { detail: { rowId: 1, start: '2026-12-08', end: '2026-12-09' } }));
+    el.dispatchEvent(new CustomEvent('cobalt-gantt-schedule', { detail: { changes: [] } }));
+    expect(w.emitted('cobalt-gantt-shift')).toEqual([[{ rowId: 1, start: '2026-12-08', end: '2026-12-09' }]]);
+    expect(w.emitted('cobalt-gantt-schedule')).toEqual([[{ changes: [] }]]);
+    w.unmount();
+  });
+
   it('re-emits every event the element fires', async () => {
     const w = mount(CobaltGrid, { props: { columns, rows }, attachTo: document.body });
     await ready();

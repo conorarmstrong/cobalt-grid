@@ -1,7 +1,7 @@
 import type { CellAddress, CellChangeSource, CellRange, CsvExportOptions, ExportShape, JsonExportOptions, PdfExportOptions, XlsxExportOptions, ColumnFilter, RowId, RowsChangedEvent, SortModelItem } from '@cobalt-grid/core';
-import type { CellRendererParams, CobaltGridElement, ContextMenuParams, GridImportOptions, LocaleText, MenuEntry, PasteResult, WebComponentTheme, SwipeActions, CellNotesChangeDetail, ChartChangeDetail, MergeChangeDetail, PivotDrillDownDetail, PivotTreeMapClickDetail, PartAttrs, PartProps, PartMethods, RowOptions, PropertyChangeDetail, SideBarChangeDetail, PinnedAreaChangeDetail } from '@cobalt-grid/web-components';
+import type { CellRendererParams, CobaltGridElement, ContextMenuParams, GridImportOptions, LocaleText, MenuEntry, PasteResult, WebComponentTheme, SwipeActions, CellNotesChangeDetail, ChartChangeDetail, MergeChangeDetail, PivotDrillDownDetail, PivotTreeMapClickDetail, PartAttrs, PartProps, PartMethods, RowOptions, PropertyChangeDetail, SideBarChangeDetail, GanttShiftDetail, GanttScheduleDetail, PinnedAreaChangeDetail } from '@cobalt-grid/web-components';
 
-export type { CellRendererParams, CobaltGridElement, ContextMenuParams, GridImportOptions, LocaleText, MenuEntry, PasteResult, WebComponentTheme, SwipeActions, CellNotesChangeDetail, ChartChangeDetail, MergeChangeDetail, PivotDrillDownDetail, PivotTreeMapClickDetail, PartAttrs, PartProps, PartMethods, RowOptions, PropertyChangeDetail, SideBarChangeDetail, PinnedAreaChangeDetail };
+export type { CellRendererParams, CobaltGridElement, ContextMenuParams, GridImportOptions, LocaleText, MenuEntry, PasteResult, WebComponentTheme, SwipeActions, CellNotesChangeDetail, ChartChangeDetail, MergeChangeDetail, PivotDrillDownDetail, PivotTreeMapClickDetail, PartAttrs, PartProps, PartMethods, RowOptions, PropertyChangeDetail, SideBarChangeDetail, GanttShiftDetail, GanttScheduleDetail, PinnedAreaChangeDetail };
 
 
 
@@ -286,5 +286,7 @@ export interface EventDetails {
   'cobalt-pinned-area-change': PinnedAreaChangeDetail;
   'cobalt-property-change': PropertyChangeDetail;
   'cobalt-side-bar-change': SideBarChangeDetail;
+  'cobalt-gantt-shift': GanttShiftDetail;
+  'cobalt-gantt-schedule': GanttScheduleDetail;
   'cobalt-row-resized': RowResizedDetail;
 }

@@ -108,6 +108,8 @@ const OUTPUTS: ReadonlyArray<readonly [string, string]> = [
   ['cobalt-pinned-area-change', 'cobaltPinnedAreaChange'],
   ['cobalt-property-change', 'cobaltPropertyChange'],
   ['cobalt-side-bar-change', 'cobaltSideBarChange'],
+  ['cobalt-gantt-shift', 'cobaltGanttShift'],
+  ['cobalt-gantt-schedule', 'cobaltGanttSchedule'],
   ['cobalt-row-resized', 'cobaltRowResized'],
 ];
 
@@ -260,6 +262,8 @@ export class CobaltGridComponent implements AfterViewInit, OnChanges, OnDestroy 
   @Input() propertyGrid: PartProps<Data>['propertyGrid'];
   /** A side bar of panels beside the rows: columns, filters, pivot and groups. `true` shows the panels the grid provides. */
   @Input() sideBar: PartProps<Data>['sideBar'];
+  /** The rows as a Gantt chart in place of the table. Moves and plans come through `cobaltGanttShift` and `cobaltGanttSchedule`. */
+  @Input() ganttView: PartProps<Data>['ganttView'];
   /** The page scrolls the grid, not the grid itself. */
   @Input({ transform: booleanAttribute }) pageScroll = false;
   /** A write to a row's data refreshes the row. */
@@ -353,6 +357,8 @@ export class CobaltGridComponent implements AfterViewInit, OnChanges, OnDestroy 
   @Output() cobaltPinnedAreaChange = new EventEmitter<EventDetails['cobalt-pinned-area-change']>();
   @Output() cobaltPropertyChange = new EventEmitter<EventDetails['cobalt-property-change']>();
   @Output() cobaltSideBarChange = new EventEmitter<EventDetails['cobalt-side-bar-change']>();
+  @Output() cobaltGanttShift = new EventEmitter<EventDetails['cobalt-gantt-shift']>();
+  @Output() cobaltGanttSchedule = new EventEmitter<EventDetails['cobalt-gantt-schedule']>();
   @Output() cobaltRowResized = new EventEmitter<EventDetails['cobalt-row-resized']>();
 
   @ViewChild('grid', { static: true }) private gridRef!: ElementRef<CobaltGridElement<Data>>;

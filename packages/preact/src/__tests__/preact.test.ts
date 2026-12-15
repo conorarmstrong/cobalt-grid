@@ -182,6 +182,20 @@ describe('@cobalt-grid/preact', () => {
     expect(onBar).toHaveBeenCalledWith({ open: 'filters' });
   });
 
+  it('passes the Gantt view to the element and calls the handlers of its events', async () => {
+    const ganttView = { titleField: 'name', startField: 'start', endField: 'end' };
+    const onShift = vi.fn();
+    const onPlan = vi.fn();
+    const t = put({ columns, rows, ganttView, onCobaltGanttShift: onShift, onCobaltGanttSchedule: onPlan });
+    await ready();
+    const e = el(t) as unknown as HTMLElement & Record<string, unknown>;
+    expect(e.ganttView).toBe(ganttView);
+    e.dispatchEvent(new CustomEvent('cobalt-gantt-shift', { detail: { rowId: 1, start: '2026-12-08', end: '2026-12-09' } }));
+    e.dispatchEvent(new CustomEvent('cobalt-gantt-schedule', { detail: { changes: [] } }));
+    expect(onShift).toHaveBeenCalledWith({ rowId: 1, start: '2026-12-08', end: '2026-12-09' });
+    expect(onPlan).toHaveBeenCalledWith({ changes: [] });
+  });
+
   it('reports rows through onRowsChange without resetting the grid', async () => {
     let publish: (rows: unknown[]) => void = () => {};
     const App = () => {

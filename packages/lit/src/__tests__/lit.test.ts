@@ -163,6 +163,20 @@ describe('@cobalt-grid/lit', () => {
     expect(seen).toEqual(['filters']);
   });
 
+  it('types the Gantt view and its events on the element', async () => {
+    await defineCobaltGrid();
+    const grid = document.createElement('cobalt-grid');
+    document.body.append(grid);
+    const seen: string[] = [];
+    grid.addEventListener('cobalt-gantt-shift', (e) => seen.push(`${e.detail.rowId}:${e.detail.start}`));
+    grid.addEventListener('cobalt-gantt-schedule', (e) => seen.push(`plan:${e.detail.changes.length}`));
+    grid.ganttView = { titleField: 'name', startField: 'start', endField: 'end' };
+    expect(grid.ganttView).toEqual({ titleField: 'name', startField: 'start', endField: 'end' });
+    grid.dispatchEvent(new CustomEvent('cobalt-gantt-shift', { detail: { rowId: 1, start: '2026-12-08', end: '2026-12-09' } }));
+    grid.dispatchEvent(new CustomEvent('cobalt-gantt-schedule', { detail: { changes: [] } }));
+    expect(seen).toEqual(['1:2026-12-08', 'plan:0']);
+  });
+
   it('types hideHeader and nonce on the element', async () => {
     await defineCobaltGrid();
     const target = document.createElement('div');

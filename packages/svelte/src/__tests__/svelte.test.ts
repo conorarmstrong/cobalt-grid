@@ -191,6 +191,20 @@ describe('@cobalt-grid/svelte', () => {
     expect(onBar).toHaveBeenCalledWith({ open: 'filters' });
   });
 
+  it('passes the Gantt view to the element and calls the handlers of its events', async () => {
+    const ganttView = { titleField: 'name', startField: 'start', endField: 'end' };
+    const onShift = vi.fn();
+    const onPlan = vi.fn();
+    const { el: get } = put(CobaltGrid, { columns, rows, ganttView, onCobaltGanttShift: onShift, onCobaltGanttSchedule: onPlan });
+    await ready();
+    const el = get() as unknown as HTMLElement & Record<string, unknown>;
+    expect(el.ganttView).toBe(ganttView);
+    el.dispatchEvent(new CustomEvent('cobalt-gantt-shift', { detail: { rowId: 1, start: '2026-12-08', end: '2026-12-09' } }));
+    el.dispatchEvent(new CustomEvent('cobalt-gantt-schedule', { detail: { changes: [] } }));
+    expect(onShift).toHaveBeenCalledWith({ rowId: 1, start: '2026-12-08', end: '2026-12-09' });
+    expect(onPlan).toHaveBeenCalledWith({ changes: [] });
+  });
+
   it('binds rows after a cell edit without resetting the grid', async () => {
     let bound: unknown[] = rows;
     const { el } = put(Harness, {

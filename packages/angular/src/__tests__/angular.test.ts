@@ -132,7 +132,7 @@ class HostComponent {
 @Component({
   standalone: true,
   imports: [CobaltGridComponent],
-  template: `<cobalt-grid-ng [columns]="columns" [rows]="rows" [cardView]="cards" [chat]="chatOptions" [propertyGrid]="props" [sideBar]="bar" pageScroll trackDataMutations (cobaltPropertyChange)="propChanges.push($event)" (cobaltSideBarChange)="barChanges.push($event)" />`,
+  template: `<cobalt-grid-ng [columns]="columns" [rows]="rows" [cardView]="cards" [chat]="chatOptions" [propertyGrid]="props" [sideBar]="bar" [ganttView]="gantt" pageScroll trackDataMutations (cobaltPropertyChange)="propChanges.push($event)" (cobaltSideBarChange)="barChanges.push($event)" (cobaltGanttShift)="ganttShifts.push($event)" (cobaltGanttSchedule)="ganttPlans.push($event)" />`,
 })
 class ModesHost {
   columns = [{ key: 'name', title: 'Name', width: 120 }];
@@ -143,6 +143,9 @@ class ModesHost {
   propChanges: unknown[] = [];
   bar = { open: 'columns', position: 'start' as const };
   barChanges: unknown[] = [];
+  gantt = { titleField: 'name', startField: 'start', endField: 'end' };
+  ganttShifts: unknown[] = [];
+  ganttPlans: unknown[] = [];
   @ViewChild(CobaltGridComponent) grid!: CobaltGridComponent;
 }
 
@@ -291,6 +294,11 @@ describe('@cobalt-grid/angular', () => {
     for (const m of ['openSideBar', 'closeSideBar', 'getSideBarPanel'] as const) expect(typeof host.grid[m], m).toBe('function');
     el.dispatchEvent(new CustomEvent('cobalt-side-bar-change', { detail: { open: 'filters' } }));
     expect(host.barChanges).toEqual([{ open: 'filters' }]);
+    expect(e.ganttView).toBe(host.gantt);
+    el.dispatchEvent(new CustomEvent('cobalt-gantt-shift', { detail: { rowId: 1, start: '2026-12-08', end: '2026-12-09' } }));
+    el.dispatchEvent(new CustomEvent('cobalt-gantt-schedule', { detail: { changes: [] } }));
+    expect(host.ganttShifts).toEqual([{ rowId: 1, start: '2026-12-08', end: '2026-12-09' }]);
+    expect(host.ganttPlans).toEqual([{ changes: [] }]);
     el.dispatchEvent(new CustomEvent('cobalt-property-change', { detail: { key: 'a' } }));
     expect(host.propChanges).toHaveLength(1);
   });
