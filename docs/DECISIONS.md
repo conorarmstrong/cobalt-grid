@@ -311,36 +311,59 @@ Roadmap item 3.5, the shared controller. Then step 0: add a mount function for t
 
 ## 6.2 Should `core` be split into entry points?
 
-**Status: partly done.** Formulas, export, row features and text helpers load on demand through lazy parts inside core, without new public entry points. What is left is whether to also add public subpath imports.
+**Status: proposed, awaiting the maintainer's decision.** Formulas, export, row features and text helpers already load on demand through lazy parts inside core. What is left is whether the rest of core should also get public subpath imports.
 
-**Decision:** keep one entry point for `@cobalt-grid/core`, or add subpath imports such as `/formulas` and `/io`.
+**Decision:** keep one main entry for `@cobalt-grid/core`, with the few subpaths it has now, or add subpaths such as `/formulas` and `/io` for the parts that load on demand.
+
+### Where things stand
+
+The sizes here are from release 2.4.0, not the 1.6.5 table at the top of this page. No build was run for this section. They come from the README and from `scripts/size-budget.json`.
+
+| Measure | Minified | Gzipped |
+| --- | ---: | ---: |
+| `@cobalt-grid/core`, whole, from the README | 545 kB | 189 kB |
+| Budget for `core` | 554.0 kB | 191.9 kB |
+| React grid first load, from the README | 386 kB | 140 kB |
+| Budget for the React grid first load | 393.9 kB | 142.8 kB |
+| Element first load, from the README | 237 kB | 85 kB |
+| Budget for the element first load | 241.6 kB | 86.1 kB |
+
+- `packages/core/package.json` has 16 entries in `exports`. Six are public: `.`, `./link`, `./data-worker`, `./export-worker`, `./filter-sql` and `./legacy-excel`. Ten sit under `./internal` for the other packages, and API.md says they are not public. `sideEffects` is `false`.
+- `filter-sql` and `legacy-excel` are not re-exported from the root. A page that never imports them never bundles them. They show what a subpath has to offer to earn its place.
+- `packages/core/src/index.ts` is 77 `export *` lines. `packages/core/src/internal/lazy-parts.ts` defines nine lazy parts: formulas, export, enterprise, pipeline, infer, queue, plugins, text and column edits. `preload` in `packages/core/src/lazy.ts` names six of them.
+- `scripts/size.mjs` fails when code that only lazy parts use reaches a first load beyond `maxLeak`: 2,000 bytes for the React grid and 1,600 for the element. It measures core only as a whole package. It has no line for a page that uses core alone. The last such figure is the 117.6 kB first load at 1.6.5, in the table at the top of this page.
+- Core builds with plain `tsc -p tsconfig.json`, so every source file is already in `dist`. A new subpath needs one `exports` entry and one entry file. `scripts/check-packages.mjs` runs publint and attw and checks every `exports` target is in the tarball, so it covers a new entry with no change. `scripts/check-api-docs.mjs` makes every exported name appear in API.md.
 
 ### Options and their real costs
 
 | Option | Cost |
 | --- | --- |
-| **Split for size** | Adds entries to `exports` in `packages/core/package.json` and checks to `check-packages.mjs` and attw, plus more surface to document. It saves bundler users little: a consumer who imports only `GridEngine` and the lazy enterprise hook gets a 117.6 kB first load, not the 383.7 kB of the whole package. |
-| **Keep one entry** | No work. The waste the 10 December version of this page named is gone: neither renderer imports `FormulaEngine` (65.3 kB in its chunk) or the export writers (53.5 kB) statically any more. What stays is that an app which never uses them still has their chunks on its server, and that the single-file element bundle contains them. |
-| **Subpaths for the lazy parts** | A public `/formulas` or `/io` import would let an app drop a part from its own bundle, or load it itself. Today the parts are reached with `preload` and the internal part objects. The root would still re-export everything. |
+| **A. Keep the root complete and add no subpaths** | No work. The lazy parts already keep heavy code out of a first load for every bundler user. An app that never uses formulas or export still has their chunks on its server, and the single-file element bundle holds them. |
+| **B. Subpaths for the lazy parts, root unchanged** | A small build cost. But while the root still re-exports everything, an import from `@cobalt-grid/core/formulas` gives a bundler user nothing the root import does not. Each subpath is public surface under semantic versioning and needs its own row in API.md. Moving a file later breaks it. |
+| **C. Subpaths for the lazy parts, removed from the root** | The only split that changes what a bundle holds. It breaks every root import of `FormulaEngine`, the export writers or the row features, so it waits for 3.0. Imports in `packages/react` and `packages/web-components` would move too. The gain over the lazy parts is close to nothing for a first load. |
 
-### What was built instead
+### Recommendation: option A
 
-The lazy parts are in `packages/core/src/internal/lazy-parts.ts`, with `preload` in `packages/core/src/lazy.ts`. A bundler turns each `import()` into a chunk. The root `index.ts` uses only `export *`, because esbuild puts every module that `export { x } from` names into the chunk of anything that uses one of them. `scripts/size.mjs` fails when code that only lazy parts use reaches a first load. The package `exports` still list only `.`, `./internal`, `./internal/lazy` and `./internal/formula-edit`.
+Do not split core further. Tree shaking and the lazy parts already keep first loads within budget. Option B adds surface and saves nothing. Option C breaks imports for a gain the size check cannot see. Add a new subpath only on the pattern of `filter-sql` and `legacy-excel`: a self-contained feature, left out of the root, that most pages never need.
 
-The `exportToPdfBytes` writer has moved out of `views-and-plugins.ts` into `pdf-export.ts`. The natural-language parser is still in `views-and-plugins.ts`, with the plugins, transposition and auto-merge code.
+### Consequences
 
-### Recommendation: no split for size, and no new subpaths yet
-
-Do not split core for end users. The measurements show tree shaking and the lazy parts do the job. Item 1.8 asked whether a split was worth it, and the answer is no. Add `@cobalt-grid/core/formulas` and `@cobalt-grid/core/io` only if a user asks to load or drop those parts by hand. Keep the root export complete so nothing breaks. Leave the AI helpers at the root. They are 16.4 kB, tree-shaken when unused.
+- The import paths users have today stay as they are.
+- The claim that a page using core alone stays small rests on a figure from 1.6.5. A size line for it keeps the claim checked.
+- The size table at the top of this page is out of date for 2.x and should not be quoted.
 
 ### What would change my mind
 
 - A real consumer whose bundler fails to tree-shake core.
 - A Node user who needs the importers without the rest of core loaded at start-up.
+- A request to load or drop a lazy part by hand that `preload` does not cover.
 
-### First step
+### Work items
 
-None needed for size. If subpaths are wanted, add them behind the existing parts and extend `check-packages.mjs` in the same change.
+| Item | Done when |
+| --- | --- |
+| Add a size line for core used alone: `GridEngine` and `createEnterprisePipelineHook` from the root entry, with a first-load budget and a `maxLeak`. | `scripts/size.mjs` reports it, `scripts/size-budget.json` has its budget, and CI fails when it grows past the budget. |
+| Refresh the size table at the top of this page from a 2.4.0 build, or label it as 1.6.5 only. | Every size on this page matches `node scripts/size.mjs` at the release it names. |
 
 ---
 
@@ -447,93 +470,145 @@ Export `GridCommand` and add `applyGridCommands` with tests for unknown keys and
 
 ## 6.5 Which key strategy is the default for new rows?
 
-**Decision:** decide what the protocol, the docs and the examples lead with: keys generated in the browser, or temporary keys swapped for server keys.
+**Status: proposed, awaiting the maintainer's decision.**
+
+**Decision:** pick the way of keying new rows that the protocol, the docs and the examples lead with: keys generated in the browser, or temporary keys the server swaps for its own.
 
 ### Where things stand
 
-The protocol already says client keys are the default (PROTOCOL.md, "Row key"). The sync client already generates `crypto.randomUUID()` keys. It uses `tmp:` keys only when `tableInfo.keyMode` is `"server"`. But the examples do not lead with client keys: the `orders` table in `examples/server-node/src/tables.js` uses `keyMode: "both"`, and so does the conformance fixture in both servers.
+- The protocol already leads with client keys. PROTOCOL.md, under "Row key", calls them the default, and its `tableInfo` example has `keyMode: "client"`. It describes temporary keys as being for databases that assign their own keys. Version 1 supports both, and each table states which it takes in `keyMode`.
+- The sync client leads with client keys too. `addRow` in `packages/sync/src/client.ts` makes a `tmp:` key only when `tableInfo.keyMode` is `"server"`. Otherwise it calls `generateKey`, which defaults to `crypto.randomUUID()`, with a fallback where that is missing. A row added straight to the engine is re-keyed to a `tmp:` key only on a `"server"` table.
+- The examples do not say which they lead with. The `orders` table in `examples/server-node/src/tables.js` and the conformance fixture in both servers use `keyMode: "both"`. On a `"both"` table the client never asks for a temporary key, so the demo in `examples/server-node/demo` already adds rows with UUIDs. The mock server in `examples/starters/react-live` uses `"client"`.
+- The Node server answers a temporary add with `randomUUID()`, in the `add` case of `examples/server-node/src/store.js`. So its own example never shows the case temporary keys exist for: an integer key from the database. The PHP server issues integers from a counter in `cg_meta`, in `examples/server-php/src/mutations.php`, but it serves only the conformance table.
+- Conformance test 2 in `tools/protocol-conformance/kit.mjs` checks that the fixture has `keyMode: "both"`. So do `examples/server-node/test/reads.test.js` and `examples/server-php/tests/run.php`. The fixture has to stay on `"both"` so the kit can test both paths.
+- No guide explains the choice. Getting started has no live data section. The sync README mentions temporary keys in one table row.
 
 ### Options and their real costs
 
 | Option | Cost |
 | --- | --- |
-| **Client keys, UUIDs** | The database needs a UUID or text key column, which takes more index space than an integer. Nothing else: no swap, and the simplest code path in the client. |
-| **Temporary keys** | Fits auto-increment schemas unchanged. But it needs `engine.replaceRowId` (built), edits queued behind a pending add have to follow the new key, temporary keys cannot cross mutations, and there are more ways to fail and more to test. |
+| **A. Client keys lead** | The database key column must hold a UUID or other text. Both reference servers already store the key as `TEXT`. A table with an integer key needs a second, unique text column for the protocol key. In the client it is the short path, with no swap and nothing to follow. |
+| **B. Temporary keys lead** | Fits an auto-increment schema as it is. In the client it is the long path. `#replaceKey` in `client.ts` rewrites every queued operation and `afterKey` that names the temporary key. The engine's `replaceRowId` renames the row's pending changes, undo history and audit entries, and `useCobaltGrid` follows it. A temporary key means something inside one mutation only, so edits behind an add in flight wait for the real key. Three tests in `packages/sync/src/__tests__/client.test.ts` and a third of the convergence seeds cover it. An app that leads with it takes on all of these moving parts. |
+| **C. Leave it unsaid** | No work. Readers copy `keyMode: "both"` from the example. That tells them nothing and gives their server more paths to test. |
 
-### Recommendation: client keys
+### Recommendation: option A, client keys lead
 
-Lead with client UUID keys. They are already the protocol default and the client's natural path. Present temporary keys as the route for databases that must assign their own integer keys.
+Lead with client UUID keys everywhere. It is what the protocol and the client already do, and it has the fewest moving parts. Present temporary keys as the route for a database that must assign integer keys and cannot hold a text key beside them. Keep the conformance fixture on `"both"`.
+
+### Consequences
+
+- No protocol or client code changes. The change is to one example table, its tests and the docs.
+- An adopter with an integer schema reads one extra section. Nothing they rely on goes away.
+- The Node example gains a table that shows the swap as a real database would do it.
 
 ### What would change my mind
 
-- Evidence that most target users have integer keys they cannot change and cannot add a UUID column beside. Even then the default should stay. Only the order in the docs would change.
+- Evidence that most adopters have integer keys they cannot change and cannot add a text column beside. Even then the client default should stay, and only the order in the docs would change.
 
-### First step
+### Work items
 
-Not done yet. `orders` and the conformance fixture are both still on `keyMode: 'both'`. Set `orders` in `examples/server-node/src/tables.js` to `keyMode: "client"`. Add a second small table on `"server"` to show the swap. Leave the conformance fixture on `"both"`, because the kit tests both paths. Say "client keys first" in Getting started and in the sync README.
+| Item | Done when |
+| --- | --- |
+| Set `orders` in `examples/server-node/src/tables.js` to `keyMode: "client"`. | The demo still adds rows, `examples/server-node/test/reads.test.js` expects `"client"` for `orders`, and the server's tests pass. |
+| Add a small table on `keyMode: "server"` to the Node example whose temporary adds get integer keys, not UUIDs. | A test adds a row with a `tmp:` key, the result maps it to an integer key sent as a string, and an edit queued behind the add reaches the real row. |
+| Write a "Row keys" section in the sync README, client keys first, and link it from the Node server README. | The section says when to use each mode, shows `generateKey`, and names the example table for each mode. |
 
 ---
 
 ## 6.6 Is offline editing in scope?
 
-**Decision:** say whether long offline editing, with merging and no server to decide, is part of this project.
+**Status: proposed, awaiting the maintainer's decision.**
+
+**Decision:** say whether editing offline for long periods, with merging and no server to decide, is part of this project, and if it is, where it lives.
 
 ### Where things stand
 
-- The sync client handles short outages. It goes `offline`, keeps its queue in memory, retries with backoff, resends with the same mutation id, and resyncs.
-- The server must keep at least 1,000 change events. A client further behind gets a `reset`.
-- A page reload loses the queue.
+- Protocol version 1 rests on server authority. PROTOCOL.md, under "Server authority", says the server decides every operation and its order, and every client converges on that order. Each `set` is checked against `baseVersion` and `before`, under "The version check".
+- The sync client copes with short outages. Its status goes to `offline`, one of the `SyncStatus` values in `packages/sync/src/client.ts`. Requests retry with backoff from 1 to 30 seconds. A lost reply is resent with the same mutation id. On `reset` the client reloads and keeps its queue.
+- The queue lives in memory only. `#queue`, `#inflight` and `#nextMutationId` are private fields of `SyncClient`, and nothing writes them to storage. A reload or a closed tab loses unsent edits. The client id can be passed in as `clientId`, but the next mutation id cannot. The sync README does not say that a reload loses edits.
+- The server keeps at least 1,000 change events, and stored mutation results for at least 24 hours. See "History and reset" and "Idempotent replay" in PROTOCOL.md. A client further behind gets a `reset`. A mutation resent after 24 hours may be applied as new.
+- The default `conflictPolicy` is `last-write-wins`. On `version_conflict` the client sends the edit again from the latest version. After a long time offline, that would overwrite what others changed meanwhile, and nobody would be told.
+- `@cobalt-grid/core` already marks cells and rows pending or rejected, so a conflict found on reconnecting has somewhere to show.
 
 ### Options and their real costs
 
 | Option | Cost |
 | --- | --- |
-| **Out of scope** | None now. Users who need it build their own layer or use another tool. |
-| **Short offline: persist the queue** | A pluggable storage adapter for the pending queue, the client id and the next mutation id, so edits survive a reload. It fits protocol version 1, because idempotency is keyed on client id plus mutation id. Edits replayed after a long gap meet version conflicts. The pending and rejected change states that exist now would show them. |
-| **Long offline with a CRDT** | A new data model, tombstones, merge rules per column type, and a different protocol. It contradicts "the server is the authority" and per-field version checks. It would take months and needs its own package. |
+| **A. Out of scope, said plainly** | No code. Users who need it build their own layer or use another tool. |
+| **B. Short offline: keep the queue across a reload** | Lives in `@cobalt-grid/sync`, not a new package. The app passes a storage hook, so no storage library becomes a dependency. The client saves the queue, the mutation in flight, the client id and the next mutation id, and loads them on start. It fits version 1, because idempotency is keyed on client id and mutation id. Two costs are real. Edits replayed after a long gap must not use `last-write-wins`, or they overwrite others' work. A mutation in flight for more than 24 hours loses its replay guarantee. The convergence test in `packages/sync/src/__tests__/convergence.test.ts` would need reload steps. |
+| **C. Long offline with merging, such as a CRDT** | A new data model, with tombstones and merge rules per column type. It contradicts server authority, the per-field version check, retired keys and the rule of one mutation in flight, so it cannot be version 1. Both reference servers and the conformance kit would need a second protocol. Months of work, in a package of its own, with its own servers. |
 
-### Recommendation: long offline is out of scope
+### Recommendation: long offline is out of scope, short offline is a later item
 
-Put long offline editing under "Not planned", with the reason: it needs a different authority model. Keep short offline as a possible later item.
+Rule out option C for this project. It needs a different authority model, and the project promises a protocol any host can serve. Put it under "Not planned" with that reason. Keep option B as a roadmap item inside `@cobalt-grid/sync`, behind an option, to start when an adopter asks for it. Until then, say in the sync README that a reload loses unsent edits.
+
+### Consequences
+
+- Version 1 and both reference servers stay as they are.
+- Field and mobile use cases that need days offline are told plainly to look elsewhere.
+- If option B is built, the client gains one option and some storage code, and the convergence suite grows.
 
 ### What would change my mind
 
-- A concrete adopter with a field or mobile use case, willing to help test it. That would justify a separate package, not changes to core or to protocol version 1.
+- A concrete adopter with a field or mobile use case, willing to help test. That would justify a separate package and a second protocol version, never changes to core or to version 1.
 
-### First step
+### Work items
 
-Not done yet. Add the line to "Not planned" in ROADMAP.md. Add a roadmap item for persisting the queue.
+| Item | Done when |
+| --- | --- |
+| Add long offline editing with merging, such as a CRDT, to "Not planned" in ROADMAP.md, with the reason. | The line is there and links to this section. |
+| Say in the sync README what happens offline today. | The README says, next to `status`, that the queue is kept and resent while the page stays open and is lost on reload. |
+| Add a roadmap item for keeping the queue across a reload, option B. | The item names the storage hook and how replayed edits handle conflicts. It is done when a test reloads a client with unsent and in-flight edits and every client converges with the server. |
 
 ---
 
 ## 6.7 Who filters pushed changes in server-side mode?
 
-**Decision:** in the server-side row model, either the server tracks each browser's query and pushes only what matters, or it broadcasts every change and browsers mark blocks stale.
+**Status: proposed, awaiting the maintainer's decision.**
+
+**Decision:** in the server-side row model, choose the default. Either the server tracks each browser's window and pushes only what it needs, or it broadcasts every change and browsers mark blocks stale.
 
 ### Where things stand
 
-Broadcast is already written down and built. PROTOCOL.md, under "Applying a change on the client", sets the rules for marking blocks stale. The sync client follows them in `blocks` mode. The engine side is built too. `GridEngine` has `updateServerRow`, which patches one cached row, and `markServerBlocksStale`, which keeps stale rows on show until a refetch arrives. The client raises one `invalidate` after each batch of events, and not on a timer. There is no load script in `examples/server-node`.
+Both are built. Broadcast is the default. Server filtering exists as the optional viewport feature.
+
+- **Broadcast.** PROTOCOL.md, under "Applying a change on the client", sets the rules, and `#applyEntryToBlocks` in `packages/sync/src/client.ts` follows them in `blocks` mode. An update to a loaded row is patched in place unless it touches a sorted, filtered or searched column. Every `add` and `remove` marks the loaded blocks stale, and so does a `move` when there is no sort. `#flushInvalidate` raises one `invalidate` after each batch of events. There is no time window, so a steady stream of inserts makes every open browser refetch its visible blocks about once per batch.
+- **Server filtering.** PROTOCOL.md, under "Viewport (optional)", lets a client send its window: start and end row, sort, filters and search. The server keeps the keys in it and drops entries for rows outside it. Each event still arrives, so `seq` has no gap. The server sets `shifted` when the window shows other rows or the row count moved. The Node server has it in `setViewport` and `scopeToViewport` in `examples/server-node/src/store.js`, tested in `examples/server-node/test/viewport.test.js`. Conformance tests 93 to 102 check it. The sync client sends windows only when `viewport: true` is passed. It is off by default.
+- The PHP server has no viewport. Its README says so, and it answers `400 bad_request`, as the protocol asks. It has no long-lived process to hold windows in.
+- The client's `viewport` and `viewportDelayMs` options are not in the sync README or in the `SyncClientOptions` row of API.md.
+- There is no load script in `examples/server-node`. Nobody has measured either mode under load.
 
 ### Options and their real costs
 
 | Option | Cost |
 | --- | --- |
-| **Broadcast, browsers mark stale** | Simple servers: the PHP server works with plain polling and no long-lived process. The costs: every client receives every change, and every add or remove marks the loaded blocks stale. So each insert can trigger a refetch of the visible blocks in every open browser. Under a high insert rate this multiplies read load. |
-| **Server tracks interest** | The server stores each client's sort, filter and search, tests every change against every query, and works out how positions shift. That needs per-client state, which the HTTP polling binding and the PHP server do not hold. It also adds a lot to the conformance kit. |
+| **A. Broadcast by default, viewport optional, as now** | Servers stay simple, and a plain PHP host serves the protocol with polling. Read load grows with the number of clients times the insert rate, because each add marks every browser's blocks stale. |
+| **B. Viewport on by default when the server offers it** | Fewer bytes pushed, and no refetch for an update or a filtered-out add outside the window. The cost moves to the server. `scopeToViewport` reads a client's window again for every `changes` reply that holds new events, so N clients cost about N window reads for each new change. An add that passes the filter still changes the row count, sets `shifted` and causes a refetch, so inserts into the visible result gain little. Windows live in one process's memory, at most 2,000, dropped after 10 quiet minutes. Behind several Node processes on Postgres, a request that lands on another process gets every change. That is correct but saves nothing. |
+| **C. Server filtering required** | Every server must hold state per client. The PHP server and any stateless host could no longer serve version 1. It is a breaking change to the protocol. |
 
-### Recommendation: broadcast stays the only mode in version 1
+### Recommendation: keep option A, and measure before changing the default
 
-Keep broadcast. It is built, tested and matches the goal that any host can serve the protocol. Deal with the refetch storm inside the client, not the protocol. The engine side is done. What is left is to merge stale marks over a short window, for example 250 ms, before refetching.
+Broadcast stays the baseline every server must support. The viewport feature that exists already is the server-filtering route. No new protocol feature is needed, so the `features.filteredChanges` flag the earlier version of this section suggested is dropped. Make the client cheaper under inserts by merging stale marks over a short window before it refetches. Then measure both modes with a load script, and turn viewport on by default only if the numbers show a clear gain.
 
-Reserve server-side interest as a later optional feature, for example a `features.filteredChanges` flag, added without breaking version 1.
+### Consequences
+
+- No protocol change. Both reference servers stay valid.
+- After inserts, the client waits a moment longer before it refetches.
+- The default rests on a measurement, not a guess.
 
 ### What would change my mind
 
-- A load test showing that refetches from many clients, with frequent inserts, swamp a reasonable server even after merging.
+- A load test where refetches swamp a reasonable server even after merging. Then turn viewport on by default in the client.
+- A load test where window reads cost the server more than the refetches they save. Then keep viewport off and say so in its docs.
 
-### First step
+### Work items
 
-Add the short merge window to the sync client. Then add a load script to `examples/server-node` that runs many simulated clients against a steady insert rate and reports block reads per second.
+| Item | Done when |
+| --- | --- |
+| Merge stale marks in `blocks` mode over a short window before raising `invalidate`. | A test that pushes many adds within the window sees one `invalidate`, and the convergence tests pass. |
+| Add a load script to `examples/server-node` that runs many simulated clients against a steady insert rate, with viewport off and on. | It reports block reads per second, bytes pushed and server time per `changes` reply, and the results are written into this section. |
+| Document `viewport` and `viewportDelayMs`, with the Node server's limit of one process. | Both options are in the sync README and in the `SyncClientOptions` row of API.md. |
+| Decide the client default for `viewport` from the load results. | This section records the numbers and the default, and the client matches it. |
 
 ---
 
@@ -542,7 +617,6 @@ Add the short merge window to the sync client. Then add a load script to `exampl
 | When | Decisions |
 | --- | --- |
 | Done | 6.1, accepted on 13 December 2026. 6.3, adopted, with its floors raised before the first publish. |
-| Soon | 6.5, which only changes examples and docs. |
-| Now, by writing them down | 6.6 and 6.7 confirm what the code already does. 6.2 needs no work yet. |
 | Done | 6.4, accepted on 15 December 2026 for the plain-language filter. Exporting `GridCommand` is still open. |
+| Next | 6.5, 6.7, 6.6 and 6.2, in that order. Each is proposed with its work items and awaits the maintainer's decision. |
 | Before roadmap item 3.9 | 6.1 step 0 and roadmap item 3.5, the shared controller. |
