@@ -47,7 +47,7 @@
     "gzip": 270
   },
   "angular": {
-    "minified": 24130,
+    "minified": 24650,
     "gzip": 6310
   },
   "dom": {
