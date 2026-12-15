@@ -1,4 +1,4 @@
-// Comparative benchmark: Cobalt Grid against AG Grid Community, MUI X Data Grid (MIT), Handsontable and TanStack Table.
+// Comparative benchmark: Cobalt Grid against AG Grid Community, MUI X Data Grid (MIT) and TanStack Table.
 //   npm run bench                         (in this folder, or: npm run bench:vs from the repo root)
 //   node run.mjs --quick                  one short run of 10,000 rows, to check the harness
 //   node run.mjs --grids=cobalt,ag --sizes=10000,100000 --runs=3 --no-build
@@ -16,7 +16,7 @@ import { serve } from './serve.mjs';
 const here = path.dirname(fileURLToPath(import.meta.url));
 const args = Object.fromEntries(process.argv.slice(2).map((a) => (a.startsWith('--') ? a.slice(2).split('=') : [a, true])).map(([k, v]) => [k, v ?? true]));
 const QUICK = !!args.quick;
-const ALL = ['cobalt', 'ag', 'mui', 'hot', 'tanstack'];
+const ALL = ['cobalt', 'ag', 'mui', 'tanstack'];
 const GRIDS = args.grids ? String(args.grids).split(',') : ALL;
 const SIZES = args.sizes ? String(args.sizes).split(',').map(Number) : QUICK ? [10_000] : [10_000, 100_000, 1_000_000];
 const RUNS = (n) => (args.runs ? Number(args.runs) : QUICK ? 1 : n >= 1_000_000 ? 3 : 5);
@@ -34,7 +34,7 @@ if (os.loadavg()[0] > MAX_LOAD && !TRIAL) {
   console.error(`The 1 minute load average is ${os.loadavg()[0].toFixed(1)}, above ${MAX_LOAD}. Close other heavy programs and try again, or pass --trial to check the harness. A trial is marked and is not for publishing.`);
   process.exit(2);
 }
-const BUNDLE_ENTRIES = ['baseline', 'cobalt', 'ag', 'agall', 'mui', 'hot', 'tanstack'];
+const BUNDLE_ENTRIES = ['baseline', 'cobalt', 'ag', 'agall', 'mui', 'tanstack'];
 const dist = path.join(here, 'dist');
 
 const log = (...a) => console.log(...a);
@@ -263,7 +263,6 @@ const result = {
       'Cobalt Grid': rootVer('react'),
       'AG Grid Community': ver('ag-grid-community'),
       'MUI X Data Grid': ver('@mui/x-data-grid'),
-      Handsontable: ver('handsontable'),
       'TanStack Table': ver('@tanstack/react-table'),
       'TanStack Virtual': ver('@tanstack/react-virtual'),
       React: ver('react'),

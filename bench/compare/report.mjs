@@ -12,7 +12,7 @@ if (res.meta.trial && !args.includes('--print')) {
   console.error('This file is a trial run. It is not written to docs/BENCHMARKS.md. Use --print to read it.');
   process.exit(2);
 }
-const NAMES = { cobalt: 'Cobalt Grid', ag: 'AG Grid Community', mui: 'MUI X Data Grid', hot: 'Handsontable', tanstack: 'TanStack Table + Virtual' };
+const NAMES = { cobalt: 'Cobalt Grid', ag: 'AG Grid Community', mui: 'MUI X Data Grid', tanstack: 'TanStack Table + Virtual' };
 const GRIDS = Object.keys(NAMES).filter((g) => res.sessions.some((s) => s.grid === g));
 const SIZES = res.meta.settings.sizes;
 const sizeName = (n) => (n >= 1e6 ? `${n / 1e6}M` : `${n / 1e3}k`) + ' rows';
@@ -112,7 +112,7 @@ const action = (title, key, note) => {
   out.push('');
 };
 action('Sort a column', 'sort', 'A real mouse click on the Score header. Time from the pointer event to the paint that shows a new first row. First is the first sort after load. Repeat is the second click, which sorts the other way.');
-action('Filter a column', 'filter', 'Country contains "Ger", set through each grid\'s own API, then cleared, then "Fra" for the repeat. Time from the call to the paint that shows a new first row. Handsontable and the others filter in the browser, none of them waits on a server.');
+action('Filter a column', 'filter', 'Country contains "Ger", set through each grid\'s own API, then cleared, then "Fra" for the repeat. Time from the call to the paint that shows a new first row. Every grid filters in the browser and none waits on a server.');
 action('Edit a cell', 'edit', 'Double click a Name cell, select all, type ZZZ, press Enter. Time from the Enter key event to the paint that shows ZZZ in the cell. Row 3 for the first edit and row 4 for the repeat.');
 
 out.push('#### JavaScript and CSS size');
@@ -126,7 +126,7 @@ const fetched = (g) => {
   const f = pick(g, SIZES[0]).map((s) => s.fetchedGzip && s.fetchedGzip.js + s.fetchedGzip.css).filter(Boolean);
   return f.length ? kb(median(f)) : 'n/a';
 };
-for (const [id, label] of [['cobalt', 'Cobalt Grid'], ['ag', 'AG Grid Community, modules used'], ['agall', 'AG Grid Community, AllCommunityModule'], ['mui', 'MUI X Data Grid'], ['hot', 'Handsontable, all modules'], ['tanstack', 'TanStack Table + Virtual']]) {
+for (const [id, label] of [['cobalt', 'Cobalt Grid'], ['ag', 'AG Grid Community, modules used'], ['agall', 'AG Grid Community, AllCommunityModule'], ['mui', 'MUI X Data Grid'], ['tanstack', 'TanStack Table + Virtual']]) {
   const b = B[id];
   if (!b) continue;
   const first = b.firstLoadJsGzip + b.firstLoadCssGzip;

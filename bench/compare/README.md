@@ -1,8 +1,10 @@
 # Comparison benchmark
 
-Cobalt Grid next to AG Grid Community, MUI X Data Grid (MIT), Handsontable and TanStack Table with TanStack Virtual. The method, versions, tables and caveats are in `docs/BENCHMARKS.md`.
+Cobalt Grid next to AG Grid Community, MUI X Data Grid (MIT) and TanStack Table with TanStack Virtual. The method, versions, tables and caveats are in `docs/BENCHMARKS.md`.
 
-This folder is a private project. It is not an npm workspace, the root build, tests and CI do not touch it, and none of the other grids is a dependency of any Cobalt Grid package. Handsontable runs with its `non-commercial-and-evaluation` key, for this evaluation only.
+This folder is a private project. It is not an npm workspace, the root build, tests and CI do not touch it, and none of the other grids is a dependency of any Cobalt Grid package.
+
+Handsontable is not benchmarked, because its licence does not allow use for competing software.
 
 ```bash
 npm run build                 # the Cobalt Grid packages, once

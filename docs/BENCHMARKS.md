@@ -6,7 +6,7 @@ Cobalt Grid has three benchmarks.
 | --- | --- | --- |
 | Engine | `npm run bench` | Sorting, filtering, grouping, pivots, export and transactions in Node. No rendering. |
 | Rendering | `npm run bench:render` | Frame times, first render and input latency in Chromium. See `bench/README.md`. |
-| Comparison | `npm run bench:vs` | Cobalt Grid next to AG Grid Community, MUI X Data Grid, Handsontable and TanStack Table in one browser. See [Comparison with other grids](#comparison-with-other-grids). |
+| Comparison | `npm run bench:vs` | Cobalt Grid next to AG Grid Community, MUI X Data Grid and TanStack Table in one browser. See [Comparison with other grids](#comparison-with-other-grids). |
 
 ## Regression guard
 
@@ -51,7 +51,7 @@ To make one locally, check `uptime` first and wait for a low load average. Then 
 
 ## Comparison with other grids
 
-This compares Cobalt Grid with four others on one machine, in one browser, with the same rows, the same viewport and the same React. It is a harness you can run, not a verdict. Read the caveats before you quote a number.
+This compares Cobalt Grid with three others on one machine, in one browser, with the same rows, the same viewport and the same React. It is a harness you can run, not a verdict. Read the caveats before you quote a number.
 
 ```bash
 npm run build        # the Cobalt Grid packages, once
@@ -68,10 +68,11 @@ The harness is `bench/compare`. It is a private project with its own `package.js
 | Cobalt Grid | the repository build | MIT | `CobaltGrid` from `@cobalt-grid/react` with `rows`, `columns`, `getRowId`, `rowHeight`, `headerHeight`, `height`, and the toolbar and status bar off. Nothing is preloaded and no theme or option is tuned. Row virtualisation and column virtualisation are the defaults. |
 | AG Grid Community | 37.0.0 | MIT | `AgGridReact` with the client side row model, the default theme, `rowHeight`, `headerHeight` and a text or number filter on each column. Only the modules this needs are registered: `ClientSideRowModelModule`, `TextEditorModule`, `NumberEditorModule`, `TextFilterModule` and `NumberFilterModule`. Row animation is off, because a filtered row stays in the DOM for about 400 ms while it animates away, and that would time the animation. The bundle table also shows `AllCommunityModule`, the line in the getting started guide. |
 | MUI X Data Grid | 9.19.0 | MIT | `DataGrid` from `@mui/x-data-grid` with its defaults, `rowHeight` and `columnHeaderHeight`. The MIT package forces pagination and allows at most 100 rows a page, so the footer stays and the page size is 100. The scroll scenario is not run: a page of 100 rows is not a scroll test. Sort and filter work on every loaded row, not only the page. |
-| Handsontable | 18.1.3 | Non-commercial and evaluation licence | `HotTable` with `licenseKey="non-commercial-and-evaluation"`, all modules, column sorting, the filters plugin, fixed row height and column width, automatic sizing off, no row headers. |
 | TanStack Table + Virtual | 9.3.1 and 3.15.0 | MIT | Headless, so the page is written for the benchmark. Table does sorting and filtering with only the features it uses registered. Virtual draws the visible rows. All 20 columns of a visible row are drawn, because it has no column virtualisation here. A double click swaps a cell for a plain input. This is the smallest honest page, and it has none of the features of a finished grid: no keyboard navigation, no selection, no resize, no accessibility roles. |
 
-Handsontable 19.0.0 is the current release. It no longer accepts the `non-commercial-and-evaluation` key and locks the grid, so this benchmark uses 18.1.3, the last 18.x release, where the key is valid. Handsontable is used only to measure it here, under its non-commercial and evaluation licence. It is not a dependency of any published Cobalt Grid package. A result for Handsontable 19 with a paid or trial key could differ.
+Handsontable is not benchmarked, because its licence does not allow use for competing software.
+
+Licences were checked in each package's `package.json` and `LICENSE` file. AG Grid Community (`ag-grid-community`, `ag-grid-react`, `ag-charts-types`, `ag-stack`), MUI X Data Grid and its dependencies (`@mui/x-data-grid`, `@mui/material`, `@mui/system`, `@mui/utils`, `@mui/x-internals`, `@mui/x-virtualizer`, `@base-ui/utils`, `@emotion/react`, `@emotion/styled`) and TanStack (`@tanstack/react-table`, `table-core`, `react-virtual`, `virtual-core`, `store`, `react-store`) are all MIT, with no clause against competing use. Every other package in the harness's lock file is MIT, ISC, BSD or Apache-2.0, apart from `lightningcss`, a build tool of Vite, which is MPL-2.0. The harness is private and is not a dependency of any published package.
 
 ### Method
 
@@ -86,7 +87,7 @@ Handsontable 19.0.0 is the current release. It no longer accepts the `non-commer
 
 <!-- compare:tables:start -->
 
-**No results yet.** A trial run on a machine under heavy load (load average about 50) confirmed that the harness runs end to end for all five grids at 10,000 and 1,000,000 rows. Those numbers are not comparable and are not published. The final run needs a quiet machine, and the harness refuses to write final results when the 1 minute load average is above 4. Run `npm run bench:vs`, then `node bench/compare/report.mjs`, to fill this section.
+**No results yet.** A trial run on a machine under heavy load (load average about 50) confirmed that the harness runs end to end for all four grids at 10,000 and 1,000,000 rows. Those numbers are not comparable and are not published. The final run needs a quiet machine, and the harness refuses to write final results when the 1 minute load average is above 4. Run `npm run bench:vs`, then `node bench/compare/report.mjs`, to fill this section.
 
 <!-- compare:tables:end -->
 
@@ -99,10 +100,10 @@ Pending the final run. Nothing is claimed about which grid is faster until it ex
 - One machine, one run of the whole suite, and Chromium only. Safari and Firefox may rank the grids differently.
 - The machine must be quiet. The run refuses to start, and refuses to write its results, when the 1 minute load average is above 4 (`--max-load` changes the limit). `--trial` overrides that for a check of the harness, writes `results/trial.json` marked as a trial, and `report.mjs` will not put a trial in this file. The load average at the start and end of a run is under the machine table.
 - Headless Chromium runs at 60 Hz here, so frame times land on multiples of 16.7 ms. A grid that always makes its frame cannot be told apart from another that does.
-- First render includes each grid's own set-up of 1,000,000 rows. TanStack Table builds a row object for every row. AG Grid and MUI X build a row tree. Handsontable and Cobalt Grid read the array. What each does is a design choice, and none of it is wrong. It is what a user waits for.
+- First render includes each grid's own set-up of 1,000,000 rows. TanStack Table builds a row object for every row. AG Grid and MUI X build a row tree. Cobalt Grid reads the array. What each does is a design choice, and none of it is wrong. It is what a user waits for.
 - Filtering is called through the API and not typed into a box, so the time of the box's own debounce is left out for every grid. Sorting is a real click.
 - Memory counts the JavaScript heap. It leaves out the DOM, the compositor and the browser process.
-- The grids have different jobs. Cobalt Grid, AG Grid and Handsontable draw a spreadsheet-like grid with editing, selection and keyboard navigation. MUI X is paginated in its free edition. TanStack Table here is a bare table. The configurations switch off or leave out the extras, but a grid that does more by default still does more.
-- The bundle numbers are for a page with a minimal grid. A real application imports more of each. Cobalt Grid loads parts such as formulas, export and menus when they are first used, and AG Grid, Handsontable and MUI X do not split in the same way. The "fetched in a run" column shows what the benchmark session itself pulled in.
+- The grids have different jobs. Cobalt Grid and AG Grid draw a grid with editing, selection and keyboard navigation. MUI X is paginated in its free edition. TanStack Table here is a bare table. The configurations switch off or leave out the extras, but a grid that does more by default still does more.
+- The bundle numbers are for a page with a minimal grid. A real application imports more of each. Cobalt Grid loads parts such as formulas, export and menus when they are first used, and AG Grid and MUI X do not split in the same way. The "fetched in a run" column shows what the benchmark session itself pulled in.
 - The numbers were measured by the Cobalt Grid maintainer, on Cobalt Grid's own harness. The code is in `bench/compare` so anyone can check the configurations and run it again.
 - Versions change. This is one run of the versions in the machine table.
