@@ -123,12 +123,12 @@ describe('kanbanView', () => {
     const title = dlg.querySelector<HTMLInputElement>('[name="title"]')!;
     title.value = '';
     title.dispatchEvent(new Event('input'));
-    dlg.dispatchEvent(new Event('submit', { cancelable: true }));
+    dlg.querySelector('form')!.dispatchEvent(new Event('submit', { cancelable: true }));
     expect(dlg.querySelector('.cg-dlg-err')!.textContent).toBe('Title is needed');
     expect(log).toEqual([]);
     title.value = 'Write the docs';
     title.dispatchEvent(new Event('input'));
-    dlg.dispatchEvent(new Event('submit', { cancelable: true }));
+    dlg.querySelector('form')!.dispatchEvent(new Event('submit', { cancelable: true }));
     expect(log).toEqual([['cobalt-item-edit', { rowId: 1, changes: { title: 'Write the docs' } }]]);
     expect(q(el, '[role="dialog"]')).toBeNull();
   });
@@ -141,7 +141,7 @@ describe('kanbanView', () => {
     const title = dlg.querySelector<HTMLInputElement>('[name="title"]')!;
     title.value = 'New one';
     title.dispatchEvent(new Event('input'));
-    dlg.dispatchEvent(new Event('submit', { cancelable: true }));
+    dlg.querySelector('form')!.dispatchEvent(new Event('submit', { cancelable: true }));
     expect(log.at(-1)).toEqual(['cobalt-item-create', { values: { title: 'New one', stage: 'Done' } }]);
     key(lane(el, 'Todo').querySelector('.cg-kb-card')!, 'Enter');
     const del = q(el, '.cg-dlg-del')!;

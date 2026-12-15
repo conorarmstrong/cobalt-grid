@@ -36,7 +36,7 @@ export const BOARD_CSS = `
 .cg-cal-title{font-size:15px;font-weight:700}
 .cg-cal-tools{display:flex;gap:6px;flex-wrap:wrap}
 .cg-cal-modes{display:inline-flex;gap:2px}
-.cg-cal-modes .btn[aria-pressed=true]{background:var(--cg-accent);color:var(--cg-accent-text,#fff);border-color:var(--cg-accent)}
+.cg-cal-modes .btn[aria-pressed=true]{background:var(--cg-accent-soft);border-color:var(--cg-accent);font-weight:700}
 .cg-cal-days,.cg-cal-grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:6px}
 .cg-cal-days{margin-bottom:6px;font-size:11.5px;font-weight:600;color:var(--cg-text-muted);text-align:center}
 .cg-cal-day{min-height:82px;padding:7px;border-radius:8px;background:var(--cg-surface);border:1px solid var(--cg-border)}
@@ -77,6 +77,7 @@ export const BOARD_CSS = `
 .cg-tg-ghost{position:absolute;inset-inline:1px;border-radius:5px;padding:2px 5px;font-size:10.5px;pointer-events:none;z-index:4;background:color-mix(in srgb,var(--cg-ev) 33%,transparent);border-inline-start:3px solid var(--cg-ev)}
 .cg-dlg-back{position:absolute;inset:0;z-index:20;display:flex;align-items:center;justify-content:center;padding:16px;background:rgba(2,6,23,.5);pointer-events:auto}
 .cg-dlg{width:min(360px,100%);max-height:100%;overflow-y:auto;display:flex;flex-direction:column;gap:12px;padding:16px;border-radius:10px;color:var(--cg-text);background:var(--cg-surface-elevated);border:1px solid var(--cg-border-strong);box-shadow:var(--cg-shadow);font-size:12.5px}
+.cg-dlg-form{display:flex;flex-direction:column;gap:12px}
 .cg-dlg-h{font-size:15px;font-weight:700}
 .cg-dlg label{display:flex;flex-direction:column;gap:4px;font-size:12px}
 .cg-dlg input,.cg-dlg select{height:32px;padding:0 8px;font:inherit;font-size:13px;color:inherit;background:var(--cg-bg);border:1px solid var(--cg-border-strong);border-radius:6px;min-width:0;box-sizing:border-box;width:100%}
@@ -134,7 +135,9 @@ export function itemDialog(layer: HTMLElement, t: Translate, o: ItemDialogOption
   const headId = `cg-dlg-${Math.random().toString(36).slice(2)}`;
   const error = h('div', { class: 'cg-dlg-err', role: 'alert' });
   error.hidden = true;
-  const form = h('form', { class: 'cg-dlg', role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': headId, novalidate: true });
+  // A form cannot take the role of a dialog, so the dialog holds the form
+  const form = h('form', { class: 'cg-dlg-form', novalidate: true });
+  const box = h('div', { class: 'cg-dlg', role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': headId }, form);
   form.append(h('div', { class: 'cg-dlg-h', id: headId }, o.heading));
   for (const f of o.fields) {
     const common = { name: f.key, 'aria-required': f.required ? 'true' : undefined } as Record<string, string | undefined>;
@@ -191,13 +194,13 @@ export function itemDialog(layer: HTMLElement, t: Translate, o: ItemDialogOption
     }
     o.onSave(text);
   });
-  trap(form, () => o.onClose());
-  const back = h('div', { class: 'cg-dlg-back' }, form);
+  trap(box, () => o.onClose());
+  const back = h('div', { class: 'cg-dlg-back' }, box);
   back.addEventListener('mousedown', (e) => {
     if (e.target === back) o.onClose();
   });
   layer.append(back);
-  form.querySelector<HTMLElement>('input:enabled, select:enabled, button')?.focus();
+  box.querySelector<HTMLElement>('input:enabled, select:enabled, button')?.focus();
   return () => {
     back.remove();
     if (before && before.isConnected) before.focus();

@@ -119,20 +119,20 @@ describe('calendarView month', () => {
       i.value = v;
       i.dispatchEvent(new Event('input'));
     };
-    dlg.dispatchEvent(new Event('submit', { cancelable: true }));
+    dlg.querySelector('form')!.dispatchEvent(new Event('submit', { cancelable: true }));
     expect(dlg.querySelector('.cg-dlg-err')!.textContent).toBe('Title is needed');
     set('title', 'Dentist');
-    dlg.dispatchEvent(new Event('submit', { cancelable: true }));
+    dlg.querySelector('form')!.dispatchEvent(new Event('submit', { cancelable: true }));
     expect(log).toEqual([['cobalt-item-create', { values: { title: 'Dentist', start: '2026-12-03', end: '2026-12-03' } }]]);
     key(dayCell(el, '2026-12-09').querySelector('.cg-cal-ev')!, 'Enter');
     dlg = q(el, '[role="dialog"]')!;
     set('end', '2026-12-12');
-    dlg.dispatchEvent(new Event('submit', { cancelable: true }));
+    dlg.querySelector('form')!.dispatchEvent(new Event('submit', { cancelable: true }));
     expect(log.at(-1)).toEqual(['cobalt-item-edit', { rowId: 'c', changes: { end: '2026-12-12' } }]);
     key(dayCell(el, '2026-12-09').querySelector('.cg-cal-ev')!, 'Enter');
     dlg = q(el, '[role="dialog"]')!;
     set('start', '2026-12-30');
-    dlg.dispatchEvent(new Event('submit', { cancelable: true }));
+    dlg.querySelector('form')!.dispatchEvent(new Event('submit', { cancelable: true }));
     expect(dlg.querySelector('.cg-dlg-err')!.textContent).toBe('The end is before the start');
   });
 
@@ -180,7 +180,8 @@ describe('calendarView switcher, week and day', () => {
     // 09:00 at 22 pixels for 30 minutes
     expect(a.style.top).toBe(`${18 * SLOT}px`);
     expect(a.style.height).toBe(`${SLOT}px`);
-    expect(a.getAttribute('aria-label')).toBe('Standup, December 8, 2026 9:00 AM - 9:30 AM');
+    // The name is what is drawn, and then the day and the rest
+    expect(a.textContent).toBe('Standup, December 8, 2026 9:00 AM - 9:30 AM');
   });
 
   it('limits the hours and honours the slot size', async () => {
@@ -301,7 +302,7 @@ describe('calendarView repeating events', () => {
   it('draws each occurrence, leaves out an exception and marks them', async () => {
     const { el } = await mount(week, { rows: REPEAT, ready: '[data-time-grid]' });
     expect(all(el, '[data-time-grid] [data-recurring]').map((n) => n.dataset.eventStart)).toEqual(['2026-12-07T07:00']);
-    expect(ev(el, 'r').getAttribute('aria-label')).toContain('Repeats');
+    expect(ev(el, 'r').textContent).toContain('Repeats');
     const month = await mount({ recurrenceField: 'rule', exceptionField: 'skip' }, { rows: REPEAT });
     expect(all(month.el, '.cg-cal-ev[data-recurring]').map((n) => n.closest<HTMLElement>('[data-day]')!.dataset.day)).toEqual(['2026-12-07', '2026-12-14', '2026-12-16', '2026-12-21', '2026-12-23', '2026-12-28', '2026-12-30']);
   });

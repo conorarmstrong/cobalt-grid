@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
+import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { serveElementPage } from './element-fixture';
 
@@ -234,5 +235,25 @@ test.describe('element calendar', () => {
     await tgEvent(page, 'a').focus();
     await page.keyboard.press('Alt+ArrowRight');
     expect(await log(page)).toEqual([['edit', 'a', { who: 'Bob' }]]);
+  });
+});
+
+test.describe('element boards accessibility', () => {
+  for (const [name, query] of [['Kanban board', ''], ['month', '?board=calendar'], ['week', '?board=calendar&view=week']] as const) {
+    test(`axe finds no violations in the ${name}`, async ({ page }) => {
+      await open(page, query);
+      await page.locator('cobalt-grid [role="group"], cobalt-grid .cg-cal').first().waitFor();
+      const result = await new AxeBuilder({ page }).include('cobalt-grid').analyze();
+      expect(result.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(' ')).slice(0, 2).join(' | ')}`)).toEqual([]);
+    });
+  }
+
+  test('axe finds no violations in the open item box', async ({ page }) => {
+    await open(page);
+    await card(page, '1').focus();
+    await page.keyboard.press('Enter');
+    await expect(dialog(page)).toBeVisible();
+    const result = await new AxeBuilder({ page }).include('cobalt-grid').analyze();
+    expect(result.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(' ')).slice(0, 2).join(' | ')}`)).toEqual([]);
   });
 });

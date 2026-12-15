@@ -108,6 +108,11 @@ export function timeGrid(args: TimeGridArgs): { node: HTMLElement; dispose(): vo
     const base = `${titleOf(o)}, ${o.allDay ? fmt.long.format(new Date(o.startMs)) : `${fmt.long.format(new Date(o.startMs))} ${timeText(o.startMs)} - ${timeText(o.endMs)}`}`;
     return (who ? `${base}, ${who}` : base) + (o.recurring ? `, ${t('calRepeats')}` : '');
   };
+  /** What a timed event says beyond the text drawn in it, for its accessible name, which must hold the drawn text */
+  const more = (o: Occurrence<Rec>, drawnTime: boolean) => {
+    const who = resourceOf(o.row.data, fields.resourceField);
+    return `, ${fmt.long.format(new Date(o.startMs))}${drawnTime ? '' : ` ${timeText(o.startMs)} - ${timeText(o.endMs)}`}${who ? `, ${who}` : ''}${o.recurring ? `, ${t('calRepeats')}` : ''}`;
+  };
   const iso = (ms: number) => new Date(ms).toISOString();
 
   const commit = (o: Occurrence<Rec>, startMs: number, endMs: number, resource?: string) => {
@@ -236,7 +241,7 @@ export function timeGrid(args: TimeGridArgs): { node: HTMLElement; dispose(): vo
       columns.forEach((c, i) => {
         const col = h('div', { class: 'cg-tg-allday-col' });
         for (const o of allDay[i]) {
-          const ev = h('div', { class: 'cg-tg-allday-ev', 'data-item-id': String(o.row.id), 'data-all-day-event': true, role: args.canOpen ? 'button' : undefined, tabindex: args.canOpen ? 0 : undefined, 'aria-label': label(o) }, titleOf(o));
+          const ev = h('div', { class: 'cg-tg-allday-ev', 'data-item-id': String(o.row.id), 'data-all-day-event': true, role: args.canOpen ? 'button' : 'group', tabindex: args.canOpen ? 0 : undefined, 'aria-label': label(o) }, titleOf(o));
           ev.style.setProperty('--cg-ev', colorOf(o.row));
           if (args.canOpen) {
             ev.style.cursor = 'pointer';
@@ -290,17 +295,19 @@ export function timeGrid(args: TimeGridArgs): { node: HTMLElement; dispose(): vo
           'data-recurring': o.recurring ? 'true' : undefined,
           'data-edit': args.canEdit ? '' : undefined,
           'data-open': args.canOpen ? '' : undefined,
-          role: args.canOpen ? 'button' : undefined,
+          role: args.canOpen ? 'button' : 'group',
           tabindex: args.canOpen ? 0 : undefined,
-          'aria-label': label(o),
         });
         ev.style.setProperty('--cg-ev', colorOf(o.row));
         ev.style.top = `${top}px`;
         ev.style.height = `${height}px`;
         ev.style.insetInlineStart = `calc(${(lane / lanes) * 100}% + 1px)`;
         ev.style.width = `calc(${100 / lanes}% - 3px)`;
+        // The name is the drawn text and then the rest, so it holds what is drawn, as a name must
+        const drawnTime = height >= SLOT_PX * 1.6;
         ev.append(h('div', { class: 'cg-tg-ev-title' }, `${o.recurring ? '↻ ' : ''}${titleOf(o)}`));
-        if (height >= SLOT_PX * 1.6) ev.append(h('div', { class: 'cg-tg-ev-time' }, `${timeText(s)} - ${timeText(en)}`));
+        if (drawnTime) ev.append(h('div', { class: 'cg-tg-ev-time' }, `${timeText(s)} - ${timeText(en)}`));
+        ev.append(h('span', { class: 'cg-board-live' }, more(o, drawnTime)));
         ev.addEventListener('click', (e) => e.stopPropagation());
         ev.addEventListener('pointerdown', (e) => startDrag(e, o, 'move', ci));
         ev.addEventListener('keydown', (e) => onEventKey(e, o, ci));
