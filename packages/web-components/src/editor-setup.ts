@@ -29,6 +29,7 @@ export interface EditorSetupHost<T extends Record<string, unknown>> {
 export class EditorSetup<T extends Record<string, unknown>> {
   readonly #h: EditorSetupHost<T>;
   #host: EditorHost<T> | null = null;
+  #dropped = false;
   #inPlace: InPlace<T> | null = null;
   #inPlacePending = false;
 
@@ -44,6 +45,8 @@ export class EditorSetup<T extends Record<string, unknown>> {
   /** Called after each frame: puts in what has loaded and what the columns ask for */
   sync(state: GridState<T>): void {
     const h = this.#h;
+    // The editors load at idle, and by then the element may have another engine and a setup of its own
+    if (this.#dropped) return;
     const mod = editorHostPart.get();
     // An open editor is the element's own, and finishes first
     if (mod && !this.#host && h.view() && !h.isEditing()) {
@@ -68,6 +71,7 @@ export class EditorSetup<T extends Record<string, unknown>> {
 
   /** The element has another engine: the editor this made goes, and the next setup makes its own */
   drop(): void {
+    this.#dropped = true;
     const feature = this.#host?.feature as RenderFeature<T> | undefined;
     if (feature) this.#h.features.set(this.#h.features.get().filter((f) => f !== feature));
   }
