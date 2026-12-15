@@ -445,6 +445,14 @@ export interface ElementGanttView {
   weekStart?: number;
   /** Lets the user move a task by dragging its bar or with the arrow keys. Default true. The chart never changes the rows: it raises `cobalt-gantt-shift`. */
   movable?: boolean;
+  /** Lets the user change the start or the end of a task by dragging an edge of its bar, or with Alt, Shift and the arrow keys. Default true. The chart raises `cobalt-gantt-resize`. */
+  resizable?: boolean;
+  /** Lets the user link two tasks by dragging from a bar's end handle to another bar, or with the Link to action, and remove a link with Delete. Default true. The chart raises `cobalt-gantt-link`. */
+  linkable?: boolean;
+  /** Which of the task box's actions are on, each unless it is `false`: open a task to change it, add a task and delete one. The box raises `cobalt-item-edit`, `cobalt-item-create` and `cobalt-item-delete`. */
+  allow?: Omit<ElementBoardAllow, 'move'>;
+  /** Labels for the task box, by field. Without one the name of the field is used, as `Start date` for `startDate`. */
+  fieldLabels?: Record<string, string>;
 }
 
 /** Detail of `cobalt-gantt-shift`: the dates a task was moved to. With working hours they are `YYYY-MM-DDTHH:mm`. */
@@ -454,6 +462,32 @@ export interface GanttShiftDetail {
   start: string;
   /** `YYYY-MM-DD`, the last day of the task */
   end: string;
+}
+
+/** Detail of `cobalt-gantt-resize`: the dates a task has after the user dragged an edge of its bar. The same form as `cobalt-gantt-shift`. */
+export interface GanttResizeDetail {
+  rowId: RowId;
+  /** Which edge the user changed */
+  edge: 'start' | 'end';
+  /** `YYYY-MM-DD`, or `YYYY-MM-DDTHH:mm` with working hours */
+  start: string;
+  /** `YYYY-MM-DD`, the last day of the task, or `YYYY-MM-DDTHH:mm` with working hours */
+  end: string;
+}
+
+/** Detail of `cobalt-gantt-link`: a link the user added to a task or took away from it. */
+export interface GanttLinkDetail {
+  /** The task that waits: the one the link is written on */
+  rowId: RowId;
+  action: 'add' | 'remove';
+  /** The task it waits on */
+  predecessorId: string;
+  /** `'FS'`, `'SS'`, `'FF'` or `'SF'` */
+  type: 'FS' | 'SS' | 'FF' | 'SF';
+  /** Every link the task has now */
+  links: Array<{ id: string; type: 'FS' | 'SS' | 'FF' | 'SF'; lag: number }>;
+  /** The same links as the text of a dependency field, as `a, bSS+2` */
+  value: string;
 }
 
 /** Detail of `cobalt-gantt-schedule`: the tasks whose planned dates differ from the rows, as the user applied them. */

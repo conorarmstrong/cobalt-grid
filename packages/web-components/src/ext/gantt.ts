@@ -17,11 +17,32 @@ import {
   safeViewLocale,
   viewInitials,
   viewWeekdayNames,
+  parseLinks,
+  type GanttModel,
   type GanttTask,
   type GanttZoom,
   type GridRow,
+  type LinkType,
 } from '@cobalt-grid/core';
+import {
+  ganttAddLink,
+  ganttItemChanges,
+  ganttItemRecord,
+  ganttItemSpecs,
+  ganttLinksLoop,
+  ganttLinkType,
+  ganttRemoveLink,
+  ganttResizeDates,
+  ganttSnapDays,
+  isoDay,
+  itemChanges,
+  itemFields,
+  type GanttEdge,
+  type GanttItemFields,
+  type ItemField,
+} from '@cobalt-grid/core/internal/lazy';
 import '../locale-late.js';
+import { DIALOG_CSS, itemDialog } from './board-ui.js';
 import type { ElementPart } from './host.js';
 import type { ElementGanttView } from './types.js';
 
@@ -89,7 +110,17 @@ const CSS = `
 .cg-gantt-res-row{position:relative;height:40px;border-bottom:1px solid var(--cg-border);box-sizing:border-box}
 .cg-gantt-cap{position:absolute;left:0;right:0;border-top:1px dashed var(--cg-border-strong)}
 .cg-gantt-load{position:absolute;bottom:3px;border-radius:2px}
-`;
+.cg-gantt-open{all:unset;cursor:pointer;overflow:hidden;text-overflow:ellipsis}
+.cg-gantt-open:focus-visible{outline:2px solid var(--cg-accent);outline-offset:1px}
+.cg-gantt-edge{position:absolute;top:0;bottom:0;width:7px;z-index:3;cursor:ew-resize;touch-action:none}
+.cg-gantt-edge[data-edge=start]{left:0}
+.cg-gantt-edge[data-edge=end]{right:0}
+.cg-gantt-handle{position:absolute;top:14px;width:10px;height:10px;box-sizing:border-box;border-radius:50%;border:2px solid var(--cg-accent);background:var(--cg-bg);cursor:crosshair;opacity:0;z-index:6;touch-action:none}
+.cg-gantt-line-row:hover .cg-gantt-handle,.cg-gantt-line-row:focus-within .cg-gantt-handle,.cg-gantt-linking .cg-gantt-handle{opacity:1}
+.cg-gantt-svg g[data-link-item]{outline:none}
+.cg-gantt-svg g[data-link-item]:focus path[data-link],.cg-gantt-svg g[data-selected] path[data-link]{stroke:var(--cg-accent);stroke-width:2.6}
+.cg-gantt-target{box-shadow:0 0 0 3px var(--cg-accent)!important}
+${DIALOG_CSS}`;
 
 const NS = 'http://www.w3.org/2000/svg';
 
@@ -99,6 +130,8 @@ function el<K extends keyof HTMLElementTagNameMap>(tag: K, cls?: string, text?: 
   if (text !== undefined) e.textContent = text;
   return e;
 }
+
+const LINK_TYPE_KEY = { FS: 'ganttLinkFS', SS: 'ganttLinkSS', FF: 'ganttLinkFF', SF: 'ganttLinkSF' } as const;
 
 const signed = (n: number): string => (n > 0 ? `+${n}` : String(n));
 
@@ -118,6 +151,13 @@ const part: ElementPart = {
     let lastRows: unknown = null;
     let dirty = true;
     let focusId: string | null = null;
+    // The link the user selected, as `predecessor>successor`, and what to tell them when a link is refused
+    let selectedLink: string | null = null;
+    let notice = '';
+    // The chart as it was last drawn, which the boxes read when they save
+    let current: GanttModel<Record<string, unknown>> | null = null;
+    let closeBox: (() => void) | null = null;
+    const layer = cx.slot('popups');
 
     const options = (): ElementGanttView | null => {
       const v = cx.prop<ElementGanttView | null>('ganttView');
@@ -126,17 +166,77 @@ const part: ElementPart = {
 
     const emit = (name: string, detail: Record<string, unknown>) => cx.emit(name, detail);
 
+    const dropBox = (): void => {
+      closeBox?.();
+      closeBox = null;
+    };
+
+    // The box that adds a task, or changes or deletes one. It is the box of the Kanban and calendar boards, and what it writes is the React view's.
+    const openBox = (task: GanttTask<Record<string, unknown>> | null): void => {
+      const o = options();
+      const all = current?.tasks;
+      if (!o || !all) return;
+      const readOnly = cx.el.hasAttribute('read-only');
+      const can = (what: 'edit' | 'create' | 'delete') => !readOnly && o.allow?.[what] !== false;
+      if (task ? !can('edit') && !can('delete') : !can('create')) return;
+      const f: GanttItemFields = {
+        titleField: o.titleField ?? cx.engine.getState().visibleColumns[0]?.key ?? o.startField,
+        startField: o.startField,
+        endField: o.endField,
+        groupField: o.groupField,
+        ownerField: o.ownerField,
+        progressField: o.progressField,
+        resourceField: o.resourceField,
+        dependencyField: o.dependencyField,
+      };
+      const today = Date.parse(o.todayDate ?? new Date(ganttToday()).toISOString().slice(0, 10));
+      const start: Record<string, unknown> = Number.isNaN(today) ? {} : { [o.startField]: isoDay(today), [o.endField]: isoDay(today + 4 * DAY_MS) };
+      const own = task ? task.row.data : start;
+      const rec = ganttItemRecord(own, f);
+      const fields = itemFields(ganttItemSpecs(f, [...new Set(all.map((p) => p.groupName))]), rec, o.fieldLabels);
+      dropBox();
+      closeBox = itemDialog(layer, t, {
+        heading: t(task ? 'itemEdit' : 'itemAdd'),
+        fields,
+        range: [o.startField, o.endField],
+        onSave: task && !can('edit') ? undefined : (text) => {
+          if (task && f.dependencyField && f.dependencyField in text) {
+            const loop = ganttLinksLoop(all, task.id, parseLinks(text[f.dependencyField]));
+            if (loop) return t('ganttLinkLoop', { path: loop.map((id) => all.find((p) => p.id === id)?.title ?? id).join(' → ') });
+          }
+          dropBox();
+          if (task) {
+            const changes = itemChanges(fields, text, rec);
+            if (Object.keys(changes).length > 0) emit('cobalt-item-edit', { rowId: task.row.id, changes: ganttItemChanges(changes, own, f) });
+            return undefined;
+          }
+          const typed = itemChanges(fields.map((x) => ({ ...x, value: '' })), text, {});
+          if (can('create')) emit('cobalt-item-create', { values: Object.fromEntries(Object.entries(typed).filter(([, v]) => v !== null)) });
+          return undefined;
+        },
+        onDelete: task && can('delete') ? () => {
+          dropBox();
+          emit('cobalt-item-delete', { rowId: task.row.id });
+        } : undefined,
+        onClose: dropBox,
+      });
+    };
+
     const draw = (): void => {
       const o = options();
       if (!o || !chart) return;
       const state = cx.engine.getState();
       if (!dirty && state.visibleRows === lastRows) return;
       dirty = false;
+      if (state.visibleRows !== lastRows) notice = '';
       lastRows = state.visibleRows;
       const scroller = chart.querySelector<HTMLElement>('.cg-gantt-scroll');
       const scroll = { left: scroller?.scrollLeft ?? 0, top: scroller?.scrollTop ?? 0 };
-      const focused = chart.contains(root.activeElement) ? ((root.activeElement as HTMLElement).dataset.taskBar ?? null) : null;
+      const active = chart.contains(root.activeElement) ? (root.activeElement as HTMLElement | SVGElement) : null;
+      const focused = active?.getAttribute('data-task-bar') ?? null;
+      const focusedLink = active?.getAttribute('data-link-item') ?? null;
       if (focused) focusId = focused;
+      if (focusedLink) selectedLink = focusedLink;
       chart.replaceChildren();
 
       const rows = (state.visibleRows as Array<GridRow<Record<string, unknown>>>).filter((r) => !r.kind || r.kind === 'data');
@@ -147,9 +247,15 @@ const part: ElementPart = {
       const dayNames = safeViewLocale(locale) ? viewWeekdayNames(locale).map((n) => n.slice(0, 2)) : ['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa'];
       const calendar = o.calendar;
       const movable = o.movable !== false;
+      const readOnly = cx.el.hasAttribute('read-only');
+      const resizable = o.resizable !== false && !readOnly;
+      const linkable = o.linkable !== false && !readOnly;
+      const can = (what: 'edit' | 'create' | 'delete') => !readOnly && o.allow?.[what] !== false;
+      const canOpen = can('edit') || can('delete');
 
       const model = ganttModel(rows, { ...o, titleField }, { calendar, autoSchedule: o.autoSchedule, generalLabel: t('ganttGeneral') });
       const { plan, tasks, hoursMode } = model;
+      current = model;
       const planned = Boolean(plan?.result || plan?.timed);
       const titleOf = (id: string) => tasks.find((p) => p.id === id)?.title ?? id;
 
@@ -178,6 +284,13 @@ const part: ElementPart = {
         apply.addEventListener('click', () => emit('cobalt-gantt-schedule', { changes: plan.changes }));
         tools.append(apply);
       }
+      if (can('create')) {
+        const add = el('button', 'btn', `+ ${t('itemAdd')}`);
+        add.type = 'button';
+        add.dataset.add = '';
+        add.addEventListener('click', () => openBox(null));
+        tools.append(add);
+      }
       const label = el('label');
       label.style.cssText = 'display:inline-flex;align-items:center;gap:5px;cursor:pointer';
       const check = el('input');
@@ -203,6 +316,12 @@ const part: ElementPart = {
       if (plan && plan.conflicts.length > 0) {
         const n = el('div', 'cg-gantt-note cg-gantt-note-warn', t('ganttConflicts', { n: plan.conflicts.length, tasks: plan.conflicts.map((c) => titleOf(c.id)).join(', ') }));
         n.setAttribute('role', 'status');
+        chart.append(n);
+      }
+      if (notice) {
+        const n = el('div', 'cg-gantt-note cg-gantt-note-bad', notice);
+        n.setAttribute('role', 'alert');
+        n.dataset.linkError = '';
         chart.append(n);
       }
       if (tasks.length === 0) {
@@ -270,7 +389,13 @@ const part: ElementPart = {
           ms.title = t('ganttMilestone');
           name.append(ms);
         }
-        name.append(el('span', undefined, task.title));
+        if (canOpen) {
+          const open = el('button', 'cg-gantt-open', task.title);
+          open.type = 'button';
+          open.dataset.itemId = task.id;
+          open.addEventListener('click', () => openBox(task));
+          name.append(open);
+        } else name.append(el('span', undefined, task.title));
         if (!task.dated) name.append(el('span', 'cg-gantt-chip cg-gantt-muted', t('ganttNoDates')));
         const owner = el('span');
         owner.style.textAlign = 'center';
@@ -319,11 +444,12 @@ const part: ElementPart = {
         const x1 = xOf(item.task.startMs);
         coords.set(item.task.id, { x1, x2: Math.max(x1 + 14, xOf(item.task.endMs)), y: idx * rowH + rowH / 2 });
       });
+      const linkItems: SVGGElement[] = [];
       const svg = document.createElementNS(NS, 'svg');
       svg.setAttribute('class', 'cg-gantt-svg');
       svg.setAttribute('width', String(timelineW));
       svg.setAttribute('height', String(height));
-      svg.setAttribute('aria-hidden', 'true');
+      if (!linkable) svg.setAttribute('aria-hidden', 'true');
       const markerId = 'cg-gantt-arrow';
       const defs = document.createElementNS(NS, 'defs');
       const marker = document.createElementNS(NS, 'marker');
@@ -343,15 +469,40 @@ const part: ElementPart = {
           if (!from) continue;
           const both = !planned || (criticalIds.has(link.id) && item.task.critical);
           const hot = critical && both;
+          const key = `${link.id}>${item.task.id}`;
           const path = document.createElementNS(NS, 'path');
-          path.setAttribute('data-link', `${link.id}>${item.task.id}`);
+          path.setAttribute('data-link', key);
           path.setAttribute('data-link-type', link.type);
           path.setAttribute('d', ganttLinkPath(from, to, link.type));
           path.setAttribute('fill', 'none');
           path.setAttribute('stroke', hot ? '#f59e0b' : 'rgba(148,163,184,0.45)');
           path.setAttribute('stroke-width', hot ? '1.8' : '1.2');
           path.setAttribute('marker-end', `url(#${markerId})`);
-          svg.append(path);
+          if (!linkable) {
+            svg.append(path);
+            continue;
+          }
+          // A link is a button of its own: it is selected by a click, and Delete removes it
+          const g = document.createElementNS(NS, 'g');
+          g.setAttribute('data-link-item', key);
+          g.setAttribute('role', 'button');
+          g.setAttribute('tabindex', '-1');
+          g.setAttribute('aria-label', t('ganttLinkLabel', { from: titleOf(link.id), to: item.task.title, type: t(LINK_TYPE_KEY[link.type]) }));
+          if (selectedLink === key) g.setAttribute('data-selected', '');
+          const hit = document.createElementNS(NS, 'path');
+          hit.setAttribute('d', path.getAttribute('d')!);
+          hit.setAttribute('fill', 'none');
+          hit.setAttribute('stroke', 'transparent');
+          hit.setAttribute('stroke-width', '12');
+          hit.setAttribute('pointer-events', 'stroke');
+          g.append(hit, path);
+          g.addEventListener('pointerdown', () => {
+            selectedLink = key;
+            g.focus();
+          });
+          g.addEventListener('keydown', (e) => linkKeys(e, g, link.id, item.task));
+          linkItems.push(g);
+          svg.append(g);
         }
       }
       body.append(svg);
@@ -361,7 +512,88 @@ const part: ElementPart = {
         if (!movable || deltaDays === 0) return;
         const { start, end } = ganttShiftDates(task, deltaDays, hoursMode, calendar);
         focusId = task.id;
+        notice = '';
         emit('cobalt-gantt-shift', { rowId: task.row.id, start, end });
+      };
+      // Changing an edge of a task: the dates it would have, raised as an event
+      const resizeBy = (task: GanttTask<Record<string, unknown>>, edge: GanttEdge, deltaDays: number) => {
+        if (!resizable) return;
+        const dates = ganttResizeDates(task, edge, deltaDays, hoursMode, calendar);
+        if (!dates) return;
+        focusId = task.id;
+        notice = '';
+        emit('cobalt-gantt-resize', { rowId: task.row.id, edge, ...dates });
+      };
+      // A link between two tasks: raised as an event, or refused with a message
+      const refuse = (message: string) => {
+        notice = message;
+        dirty = true;
+        draw();
+      };
+      const linkTasks = (predecessorId: string, successorId: string, type: LinkType): string | null => {
+        const next = ganttAddLink(tasks, predecessorId, successorId, type);
+        if (!next.ok) return next.reason === 'exists' ? t('ganttLinkExists') : t('ganttLinkLoop', { path: next.path.map(titleOf).join(' → ') });
+        const successor = tasks.find((p) => p.id === successorId)!;
+        focusId = successorId;
+        notice = '';
+        emit('cobalt-gantt-link', { rowId: successor.row.id, action: 'add', predecessorId, type, links: next.links, value: next.value });
+        return null;
+      };
+      const unlink = (predecessorId: string, task: GanttTask<Record<string, unknown>>) => {
+        const type = task.links.find((l) => l.id === predecessorId)?.type ?? 'FS';
+        const next = ganttRemoveLink(tasks, predecessorId, task.id);
+        focusId = task.id;
+        selectedLink = null;
+        notice = '';
+        emit('cobalt-gantt-link', { rowId: task.row.id, action: 'remove', predecessorId, type, links: next.links, value: next.value });
+        bars.find((b) => b.dataset.taskBar === task.id)?.focus();
+      };
+      const linkKeys = (e: KeyboardEvent, node: SVGGElement, predecessorId: string, task: GanttTask<Record<string, unknown>>) => {
+        const at = linkItems.indexOf(node);
+        const go = (i: number) => {
+          const next = linkItems[Math.max(0, Math.min(linkItems.length - 1, i))];
+          for (const g of linkItems) g.setAttribute('tabindex', g === next ? '0' : '-1');
+          selectedLink = next.getAttribute('data-link-item');
+          next.focus();
+        };
+        const act: Record<string, () => void> = {
+          Delete: () => unlink(predecessorId, task),
+          Backspace: () => unlink(predecessorId, task),
+          ArrowUp: () => go(at - 1),
+          ArrowDown: () => go(at + 1),
+          Escape: () => bars.find((b) => b.dataset.taskBar === task.id)?.focus(),
+        };
+        const fn = act[e.key];
+        if (!fn) return;
+        e.preventDefault();
+        e.stopPropagation();
+        fn();
+      };
+      // The box that picks a task to link one to, for the keyboard and for a click on a handle
+      const openLink = (task: GanttTask<Record<string, unknown>>) => {
+        if (!linkable) return;
+        const others = tasks.filter((p) => p.id !== task.id);
+        if (others.length === 0) return;
+        const fields: ItemField[] = [
+          { key: 'task', label: t('ganttLinkTask'), type: 'select', value: others[0].id, options: others.map((p) => ({ value: p.id, label: p.title })) },
+          { key: 'type', label: t('ganttLinkType'), type: 'select', value: 'FS', options: (['FS', 'SS', 'FF', 'SF'] as const).map((k) => ({ value: k, label: t(LINK_TYPE_KEY[k]) })) },
+        ];
+        closeBox?.();
+        closeBox = itemDialog(layer, t, {
+          heading: t('ganttLinkTo', { title: task.title }),
+          fields,
+          onSave: (text) => {
+            const message = linkTasks(task.id, text.task, text.type as LinkType);
+            if (message) return message;
+            closeBox?.();
+            closeBox = null;
+            return undefined;
+          },
+          onClose: () => {
+            closeBox?.();
+            closeBox = null;
+          },
+        });
       };
       const bars: HTMLElement[] = [];
       const focusBar = (i: number) => {
@@ -374,7 +606,12 @@ const part: ElementPart = {
         if (e.target !== node) return;
         const at = bars.indexOf(node);
         const step = e.shiftKey ? 7 : 1;
-        const act: Record<string, () => void> = {
+        // Alt and Shift with Left or Right Arrow change the end of the task, and with Ctrl as well its start. The arrows follow time.
+        const resize = e.altKey && e.shiftKey && (e.key === 'ArrowLeft' || e.key === 'ArrowRight');
+        const act: Record<string, () => void> = resize ? { [e.key]: () => resizeBy(task, e.ctrlKey || e.metaKey ? 'start' : 'end', e.key === 'ArrowLeft' ? -1 : 1) } : {
+          Enter: () => openBox(task),
+          l: () => openLink(task),
+          L: () => openLink(task),
           ArrowLeft: () => shiftBy(task, -step),
           ArrowRight: () => shiftBy(task, step),
           ArrowUp: () => focusBar(at - 1),
@@ -382,14 +619,15 @@ const part: ElementPart = {
           Home: () => focusBar(0),
           End: () => focusBar(bars.length - 1),
         };
-        const fn = act[e.key];
+        // A letter or Enter with a modifier is the browser's, such as Ctrl+L
+        const fn = !resize && (e.ctrlKey || e.metaKey || e.altKey) && (e.key === 'l' || e.key === 'L' || e.key === 'Enter') ? undefined : act[e.key];
         if (!fn) return;
         e.preventDefault();
         e.stopPropagation();
         fn();
       };
       const drag = (e: PointerEvent, task: GanttTask<Record<string, unknown>>, node: HTMLElement) => {
-        if (!movable || e.button > 0 || (e.target as HTMLElement).closest('button')) return;
+        if (!movable || e.button > 0 || (e.target as HTMLElement).closest('button, [data-edge]')) return;
         e.preventDefault();
         const startX = e.clientX;
         let delta = 0;
@@ -407,6 +645,105 @@ const part: ElementPart = {
         window.addEventListener('pointermove', move);
         window.addEventListener('pointerup', end);
         window.addEventListener('pointercancel', end);
+      };
+      // Dragging an edge of a bar: the edge snaps to the unit of the scale
+      const resizeDrag = (e: PointerEvent, task: GanttTask<Record<string, unknown>>, edge: GanttEdge, node: HTMLElement) => {
+        if (e.button > 0) return;
+        e.preventDefault();
+        e.stopPropagation();
+        const startX = e.clientX;
+        const left0 = parseFloat(node.style.left);
+        const width0 = parseFloat(node.style.width);
+        const move = (ev: PointerEvent) => {
+          const delta = ganttSnapDays(ev.clientX - startX, zoom, pxPerDay);
+          if (edge === 'end') node.style.width = `${Math.max(18, width0 + delta * pxPerDay)}px`;
+          else {
+            node.style.left = `${left0 + delta * pxPerDay}px`;
+            node.style.width = `${Math.max(18, width0 - delta * pxPerDay)}px`;
+          }
+        };
+        const end = (ev: PointerEvent) => {
+          window.removeEventListener('pointermove', move);
+          window.removeEventListener('pointerup', end);
+          window.removeEventListener('pointercancel', end);
+          node.style.left = `${left0}px`;
+          node.style.width = `${width0}px`;
+          if (ev.type === 'pointerup') resizeBy(task, edge, ganttSnapDays(ev.clientX - startX, zoom, pxPerDay));
+        };
+        window.addEventListener('pointermove', move);
+        window.addEventListener('pointerup', end);
+        window.addEventListener('pointercancel', end);
+      };
+      // Dragging from the handle at an end of a bar to another bar: the ends the two touch give the type of the link. A click on the handle opens the Link to box.
+      const linkDrag = (e: PointerEvent, task: GanttTask<Record<string, unknown>>, from: GanttEdge) => {
+        if (e.button > 0) return;
+        e.preventDefault();
+        e.stopPropagation();
+        const origin = coords.get(task.id)!;
+        const sx = from === 'end' ? origin.x2 : origin.x1;
+        const ghost = document.createElementNS(NS, 'path');
+        ghost.setAttribute('fill', 'none');
+        ghost.setAttribute('stroke', 'var(--cg-accent)');
+        ghost.setAttribute('stroke-width', '2');
+        ghost.setAttribute('stroke-dasharray', '4 3');
+        svg.append(ghost);
+        body.classList.add('cg-gantt-linking');
+        const startX = e.clientX;
+        const startY = e.clientY;
+        let moved = false;
+        let target: { id: string; edge: GanttEdge; node: HTMLElement } | null = null;
+        const find = (ev: PointerEvent) => {
+          target?.node.classList.remove('cg-gantt-target');
+          target = null;
+          const hit = root.elementFromPoint(ev.clientX, ev.clientY);
+          const handle = hit?.closest<HTMLElement>('[data-link-handle]');
+          const bar = hit?.closest<HTMLElement>('[data-task-bar]');
+          if (handle) target = { id: handle.dataset.from!, edge: handle.dataset.linkHandle as GanttEdge, node: handle };
+          else if (bar) {
+            const box = bar.getBoundingClientRect();
+            target = { id: bar.dataset.taskBar!, edge: ev.clientX < box.left + box.width / 2 ? 'start' : 'end', node: bar };
+          }
+          target?.node.classList.add('cg-gantt-target');
+        };
+        const move = (ev: PointerEvent) => {
+          if (Math.abs(ev.clientX - startX) + Math.abs(ev.clientY - startY) > 4) moved = true;
+          const rect = body.getBoundingClientRect();
+          ghost.setAttribute('d', `M ${sx} ${origin.y} L ${ev.clientX - rect.left} ${ev.clientY - rect.top}`);
+          find(ev);
+        };
+        const end = (ev: PointerEvent) => {
+          window.removeEventListener('pointermove', move);
+          window.removeEventListener('pointerup', end);
+          window.removeEventListener('pointercancel', end);
+          const hit = target as { id: string; edge: GanttEdge; node: HTMLElement } | null;
+          hit?.node.classList.remove('cg-gantt-target');
+          ghost.remove();
+          body.classList.remove('cg-gantt-linking');
+          if (ev.type !== 'pointerup') return;
+          if (!moved) openLink(task);
+          else if (hit) {
+            const message = linkTasks(task.id, hit.id, ganttLinkType(from, hit.edge));
+            if (message) refuse(message);
+          }
+        };
+        window.addEventListener('pointermove', move);
+        window.addEventListener('pointerup', end);
+        window.addEventListener('pointercancel', end);
+      };
+
+      // The small circles at the ends of a bar that a link is dragged from
+      const handles = (wrapper: HTMLElement, task: GanttTask<Record<string, unknown>>, left: number, right: number) => {
+        if (!linkable) return;
+        for (const edge of ['start', 'end'] as const) {
+          const handle = el('span', 'cg-gantt-handle');
+          handle.dataset.linkHandle = edge;
+          handle.dataset.from = task.id;
+          handle.title = t('ganttLinkHandle');
+          handle.setAttribute('aria-hidden', 'true');
+          handle.style.left = `${edge === 'start' ? left - 15 : right + 5}px`;
+          handle.addEventListener('pointerdown', (e) => linkDrag(e, task, edge));
+          wrapper.append(handle);
+        }
       };
 
       items.forEach((item, idx) => {
@@ -455,8 +792,10 @@ const part: ElementPart = {
           m.dataset.taskBar = task.id;
           m.tabIndex = -1;
           m.addEventListener('keydown', (e) => keys(e, task, m));
+          m.addEventListener('dblclick', () => openBox(task));
           bars.push(m);
           wrapper.append(m);
+          handles(wrapper, task, l - 8, l + 8);
         } else {
           const b = el('div', 'cg-gantt-taskbar');
           if (movable) b.dataset.movable = '';
@@ -465,10 +804,24 @@ const part: ElementPart = {
           b.title = title;
           b.setAttribute('role', 'button');
           b.setAttribute('aria-label', title);
+          b.setAttribute('aria-keyshortcuts', 'Enter L Alt+Shift+ArrowLeft Alt+Shift+ArrowRight');
           b.dataset.taskBar = task.id;
           b.tabIndex = -1;
           b.addEventListener('keydown', (e) => keys(e, task, b));
           b.addEventListener('pointerdown', (e) => drag(e, task, b));
+          b.addEventListener('dblclick', (e) => {
+            if (!(e.target as HTMLElement).closest('button')) openBox(task);
+          });
+          if (resizable) {
+            for (const edge of ['start', 'end'] as const) {
+              const grip = el('span', 'cg-gantt-edge');
+              grip.dataset.edge = edge;
+              grip.title = t(edge === 'start' ? 'ganttResizeStart' : 'ganttResizeEnd');
+              grip.setAttribute('aria-hidden', 'true');
+              grip.addEventListener('pointerdown', (e) => resizeDrag(e, task, edge, b));
+              b.append(grip);
+            }
+          }
           const fill = el('div', 'cg-gantt-fill');
           fill.style.cssText = `width:${task.progress}%;background:linear-gradient(90deg,${c.solid},${c.solid}cc)`;
           const text = el('div', 'cg-gantt-label');
@@ -489,6 +842,7 @@ const part: ElementPart = {
           b.append(fill, text);
           bars.push(b);
           wrapper.append(b);
+          handles(wrapper, task, l, l + width);
         }
         if (task.baseline) {
           const base = el('div', 'cg-gantt-base');
@@ -510,6 +864,8 @@ const part: ElementPart = {
       // One bar is in the tab order, the one that had the focus or else the first
       const keep = bars.find((b) => b.dataset.taskBar === focusId) ?? bars[0];
       for (const b of bars) b.tabIndex = b === keep ? 0 : -1;
+      const keepLink = linkItems.find((g) => g.getAttribute('data-link-item') === selectedLink) ?? linkItems[0];
+      for (const g of linkItems) g.setAttribute('tabindex', g === keepLink ? '0' : '-1');
 
       right.append(dayHead, body);
       inner.append(left, right);
@@ -524,6 +880,7 @@ const part: ElementPart = {
       }
       // The user moved a task by keyboard, and the chart was drawn again
       if (focused) bars.find((b) => b.dataset.taskBar === focused)?.focus();
+      else if (focusedLink) linkItems.find((g) => g.getAttribute('data-link-item') === focusedLink)?.focus();
     };
 
     /** The load of each resource, a day at a time. A day over the hours a working day holds is drawn in red. */
@@ -586,6 +943,7 @@ const part: ElementPart = {
       dirty = true;
     };
     const close = (): void => {
+      dropBox();
       chart?.remove();
       chart = null;
       grid.style.display = '';

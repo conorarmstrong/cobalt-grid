@@ -101,7 +101,7 @@ export const PARTS: Record<string, PartDef> = {
   },
   gantt: {
     props: ['ganttView'],
-    events: ['cobalt-gantt-shift', 'cobalt-gantt-schedule'],
+    events: ['cobalt-gantt-shift', 'cobalt-gantt-schedule', 'cobalt-gantt-resize', 'cobalt-gantt-link', 'cobalt-item-edit', 'cobalt-item-create', 'cobalt-item-delete'],
     load: () => import('./gantt.js'),
   },
   boards: {

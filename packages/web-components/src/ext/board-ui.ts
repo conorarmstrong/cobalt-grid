@@ -6,6 +6,19 @@ import { btn, h } from './h.js';
 // What the Kanban and calendar boards share: their style sheet, the box that adds or changes an item, the box that asks which occurrences
 // of a repeating event a change reaches, and the state of one board. The checks and what the text means are the React views', from core.
 
+/** The style of the box that adds or changes an item, which the Gantt shares with the boards */
+export const DIALOG_CSS = `
+.cg-dlg-back{position:absolute;inset:0;z-index:20;display:flex;align-items:center;justify-content:center;padding:16px;background:rgba(2,6,23,.5);pointer-events:auto}
+.cg-dlg{width:min(360px,100%);max-height:100%;overflow-y:auto;display:flex;flex-direction:column;gap:12px;padding:16px;border-radius:10px;color:var(--cg-text);background:var(--cg-surface-elevated);border:1px solid var(--cg-border-strong);box-shadow:var(--cg-shadow);font-size:12.5px}
+.cg-dlg-form{display:flex;flex-direction:column;gap:12px}
+.cg-dlg-h{font-size:15px;font-weight:700}
+.cg-dlg label{display:flex;flex-direction:column;gap:4px;font-size:12px}
+.cg-dlg input,.cg-dlg select{height:32px;padding:0 8px;font:inherit;font-size:13px;color:inherit;background:var(--cg-bg);border:1px solid var(--cg-border-strong);border-radius:6px;min-width:0;box-sizing:border-box;width:100%}
+.cg-dlg-err{font-size:12px;color:var(--cg-danger)}
+.cg-dlg-btns{display:flex;gap:8px;margin-top:4px}
+.cg-dlg-del{margin-inline-start:auto;color:var(--cg-danger)}
+`;
+
 export const BOARD_CSS = `
 .wrap.cg-board-mode>.gridbox,.wrap.cg-board-mode>.cg-side-row,.wrap.cg-board-mode>.pager{display:none!important}
 .cg-board{flex:1;min-height:0;overflow:auto;background:var(--cg-bg);color:var(--cg-text);font-size:12.5px}
@@ -75,15 +88,7 @@ export const BOARD_CSS = `
 .cg-tg-ev-time{opacity:.8}
 .cg-tg-resize{position:absolute;inset-inline:0;bottom:0;height:6px;cursor:ns-resize;touch-action:none}
 .cg-tg-ghost{position:absolute;inset-inline:1px;border-radius:5px;padding:2px 5px;font-size:10.5px;pointer-events:none;z-index:4;background:color-mix(in srgb,var(--cg-ev) 33%,transparent);border-inline-start:3px solid var(--cg-ev)}
-.cg-dlg-back{position:absolute;inset:0;z-index:20;display:flex;align-items:center;justify-content:center;padding:16px;background:rgba(2,6,23,.5);pointer-events:auto}
-.cg-dlg{width:min(360px,100%);max-height:100%;overflow-y:auto;display:flex;flex-direction:column;gap:12px;padding:16px;border-radius:10px;color:var(--cg-text);background:var(--cg-surface-elevated);border:1px solid var(--cg-border-strong);box-shadow:var(--cg-shadow);font-size:12.5px}
-.cg-dlg-form{display:flex;flex-direction:column;gap:12px}
-.cg-dlg-h{font-size:15px;font-weight:700}
-.cg-dlg label{display:flex;flex-direction:column;gap:4px;font-size:12px}
-.cg-dlg input,.cg-dlg select{height:32px;padding:0 8px;font:inherit;font-size:13px;color:inherit;background:var(--cg-bg);border:1px solid var(--cg-border-strong);border-radius:6px;min-width:0;box-sizing:border-box;width:100%}
-.cg-dlg-err{font-size:12px;color:var(--cg-danger)}
-.cg-dlg-btns{display:flex;gap:8px;margin-top:4px}
-.cg-dlg-del{margin-inline-start:auto;color:var(--cg-danger)}
+${DIALOG_CSS}
 `;
 
 /** The small pieces of the board a part is given: its words, what it may write, and where it raises events */
@@ -114,8 +119,8 @@ export interface ItemDialogOptions {
   heading: string;
   fields: ItemField[];
   range?: [string, string];
-  /** Without it the fields are shown and cannot be changed */
-  onSave?: (text: Record<string, string>) => void;
+  /** Without it the fields are shown and cannot be changed. Return a message to keep the box open and show it. */
+  onSave?: (text: Record<string, string>) => void | string;
   onDelete?: () => void;
   onClose: () => void;
 }
@@ -192,7 +197,11 @@ export function itemDialog(layer: HTMLElement, t: Translate, o: ItemDialogOption
       error.hidden = false;
       return;
     }
-    o.onSave(text);
+    const message = o.onSave(text);
+    if (typeof message === 'string') {
+      error.textContent = message;
+      error.hidden = false;
+    }
   });
   trap(box, () => o.onClose());
   const back = h('div', { class: 'cg-dlg-back' }, box);
