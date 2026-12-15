@@ -88,11 +88,19 @@ export function readDatePhrase(input: string, locale?: string, now: Date = new D
     const m = now.getMonth();
     const d = now.getDate();
     const unit = run[3];
+    // A month or a year added to the 31st must not spill into the next month: clamp the day first
+    const shifted = (months: number): Date => {
+      const first = new Date(y, m + months, 1);
+      return new Date(first.getFullYear(), first.getMonth(), Math.min(d, new Date(first.getFullYear(), first.getMonth() + 1, 0).getDate()));
+    };
     const edge =
       unit === 'day' ? new Date(y, m, d + (forward ? n - 1 : -(n - 1))) :
       unit === 'week' ? new Date(y, m, d + (forward ? 7 * n - 1 : -(7 * n - 1))) :
-      unit === 'month' ? new Date(y, m + (forward ? n : -n), d + (forward ? -1 : 1)) :
-      new Date(y + (forward ? n : -n), m, d + (forward ? -1 : 1));
+      (() => {
+        const t = shifted((unit === 'month' ? 1 : 12) * (forward ? n : -n));
+        // A day that was clamped already is the last day of the month, so the forward end is that day
+        return new Date(t.getFullYear(), t.getMonth(), t.getDate() + (forward ? (t.getDate() < d ? 0 : -1) : 1));
+      })();
     const today = fmt(new Date(y, m, d));
     return forward ? { from: today, to: fmt(edge) } : { from: fmt(edge), to: today };
   }

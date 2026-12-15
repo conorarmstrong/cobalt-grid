@@ -17,7 +17,8 @@ import { install } from '../driver';
 
 // Config: TanStack Table v9 is headless, so this file is the whole grid. Client side sorting and filtering, only the
 // features it uses are registered, rows are virtualised with TanStack Virtual (rows only, all 20 columns are drawn),
-// and a double click edits a text cell in a plain input. Row and column sizes are the shared values.
+// and a double click edits a cell in a plain input. The edit goes through React state: the row is replaced in a new data
+// array, so the table re-sorts, re-filters and re-renders, as the other grids do. Row and column sizes are the shared values.
 const features = tableFeatures({
   rowSortingFeature,
   columnFilteringFeature,
@@ -40,20 +41,25 @@ let tableRef: any = null;
 
 const WIDTH = COLUMNS.length * COL_WIDTH;
 
-function App({ data }: { data: Row[] }) {
-  
-
+function App({ data: initial }: { data: Row[] }) {
+  const [data, setData] = useState(initial);
   const [editing, setEditing] = useState<{ ri: number; key: string } | null>(null);
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const table: any = useTable({ features, columns: columns as never, data } as never);
+  const table: any = useTable({ features, columns: columns as never, data, getRowId: (r: Row) => String(r.id) } as never);
   tableRef = table;
   const rows = table.getRowModel().rows;
   const scrollRef = useRef<HTMLDivElement>(null);
   const virt = useVirtualizer({ count: rows.length, getScrollElement: () => scrollRef.current, estimateSize: () => ROW_HEIGHT, overscan: 5 });
 
   const commit = (ri: number, key: string, text: string) => {
-    const original = rows[ri].original as Row;
-    original[key] = text;
+    const index = rows[ri].index as number;
+    const kind = COLUMNS.find((c) => c.key === key)?.kind;
+    const value = kind === 'number' && text.trim() !== '' && Number.isFinite(Number(text)) ? Number(text) : text;
+    setData((prev) => {
+      const next = prev.slice();
+      next[index] = { ...prev[index], [key]: value };
+      return next;
+    });
     setEditing(null);
   };
 
@@ -62,7 +68,7 @@ function App({ data }: { data: Row[] }) {
       <div style={{ position: 'sticky', top: 0, zIndex: 2, display: 'flex', width: WIDTH, height: HEADER_HEIGHT, background: '#f3f4f6' }}>
         {/* eslint-disable-next-line @typescript-eslint/no-explicit-any */}
         {table.getHeaderGroups()[0].headers.map((h: any) => (
-          <div key={h.id} data-hkey={h.column.id} onClick={() => h.column.toggleSorting()} style={{ width: COL_WIDTH, lineHeight: `${HEADER_HEIGHT}px`, padding: '0 8px', boxSizing: 'border-box', fontWeight: 600, cursor: 'pointer' }}>
+          <div key={h.id} data-hkey={h.column.id} onClick={() => h.column.toggleSorting(h.column.getIsSorted() === 'asc')} style={{ width: COL_WIDTH, lineHeight: `${HEADER_HEIGHT}px`, padding: '0 8px', boxSizing: 'border-box', fontWeight: 600, cursor: 'pointer' }}>
             {h.column.id[0].toUpperCase() + h.column.id.slice(1)}
             {h.column.getIsSorted() === 'asc' ? ' ^' : h.column.getIsSorted() === 'desc' ? ' v' : ''}
           </div>
