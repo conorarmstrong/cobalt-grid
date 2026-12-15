@@ -220,6 +220,17 @@ describe('@cobalt-grid/svelte', () => {
     expect(onLink).toHaveBeenCalledWith({ rowId: 2, action: 'add', predecessorId: '1', type: 'FS', links: [{ id: '1', type: 'FS', lag: 0 }], value: '1' });
   });
 
+  it('calls the handler of the Gantt progress event and takes the allow option of the view', async () => {
+    const ganttView = { titleField: 'name', startField: 'start', endField: 'end', allow: { progress: false, move: true } };
+    const onProgress = vi.fn();
+    const { el: get } = put(CobaltGrid, { columns, rows, ganttView, onCobaltGanttProgress: onProgress });
+    await ready();
+    const el = get() as unknown as HTMLElement & Record<string, unknown>;
+    expect(el.ganttView).toBe(ganttView);
+    el.dispatchEvent(new CustomEvent('cobalt-gantt-progress', { detail: { rowId: 1, progress: 55 } }));
+    expect(onProgress).toHaveBeenCalledWith({ rowId: 1, progress: 55 });
+  });
+
   it('passes the plain-language filter hook to the element', async () => {
     const naturalLanguageFilter = async () => [];
     const { el: get } = put(CobaltGrid, { columns, rows, naturalLanguageFilter, aiTimeoutMs: 5000 });
