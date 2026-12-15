@@ -28,6 +28,7 @@ The element and the five framework packages now have every view React has: Kanba
 - The size budgets carry the new lazy parts. The element first load is about 84.7 kB gzipped, from 84.4 kB.
 
 ### Fixed
+- Element: an engine swap could leave a second set of shared editors in the view, which lost the first typed key or opened two editors in one cell.
 
 - The Gantt loop check reads every row, not the shown page.
 - Kanban and calendar boards show every filtered row.
