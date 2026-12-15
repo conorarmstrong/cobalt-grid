@@ -110,7 +110,7 @@ export type { SwipeAction, SwipeActions, SwipeActionParams } from '@cobalt-grid/
 export type { CellRendererParams, ElementColumn, DetailRenderer, ElementFloatingFilterParams, ElementHeaderButton } from './renderers.js';
 import type { CellRendererParams, DetailRenderer, EditingState } from './renderers.js';
 export type { CorePart };
-export type { PartAttrs, PartMethods, PartProps, CellNotesChangeDetail, ChartChangeDetail, PivotDrillDownDetail, PivotTreeMapClickDetail, ElementEmptyAreaMenu, ElementFocusOutlineParams, ElementPopups, ElementTitleBar, MergeChangeDetail, PopupContent, ElementAlignedGrid, ElementCardParams, ElementCardView, ElementPropertyGrid, PropertyChangeDetail, PropertyOption, PropertySchema, PropertySpec, PropertyType, ElementFindBarParams, ElementFloatingFilterRenderParams, PinnedAreaChangeDetail, SlotFn, ElementSideBar, ElementSideBarPanel, ElementSideBarPanelParams, SideBarChangeDetail } from './ext/types.js';
+export type { PartAttrs, PartMethods, PartProps, CellNotesChangeDetail, ChartChangeDetail, PivotDrillDownDetail, PivotTreeMapClickDetail, ElementEmptyAreaMenu, ElementFocusOutlineParams, ElementPopups, ElementTitleBar, MergeChangeDetail, PopupContent, ElementAlignedGrid, ElementCardParams, ElementCardView, ElementPropertyGrid, PropertyChangeDetail, PropertyOption, PropertySchema, PropertySpec, PropertyType, ElementFindBarParams, ElementFloatingFilterRenderParams, PinnedAreaChangeDetail, SlotFn, ElementSideBar, ElementSideBarPanel, ElementSideBarPanelParams, SideBarChangeDetail, ElementGanttView, GanttShiftDetail, GanttScheduleDetail } from './ext/types.js';
 export type { ChartAggregation, ChartModel, ChartTheme, ChartType } from '@cobalt-grid/core/internal/charts';
 export type { ElementBulkAction, ElementBulkActionName, ElementGroupHeaderParams, ElementGroupHeaders, ElementOverlay, ElementOverlayAnchor, ElementValidateFormulaParams } from './ext/types.js';
 export type { PasteMode, RangeHighlight } from '@cobalt-grid/dom/selection-tools';
@@ -985,6 +985,7 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
   declare public openSideBar: PartMethods['openSideBar'];
   declare public closeSideBar: PartMethods['closeSideBar'];
   declare public getSideBarPanel: PartMethods['getSideBarPanel'];
+  declare public ganttView: PartProps<T>['ganttView'];
 
   /** The selected range as tab-separated text, as Copy puts it on the clipboard. Empty when nothing is selected. */
   public copySelection(includeHeaders = false): string {

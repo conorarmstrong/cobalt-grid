@@ -1,5 +1,5 @@
 import type { ChartModel } from '@cobalt-grid/core/internal/charts';
-import type { CellMerge, CellNote, ColourScale, ColumnDef, ConditionalFormat, GridEngine, GridOptions, GridRow, GridState, NaturalLanguageFilterHook, ColumnFilter, QuickSearchOptions } from '@cobalt-grid/core';
+import type { CellMerge, CellNote, ColourScale, ColumnDef, ConditionalFormat, GridEngine, GridOptions, GridRow, GridState, NaturalLanguageFilterHook, ColumnFilter, QuickSearchOptions, GanttZoom, RowId, ScheduleChange, WorkCalendar } from '@cobalt-grid/core';
 import type { PasteMode, RangeHighlight } from '@cobalt-grid/dom/selection-tools';
 import type { ChatOptions } from '@cobalt-grid/core/internal/lazy';
 import type { AlignedGridLike } from '@cobalt-grid/dom/view-modes';
@@ -282,6 +282,8 @@ export interface PartProps<T extends Record<string, unknown> = Record<string, un
   propertyGrid: ElementPropertyGrid | undefined;
   /** A side bar of panels beside the rows: columns, filters, pivot and groups. `true` shows the panels the grid provides. */
   sideBar: boolean | ElementSideBar<T> | undefined;
+  /** Shows the rows as a Gantt chart in place of the table. Say which columns hold the dates. Leave it out, or set it to null, for the table. */
+  ganttView: ElementGanttView | null | undefined;
 }
 
 /** The methods the lazy parts of the element add. Each loads its part first, so each returns a promise. */
@@ -387,6 +389,66 @@ export interface ElementCardView<T extends Record<string, unknown> = Record<stri
   fields?: string[];
   /** Draws the inside of a card in place of the title and fields. Fill `host`, or return text or a node. Return a function to clean up. The card keeps its own box, keys and selection. */
   renderCard?: (params: ElementCardParams<T>, host: HTMLElement) => string | Node | null | void | (() => void);
+}
+
+/** Options of the Gantt view. The rows are the grid's own visible rows, so its sort, filters and search apply. */
+export interface ElementGanttView {
+  /** The column that holds the title of a task. Default: the first shown column. */
+  titleField?: string;
+  /** The column that holds the start of a task: a date, a date and time, or `YYYY-MM-DD` text. A row with no readable start gets no bar. */
+  startField: string;
+  /** The column that holds the end of a task. A task with no end takes four days. */
+  endField: string;
+  /** Holds the progress of a task, 0 to 100. Without it a bar is drawn full. */
+  progressField?: string;
+  /** Holds the phase of a task. Each phase gets a summary bar and a row that collapses its tasks. */
+  groupField?: string;
+  /** Holds the owner of a task, shown as initials. */
+  ownerField?: string;
+  /** Holds the tasks a task waits on: ids with a link type and lag, as `a`, `bSS`, `cFF+2` or `dSF-1`, or an array. */
+  dependencyField?: string;
+  /** Holds true for a milestone, a task with no length. */
+  milestoneField?: string;
+  /** Holds the constraint of a task: `asap`, `snet`, `fnet`, `snlt`, `fnlt`, `mso` or `mfo`. Used with `autoSchedule`. */
+  constraintField?: string;
+  /** Holds the date a constraint refers to. */
+  constraintDateField?: string;
+  /** Holds the start the task had when the baseline was set. Drawn as a thin bar under the task. */
+  baselineStartField?: string;
+  /** Holds the end the task had when the baseline was set. */
+  baselineEndField?: string;
+  /** Holds the people or things a task needs: `Ann, Bob:50%`, or an array. Used by `showResourceLoad`. */
+  resourceField?: string;
+  /** Which days are worked, the holidays and the working hours. Without it the weekends are only shaded. */
+  calendar?: WorkCalendar;
+  /** Plans the dates from the links and works out the critical path. The chart draws the plan and does not change the rows. */
+  autoSchedule?: boolean;
+  /** Draws the load of each resource, a day at a time, below the timeline. Needs `resourceField`. */
+  showResourceLoad?: boolean;
+  /** The scale of the timeline. Default `'day'`. The buttons above the chart change it. */
+  zoom?: GanttZoom;
+  /** Highlights the critical path and its links. Default true. The box above the chart changes it. */
+  showCriticalPath?: boolean;
+  /** The day of the marker, as `YYYY-MM-DD`. Default today. */
+  todayDate?: string;
+  /** First day of the week, 0 (Sunday) to 6. Default from the locale of the element, else Monday. */
+  weekStart?: number;
+  /** Lets the user move a task by dragging its bar or with the arrow keys. Default true. The chart never changes the rows: it raises `cobalt-gantt-shift`. */
+  movable?: boolean;
+}
+
+/** Detail of `cobalt-gantt-shift`: the dates a task was moved to. With working hours they are `YYYY-MM-DDTHH:mm`. */
+export interface GanttShiftDetail {
+  rowId: RowId;
+  /** `YYYY-MM-DD` */
+  start: string;
+  /** `YYYY-MM-DD`, the last day of the task */
+  end: string;
+}
+
+/** Detail of `cobalt-gantt-schedule`: the tasks whose planned dates differ from the rows, as the user applied them. */
+export interface GanttScheduleDetail {
+  changes: ScheduleChange[];
 }
 
 /** A grid to keep in step with: another `<cobalt-grid>`, or anything with an engine and a horizontal scroll. */

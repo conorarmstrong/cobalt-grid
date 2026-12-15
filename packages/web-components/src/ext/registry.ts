@@ -98,4 +98,9 @@ export const PARTS: Record<string, PartDef> = {
     events: ['cobalt-side-bar-change', 'cobalt-filter-opened', 'cobalt-filter-closed'],
     load: () => import('./sidebar.js'),
   },
+  gantt: {
+    props: ['ganttView'],
+    events: ['cobalt-gantt-shift', 'cobalt-gantt-schedule'],
+    load: () => import('./gantt.js'),
+  },
 };

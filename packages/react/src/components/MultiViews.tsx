@@ -2,6 +2,11 @@
 
 import React, { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  viewInitials as initials,
+  resolveViewWeekStart as resolveWeekStart,
+  safeViewLocale as safeLocale,
+  viewWeekdayNames as weekdayNames,
+  GANTT_PALETTE,
   ganttAssignments,
   ganttCriticalIds,
   ganttDays,
@@ -210,42 +215,6 @@ function useRefocus(root: React.RefObject<HTMLElement | null>): (rowId: RowId) =
   };
 }
 
-/**
- * First day of the week, 0 for Sunday to 6 for Saturday. An explicit value wins,
- * then the locale's own week info where the browser has it. Undefined when neither is known.
- */
-function resolveWeekStart(locale: string | undefined, weekStart: number | undefined): number | undefined {
-  if (weekStart !== undefined && Number.isFinite(weekStart)) return ((Math.trunc(weekStart) % 7) + 7) % 7;
-  if (!locale) return undefined;
-  try {
-    const l = new Intl.Locale(locale) as Intl.Locale & {
-      getWeekInfo?: () => { firstDay: number };
-      weekInfo?: { firstDay: number };
-    };
-    const info = typeof l.getWeekInfo === 'function' ? l.getWeekInfo() : l.weekInfo;
-    return info ? info.firstDay % 7 : undefined;
-  } catch {
-    return undefined;
-  }
-}
-
-/** A locale the browser accepts, or undefined. */
-function safeLocale(locale: string | undefined): string | undefined {
-  if (!locale) return undefined;
-  try {
-    return Intl.DateTimeFormat.supportedLocalesOf(locale).length > 0 ? locale : undefined;
-  } catch {
-    return undefined;
-  }
-}
-
-/** Weekday names with Sunday first. */
-function weekdayNames(locale: string | undefined): string[] {
-  const f = new Intl.DateTimeFormat(safeLocale(locale) ?? 'en-US', { weekday: 'short', timeZone: 'UTC' });
-  // 4 January 2015 is a Sunday
-  return Array.from({ length: 7 }, (_, i) => f.format(new Date(Date.UTC(2015, 0, 4 + i))));
-}
-
 /** Colours for chips that sit on a bar or a tint. Theme variables, with the old fixed colours as fallbacks. */
 const CHIP_BG = 'var(--cg-surface-elevated, rgba(0,0,0,0.28))';
 const CHIP_TEXT = 'var(--cg-text, #fff)';
@@ -259,23 +228,7 @@ const LANE_COLORS: Record<string, string> = {
   Done: '#22c55e',
 };
 
-const BAR_PALETTE = [
-  { solid: '#6366f1', soft: 'rgba(99, 102, 241, 0.28)', glow: 'rgba(99, 102, 241, 0.45)' },
-  { solid: '#0ea5e9', soft: 'rgba(14, 165, 233, 0.28)', glow: 'rgba(14, 165, 233, 0.45)' },
-  { solid: '#10b981', soft: 'rgba(16, 185, 129, 0.28)', glow: 'rgba(16, 185, 129, 0.45)' },
-  { solid: '#f59e0b', soft: 'rgba(245, 158, 11, 0.28)', glow: 'rgba(245, 158, 11, 0.45)' },
-  { solid: '#ec4899', soft: 'rgba(236, 72, 153, 0.28)', glow: 'rgba(236, 72, 153, 0.45)' },
-  { solid: '#a855f7', soft: 'rgba(168, 85, 247, 0.28)', glow: 'rgba(168, 85, 247, 0.45)' },
-];
-
-function initials(name: string): string {
-  return name
-    .split(/\s+/)
-    .filter(Boolean)
-    .slice(0, 2)
-    .map((p) => p[0].toUpperCase())
-    .join('');
-}
+const BAR_PALETTE = GANTT_PALETTE;
 
 // ==================== STUDIO KANBAN BOARD VIEW ====================
 

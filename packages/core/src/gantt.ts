@@ -21,6 +21,16 @@ import { addWorkingMinutes, hasWorkHours, snapToWorkingTime, workingMinutesBetwe
 export const GANTT_DAY_MS = 86_400_000;
 const DAY_MS = GANTT_DAY_MS;
 
+/** The colours of the bars: one for each group, in the order the groups are met. */
+export const GANTT_PALETTE = [
+  { solid: '#6366f1', soft: 'rgba(99, 102, 241, 0.28)', glow: 'rgba(99, 102, 241, 0.45)' },
+  { solid: '#0ea5e9', soft: 'rgba(14, 165, 233, 0.28)', glow: 'rgba(14, 165, 233, 0.45)' },
+  { solid: '#10b981', soft: 'rgba(16, 185, 129, 0.28)', glow: 'rgba(16, 185, 129, 0.45)' },
+  { solid: '#f59e0b', soft: 'rgba(245, 158, 11, 0.28)', glow: 'rgba(245, 158, 11, 0.45)' },
+  { solid: '#ec4899', soft: 'rgba(236, 72, 153, 0.28)', glow: 'rgba(236, 72, 153, 0.45)' },
+  { solid: '#a855f7', soft: 'rgba(168, 85, 247, 0.28)', glow: 'rgba(168, 85, 247, 0.45)' },
+] as const;
+
 export type GanttZoom = 'day' | 'week' | 'month';
 
 /** The pixels one day takes at each zoom. */
@@ -313,4 +323,52 @@ export function ganttShiftDates<T>(task: GanttTask<T>, deltaDays: number, hoursM
 /** The length of a bar in days, to show on it. */
 export function ganttDuration<T>(task: GanttTask<T>, hoursMode: boolean, calendar: WorkCalendar | undefined): number {
   return hoursMode ? Math.max(1, Math.round(workingMinutesBetween(task.startMs, task.endMs, calendar) / workingMinutesPerDay(calendar))) : Math.max(1, Math.round((task.endMs - task.startMs) / DAY_MS));
+}
+
+// ---- Week and name helpers the views share ----
+
+/**
+ * First day of the week, 0 for Sunday to 6 for Saturday. An explicit value wins,
+ * then the locale's own week info where the browser has it. Undefined when neither is known.
+ */
+export function resolveViewWeekStart(locale: string | undefined, weekStart: number | undefined): number | undefined {
+  if (weekStart !== undefined && Number.isFinite(weekStart)) return ((Math.trunc(weekStart) % 7) + 7) % 7;
+  if (!locale) return undefined;
+  try {
+    const l = new Intl.Locale(locale) as Intl.Locale & {
+      getWeekInfo?: () => { firstDay: number };
+      weekInfo?: { firstDay: number };
+    };
+    const info = typeof l.getWeekInfo === 'function' ? l.getWeekInfo() : l.weekInfo;
+    return info ? info.firstDay % 7 : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/** A locale the browser accepts, or undefined. */
+export function safeViewLocale(locale: string | undefined): string | undefined {
+  if (!locale) return undefined;
+  try {
+    return Intl.DateTimeFormat.supportedLocalesOf(locale).length > 0 ? locale : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/** Weekday names with Sunday first. */
+export function viewWeekdayNames(locale: string | undefined): string[] {
+  const f = new Intl.DateTimeFormat(safeViewLocale(locale) ?? 'en-US', { weekday: 'short', timeZone: 'UTC' });
+  // 4 January 2015 is a Sunday
+  return Array.from({ length: 7 }, (_, i) => f.format(new Date(Date.UTC(2015, 0, 4 + i))));
+}
+
+/** The first letters of the first two words of a name. */
+export function viewInitials(name: string): string {
+  return name
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((p) => p[0].toUpperCase())
+    .join('');
 }
