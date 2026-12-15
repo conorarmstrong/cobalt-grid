@@ -98,8 +98,9 @@ All variables are declared on `.cg-vars`. The "Default" column shows the obsidia
 
 | Variable | Default | Controls |
 | --- | --- | --- |
-| `--cg-border` | `#1e232e` | Cell, row, toolbar and input borders. |
+| `--cg-border` | `#1e232e` | Cell, row, toolbar and panel dividers. |
 | `--cg-border-strong` | `#2b3140` | The header's bottom edge, pinned column edges, popover borders, the scrollbar thumb, unlit rating stars and the chart drawer edge. |
+| `--cg-border-control` | `#606879` | The 1px border of inputs, selects, the search box, buttons, segmented controls and swatches. It reaches 3 to 1 on the grid background, surface, elevated surface and header in every built-in theme, for WCAG 1.4.11. Set it to at least 3 to 1 against those if you write a theme. |
 | `--cg-text` | `#e6e9ef` | Primary text. |
 | `--cg-text-muted` | `#8a93a6` | Header text, status bar, placeholders, icons, group counts and secondary labels. |
 
@@ -120,11 +121,11 @@ All variables are declared on `.cg-vars`. The "Default" column shows the obsidia
 
 ### Charts
 
-The chart drawer, the charts made from models and the sparklines read these. Each is defined in terms of the variables above, so a theme changes the charts with no extra work. Set them on the grid, or pass a `ChartTheme` object to one chart. See [Chart themes](API.md#chart-themes). The custom element defines them on its chart stack, and takes a `ChartTheme` in a chart model.
+The chart drawer, the charts made from models and the sparklines read these. Each is defined in terms of the variables above, so a theme changes the charts with no extra work. Set them on the grid, or pass a `ChartTheme` object to one chart. See [Chart themes](API.md#chart-themes). The custom element defines them on its chart stack with the `obsidian` palette, and takes a `ChartTheme` in a chart model.
 
 | Variable | Default | Controls |
 | --- | --- | --- |
-| `--cg-chart-1` to `--cg-chart-8` | accent, `#22c55e`, `#38bdf8`, `#f59e0b`, `#ec4899`, `#a855f7`, `#14b8a6`, `#f97316` | Series and slice colours, in order. |
+| `--cg-chart-1` to `--cg-chart-8` | accent, `#22c55e`, `#38bdf8`, `#f59e0b`, `#ec4899`, `#a855f7`, `#14b8a6`, `#f97316` | Series and slice colours, in order. Every built-in theme holds 3 to 1 against `--cg-chart-bg`. `alpine` and `paper` darken series 2, 3, 4, 7 and 8 to do so. |
 | `--cg-chart-font-family` | `var(--cg-font-family)` | Font of the chart's text. |
 | `--cg-chart-text` | `var(--cg-text)` | Legend and slice labels. |
 | `--cg-chart-muted` | `var(--cg-text-muted)` | Axis labels. |
@@ -272,6 +273,7 @@ The names are the M3 system colour tokens, as in the `--md-sys-color-*` custom p
 
   --cg-border: var(--md-sys-color-outline-variant);
   --cg-border-strong: var(--md-sys-color-outline);
+  --cg-border-control: var(--md-sys-color-outline);
   --cg-text: var(--md-sys-color-on-surface);
   --cg-text-muted: var(--md-sys-color-on-surface-variant);
 
@@ -349,6 +351,7 @@ This recipe is for Tailwind CSS 4, where theme values are CSS variables named `-
 
   --cg-border: var(--color-grid-border);
   --cg-border-strong: var(--color-grid-border-strong);
+  --cg-border-control: var(--color-grid-muted);
   --cg-text: var(--color-grid-text);
   --cg-text-muted: var(--color-grid-muted);
 
@@ -385,6 +388,7 @@ This recipe is for Tailwind CSS 4, where theme values are CSS variables named `-
 
   --cg-border: var(--color-grid-border-dark);
   --cg-border-strong: var(--color-grid-border-strong-dark);
+  --cg-border-control: var(--color-grid-muted-dark);
   --cg-text: var(--color-grid-text-dark);
   --cg-text-muted: var(--color-grid-muted-dark);
 
@@ -433,6 +437,7 @@ shadcn/ui defines its tokens on `:root` and redefines them under `.dark`. Becaus
 
   --cg-border: var(--border);
   --cg-border-strong: var(--input);
+  --cg-border-control: var(--muted-foreground);
   --cg-text: var(--foreground);
   --cg-text-muted: var(--muted-foreground);
 
@@ -575,6 +580,7 @@ This works with the current stylesheet. The `theme` prop defaults to `obsidian`,
     --cg-pinned-bg: #fcfcfd;
     --cg-border: #e6e9ee;
     --cg-border-strong: #d3d8e0;
+    --cg-border-control: #858fa0;
     --cg-text: #12161f;
     --cg-text-muted: #5f6b80;
     --cg-accent: #2563eb;

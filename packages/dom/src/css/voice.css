@@ -29,7 +29,7 @@
   font: inherit;
   color: var(--cg-text);
   background: var(--cg-surface-elevated);
-  border: 1px solid var(--cg-border-strong);
+  border: 1px solid var(--cg-border-control);
   border-radius: var(--cg-radius-sm);
 }
 
@@ -49,7 +49,7 @@
   font-size: 12px;
   white-space: nowrap;
   background: var(--cg-surface-elevated);
-  border: 1px solid var(--cg-border-strong);
+  border: 1px solid var(--cg-border-control);
   border-radius: 999px;
 }
 

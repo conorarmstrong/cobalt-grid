@@ -28,6 +28,7 @@ export const gridVars = {
   '--cg-row-selected': 'color-mix(in srgb, var(--primary) 12%, var(--background))',
   '--cg-border': 'var(--border)',
   '--cg-border-strong': 'var(--input)',
+  '--cg-border-control': 'var(--muted-foreground)',
   '--cg-text': 'var(--foreground)',
   '--cg-text-muted': 'var(--muted-foreground)',
   '--cg-accent': 'var(--primary)',
