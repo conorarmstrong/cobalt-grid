@@ -1,4 +1,4 @@
-import { createGridTools, type AuditGovernanceManager } from '@cobalt-grid/core';
+import { createGridTools, type AuditGovernanceManager, type GridChartSpec } from '@cobalt-grid/core';
 import { askChat, chatStoreOf, undoChat, type ChatEntry, type ChatOptions } from '@cobalt-grid/core/internal/lazy';
 import '../locale-late.js';
 import { editingPart } from '../parts.js';
@@ -7,7 +7,8 @@ import type { ElementPart } from './host.js';
 // The chat: a button in the toolbar opens a panel over the end side of the grid. Your model asks, the grid's own tools answer, and every
 // step can be undone and is logged. The conversation is the React grid's, from `@cobalt-grid/core/internal/lazy`: the tool calls go through
 // `createGridTools`, the history sent to the model never starts on a tool result, and the conversation is kept with the engine, so it is
-// still there when the panel is closed and opened again. The element draws no charts, so the model is not offered `createChart`.
+// still there when the panel is closed and opened again. The model is offered `createChart` only while `enable-charts` is set: it makes a chart model
+// through the element's own `createChart` (so it is in `chartModels`, raises `cobalt-chart-change` and loads the chart part), and its undo removes it.
 
 const CSS = `
 .cg-chat-btn[aria-expanded=true]{border-color:var(--cg-accent)}
@@ -88,6 +89,16 @@ const part: ElementPart = {
       return row;
     };
 
+    // The chart the model asked for goes through the element's own method, so it is made as a user's would be. The id is chosen here so the undo can remove it.
+    const makeChart = (spec: GridChartSpec): (() => void) => {
+      const el = cx.el as unknown as { chartModels?: Array<{ id?: string }>; createChart(m: object): Promise<unknown>; removeChart(id: string): Promise<boolean> };
+      const used = new Set((el.chartModels ?? []).map((m) => m.id));
+      let id = `chat-chart-${++store.seq}`;
+      while (used.has(id)) id = `chat-chart-${++store.seq}`;
+      void el.createChart({ ...spec, id }).catch(() => undefined);
+      return () => void el.removeChart(id).catch(() => undefined);
+    };
+
     // Set before the first wait, so a second Enter while the editing code loads does not start a second question
     let sending = false;
     const send = async (): Promise<void> => {
@@ -114,6 +125,7 @@ const part: ElementPart = {
           allow: options.allow,
           maxSelect: options.maxSelect,
           sampleRows: cx.prop<number>('aiSampleRows'),
+          createChart: cx.el.hasAttribute('enable-charts') ? makeChart : undefined,
         });
         await askChat(store, text, { chat: () => chat() ?? options, tools, errorText: (message) => t('chatError', { message }) });
       } finally {

@@ -149,7 +149,7 @@ describe('chat', () => {
     expect(first[0].role).toBe('system');
     expect(first[0].content).toContain('"columns"');
     expect(first.at(-1)).toEqual({ role: 'user', content: 'show team a by qty' });
-    // The element draws no charts, so the model is not offered that tool
+    // Charts are off, so the model is not offered that tool
     expect(tools.map((t: { name: string }) => t.name)).toEqual(['filter', 'sort', 'group', 'select', 'summarise']);
     expect(onAsk.mock.calls[1]![0].filter((m: { role: string }) => m.role === 'tool')).toHaveLength(2);
     const s = el.gridEngine.getState();
@@ -229,5 +229,66 @@ describe('chat', () => {
     expect(q(el, '.cg-chat-panel')).toBeNull();
     el.chat = undefined;
     await until(() => expect(q(el, '.cg-chat-btn')!.hidden).toBe(true));
+  });
+
+  describe('createChart', () => {
+    const spec = { type: 'bar', title: 'By team', category: 'team', series: ['qty'], aggregation: 'sum' };
+    const names = (onAsk: ReturnType<typeof vi.fn>) => onAsk.mock.calls[0]![1].map((t: { name: string }) => t.name);
+
+    it('is offered and makes a chart model when charts are on, with an event, a log entry and an undo', async () => {
+      const onAsk = vi.fn().mockResolvedValueOnce({ toolCalls: [{ name: 'createChart', arguments: spec }] }).mockResolvedValueOnce({ content: 'Charted.' });
+      const el = document.createElement('cobalt-grid') as El;
+      el.setAttribute('editable', '');
+      el.setAttribute('enable-charts', '');
+      document.body.appendChild(el);
+      el.columns = COLUMNS;
+      el.rows = ROWS;
+      const changes: Array<{ change: { type: string } }> = [];
+      el.addEventListener('cobalt-chart-change', (e) => changes.push((e as CustomEvent).detail));
+      el.chat = { onAsk };
+      await until(() => expect(el.audit).not.toBeNull());
+      await until(() => expect(q(el, '.cg-chat-btn')).not.toBeNull());
+      q(el, '.cg-chat-btn')!.click();
+      await until(() => expect(q(el, '.cg-chat-panel')).not.toBeNull());
+      await ask(el, 'chart it');
+      expect(names(onAsk)).toContain('createChart');
+      await until(() => expect(el.chartModels).toHaveLength(1));
+      expect(el.chartModels[0]).toMatchObject({ type: 'bar', title: 'By team', category: 'team', series: ['qty'], aggregation: 'sum' });
+      expect(changes.map((c) => c.change.type)).toEqual(['created']);
+      expect(el.audit.getLog().filter((e: { action: string }) => e.action === 'ai-tool')).toHaveLength(1);
+      const undo = all(el, '.cg-chat-msg button').find((b) => b.textContent === 'Undo')!;
+      undo.click();
+      await until(() => expect(el.chartModels).toHaveLength(0));
+      expect(changes.map((c) => c.change.type)).toEqual(['created', 'removed']);
+    });
+
+    it('refuses an unknown column and makes no chart', async () => {
+      const onAsk = vi.fn().mockResolvedValueOnce({ toolCalls: [{ name: 'createChart', arguments: { ...spec, category: 'nope' } }] }).mockResolvedValueOnce({ content: 'ok' });
+      const el = document.createElement('cobalt-grid') as El;
+      el.setAttribute('editable', '');
+      el.setAttribute('enable-charts', '');
+      document.body.appendChild(el);
+      el.columns = COLUMNS;
+      el.rows = ROWS;
+      el.chat = { onAsk };
+      await until(() => expect(el.audit).not.toBeNull());
+      await until(() => expect(q(el, '.cg-chat-btn')).not.toBeNull());
+      q(el, '.cg-chat-btn')!.click();
+      await until(() => expect(q(el, '.cg-chat-panel')).not.toBeNull());
+      await ask(el, 'chart it');
+      await flush(100);
+      expect(el.chartModels ?? []).toHaveLength(0);
+      expect(log(el)).toContain('Refused');
+    });
+
+    it('is not offered when charts are off, and a call for it is refused', async () => {
+      const onAsk = vi.fn().mockResolvedValueOnce({ toolCalls: [{ name: 'createChart', arguments: spec }] }).mockResolvedValueOnce({ content: 'ok' });
+      const el = await open(onAsk);
+      await ask(el, 'chart it');
+      expect(names(onAsk)).not.toContain('createChart');
+      await flush(100);
+      expect(el.chartModels ?? []).toHaveLength(0);
+      expect(log(el)).toContain('Refused');
+    });
   });
 });

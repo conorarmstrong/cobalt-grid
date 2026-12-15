@@ -5178,7 +5178,7 @@ The rules are the React grid's, and the code is shared:
 - The history sent to the model holds the last 40 messages and starts at a user message, so it never opens on a tool result whose call was cut off. At most 8 calls from one reply run, and the loop stops after `maxToolRounds` rounds.
 - Every call, applied or refused, is logged in `audit` once the editing code has loaded. A step that changes the grid has an Undo button, and the undo is logged.
 - The conversation is kept with the engine, so closing and opening the panel, or moving the element in the page, keeps it.
-- The element draws no charts, so the model is not offered `createChart`. The panel has no microphone.
+- The model is offered `createChart` while the `enable-charts` attribute is set, and not otherwise. The chart is made by the element's own `createChart`, so it is in `chartModels`, raises `cobalt-chart-change` (as a proposal with `controlled-chart-models`) and loads the chart code if it has not loaded. Its Undo button removes the chart. The panel has no microphone.
 
 The panel's text uses the `chatTitle`, `chatPlaceholder`, `chatSend`, `chatThinking`, `chatUndo`, `chatEmpty`, `chatError`, `chatYou` and `chatAssistant` keys of `localeText`. `ChatOptions`, `ChatMessage`, `ChatReply` and `ChatToolCall` are exported by the element package.
 
