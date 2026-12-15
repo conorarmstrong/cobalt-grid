@@ -21,7 +21,7 @@ export const BOARD_CSS = `
 .cg-kb-count{border-radius:999px;padding:1px 8px;font-weight:700;background:color-mix(in srgb,var(--cg-kb-accent) 15%,transparent);color:var(--cg-kb-accent)}
 .cg-kb-add{margin-inline-start:auto}
 .cg-kb-lane[data-over-limit],.cg-kb-lanehead[data-over-limit]{border-color:var(--cg-danger);border-top-color:var(--cg-danger)}
-.cg-kb-count[data-over-limit]{background:var(--cg-danger);color:var(--cg-text)}
+.cg-kb-count[data-over-limit]{background:color-mix(in srgb,var(--cg-danger) 15%,transparent);color:var(--cg-danger);outline:1px solid var(--cg-danger)}
 .cg-kb-fold{padding:0 6px}
 .cg-kb-refused{padding:6px 14px;font-size:12px;color:var(--cg-warning)}
 .cg-kb-swim{display:flex;flex-direction:column;gap:14px}

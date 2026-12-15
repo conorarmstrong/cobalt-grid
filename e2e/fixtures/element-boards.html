@@ -43,9 +43,18 @@
         rows = rows.map((r) => (r.id === id ? { ...r, ...changes } : r));
         grid.rows = rows;
       };
+      window.details = [];
+      window.collapses = [];
       grid.addEventListener('cobalt-card-move', (e) => {
-        window.log.push(['move', e.detail.rowId, e.detail.lane]);
-        apply(e.detail.rowId, { stage: e.detail.lane });
+        const d = e.detail;
+        window.log.push(['move', d.rowId, d.lane]);
+        window.details.push(d);
+        // The lane, the swimlane, and the place: the row goes before the card the board names, or last
+        const moved = { ...rows.find((r) => r.id === d.rowId), stage: d.lane, ...(d.swimlane === undefined ? {} : { owner: d.swimlane === 'Unassigned' ? '' : d.swimlane }) };
+        const rest = rows.filter((r) => r.id !== d.rowId);
+        const at = d.beforeId === null ? rest.length : rest.findIndex((r) => r.id === d.beforeId);
+        rows = [...rest.slice(0, at), moved, ...rest.slice(at)];
+        grid.rows = rows;
       });
       grid.addEventListener('cobalt-item-edit', (e) => {
         window.log.push(['edit', e.detail.rowId, e.detail.changes]);
@@ -62,7 +71,7 @@
         grid.rows = rows;
       });
       if (board === 'kanban') {
-        grid.kanbanView = { laneField: 'stage', titleField: 'title', subtitleField: 'owner', progressField: 'done', lanes: ['Todo', 'In Progress', 'Done'] };
+        grid.kanbanView = { laneField: 'stage', titleField: 'title', subtitleField: 'owner', progressField: 'done', lanes: ['Todo', 'In Progress', 'Done'], onCollapse: (c) => window.collapses.push(c), ...JSON.parse(params.get('kb') ?? '{}') };
       } else {
         grid.calendarView = {
           titleField: 'title', dateField: 'start', endField: 'end', year: 2026, month: 11, weekStart: 1, date: '2026-12-08',

@@ -374,7 +374,7 @@ export function KanbanView<T = Record<string, unknown>>({
         <span
           className="cg-badge"
           data-over-limit={wip?.over ? 'true' : undefined}
-          style={wip?.over ? { background: 'var(--cg-danger, #ef4444)', color: CHIP_TEXT, fontWeight: 700 } : { background: `${accent}26`, color: accent, fontWeight: 700 }}
+          style={wip?.over ? { background: 'color-mix(in srgb, var(--cg-danger, #ef4444) 15%, transparent)', color: 'var(--cg-danger, #ef4444)', outline: '1px solid var(--cg-danger, #ef4444)', fontWeight: 700 } : { background: `${accent}26`, color: accent, fontWeight: 700 }}
         >
           {wip ? `${laneTotals[l]}/${wip.limit}` : laneTotals[l]}
         </span>
