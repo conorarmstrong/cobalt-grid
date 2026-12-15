@@ -254,6 +254,23 @@ describe('element header buttons are reached from the keyboard', () => {
     expect(q(el, S.viewport).getAttribute('aria-activedescendant')).toBe(qa(el, '[role="columnheader"]').find((h) => h.dataset.colKey === 'c')!.id);
   });
 
+  it('leaves Enter and Space on a button to the button, so the cells take neither', async () => {
+    const tool = vi.fn();
+    const el = await gridWith(tool);
+    press(el, 'F2');
+    const first = qa(el, '.cg-header-tool')[0];
+    const before = el.gridEngine.getState().activeCell;
+    for (const key of ['Enter', ' ']) {
+      const ev = new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true, composed: true });
+      first.dispatchEvent(ev);
+      expect(ev.defaultPrevented).toBe(false);
+    }
+    expect(el.gridEngine.getState().activeCell).toEqual(before);
+    expect(el.gridEngine.getState().editingCell).toBeNull();
+    first.click();
+    expect(tool).toHaveBeenCalledTimes(1);
+  });
+
   it('keeps the buttons out of the tab order, and F2 does nothing in a cell with none', async () => {
     const el = await gridWith(vi.fn());
     for (const b of qa(el, '.cg-header-tool')) expect(b.tabIndex).toBe(-1);

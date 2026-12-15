@@ -117,7 +117,8 @@ export class HeaderNav<T extends Record<string, unknown>> {
           e.preventDefault();
           return true;
         }
-        return false;
+        // Any other key is the button's own: Enter and Space press it, and the cells do not take it
+        return true;
       }
       // Escape inside a floating filter input returns focus to its cell
       const cell = e.target instanceof Element ? e.target.closest<HTMLElement>('[data-filter-col]') : null;
