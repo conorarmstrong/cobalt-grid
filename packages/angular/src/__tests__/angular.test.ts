@@ -599,7 +599,39 @@ describe('controlled notes, merges and chart models', () => {
   });
 });
 
+@Component({
+  standalone: true,
+  imports: [CobaltGridComponent],
+  template: `<cobalt-grid-ng [columns]="columns" [rows]="rows" [engine]="engine" />`,
+})
+class EngineAtMountHost {
+  columns = columns;
+  rows = [{ id: 1, name: 'Own', qty: 1 }];
+  engine = new GridEngine<Record<string, unknown>>({ columns: [{ key: 'only', title: 'Only' }], rows: [{ id: 7, only: 'Made' }] });
+}
+
 describe('engine input', () => {
+  it('leaves the columns and rows of an engine given at mount alone', async () => {
+    vi.stubEnv('NODE_ENV', 'development');
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    TestBed.configureTestingModule({ providers: [provideZonelessChangeDetection()] });
+    const fixture = TestBed.createComponent(EngineAtMountHost);
+    document.body.appendChild(fixture.nativeElement);
+    fixture.detectChanges();
+    await customElements.whenDefined('cobalt-grid');
+    await new Promise((r) => setTimeout(r, 40));
+    fixture.detectChanges();
+    const el = fixture.nativeElement.querySelector('cobalt-grid') as HTMLElement & { engine: unknown };
+    const made = fixture.componentInstance.engine;
+    expect(el.engine).toBe(made);
+    expect(made.getState().columns.map((c) => c.key)).toEqual(['only']);
+    expect(made.getState().rawRows).toHaveLength(1);
+    expect(warn.mock.calls.some((c) => String(c[0]).includes('engine'))).toBe(true);
+    warn.mockRestore();
+    vi.unstubAllEnvs();
+  });
+
+
   it('shows an engine the app made and goes back to its own when it is removed', async () => {
     TestBed.configureTestingModule({ providers: [provideZonelessChangeDetection()] });
     const fixture = TestBed.createComponent(EngineHost);

@@ -13,6 +13,7 @@ import {
   type PropType,
 } from 'vue';
 import type { CellAddress, CellChangeSource, CellRange, ColumnDef, CsvExportOptions, ExportShape, JsonExportOptions, PdfExportOptions, XlsxExportOptions, ColumnFilter, GridRow, MasterDetailConfig, RowId, RowsChangedEvent, ServerDataSource, SortModelItem, GridEngine } from '@cobalt-grid/core';
+import { warnOnce } from '@cobalt-grid/core/internal';
 import type { CellNotesChangeDetail, CellRendererParams, ChartChangeDetail, PivotDrillDownDetail, PivotTreeMapClickDetail, CobaltGridElement, ContextMenuParams, GridImportOptions, LocaleText, MenuEntry, MergeChangeDetail, PartProps, PasteResult, WebComponentTheme, SwipeActions, RowOptions, PropertyChangeDetail, SideBarChangeDetail, GanttShiftDetail, GanttScheduleDetail, GanttResizeDetail, GanttLinkDetail, PinnedAreaChangeDetail, CardMoveDetail, ItemEditDetail, ItemCreateDetail, ItemDeleteDetail } from '@cobalt-grid/web-components';
 
 export type { CellNotesChangeDetail, CellRendererParams, ChartChangeDetail, PivotDrillDownDetail, PivotTreeMapClickDetail, ContextMenuParams, GridImportOptions, LocaleText, MenuEntry, MergeChangeDetail, PasteResult, WebComponentTheme, SwipeActions, RowOptions, PropertyChangeDetail, SideBarChangeDetail, GanttShiftDetail, GanttScheduleDetail, GanttResizeDetail, GanttLinkDetail, PinnedAreaChangeDetail, CardMoveDetail, ItemEditDetail, ItemCreateDetail, ItemDeleteDetail };
@@ -596,7 +597,7 @@ export const CobaltGrid = defineComponent({
     tabBehavior: { type: String as PropType<'cells' | 'leave'>, default: undefined },
     /** Row, group and filter options: frozen and sticky rows, captions, row drag, load more, the draft row, filter pills and more. */
     rowOptions: { type: Object as PropType<RowOptions<Data>>, default: undefined },
-    /** An engine you made, such as a view from `createTransposedView`. The grid shows it, and never destroys it. Without one the grid makes its own. */
+    /** An engine you made, such as a view from `createTransposedView`. The grid shows it, and never destroys it. Without one the grid makes its own. `rows` and `columns` are ignored while it is given. */
     engine: { type: Object as PropType<GridEngine<Data>>, default: undefined },
   },
   emits: {
@@ -641,10 +642,26 @@ export const CobaltGrid = defineComponent({
           ? { ...c, mountCell: own(`cell-${c.key}`), unmountCell: (host: HTMLElement) => void hosts.delete(host) }
           : c,
       );
+    // The engine goes in before the rows and columns, which would otherwise land in the element's own engine.
+    // With an engine the grid shows its data, so `rows` and `columns` are not applied.
+    let engineSet: GridEngine<Data> | undefined;
+    const engineOwnsData = () => {
+      if (props.engine && (props.rows || props.columns)) warnOnce('engine-data', 'The `rows` and `columns` props are ignored when `engine` is given. The engine holds the data: set it on the engine.');
+      return Boolean(props.engine);
+    };
     watch(
-      [ready, () => props.columns],
+      [ready, () => props.engine],
       () => {
-        if (ready.value && el.value && props.columns) el.value.columns = columnsWithSlots() as ColumnDef<Data>[];
+        const grid = el.value;
+        if (!ready.value || !grid || (!props.engine && !engineSet)) return;
+        grid.engine = engineSet = props.engine;
+      },
+      { flush: 'post' },
+    );
+    watch(
+      [ready, () => props.columns, () => props.engine],
+      () => {
+        if (ready.value && el.value && props.columns && !engineOwnsData()) el.value.columns = columnsWithSlots() as ColumnDef<Data>[];
       },
       { flush: 'post' },
     );
@@ -676,20 +693,10 @@ export const CobaltGrid = defineComponent({
       },
       { flush: 'post' },
     );
-    let engineSet: GridEngine<Data> | undefined;
     watch(
-      [ready, () => props.engine],
+      [ready, () => props.rows, () => props.engine],
       () => {
-        const grid = el.value;
-        if (!ready.value || !grid || (!props.engine && !engineSet)) return;
-        grid.engine = engineSet = props.engine;
-      },
-      { flush: 'post' },
-    );
-    watch(
-      [ready, () => props.rows],
-      () => {
-        if (!ready.value || !el.value || !props.rows) return;
+        if (!ready.value || !el.value || !props.rows || engineOwnsData()) return;
         // Skip the array we just emitted through v-model. It is already in the grid.
         // `v-model` may hand the array back as a reactive proxy, so compare the raw array
         if (toRaw(props.rows) === lastEmitted) return;

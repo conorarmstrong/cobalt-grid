@@ -3170,7 +3170,7 @@ view.destroy();
 - `columns` and `rows` set on the element go to the engine it shows now. Do not set them with an engine you made. Set the data on your engine.
 - `gridEngine` is the same engine as `engine`, and stays read-only.
 - Undo and redo: a grid that shows the `engine` of `createTransposedView` undoes and redoes the source's history. Ctrl+Z and Ctrl+Y, `undo()`, `redo()`, `canUndo`, `canRedo` and the Undo and Redo buttons act on the source, so an undo in the sideways grid takes the edit back in the source grid and in itself. This is the same as the React grid.
-- The wrappers take it as a prop named `engine`: Vue, Preact and Solid as a prop, Svelte as a prop (keep the engine out of `$state`, or use `$state.raw`), Angular as `[engine]`, and Lit as `.engine=${engine}`. Do not give a wrapper both `engine` and `columns` or `rows`, as those would be set on the engine you made. Lit sets an object or array binding again on every render, so with Lit pass `engine` alone.
+- The wrappers take it as a prop named `engine`: Vue, Preact and Solid as a prop, Svelte as a prop (keep the engine out of `$state`, or use `$state.raw`), Angular as `[engine]`, and Lit as `.engine=${engine}`. With `engine`, the Vue, Svelte, Angular, Solid and Preact wrappers ignore `rows` and `columns`, as the engine you made holds the data. In development they log one warning if you give both. The engine goes in first, so `serverSide`, `masterDetail` and `autoMergeColumns` still reach it. Remove `engine` and `rows` and `columns` apply to the element's own engine. Vue takes an engine held in a `ref` or `reactive`. Lit sets an object or array binding again on every render and has no such rule, so with Lit pass `engine` alone.
 
 ### A live sideways grid
 

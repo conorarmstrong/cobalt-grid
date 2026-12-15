@@ -1,6 +1,7 @@
 import { createEffect, createSignal, on, onCleanup, onMount, untrack, type JSX } from 'solid-js';
 import { isServer, render } from 'solid-js/web';
 import type { ColumnDef, GridEngine, GridRow, MasterDetailConfig, RowId, ServerDataSource } from '@cobalt-grid/core';
+import { warnOnce } from '@cobalt-grid/core/internal';
 import { CONTROLLED, ELEMENT_METHODS, EVENTS, FLAG_ATTRS, PART_PROPS, TAG, VALUE_ATTRS, handlerName, kebab } from './events.js';
 import type { CellRendererParams, CobaltGridElement, CobaltGridHandle, ContextMenuParams, ControlProps, Data, EventDetails, GridImportOptions, LocaleText, MenuEntry, PartAttrs, PartProps, WebComponentTheme, SwipeActions, RowOptions } from './events.js';
 
@@ -87,7 +88,7 @@ export interface CobaltGridProps extends Handlers, ControlProps, PartAttrs, Part
   masterDetail?: Partial<MasterDetailConfig<Data>>;
   /** Row, group and filter options: frozen and sticky rows, captions, row drag, load more, the draft row, filter pills and more. */
   rowOptions?: RowOptions<Data>;
-  /** An engine you made, such as a view from `createTransposedView`. The grid shows it, and never destroys it. Without one the grid makes its own. */
+  /** An engine you made, such as a view from `createTransposedView`. The grid shows it, and never destroys it. Without one the grid makes its own. `rows` and `columns` are ignored while it is given. */
   engine?: GridEngine<Data>;
   /** A component per column key. It draws that column's cells. */
   cells?: Record<string, CellComponent>;
@@ -167,6 +168,11 @@ export function CobaltGrid(props: CobaltGridProps): JSX.Element {
   onCleanup(() => [...hosts.keys()].forEach(disown));
 
   // The engine goes in before the rows and columns, which would otherwise land in the element's own engine
+  // With an engine the grid shows its data, so `rows` and `columns` are not applied.
+  const engineOwnsData = () => {
+    if (props.engine && (props.rows || props.columns)) warnOnce('engine-data', 'The `rows` and `columns` props are ignored when `engine` is given. The engine holds the data: set it on the engine.');
+    return Boolean(props.engine);
+  };
   let engineSet: GridEngine<Data> | undefined;
   createEffect(() => {
     const engine = props.engine;
@@ -175,7 +181,7 @@ export function CobaltGrid(props: CobaltGridProps): JSX.Element {
   });
 
   createEffect(() => {
-    if (!ready() || !props.columns) return;
+    if (!ready() || !props.columns || engineOwnsData()) return;
     const cells = props.cells;
     // The component is read when it draws, so a changed `cells` reaches cells that are already mounted
     grid.columns = props.columns.map((c) =>
@@ -237,9 +243,9 @@ export function CobaltGrid(props: CobaltGridProps): JSX.Element {
 
   createEffect(
     on(
-      () => [ready(), props.rows] as const,
+      () => [ready(), props.rows, props.engine] as const,
       ([isReady, rows]) => {
-        if (!isReady || !rows) return;
+        if (!isReady || !rows || engineOwnsData()) return;
         // Skip the array we just published through onRowsChange. It is already in the grid.
         if (rows === lastPublished) return;
         grid.rows = rows;
