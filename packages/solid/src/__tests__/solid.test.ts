@@ -411,6 +411,20 @@ describe('@cobalt-grid/solid', () => {
     expect(made.getState().rawRows).toHaveLength(1);
   });
 
+  it('shows an engine given at mount and leaves its columns and rows alone', async () => {
+    vi.stubEnv('NODE_ENV', 'development');
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const made = new GridEngine({ columns: [{ key: 'only', title: 'Only' }], rows: [{ id: 7, only: 'Made' }] });
+    const { el } = put({ columns, rows, engine: made });
+    await ready();
+    expect((el() as GridEl & { engine: unknown }).engine).toBe(made);
+    expect(made.getState().columns.map((c) => c.key)).toEqual(['only']);
+    expect(made.getState().rawRows).toHaveLength(1);
+    expect(warn.mock.calls.some((c) => String(c[0]).includes('engine'))).toBe(true);
+    warn.mockRestore();
+    vi.unstubAllEnvs();
+  });
+
   it('passes rowOptions to the element', async () => {
     const { el } = put({ columns, rows, rowOptions: { animationDuration: 100 } });
     await ready();

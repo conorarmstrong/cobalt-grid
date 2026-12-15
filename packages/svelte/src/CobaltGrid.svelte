@@ -1,6 +1,7 @@
 <script lang="ts">
   import { mount, onMount, unmount } from 'svelte';
   import type { ColumnDef, GridRow, RowId } from '@cobalt-grid/core';
+  import { warnOnce } from '@cobalt-grid/core/internal';
   import Slot from './Slot.svelte';
   import { CONTROLLED, CONTROL_PROPS, EVENTS, FLAG_ATTRS, PART_PROPS, TAG, VALUE_ATTRS, handlerName, kebab } from './events.js';
   import type { CobaltGridElement, Data } from './events.js';
@@ -93,8 +94,22 @@
     void unmount(had.component);
   };
 
+  // The engine goes in before the rows and columns, which would otherwise land in the element's own engine.
+  // With an engine the grid shows its data, so `rows` and `columns` are not applied.
+  let engineSet: unknown;
   $effect(() => {
-    if (!ready || !el || !columns) return;
+    const grid = el;
+    if (!ready || !grid || (!engine && !engineSet)) return;
+    grid.engine = engineSet = engine;
+  });
+
+  const engineOwnsData = () => {
+    if (engine && (rows || columns)) warnOnce('engine-data', 'The `rows` and `columns` props are ignored when `engine` is given. The engine holds the data: set it on the engine.');
+    return Boolean(engine);
+  };
+
+  $effect(() => {
+    if (!ready || !el || !columns || engineOwnsData()) return;
     el.columns = columns.map((c) =>
       cells?.[c.key] ? { ...c, mountCell: own(`cell-${c.key}`, () => cells?.[c.key]), unmountCell: disown } : c,
     ) as ColumnDef<Data>[];
@@ -103,14 +118,6 @@
   $effect(() => {
     const grid = el;
     if (ready && grid && (rowOptions || grid.rowOptions)) grid.rowOptions = rowOptions;
-  });
-
-  // The engine goes in before the rows and columns, which would otherwise land in the element's own engine
-  let engineSet: unknown;
-  $effect(() => {
-    const grid = el;
-    if (!ready || !grid || (!engine && !engineSet)) return;
-    grid.engine = engineSet = engine;
   });
 
   $effect(() => {
@@ -163,7 +170,7 @@
 
   $effect(() => {
     const grid = el;
-    if (!ready || !grid || !rows) return;
+    if (!ready || !grid || !rows || engineOwnsData()) return;
     // Skip the array we just published through bind:rows. It is already in the grid.
     if (rows === lastPublished) return;
     grid.rows = rows;

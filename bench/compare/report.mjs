@@ -15,6 +15,9 @@ if (res.meta.trial && !args.includes('--print')) {
 const NAMES = { cobalt: 'Cobalt Grid', ag: 'AG Grid Community', mui: 'MUI X Data Grid', tanstack: 'TanStack Table + Virtual' };
 const GRIDS = Object.keys(NAMES).filter((g) => res.sessions.some((s) => s.grid === g));
 const SIZES = res.meta.settings.sizes;
+// MUI X (MIT) draws one page of 100 rows. Its first render at a large size is not a render of that many rows.
+const PAGED = new Set(['mui']);
+const LARGE = 10_000;
 const sizeName = (n) => (n >= 1e6 ? `${n / 1e6}M` : `${n / 1e3}k`) + ' rows';
 
 const nums = (xs) => xs.filter((x) => typeof x === 'number' && Number.isFinite(x)).sort((a, b) => a - b);
@@ -56,16 +59,20 @@ out.push('');
 
 out.push('#### First render');
 out.push('');
-out.push('Time from the call that starts rendering until the first data row is painted. The rows are already generated in memory. Median, with the fastest and slowest run in brackets.');
+out.push('Time from the call that starts rendering until the first data row is in the DOM. The rows are already generated in memory. Median, with the fastest and slowest run in brackets.');
 out.push('');
 out.push(table(['Grid', ...SIZES.map(sizeName)], GRIDS.map((g) => [NAMES[g], ...SIZES.map((n) => {
   const runs = pick(g, n);
   const fails = runs.filter((s) => s.firstRenderMs == null);
   const c = cell(runs.map((s) => s.firstRenderMs), ms, runs.length);
+  if (PAGED.has(g) && n > LARGE) return 'not compared, one page of 100 rows';
+  if (PAGED.has(g)) return c + ' (one page of 100 rows)';
   return fails.length && fails.length === runs.length ? `did not finish in 120 s` : c;
 })])));
 out.push('');
 
+if (GRIDS.some((g) => PAGED.has(g))) out.push('', 'MUI X Data Grid (MIT) allows at most 100 rows a page, so it draws 100 rows at every size. Its 10,000 row time is for one page and is not like for like with the virtualised grids. At 100,000 and 1,000,000 rows it is left out of every table, because it does not render that many rows.');
+out.push('');
 out.push('#### Memory after load');
 out.push('');
 out.push('JS heap in use after the first render, one second of idle and two forced garbage collections. The last column of each pair takes off the heap of a page that holds the same rows and React and no grid. DOM nodes, images and the browser process are not counted.');
@@ -73,6 +80,7 @@ out.push('');
 out.push(table(['Grid', ...SIZES.flatMap((n) => [`${sizeName(n)}: heap`, 'over rows alone'])], [
   ['Rows and React only', ...SIZES.flatMap((n) => [cell(get('baseline', n, (s) => s.heapMB), mb, pick('baseline', n).length), '0'])],
   ...GRIDS.map((g) => [NAMES[g], ...SIZES.flatMap((n) => {
+    if (PAGED.has(g) && n > LARGE) return ['not compared, one page of 100 rows', '']
     const h = median(get(g, n, (s) => s.heapMB));
     const b = median(get('baseline', n, (s) => s.heapMB));
     return [cell(get(g, n, (s) => s.heapMB), mb, pick(g, n).length), h == null || b == null ? 'n/a' : mb(h - b)];
@@ -89,6 +97,7 @@ for (const n of SIZES) {
   out.push('');
   out.push(table(['Grid', 'p50 (ms)', 'p95 (ms)', 'Worst (ms)', 'Frames over 25 ms'], GRIDS.map((g) => {
     const sc = pick(g, n).map((s) => s.scroll).filter(Boolean);
+    if (PAGED.has(g)) return [NAMES[g], 'not run', '', '', n > LARGE ? 'not compared, one page of 100 rows' : 'one page of 100 rows, so a scroll is per page'];
     if (sc.length && sc.every((x) => x.skipped)) return [NAMES[g], 'not run', '', '', sc[0].skipped];
     const ok = sc.filter((x) => x.p50 != null);
     const f = (k) => cell(ok.map((x) => x[k]), msOnly, pick(g, n).length);
@@ -102,8 +111,10 @@ const action = (title, key, note) => {
   out.push('');
   out.push(note);
   out.push('');
+  if (GRIDS.some((g) => PAGED.has(g))) out.push('MUI X Data Grid numbers are per page of 100 rows. The other grids draw the rows in view of the whole data set.', '');
   out.push(table(['Grid', ...SIZES.flatMap((n) => [`${sizeName(n)}: first`, 'repeat'])], GRIDS.map((g) => [NAMES[g], ...SIZES.flatMap((n) => {
     const runs = pick(g, n);
+    if (PAGED.has(g) && n > LARGE) return ['not compared, one page of 100 rows', '']
     const v = (f) => cell(runs.map((s) => s[key]?.[f]), ms, runs.length);
     const bad = runs.filter((s) => s[key] && s[key].verified === false).length;
     const first = v('first');
@@ -111,10 +122,15 @@ const action = (title, key, note) => {
   })])));
   out.push('');
 };
-action('Sort a column', 'sort', 'A real mouse click on the Score header. Time from the pointer event to the paint that shows a new first row. First is the first sort after load. Repeat is the second click, which sorts the other way.');
-action('Filter a column', 'filter', 'Country contains "Ger", set through each grid\'s own API, then cleared, then "Fra" for the repeat. Time from the call to the paint that shows a new first row. Every grid filters in the browser and none waits on a server.');
-action('Edit a cell', 'edit', 'Double click a Name cell, select all, type ZZZ, press Enter. Time from the Enter key event to the paint that shows ZZZ in the cell. Row 3 for the first edit and row 4 for the repeat.');
+action('Sort a column', 'sort', 'A real mouse click on the Score header. Time from the click event, the same event for every grid, to the DOM change that shows the lowest score in the first row. Repeat is the second click, which sorts descending and ends when the highest score is first. A result is marked when the first sort was not ascending.');
+action('Filter a column', 'filter', 'Country contains "Ger", set through each grid\'s own API, then cleared, then "Fra" for the repeat. Time from the call to the DOM change that shows Germany, or France for the repeat, in the first row. Every grid filters in the browser and none waits on a server.');
+action('Edit a cell', 'edit', 'Double click a Name cell, select all, type ZZZ, press Enter. Time from the Enter key event to the DOM change that shows ZZZ in the cell. The edit goes through the model or state of each grid. Row 3 for the first edit and row 4 for the repeat.');
 
+out.push('#### Measurement floor');
+out.push('');
+const fl = median(res.sessions.map((s) => s.floorMs));
+out.push(`Times above stop at the DOM change and have nothing taken off. For comparison, the earlier method of polling every frame and waiting for a paint reports ${fl == null ? 'n/a' : ms(fl) + ' ms'} for a change that costs nothing, measured on a scratch element in each session (median of ${res.sessions.filter((s) => s.floorMs != null).length} sessions). A time to the next paint, kept in the JSON as firstPaint and repeatPaint, includes up to one frame at 60 Hz on top of the DOM time.`);
+out.push('');
 out.push('#### JavaScript and CSS size');
 out.push('');
 out.push('A production build of a page that renders one minimal grid, minified by Vite and gzipped at level 9. "First load" is what the page names in its HTML. "Whole build" adds every chunk the build produced, loaded or not. "Fetched in a run" is what the browser actually downloaded by the end of a 10,000 row session that rendered, edited, scrolled, filtered and sorted. "Grid share" takes off the React-only page, which holds React, ReactDOM and the page driver.');

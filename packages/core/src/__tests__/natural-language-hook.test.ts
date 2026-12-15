@@ -135,6 +135,57 @@ describe('an answer that is not trusted', () => {
   });
 });
 
+describe('limits on a reply', () => {
+  const run = (answer: unknown, e = make()) => applyNaturalLanguageFilter(e, 'price > 50', { ask: async () => answer as never }).then((r) => ({ r, e }));
+  const colsOf = (e: GridEngine<Item>) => e.getState().filters.map((f) => f.colKey);
+
+  it.each([
+    ['an in list of long strings', [{ colKey: 'name', operator: 'in', value: ['x'.repeat(501)] }]],
+    ['an in list that is too big in all', [{ colKey: 'name', operator: 'in', value: Array.from({ length: 100 }, () => 'x'.repeat(400)) }]],
+    ['a valueTo that is an object', [{ colKey: 'price', operator: 'equals', value: 1, valueTo: { a: 1 } }]],
+    ['a valueTo that is long', [{ colKey: 'name', operator: 'equals', value: 'a', valueTo: 'y'.repeat(501) }]],
+    ['between with a valueTo that is not a number', [{ colKey: 'price', operator: 'between', value: 1, valueTo: 'lots' }]],
+    ['a relative value that is an object', [{ colKey: 'born', operator: 'relative', value: { a: 1 } }]],
+    ['a relative value that is not a known name', [{ colKey: 'born', operator: 'relative', value: 'someday' }]],
+    ['a relative value that is huge', [{ colKey: 'born', operator: 'relative', value: 'y'.repeat(9000) }]],
+  ])('falls back to the reader for %s', async (_n, answer) => {
+    const { r, e } = await run(answer);
+    expect(r.source).toBe('parser');
+    expect(r.rejected.length).toBeGreaterThan(0);
+    expect(colsOf(e)).toEqual(['price']);
+  });
+
+  it('does not clear the filters on an empty reply, the reader answers', async () => {
+    const e = make();
+    e.setFilters([{ colKey: 'region', operator: 'equals', value: 'EMEA' }]);
+    const { r } = await run([], e);
+    expect(r.source).toBe('parser');
+    expect(colsOf(e)).toEqual(['region', 'price']);
+    const none = await applyNaturalLanguageFilter(e, 'qwertyuiop', { ask: async () => [], fallback: false });
+    expect(none.ok).toBe(false);
+    expect(colsOf(e)).toEqual(['region', 'price']);
+  });
+
+  it('replaces an older compound filter with the filters of the reply', async () => {
+    const e = make();
+    await applyNaturalLanguageFilter(e, 'region is EMEA or price > 70');
+    expect(e.getState().compoundFilter).not.toBeNull();
+    await run([{ colKey: 'price', operator: 'gt', value: 5 }], e);
+    expect(e.getState().compoundFilter).toBeNull();
+  });
+
+  it.each([Infinity, Number.NaN, 2 ** 31, 1e12])('timeoutMs %s does not make the model time out at once', async (ms) => {
+    vi.useFakeTimers();
+    const e = make();
+    const pending = applyNaturalLanguageFilter(e, 'x', {
+      ask: () => new Promise((resolve) => setTimeout(() => resolve([{ colKey: 'region', operator: 'equals', value: 'EMEA' }]), 5000)),
+      timeoutMs: ms,
+    });
+    await vi.advanceTimersByTimeAsync(5000);
+    expect((await pending).source).toBe('model');
+  });
+});
+
 describe('showing what was applied', () => {
   it('lists the filters of a model answer as chips', async () => {
     const e = make();

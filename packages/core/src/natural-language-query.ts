@@ -62,6 +62,7 @@ const DIR_SUFFIX =
   /\s+(?:in\s+)?(asc|ascending|desc|descending|a\s*(?:-|to)\s*z|z\s*(?:-|to)\s*a|low(?:est)?\s*to\s*high(?:est)?|high(?:est)?\s*to\s*low(?:est)?|(?:lowest|smallest|oldest|least|highest|largest|biggest|newest|latest|most)\s+first)(?:\s+order)?\s*$/i;
 
 const NUM_SUFFIX: Record<string, number> = { k: 1e3, thousand: 1e3, m: 1e6, mn: 1e6, million: 1e6, b: 1e9, bn: 1e9, billion: 1e9 };
+const NUMBERED = new Set(['number', 'currency', 'percent']);
 const MONEY_WORD = /\s*(?:dollars?|euros?|pounds?|quid|bucks|usd|eur|gbp)$/i;
 
 interface OperatorRule {
@@ -322,6 +323,13 @@ class NLContext<T> {
       }
     }
     spans.sort((a, b) => a.start - b.start);
+    // "not EMEA or APAC" and "not EMEA, APAC" negate every value of the list: not (EMEA or APAC).
+    // Only "or", "nor" and a comma carry it on. "and" starts a new clause, so "not EMEA and APAC" negates EMEA only.
+    for (let i = 1; i < spans.length; i++) {
+      const p = spans[i - 1];
+      const c = spans[i];
+      if (p.negated && !c.negated && p.col === c.col && /^\s*(?:,\s*(?:or\s+|nor\s+)?|(?:or|nor)\s+)$/i.test(lower.slice(p.end, c.start))) c.negated = true;
+    }
     let rest = '';
     let at = 0;
     for (const s of spans) {
@@ -363,8 +371,14 @@ function percentRatio(n: number, signed: boolean): number {
   return !signed && Math.abs(n) < 1 ? n : Number((n / 100).toPrecision(15));
 }
 
+function compoundKeys(c: ColumnFilter | CompoundFilter): ColumnKey[] {
+  return 'conditions' in c ? c.conditions.flatMap(compoundKeys) : [c.colKey];
+}
+
 function parseNLValue<T>(raw: string, col: ColumnDef<T>): unknown {
-  const text = raw.trim().replace(/^["']|["']$/g, '').replace(MONEY_WORD, '');
+  let text = raw.trim().replace(/^["']|["']$/g, '');
+  // A money word after a number is dropped only for a number column: "company contains Euro" keeps its text
+  if (NUMBERED.has(col.dataType ?? '') && /\d/.test(text)) text = text.replace(MONEY_WORD, '');
   if (col.dataType === 'date' || col.dataType === 'datetime') {
     const day = readDatePhrase(text, col.locale);
     if (day && day.from === day.to) return day.from;
@@ -840,7 +854,9 @@ function parseNLClause<T>(
       const cond = col ? parseNLCondition(col, text, false, ctx, now) : null;
       if (col && cond) {
         const { operator, value, valueTo, caseSensitive } = cond.filter;
-        if (join === 'or' && !cond.filter.extraConditions && (!last.extraConditions || last.extraLogic === 'OR')) {
+        // "a and b or c" is (a and b) or c: fold into the condition only when it opens its group
+        const opensGroup = prev.filters.length === 1 || prev.joins[prev.filters.length - 1] === 'or';
+        if (join === 'or' && opensGroup && !cond.filter.extraConditions && (!last.extraConditions || last.extraLogic === 'OR')) {
           last.extraConditions = [...(last.extraConditions ?? []), { operator, value, valueTo, caseSensitive }];
           last.extraLogic = 'OR';
           prev.labels[prev.labels.length - 1] += ` or ${cond.label}`;
@@ -1082,6 +1098,9 @@ export function applyNaturalLanguageQuery<T = Record<string, unknown>>(
       engine.setFilters(kept);
       engine.setCompoundFilter({ logic: 'OR', conditions: parts });
     } else {
+      // An older compound filter that names a column filtered now would still AND with the new filter
+      const old = engine.getState().compoundFilter;
+      if (old && compoundKeys(old).some((k) => touched.has(k))) engine.setCompoundFilter(null);
       engine.setFilters([...kept, ...newFilters]);
     }
   }

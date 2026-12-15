@@ -131,6 +131,7 @@ async function session(grid, n) {
     const heap = await cdp.send('Runtime.getHeapUsage');
     rec.heapMB = heap.usedSize / 1048576;
     rec.domNodes = await page.evaluate(() => window.__bench.domNodes());
+    rec.floorMs = await page.evaluate(() => window.__bench.floor());
     if (grid === 'baseline') return rec;
 
     const step = async (name, fn) => {
@@ -146,7 +147,7 @@ async function session(grid, n) {
       await page.mouse.click(r.x, r.y, { clickCount: count });
     };
 
-    // edit: double click a text cell, select all, type, Enter. Timed from the Enter key to the paint that shows the text.
+    // edit: double click a text cell, select all, type, Enter. Timed from the Enter key to the DOM change that shows the text.
     const edit = async (row) => {
       await click('cell', 'name', row, 2);
       await page.waitForTimeout(150);
@@ -155,13 +156,17 @@ async function session(grid, n) {
       await page.evaluate(([ri, t]) => window.__bench.armInput('keydown', 'Enter', { cell: [ri, 'name', 'ZZZ'] }, t), [row, STEP_TIMEOUT]);
       await page.keyboard.press('Enter');
       const r = await page.evaluate(() => window.__pending);
-      return r.ok ? r.ms : null;
+      return r.ok ? { ms: r.ms, paint: r.paintMs } : null;
     };
-    await step('edit', async () => ({ first: await edit(3), repeat: await edit(4) }));
+    await step('edit', async () => {
+      const a = await edit(3);
+      const b = await edit(4);
+      return { first: a?.ms ?? null, repeat: b?.ms ?? null, firstPaint: a?.paint ?? null, repeatPaint: b?.paint ?? null };
+    });
     await page.keyboard.press('Escape');
 
     // scroll
-    if (grid === 'mui') rec.scroll = { skipped: 'paginated, 100 rows a page' };
+    if (grid === 'mui') rec.scroll = { skipped: 'paginated, 100 rows a page, so a scroll is per page' };
     else
       await step('scroll', async () => {
         const r = await page.evaluate(([px, ms]) => window.__bench.scroll(px, ms), [PX_PER_FRAME, SCROLL_MS]);
@@ -171,33 +176,32 @@ async function session(grid, n) {
       });
     await page.evaluate(() => window.__bench.resetScroll());
 
-    // filter, by the grid's API: a text column, "contains"
+    // filter, by the grid's API: a text column, "contains". Done when the first row shows the expected country.
     await step('filter', async () => {
-      const a = await page.evaluate((t) => window.__bench.filter('country', 'Ger', t), STEP_TIMEOUT);
-      const okRows = await page.evaluate(() => window.__bench.firstRowText().includes('Germany'));
-      await page.evaluate((t) => window.__bench.clearFilter(t), STEP_TIMEOUT);
+      const a = await page.evaluate((t) => window.__bench.filter('country', 'Ger', 'Germany', t), STEP_TIMEOUT);
+      await page.evaluate((t) => window.__bench.clearFilter('country', 'Albania', t), STEP_TIMEOUT);
       await page.waitForTimeout(300);
-      const b = await page.evaluate((t) => window.__bench.filter('country', 'Fra', t), STEP_TIMEOUT);
-      const okRows2 = await page.evaluate(() => window.__bench.firstRowText().includes('France'));
-      await page.evaluate((t) => window.__bench.clearFilter(t), STEP_TIMEOUT);
+      const b = await page.evaluate((t) => window.__bench.filter('country', 'Fra', 'France', t), STEP_TIMEOUT);
+      await page.evaluate((t) => window.__bench.clearFilter('country', 'Albania', t), STEP_TIMEOUT);
       await page.waitForTimeout(300);
-      return { first: a.ok ? a.ms : null, repeat: b.ok ? b.ms : null, rowsAfter: a.count, verified: okRows && okRows2 };
+      return { first: a.ok ? a.ms : null, repeat: b.ok ? b.ms : null, firstPaint: a.ok ? a.paintMs : null, repeatPaint: b.ok ? b.paintMs : null, rowsAfter: a.count, verified: a.ok && b.ok };
     });
     await page.evaluate(() => window.__bench.resetScroll());
 
-    // sort: click the Score header. Timed from the pointer event to the paint that shows a new first row.
+    // sort: click the Score header. Timed from the click event, the same event for every grid, to the DOM change that
+    // shows the lowest score first (ascending first, as every grid is set to do), then the highest.
     await step('sort', async () => {
       const one = async () => {
-        await page.evaluate((t) => window.__bench.armInput('pointerdown', null, 'rowChanged', t), STEP_TIMEOUT);
+        await page.evaluate((t) => window.__bench.armInput('click', null, 'sortEdge', t), STEP_TIMEOUT);
         await click('header', 'score');
         const r = await page.evaluate(() => window.__pending);
         const edge = await page.evaluate(() => window.__bench.scoreEdge());
-        return { ms: r.ok ? r.ms : null, edge };
+        return { ms: r.ok ? r.ms : null, paint: r.ok ? r.paintMs : null, edge };
       };
       const a = await one();
       await page.waitForTimeout(300);
       const b = await one();
-      return { first: a.ms, repeat: b.ms, verified: a.edge !== 'none' && b.edge !== 'none' && a.edge !== b.edge };
+      return { first: a.ms, repeat: b.ms, firstPaint: a.paint, repeatPaint: b.paint, verified: a.edge === 'min' && b.edge === 'max' };
     });
 
     if (errors.length) rec.pageErrors = errors.slice(0, 3);
@@ -225,6 +229,7 @@ for (let run = 1; run <= maxRuns; run++) {
   for (const n of SIZES) {
     if (run > RUNS(n)) continue;
     for (const grid of ['baseline', ...GRIDS]) {
+      if (grid === 'mui' && n > 10_000) continue; // one page of 100 rows, not compared at large sizes
       const rec = await session(grid, n);
       rec.run = run;
       sessions.push(rec);
@@ -267,7 +272,7 @@ const result = {
       'TanStack Virtual': ver('@tanstack/react-virtual'),
       React: ver('react'),
     },
-    settings: { sizes: SIZES, runs: Object.fromEntries(SIZES.map((n) => [n, RUNS(n)])), scrollMs: SCROLL_MS, scrollPxPerFrame: PX_PER_FRAME, columns: 20, rowHeight: 28, headerHeight: 32, columnWidth: 120, seed: 42 },
+    settings: { floorMs: median(sessions.map((s) => s.floorMs)), sizes: SIZES, runs: Object.fromEntries(SIZES.map((n) => [n, RUNS(n)])), scrollMs: SCROLL_MS, scrollPxPerFrame: PX_PER_FRAME, columns: 20, rowHeight: 28, headerHeight: 32, columnWidth: 120, seed: 42 },
   },
   bundles,
   sessions,

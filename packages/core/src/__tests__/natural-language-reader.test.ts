@@ -100,6 +100,14 @@ describe('readDatePhrase', () => {
     expect(readDatePhrase('March')?.relative).toBeUndefined();
   });
 
+  it('clamps the day at the end of a shorter month', () => {
+    expect(readDatePhrase('last 1 month', 'en-US', new Date(2024, 4, 31))).toEqual({ from: '2024-05-01', to: '2024-05-31' });
+    expect(readDatePhrase('next 1 month', 'en-US', new Date(2024, 0, 31))).toEqual({ from: '2024-01-31', to: '2024-02-29' });
+    expect(readDatePhrase('next 1 year', 'en-US', new Date(2024, 1, 29))).toEqual({ from: '2024-02-29', to: '2025-02-28' });
+    expect(readDatePhrase('last 1 year', 'en-US', new Date(2024, 1, 29))).toEqual({ from: '2023-03-01', to: '2024-02-29' });
+    expect(readDatePhrase('last 3 months', 'en-US', new Date(2024, 4, 31))).toEqual({ from: '2024-03-01', to: '2024-05-31' });
+  });
+
   it.each(['', 'soonish', '31 February', '2024-13-01', '99', 'last 0 days'])('refuses "%s"', (text) => {
     expect(readDatePhrase(text, 'en-US', new Date(2024, 4, 15))).toBeNull();
   });
@@ -278,6 +286,8 @@ describe('negation', () => {
     ['without EMEA', ['Beta', 'Delta', 'Epsilon']],
     ['everything but not APAC', ['Alpha', 'Beta', 'Epsilon', 'Gamma', 'Zeta']],
     ['not EMEA and not AMER', ['Delta']],
+    ['not EMEA or AMER', ['Delta']],
+    ['not EMEA, AMER', ['Delta']],
     ['not Berlin', ['Beta', 'Delta', 'Epsilon', 'Gamma']],
   ])('"%s"', (q, expected) => {
     const e = make();
@@ -374,6 +384,54 @@ describe('several columns in one phrase', () => {
     applyNaturalLanguageQuery(e, 'units over 2');
     expect(e.getState().compoundFilter).not.toBeNull();
     expect(shown(e)).toEqual(['Alpha', 'Gamma', 'Zeta']);
+  });
+});
+
+describe('a compound filter from an earlier phrase', () => {
+  it('is dropped when a later phrase filters a column it names', () => {
+    const e = make();
+    applyNaturalLanguageQuery(e, 'region is EMEA or units over 20');
+    expect(e.getState().compoundFilter).not.toBeNull();
+    applyNaturalLanguageQuery(e, 'region is APAC');
+    expect(e.getState().compoundFilter).toBeNull();
+    expect(shown(e)).toEqual(['Delta']);
+  });
+
+  it('puts a continuation after an and into the right group: (a and b) or c', () => {
+    const e = make();
+    applyNaturalLanguageQuery(e, 'region is EMEA and revenue over 100k or revenue under 10k');
+    // EMEA and over 100k: Alpha, Gamma. Or under 10k: Delta.
+    expect(shown(e)).toEqual(['Alpha', 'Delta', 'Gamma']);
+  });
+
+  it('still folds a continuation on the first column: a, b or c is a or b', () => {
+    const e = make();
+    applyNaturalLanguageQuery(e, 'revenue over 200k or revenue under 10k');
+    expect(shown(e)).toEqual(['Delta', 'Gamma']);
+  });
+});
+
+describe('text values that end in a money word', () => {
+  const named: Deal[] = [
+    ...deals,
+    { id: '7', name: 'Euro Trading', region: 'EMEA', city: 'Pound', revenue: 1, units: 1, status: 'USD', due: '2024-05-15', closed: '2024-05-01', active: true },
+  ];
+  const makeNamed = () => new GridEngine<Deal>({ rows: named, columns: cols });
+  it.each([
+    ['name contains Euro', ['Euro Trading']],
+    ['city is Pound', ['Euro Trading']],
+    ['status is USD', ['Euro Trading']],
+  ])('"%s" keeps the word', (q, expected) => {
+    const e = makeNamed();
+    applyNaturalLanguageQuery(e, q);
+    expect(e.getState().filters[0].value).not.toBe('');
+    expect(shown(e)).toEqual(expected);
+  });
+
+  it('still reads a money word after a number', () => {
+    const e = make();
+    applyNaturalLanguageQuery(e, 'revenue over 100000 euros');
+    expect(shown(e)).toEqual(['Alpha', 'Gamma']);
   });
 });
 
