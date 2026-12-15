@@ -108,8 +108,14 @@ describe('cellStyle, tooltip and flashOnChange', () => {
     expect(q(el, '.cg-flash')).toBeNull();
     el.gridEngine.updateCell(1, 'n', 9);
     expect(q(el, '.cg-flash-up')).not.toBeNull();
-    el.gridEngine.updateCell(1, 'n', 2);
-    expect(q(el, '.cg-flash-down')).not.toBeNull();
+    // A change inside the flash limit joins the flash showing. Later it flashes the other way.
+    vi.useFakeTimers({ toFake: ['Date'], now: Date.now() + 1000 });
+    try {
+      el.gridEngine.updateCell(1, 'n', 2);
+      expect(q(el, '.cg-flash-down')).not.toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
 
