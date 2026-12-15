@@ -2197,7 +2197,7 @@ A pinned area is the group of columns pinned to one side. `pinnedMaxWidth` holds
 
 ### Tooltips
 
-`tooltips` turns on tooltips the grid draws, in place of the browser's. `true` takes the defaults. One set of listeners serves every cell, so nothing is added per cell. A tooltip shows for a cell, or a header, whose text is cut off, and for text a column's `tooltip`, a header's `description` or a cell message supplies. It hides when the pointer leaves, on a click, on scroll and on Escape, and the pointer may move onto it. The browser's own tooltip is held back while the grid's is in charge, and put back after.
+`tooltips` turns on tooltips the grid draws, in place of the browser's. `true` takes the defaults. One set of listeners serves every cell, so nothing is added per cell. A tooltip shows for a cell, or a header, whose text is cut off, and for text a column's `tooltip`, a header's `description` or a cell message supplies. The tooltip of the active cell or header shows too, after `showDelay`, when the grid has keyboard focus, and goes when the active cell moves or the focus leaves. It hides on Escape with the focus where it was, and does not show again for that cell until the pointer or the active cell has moved to another. It hides when the pointer leaves, on a click and on scroll. The pointer may move onto it, and it stays while the pointer is there, for a short moment after leaving the cell. The cell or header names it with `aria-describedby` while it shows. The browser's own tooltip is held back while the grid's is in charge, and put back after.
 
 | `TooltipOptions` member | Type | Default | Description |
 | --- | --- | --- | --- |
@@ -2206,7 +2206,7 @@ A pinned area is the group of columns pinned to one side. `pinnedMaxWidth` holds
 | `onlyWhenTruncated` | `boolean` | `false` | Show a tooltip only where the text is cut off, whatever text it would hold. |
 | `render` | `(params: TooltipParams) => React.ReactNode` | the text | Replaces the content. `TooltipParams` is `{ text, kind: 'cell' \| 'header', element }`. |
 
-Tooltips are for the pointer. Keyboard users read a cut-off cell in the formula bar, by widening the column, or with the cell's own text.
+The custom element draws a tooltip only for a column with `headerTooltipRenderer`. It shows on hover and when the header is the active header, hides on Escape without moving focus, and stays while the pointer is on it. Other cell and header tooltips in the element are the browser's own `title`, which the browser draws.
 
 ### Saving the layout
 

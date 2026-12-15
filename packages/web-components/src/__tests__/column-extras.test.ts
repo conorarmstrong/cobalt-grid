@@ -335,6 +335,70 @@ describe('the tooltip of a header', () => {
   });
 });
 
+describe('the tooltip of a header with the keyboard and the pointer', () => {
+  const withTip = async () => {
+    const el = mount([
+      { key: 'a', title: 'A', width: 100, headerTooltip: 'Plain', headerTooltipRenderer: ({ text }: { text: string }) => `Rich ${text}` } as ColumnDef<Row>,
+      { key: 'n', title: 'N', width: 100 },
+    ]);
+    await ready();
+    const viewport = q(el, '.cg-viewport');
+    return { el, viewport };
+  };
+  const focusOn = (viewport: HTMLElement, cell: HTMLElement) => {
+    if (!cell.id) cell.id = 'test-head';
+    viewport.focus();
+    viewport.setAttribute('aria-activedescendant', cell.id);
+  };
+  const tick = () => new Promise((r) => setTimeout(r, 0));
+
+  it('shows when the header becomes the active descendant, names it with aria-describedby, and goes when the focus moves on', async () => {
+    const { el, viewport } = await withTip();
+    focusOn(viewport, head(el, 'a'));
+    await tick();
+    const tip = q(el, '.hdr-tip');
+    expect(tip?.textContent).toBe('Rich Plain');
+    expect(head(el, 'a').getAttribute('aria-describedby')).toBe(tip!.id);
+    focusOn(viewport, head(el, 'n'));
+    await tick();
+    expect(q(el, '.hdr-tip')).toBeNull();
+    expect(head(el, 'a').hasAttribute('aria-describedby')).toBe(false);
+  });
+
+  it('hides on Escape with the focus where it was, and does not come back for the same header', async () => {
+    const { el, viewport } = await withTip();
+    focusOn(viewport, head(el, 'a'));
+    await tick();
+    expect(q(el, '.hdr-tip')).not.toBeNull();
+    viewport.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, composed: true }));
+    expect(q(el, '.hdr-tip')).toBeNull();
+    expect(el.shadowRoot!.activeElement).toBe(viewport);
+    head(el, 'a').dispatchEvent(new MouseEvent('mouseover', { bubbles: true, composed: true }));
+    expect(q(el, '.hdr-tip')).toBeNull();
+    // Another header, then back: it shows again
+    head(el, 'n').dispatchEvent(new MouseEvent('mouseover', { bubbles: true, composed: true }));
+    head(el, 'a').dispatchEvent(new MouseEvent('mouseover', { bubbles: true, composed: true }));
+    expect(q(el, '.hdr-tip')).not.toBeNull();
+  });
+
+  it('goes when the focus leaves the grid', async () => {
+    const { el, viewport } = await withTip();
+    focusOn(viewport, head(el, 'a'));
+    await tick();
+    viewport.dispatchEvent(new FocusEvent('focusout', { bubbles: true, composed: true, relatedTarget: document.body }));
+    expect(q(el, '.hdr-tip')).toBeNull();
+  });
+
+  it('stays while the pointer is on the tooltip, which takes pointer events', async () => {
+    const { el } = await withTip();
+    head(el, 'a').dispatchEvent(new MouseEvent('mouseover', { bubbles: true, composed: true }));
+    const tip = q(el, '.hdr-tip')!;
+    tip.dispatchEvent(new MouseEvent('mouseover', { bubbles: true, composed: true }));
+    expect(q(el, '.hdr-tip')).toBe(tip);
+    expect(getComputedStyle(tip).pointerEvents).not.toBe('none');
+  });
+});
+
 describe('resizing with a guide', () => {
   it('draws a guide while the pointer moves and sets the width on release', async () => {
     const el = mount([{ key: 'a', title: 'A', width: 100 }, { key: 'n', title: 'N', width: 100 }], { 'column-resize-mode': 'onRelease' });
