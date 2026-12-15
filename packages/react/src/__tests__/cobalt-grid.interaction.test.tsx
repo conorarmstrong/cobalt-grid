@@ -1473,6 +1473,16 @@ describe('CobaltGrid grouping', () => {
     expect(viewport(plain).getAttribute('role')).toBe('grid');
   });
 
+  it('uses role treegrid when a pivot has row groups, because its group rows carry aria-expanded', () => {
+    const m = mount({ rows: GROUP_ROWS, columns: GROUP_COLS });
+    expect(viewport(m).getAttribute('role')).toBe('grid');
+    act(() => m.api.engine.setPivot({ enabled: true, rowGroupColumns: ['team', 'name'], valueColumns: [{ colKey: 'qty', aggFunc: 'sum' }], rowSubtotals: 'top' }));
+    expect(viewport(m).getAttribute('role')).toBe('treegrid');
+    expect(qa(m.container, '[role="row"][aria-expanded]').length).toBeGreaterThan(0);
+    act(() => m.api.engine.setPivot({ enabled: false }));
+    expect(viewport(m).getAttribute('role')).toBe('grid');
+  });
+
   it('Enter on a group row toggles it and double-click toggles it', () => {
     const m = mount({ rows: GROUP_ROWS, columns: GROUP_COLS, grouping: { columns: ['team'] } });
     clickCell(m, 0, 0);

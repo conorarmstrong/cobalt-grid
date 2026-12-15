@@ -14,6 +14,7 @@ export const MENU_CSS = `
 .fp .seg button{flex:1;background:none;border:1px solid var(--cg-border);border-radius:var(--cg-radius-sm);padding:3px 6px;cursor:pointer}
 .fp .seg button[aria-selected=true]{background:var(--cg-accent-soft);border-color:var(--cg-accent)}
 .fp input[type=text],.fp input[type=number],.fp input[type=date],.fp input[type=search],.fp select{background:var(--cg-bg);border:1px solid var(--cg-border);border-radius:var(--cg-radius-sm);padding:4px 8px}
+.fp select{height:24px}
 .fp .list{display:flex;flex-direction:column;max-height:200px;overflow:auto}
 .fp label.ck{display:flex;gap:6px;align-items:center;padding:2px 0}
 .clr{position:relative;display:flex;min-width:0}

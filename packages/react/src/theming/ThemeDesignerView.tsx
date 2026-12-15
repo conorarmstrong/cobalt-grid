@@ -301,7 +301,7 @@ export default function ThemeDesignerView({ initial, rows, columns, height = 380
               <fieldset style={{ border: 0, padding: 0, margin: '0 0 12px' }}>
                 <legend style={ui.legend}>Options</legend>
                 {GRID_TOGGLES.map((o) => (
-                  <label key={o.key} style={{ display: 'flex', gap: 8, padding: '2px 0' }}>
+                  <label key={o.key} style={{ display: 'flex', alignItems: 'center', gap: 8, minHeight: 26 }}>
                     <input type="checkbox" checked={Boolean(grid[o.key])} onChange={(e) => setGrid((g) => ({ ...g, [o.key]: e.target.checked }))} />
                     {o.label}
                   </label>

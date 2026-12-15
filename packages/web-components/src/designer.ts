@@ -78,7 +78,7 @@ legend{font-weight:650;font-size:12px;text-transform:uppercase;letter-spacing:.0
 .field .row{display:flex;gap:4px}
 input[type=text],input[type=number],select,textarea{font:inherit;min-width:0;width:100%;padding:2px 6px}
 input[type=number]{width:70px;flex:none}
-.check{display:flex;gap:8px;padding:2px 0}
+.check{display:flex;align-items:center;gap:8px;min-height:26px}
 code{font-size:11px}
 pre{margin:0;padding:10px;max-height:320px;overflow:auto;font-size:12px;background:color-mix(in srgb,CanvasText 6%,transparent);border-radius:6px}
 pre code{font-size:inherit;color:inherit;background:transparent}

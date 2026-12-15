@@ -58,7 +58,7 @@ export default function DevtoolsPanel({ engine, recorder, onClose }: { engine: G
           x
         </button>
       </div>
-      <div style={{ overflow: 'auto' }}>
+      <div style={{ overflow: 'auto' }} tabIndex={0}>
         {tab === 'state' && (
           <Rows rows={devtoolsStateRows(engine)} />
         )}

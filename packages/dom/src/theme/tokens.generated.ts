@@ -106,7 +106,7 @@ export const THEME_TOKEN_OVERRIDES: Record<BuiltInThemeName, Partial<ThemeTokens
     '--cg-accent-contrast': '#ffffff',
     '--cg-accent-soft': 'rgba(37, 99, 235, 0.12)',
     '--cg-range-bg': 'rgba(37, 99, 235, 0.09)',
-    '--cg-success': '#059669',
+    '--cg-success': '#047857',
     '--cg-danger': '#dc2626',
     '--cg-warning': '#d97706',
     '--cg-pending': '#64748b',

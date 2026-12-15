@@ -131,6 +131,8 @@ const part: ElementPart = {
       close.addEventListener('click', () => shut(true));
       bar.append(clear, close);
       body = el('div', 'cg-dt-body');
+      // It scrolls, so the keyboard needs to reach it
+      body.tabIndex = 0;
       panel.append(bar, body);
       panel.addEventListener('keydown', (ev) => {
         if (ev.key !== 'Escape') return;

@@ -611,7 +611,7 @@ function StaticViewport<T>(p: DomViewportProps<T>) {
     <div
       ref={el}
       className="cg-viewport"
-      role={state.treeData.enabled || state.masterDetail.enabled || state.grouping.columns.length > 0 ? 'treegrid' : 'grid'}
+      role={state.treeData.enabled || state.masterDetail.enabled || state.grouping.columns.length > 0 || (state.pivot.enabled && state.pivot.rowGroupColumns.length > 0) ? 'treegrid' : 'grid'}
       tabIndex={0}
       aria-rowcount={state.serverSide.moreRows ? -1 : state.visibleRows.length + (options.hideHeader ? 0 : 1 + layout.bandRows)}
       aria-colcount={layout.columns.length}

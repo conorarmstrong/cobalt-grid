@@ -41,6 +41,8 @@ describe('the developer tools part', () => {
     expect(panel.getAttribute('aria-label')).toBe('Cobalt Grid devtools');
     expect(button.getAttribute('aria-expanded')).toBe('true');
     expect(q(el, '.cg-dt-body')!.textContent).toContain('after filter and sort');
+    // It scrolls, so the keyboard must reach it
+    expect(q(el, '.cg-dt-body')!.tabIndex).toBe(0);
     expect(q(el, '.cg-dt-body')!.textContent).toContain('2');
     const tabs = all(el, '.cg-dt-bar button');
     expect(tabs.slice(0, 3).map((b) => b.textContent)).toEqual(['state', 'timings', 'events']);

@@ -16,6 +16,7 @@ export const LATE_THEME_VARS: Record<string, Record<string, string>> = {
     '--cg-text': '#26221a',
     '--cg-text-muted': '#6d6553',
     '--cg-accent': '#9a3412',
+    '--cg-accent-contrast': '#ffffff',
     '--cg-accent-soft': 'rgba(154, 52, 18, 0.12)',
     '--cg-range-bg': 'rgba(154, 52, 18, 0.08)',
     '--cg-success': '#3f6212',

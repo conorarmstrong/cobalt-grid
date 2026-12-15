@@ -574,7 +574,7 @@ export function KanbanView<T = Record<string, unknown>>({
                   height: 22,
                   borderRadius: '50%',
                   background: `${accent}33`,
-                  color: accent,
+                  color: 'var(--cg-text, #e5e7eb)',
                   display: 'inline-flex',
                   alignItems: 'center',
                   justifyContent: 'center',

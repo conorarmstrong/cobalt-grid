@@ -122,6 +122,8 @@ describe('ganttView', () => {
     expect(q(el, '[data-variance="b"]')).not.toBeNull();
     expect(all(el, '[data-resource-name]').map((r) => r.dataset.resourceName)).toEqual(['Ann', 'Bob']);
     expect(all(el, '[data-load-day]').length).toBeGreaterThan(3);
+    // The names list scrolls, so the keyboard must reach it
+    expect(q(el, '.cg-gantt-res-names').tabIndex).toBe(0);
   });
 
   it('marks a critical path of the plan, and the highlight can be turned off', async () => {
@@ -190,11 +192,22 @@ describe('moving a task', () => {
     expect(el.shadowRoot!.activeElement).toBe(a);
   });
 
-  it('has one bar in the tab order, and a button for each way on wide bars', async () => {
+  it('has one bar in the tab order, and a pointer shortcut for each way on wide bars', async () => {
     const { el, seen } = await run();
     expect(all(el, '[data-task-bar]').filter((b) => b.tabIndex === 0)).toHaveLength(1);
     q(el, '[aria-label="Shift 1 day later"]').click();
     expect(seen).toHaveLength(1);
+  });
+
+  it('keeps nothing interactive inside a bar that is a button, so a screen reader meets one control', async () => {
+    const { el } = await run();
+    const shifts = all(el, '.cg-gantt-shift');
+    expect(shifts.length).toBeGreaterThan(0);
+    for (const shift of shifts) {
+      expect(shift.getAttribute('aria-hidden')).toBe('true');
+      expect(shift.querySelector('button, [tabindex]')).toBeNull();
+    }
+    expect(all(el, '[data-task-bar] button')).toHaveLength(0);
   });
 
   it('does not move when movable is false', async () => {

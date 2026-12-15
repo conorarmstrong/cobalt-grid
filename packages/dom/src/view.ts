@@ -328,7 +328,7 @@ export function createGridView<T>(host: HTMLElement, input: GridViewInput<T>): G
   const writeHost = (g: Geometry<T>) => {
     const s = engine.getState();
     const attrs: Record<string, string | null> = {
-      role: s.treeData.enabled || s.masterDetail.enabled || s.grouping.columns.length > 0 ? 'treegrid' : 'grid',
+      role: s.treeData.enabled || s.masterDetail.enabled || s.grouping.columns.length > 0 || (s.pivot.enabled && s.pivot.rowGroupColumns.length > 0) ? 'treegrid' : 'grid',
       tabindex: '0',
       'aria-rowcount': String(s.serverSide.moreRows ? -1 : s.visibleRows.length + (opts.hideHeader ? 0 : 1 + g.layout.bandRows)),
       'aria-colcount': String(g.layout.columns.length),
