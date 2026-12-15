@@ -365,7 +365,7 @@ export const handlerName = (name: string) => 'onCobalt' + name.replace(/(^|-)(\w
 
 
 /** Attributes the element reads as strings or numbers. Each is set when the prop is given. */
-export const VALUE_ATTRS = ['theme', 'height', 'quickSearch', 'pageSize', 'src', 'rowHeight', 'locale', 'currency', 'dir', 'zoom', 'nonce', 'tabBehavior', 'columnResizeMode'] as const;
+export const VALUE_ATTRS = ['theme', 'height', 'quickSearch', 'pageSize', 'src', 'rowHeight', 'locale', 'currency', 'dir', 'zoom', 'nonce', 'tabBehavior', 'columnResizeMode', 'ariaLabel', 'ariaLabelledby'] as const;
 /** Attributes the element reads as flags. Each is present when the prop is true. */
 export const FLAG_ATTRS = ['pagination', 'editable', 'zoomControl', 'rowSelection', 'contextMenu', 'formulaBar', 'exportMenu', 'undoButtons', 'noFillHandle', 'groupPanel', 'floatingFilters', 'hideHeader', 'pullToRefresh', 'enableCellNotes', 'enableMergeCells', 'alwaysShowScrollbars', 'scrollAxisLock', 'hideFocusOutline', 'stateMarks', 'undoColumnChanges', 'highlightHoveredColumn', 'autoHeight', 'userColumns', 'columnEvents', 'readOnly', 'rowResize', 'enableCharts', 'enablePivotSwitch', 'pivotPanel', 'pivotTreeMap', 'pivotDrillDown', 'pageScroll', 'trackDataMutations', 'resizablePinnedAreas', 'enableFind'] as const;
 /** Properties the element takes as values, not attributes. */

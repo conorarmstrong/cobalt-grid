@@ -43,6 +43,8 @@ afterEach(() => TestBed.resetTestingModule());
       [readOnly]="readOnly()"
       rowResize
       nonce="abc"
+      ariaLabel="Orders"
+      ariaLabelledby="title"
       undoColumnChanges
       highlightHoveredColumn
       autoHeight
@@ -239,6 +241,8 @@ describe('@cobalt-grid/angular', () => {
     fixture.detectChanges();
     expect(el.hasAttribute('hide-header')).toBe(true);
     expect(el.getAttribute('nonce')).toBe('abc');
+    expect(el.getAttribute('aria-label')).toBe('Orders');
+    expect(el.getAttribute('aria-labelledby')).toBe('title');
     expect(el.hasAttribute('row-height')).toBe(false);
     host.rowHeight.set(40);
     fixture.detectChanges();

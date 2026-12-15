@@ -173,7 +173,7 @@ const ElementBase = (typeof HTMLElement === 'undefined' ? class {} : HTMLElement
  */
 export class CobaltGridElement<T extends Record<string, unknown> = Record<string, unknown>> extends ElementBase {
   public static get observedAttributes(): string[] {
-    return ['theme', 'height', 'quick-search', 'pagination', 'page-size', 'editable', 'src', 'floating-filters', 'hide-header', 'row-height', 'locale', 'currency', 'dir', 'zoom', 'zoom-control', 'row-selection', 'formula-bar', 'export-menu', 'undo-buttons', 'context-menu', 'no-fill-handle', 'group-panel', 'pull-to-refresh', 'read-only', 'row-resize', 'undo-column-changes', 'highlight-hovered-column', 'auto-height', 'track-data-mutations', ...PART_ATTRS];
+    return ['theme', 'height', 'quick-search', 'pagination', 'page-size', 'editable', 'src', 'floating-filters', 'hide-header', 'row-height', 'locale', 'currency', 'dir', 'zoom', 'zoom-control', 'row-selection', 'formula-bar', 'export-menu', 'undo-buttons', 'context-menu', 'no-fill-handle', 'group-panel', 'pull-to-refresh', 'read-only', 'row-resize', 'undo-column-changes', 'highlight-hovered-column', 'auto-height', 'track-data-mutations', 'aria-label', 'aria-labelledby', ...PART_ATTRS];
   }
 
   public get hideHeader(): boolean {
@@ -207,6 +207,8 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
   #unsubRows: (() => void) | null = null;
   #resizeObserver: ResizeObserver | null = null;
   #dirObserver: MutationObserver | null = null;
+  /** Watches the elements `aria-labelledby` names, so the grid's name follows their text */
+  #nameObserver: MutationObserver | null = null;
   #rtl = false;
   #editing: EditingState | null = null;
   /** The shared editors and the in-place edits, once the grid has its editing code. Until then an edit opens the element's own editor. */
@@ -442,6 +444,7 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
     }
 
     this.#syncAttributes();
+    this.#watchName();
     this.#render();
     // A property set just after the element was added, such as `columnDragImage`, is read once the code that set it has finished
     queueMicrotask(() => this.#syncX(this.#engine.getState()));
@@ -502,6 +505,8 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
     this.#resizeObserver = null;
     this.#dirObserver?.disconnect();
     this.#dirObserver = null;
+    this.#nameObserver?.disconnect();
+    this.#nameObserver = null;
     this.#selection?.touch.stop();
     this.#ph?.stop();
     if (this.#shellMounted) {
@@ -519,9 +524,50 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
       return;
     }
     this.#syncAttributes();
+    if (name === 'aria-labelledby' && this.isConnected) this.#watchName();
     if (name === 'theme' && this.#shellMounted) this.#loadTheme();
     if (PART_ATTRS.includes(name)) void this.#ask(name);
     this.#render();
+  }
+
+  /**
+   * The name of the grid. The role is inside the shadow root, where an id in the page cannot be reached, so the text of the
+   * elements `aria-labelledby` names is read here and put on the grid as `aria-label`. `aria-labelledby` wins over `aria-label`.
+   */
+  #gridName(): string | undefined {
+    const ids = this.getAttribute('aria-labelledby')?.split(/\s+/).filter(Boolean);
+    if (ids?.length) {
+      const root = this.getRootNode() as Document | ShadowRoot;
+      const text = ids
+        .map((id) => root.getElementById?.(id))
+        .map((node) => (node?.getAttribute('aria-label') || node?.textContent || '').replace(/\s+/g, ' ').trim())
+        .filter(Boolean)
+        .join(' ');
+      if (text) return text;
+    }
+    return this.getAttribute('aria-label')?.trim() || undefined;
+  }
+
+  /** Draws the grid again when the text of an element that names it changes, or turns up late in the page */
+  #watchName(): void {
+    this.#nameObserver?.disconnect();
+    this.#nameObserver = null;
+    const ids = this.getAttribute('aria-labelledby')?.split(/\s+/).filter(Boolean);
+    if (!ids?.length || typeof MutationObserver === 'undefined') return;
+    const root = this.getRootNode() as Document | ShadowRoot;
+    const observer = new MutationObserver(() => {
+      if (this.#shellMounted) this.#paint();
+      // An element that was not there yet may have come: look again
+      if (ids.every((id) => root.getElementById?.(id))) this.#watchName();
+    });
+    this.#nameObserver = observer;
+    let missing = false;
+    for (const id of ids) {
+      const node = root.getElementById?.(id);
+      if (node) observer.observe(node, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ['aria-label'] });
+      else missing = true;
+    }
+    if (missing) observer.observe(root, { subtree: true, childList: true });
   }
 
   #appliedFormat = '|';
@@ -2366,6 +2412,7 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
       dir: this.#rtl ? 'rtl' : 'ltr',
       hideHeader: this.hideHeader,
       testIds: false,
+      hostAttrs: { 'aria-label': this.#gridName() },
       t: this.#ctx.t as ViewOptions<T>['t'],
       rowDrag: false,
       rowDragRight: false,

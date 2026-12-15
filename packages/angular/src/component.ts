@@ -170,6 +170,10 @@ export class CobaltGridComponent implements AfterViewInit, OnChanges, OnDestroy 
   @Input({ transform: booleanAttribute }) columnEvents = false;
   /** `'onRelease'` draws a guide line while a column is resized and sets the width on release. */
   @Input() columnResizeMode: 'live' | 'onRelease' | undefined;
+  /** The accessible name of the grid. */
+  @Input() ariaLabel: string | undefined;
+  /** The id of an element in the page whose text names the grid. */
+  @Input() ariaLabelledby: string | undefined;
   /** A picture to show under the pointer while a header is dragged. Text, an element, or null for the browser's. */
   @Input() columnDragImage: ((params: { column: ColumnDef<Data> }) => HTMLElement | string | null | undefined) | undefined;
   @Input({ transform: booleanAttribute }) hideHeader = false;
