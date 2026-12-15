@@ -6,6 +6,8 @@ All notable changes to Cobalt Grid are recorded here. The format follows [Keep a
 
 ### Added
 
+- `createLazyEnterpriseHook` is exported from core. It loads grouping, pivot and tree code when first needed.
+- `scripts/size.mjs` prints a leak table per lazy part and takes `--inputs <row>` to list a first load's bytes per file.
 - Default cues that are not colour for invalid, warning, pending, selected and flashing states, and a line under a filtered column's button, in the React grid and the element (WCAG 1.4.1). `stateMarks: false`, or `state-marks="false"` on the element, switches them off.
 - Sparkline cells give a text alternative that states the data, such as "Sparkline, 12 points, from 4 to 18, last 15, rising", in both products, with numbers in the grid locale (WCAG 1.1.1). `sparklineSummary` in core builds it.
 - `--cg-border-control`, a border for inputs, selects, the search box, buttons and swatches that reaches 3 to 1 in all seven themes (WCAG 1.4.11).
@@ -19,6 +21,7 @@ All notable changes to Cobalt Grid are recorded here. The format follows [Keep a
 
 ### Changed
 
+- Core used alone downloads less at first: 170,695 bytes minified, down from 186,475. The server-side row model and filter checks no longer load with the pipeline hook. Every export is unchanged.
 - The Gantt and calendar views use British English (`en-GB`) for dates and times when no `locale` is set, in React and the element. Before, they used US English. For example a date reads "8 December 2026" and a time reads "9:00", not "December 8, 2026" and "9:00 AM". Set `locale` to keep the old format.
 - The stronger `stateMarks` set turns on by itself under `prefers-contrast: more` and in the high-contrast theme.
 - In the element, `state-marks="false"` now means off, not on.
