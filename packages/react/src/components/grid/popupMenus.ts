@@ -1,4 +1,4 @@
-import type { CellRange, ColumnDef, GridRow, GridState } from '@cobalt-grid/core';
+import type { CellAddress, CellRange, ColumnDef, GridRow, GridState } from '@cobalt-grid/core';
 import { enterprisePart, textPart } from '@cobalt-grid/core/internal';
 import type { CobaltGridApi, CobaltGridProps, ContextMenuParams, ExportFormat } from '../CobaltGrid.js';
 import type { UseCobaltGridResult } from '../../hooks/useCobaltGrid.js';
@@ -51,7 +51,8 @@ export interface PopupHost<T> {
 }
 
 /** The menu of a cell, with what `contextMenuItems` makes of it. */
-export function contextItems<T>(host: PopupHost<T>, rowIndex: number, colIndex: number): MenuEntry[] {
+/** `anchor` is the cell a right press left, when it replaced the selection. Without it the active cell is where "Select to here" starts. */
+export function contextItems<T>(host: PopupHost<T>, rowIndex: number, colIndex: number, anchor?: CellAddress | null): MenuEntry[] {
   const { engine, props, api, t, copyText, clipboardText } = host;
   const s = host.latest();
   const range: CellRange =
@@ -132,6 +133,26 @@ export function contextItems<T>(host: PopupHost<T>, rowIndex: number, colIndex: 
     },
     { key: 'clearCells', label: t('clearCells'), icon: 'trash', shortcut: 'Del', onSelect: () => host.deleteCells(s.selectionRanges) },
   ];
+  // A click for Shift and click, which a finger cannot do. It shows when it would change the range.
+  const from = anchor ?? s.activeCell;
+  if (from && s.visibleRows.length > 0) {
+    const to = normalizeRect({ start: from, end: { rowIndex, colIndex } });
+    const now = normalizeRect(range);
+    if (to.r0 !== now.r0 || to.r1 !== now.r1 || to.c0 !== now.c0 || to.c1 !== now.c1) {
+      items.push({ kind: 'separator', key: 'separatorExtend' }, {
+        key: 'selectToHere',
+        label: t('selectToHere'),
+        onSelect: () => {
+          const addr: CellAddress = { rowIndex, colIndex, rowId: s.visibleRows[rowIndex]?.id, colKey: s.visibleColumns[colIndex]?.key };
+          const prior = host.latest().selectionRanges.slice(0, -1);
+          engine.batch(() => {
+            engine.setActiveCell(from);
+            engine.setSelectionRanges([...prior, { start: from, end: addr }]);
+          });
+        },
+      });
+    }
+  }
   // A click for what the fill handle drags and Ctrl + D do. Each shows when the selection has more than one row or column along that way.
   if (props.enableFillHandle !== false && !s.readOnly) {
     const block = normalizeRect(range);

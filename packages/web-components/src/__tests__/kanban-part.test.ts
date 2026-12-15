@@ -424,3 +424,39 @@ describe('kanbanView folding', () => {
     expect(log).toEqual([['cobalt-card-move', { rowId: 1, lane: 'Done', index: 1, beforeId: null }]]);
   });
 });
+
+describe('kanbanView position in lane, by click', () => {
+  const place = (el: El, which: 'up' | 'down') => q(el, `[role="dialog"] [data-place="${which}"]`)!;
+
+  it('puts a card one place earlier or later from its box, with the event the Alt arrow keys raise', async () => {
+    const { el, log } = await mount();
+    key(cardById(el, '1'), 'Enter');
+    expect(q(el, '[role="dialog"] [role="group"]')!.getAttribute('aria-label')).toBe('Position in lane');
+    expect(place(el, 'up').getAttribute('aria-disabled')).toBe('true');
+    place(el, 'down').click();
+    expect(log).toEqual([['cobalt-card-move', { rowId: 1, lane: 'Todo', index: 1, beforeId: null }]]);
+  });
+
+  it('does not move past either end, and keeps the buttons in step with the lane', async () => {
+    const { el, log } = await mount({ orderField: 'done' });
+    // Sorted by the order field: Plan, Write docs
+    key(cardById(el, '4'), 'Enter');
+    place(el, 'up').click();
+    expect(log).toEqual([]);
+    place(el, 'down').click();
+    expect(log).toHaveLength(1);
+    // The page writes the order the event reports, and the box follows
+    el.rows = ROWS.map((r) => (r.id === 4 ? { ...r, done: (log[0][1] as Rec).order } : r));
+    await until(() => expect(place(el, 'down').getAttribute('aria-disabled')).toBe('true'));
+    expect(place(el, 'up').hasAttribute('aria-disabled')).toBe(false);
+    place(el, 'up').click();
+    expect(log).toHaveLength(2);
+  });
+
+  it('is left out for a card alone in its lane', async () => {
+    const { el } = await mount();
+    key(cardById(el, '2'), 'Enter');
+    expect(q(el, '[role="dialog"]')).not.toBeNull();
+    expect(q(el, '[role="dialog"] [data-place]')).toBeNull();
+  });
+});

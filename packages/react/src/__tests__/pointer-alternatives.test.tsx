@@ -325,3 +325,47 @@ describe('headerToolTarget', () => {
     expect(headerToolTarget(list, 'q', 'Home', false)).toBeNull();
   });
 });
+
+describe('cell menu: Select to here (the click for Shift and click, which a finger cannot do)', () => {
+  const range = (m: { api: () => CobaltGridApi<Rec> }) => {
+    const s = m.api().engine.getState();
+    const r = s.selectionRanges[s.selectionRanges.length - 1];
+    return `${r.start.rowIndex},${r.start.colIndex}-${r.end.rowIndex},${r.end.colIndex}`;
+  };
+
+  it('extends the range from the first cell to the cell the menu opened on, though the press replaced the selection', () => {
+    const m = mount();
+    act(() => m.api().engine.setActiveCell({ rowIndex: 0, colIndex: 0 }));
+    openCellMenu(m, 3, 2);
+    expect(item('Select to here')).toBeDefined();
+    act(() => item('Select to here')!.click());
+    expect(range(m)).toBe('0,0-3,2');
+    expect(m.api().engine.getState().activeCell).toMatchObject({ rowIndex: 0, colIndex: 0 });
+  });
+
+  it('extends a range the menu opens inside, and can shrink it back to a cell', () => {
+    const m = mount();
+    act(() => m.api().engine.setActiveCell({ rowIndex: 1, colIndex: 0 }));
+    act(() => m.api().engine.setSelectionRanges([{ start: { rowIndex: 1, colIndex: 0 }, end: { rowIndex: 4, colIndex: 2 } }]));
+    openCellMenu(m, 2, 1);
+    act(() => item('Select to here')!.click());
+    expect(range(m)).toBe('1,0-2,1');
+  });
+
+  it('is left out when it would not change the range', () => {
+    const m = mount();
+    act(() => m.api().engine.setActiveCell({ rowIndex: 2, colIndex: 1 }));
+    openCellMenu(m, 2, 1);
+    expect(item('Select to here')).toBeUndefined();
+  });
+
+  it('keeps the first cell as the anchor when the press is inside the range', () => {
+    const m = mount();
+    act(() => m.api().engine.setActiveCell({ rowIndex: 0, colIndex: 0 }));
+    openCellMenu(m, 3, 2);
+    act(() => item('Select to here')!.click());
+    openCellMenu(m, 0, 0);
+    act(() => item('Select to here')!.click());
+    expect(range(m)).toBe('0,0-0,0');
+  });
+});

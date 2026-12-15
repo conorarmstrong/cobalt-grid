@@ -1912,7 +1912,7 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
       announce: (text) => {
         this.#liveEl.textContent = text;
       },
-      openContextMenu: (x, y, r, c) => this.#withExtras((extras) => extras.openContextMenu(x, y, r, c)),
+      openContextMenu: (x, y, r, c, anchor) => this.#withExtras((extras) => extras.openContextMenu(x, y, r, c, anchor)),
       openExportMenu: (anchor) => this.#withExtras((extras) => extras.openExportMenu(anchor)),
       contextMenuOn: () => this.#contextMenuOn(),
       anyEditable: () => this.#anyEditable(),

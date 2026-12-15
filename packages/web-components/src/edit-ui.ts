@@ -1,4 +1,4 @@
-import type { GridState } from '@cobalt-grid/core';
+import type { CellAddress, GridState } from '@cobalt-grid/core';
 import { ClipboardKeys, type ClipboardKeyHandlers } from './clipboard.js';
 import type { GridContext } from './context.js';
 import { el } from './dom.js';
@@ -38,8 +38,8 @@ export interface UiHost<T extends Record<string, unknown>> {
   getCellEl(rowIndex: number, colIndex: number): HTMLElement | null;
   isEditing(): boolean;
   announce(text: string): void;
-  /** Opens the cell context menu at a point, in client coordinates */
-  openContextMenu(x: number, y: number, rowIndex: number, colIndex: number): void;
+  /** Opens the cell context menu at a point, in client coordinates. `anchor` is the cell a press replaced, which "Select to here" extends from. */
+  openContextMenu(x: number, y: number, rowIndex: number, colIndex: number, anchor?: CellAddress | null): void;
   /** Opens the export menu below a button */
   openExportMenu(anchor: DOMRect): void;
   /** True when the context menu is turned on */
@@ -276,8 +276,9 @@ export class EditUi<T extends Record<string, unknown>> {
       const n = normalizeRect(r);
       return at.ri >= n.r0 && at.ri <= n.r1 && at.ci >= n.c0 && at.ci <= n.c1;
     });
+    const anchor = inside ? null : s.activeCell;
     if (!inside) this.#h.selection.select(at.ri, at.ci);
-    this.#h.openContextMenu(e.clientX, e.clientY, at.ri, at.ci);
+    this.#h.openContextMenu(e.clientX, e.clientY, at.ri, at.ci, anchor);
   }
 
   #openForActiveCell(): boolean {

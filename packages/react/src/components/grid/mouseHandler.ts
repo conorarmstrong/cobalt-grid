@@ -2,7 +2,7 @@
 // and the context menu. It loads with the key handling, and a press before it has loaded is replayed once it has (see `onBodyMouseDown`
 // in CobaltGrid.tsx). The values it reads belong to the component, so it is handed them on each event.
 import type React from 'react';
-import type { CellRange, GridEngine, GridRow, GridState } from '@cobalt-grid/core';
+import type { CellAddress, CellRange, GridEngine, GridRow, GridState } from '@cobalt-grid/core';
 import { getCellValue } from '@cobalt-grid/core';
 import type { CobaltGridProps } from '../CobaltGrid.js';
 import type { PopoverState } from './popoverState.js';
@@ -31,6 +31,8 @@ export interface MouseContext<T> {
   focusGrid: () => void;
   hasCellTextSelection: () => boolean;
   isFormField: (target: EventTarget | null) => boolean;
+  /** The active cell a right press replaced, which the cell menu may extend the selection from */
+  menuAnchor: { current: CellAddress | null };
   onRowClicked: ((row: GridRow<T>, rowIndex: number) => void) | undefined;
   /** The latest `onRowClicked`, read when the button is let go */
   onRowClickedRef: { current: ((row: GridRow<T>, rowIndex: number) => void) | undefined };
@@ -80,7 +82,7 @@ function onRelease<T>(c: MouseContext<T>, hit: { ri: number; ci: number }, fire:
 }
 
 export function handleMouseDown<T>(c: MouseContext<T>, e: React.MouseEvent, released = false): void {
-  const { assistCtx, cellEditing, cellFromEvent, clickEdits, dragMode, enableCellTextSelection, enableFillHandle, endDrag, engine, fillSource, focusGrid, isFormField, onRowClicked, props, rangeHandle, rowNumbersApi, rowSelect, selectCell, selectRowOnClick, stateRef } = c;
+  const { assistCtx, cellEditing, cellFromEvent, clickEdits, dragMode, enableCellTextSelection, enableFillHandle, endDrag, engine, fillSource, focusGrid, isFormField, menuAnchor, onRowClicked, props, rangeHandle, rowNumbersApi, rowSelect, selectCell, selectRowOnClick, stateRef } = c;
   if (isFormField(e.target)) return;
   if (rowNumbersApi.onMouseDown(e)) return;
   const hit = cellFromEvent(e.target);
@@ -92,6 +94,8 @@ export function handleMouseDown<T>(c: MouseContext<T>, e: React.MouseEvent, rele
       const n = normalizeRect(r);
       return hit.ri >= n.r0 && hit.ri <= n.r1 && hit.ci >= n.c0 && hit.ci <= n.c1;
     });
+    // The press replaces the selection, so the cell it leaves is kept for "Select to here"
+    menuAnchor.current = inside ? null : s.activeCell;
     if (!inside) selectCell(hit.ri, hit.ci);
     return;
   }
@@ -229,10 +233,12 @@ export function handleClick<T>(c: MouseContext<T>, e: React.MouseEvent): void {
 }
 
 export function handleContextMenu<T>(c: MouseContext<T>, e: React.MouseEvent): void {
-  const { cellFromEvent, enableContextMenu, isFormField, setPopover } = c;
+  const { cellFromEvent, enableContextMenu, isFormField, menuAnchor, setPopover } = c;
   if (!enableContextMenu || isFormField(e.target)) return;
   const hit = cellFromEvent(e.target);
   if (!hit) return;
   e.preventDefault();
-  setPopover({ kind: 'context', x: e.clientX, y: e.clientY, rowIndex: hit.ri, colIndex: hit.ci });
+  const anchor = menuAnchor.current;
+  menuAnchor.current = null;
+  setPopover({ kind: 'context', x: e.clientX, y: e.clientY, rowIndex: hit.ri, colIndex: hit.ci, anchor });
 }

@@ -350,7 +350,7 @@ History covers cell edits, formula bar edits, paste, cut, clear, fill and boolea
 | Action | Result |
 | --- | --- |
 | Click a cell | Select it and focus the grid. Fires `onRowClicked` when the button is let go, not when the press becomes a drag. |
-| Shift + click | Extend the current range from the active cell. |
+| Shift + click | Extend the current range from the active cell. A finger has no Shift key, so the cell menu has Select to here, which does the same from the cell the menu opened on. |
 | Ctrl + click | Add a new range, so a selection can have several separate ranges. |
 | Drag across cells | Extend the range from the active cell. |
 | Double-click a cell | Start editing. On a group row, or the first cell of a row with children, expand or collapse instead. Fires `onRowDoubleClicked`. |

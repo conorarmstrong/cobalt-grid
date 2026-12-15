@@ -2695,6 +2695,7 @@ function CobaltGridView<T = Record<string, unknown>>(props: CobaltGridProps<T>) 
 
   // ---------- Pointer interaction (delegated from the body) ----------
   const dragMode = useRef<'select' | 'fill' | null>(null);
+  const menuAnchor = useRef<CellAddress | null>(null);
   const fillSource = useRef<CellRange | null>(null);
 
   const cellFromEvent = (target: EventTarget | null): { ri: number; ci: number; fill: boolean } | null => {
@@ -2773,7 +2774,7 @@ function CobaltGridView<T = Record<string, unknown>>(props: CobaltGridProps<T>) 
   useEffect(() => () => window.removeEventListener('mouseup', endDrag), [endDrag]);
 
   // The pointer handling of the body is in the input part, which loads when the grid mounts. A press before it has arrived is replayed once it has.
-  const mouseContext = (): MouseContext<T> => ({ assistCtx, cellEditing, cellFromEvent, clickEdits, dragMode, enableCellTextSelection, enableContextMenu, enableFillHandle, endDrag, engine, fillSource, focusGrid, hasCellTextSelection, isFormField, onRowClicked, onRowClickedRef, onRowDoubleClicked, press: pendingPress, alive: fillAlive, props, rangeHandle, rowCtx, rowNumbersApi, rowSelect, runFill, selectCell, selectRowOnClick, setPopover, startEditing, stateRef, whenFillLoaded });
+  const mouseContext = (): MouseContext<T> => ({ assistCtx, cellEditing, cellFromEvent, clickEdits, dragMode, enableCellTextSelection, enableContextMenu, enableFillHandle, endDrag, engine, fillSource, focusGrid, hasCellTextSelection, isFormField, menuAnchor, onRowClicked, onRowClickedRef, onRowDoubleClicked, press: pendingPress, alive: fillAlive, props, rangeHandle, rowCtx, rowNumbersApi, rowSelect, runFill, selectCell, selectRowOnClick, setPopover, startEditing, stateRef, whenFillLoaded });
   /** Runs a handler of the input part now, or once the part has loaded unless the grid has gone. Says so if it cannot load. `claimed` is whether the app took the event already. */
   const whenInputLoaded = <E extends React.SyntheticEvent>(e: E, run: (part: NonNullable<ReturnType<typeof inputPart.get>>, e: E) => void, claimed?: boolean) => {
     const part = inputPart.get();
@@ -3515,7 +3516,7 @@ function CobaltGridView<T = Record<string, unknown>>(props: CobaltGridProps<T>) 
       {menus && popover?.kind === 'context' && (
         <menus.Popover dir={direction} x={popover.x} y={popover.y} onClose={closePopover} themeClass={themeClass} themeStyle={style} returnFocus={focusGrid}>
           <menus.MenuList
-            items={menus.contextItems(popupHost, popover.rowIndex, popover.colIndex)}
+            items={menus.contextItems(popupHost, popover.rowIndex, popover.colIndex, popover.anchor)}
             onDone={() => {
               closePopover();
               focusGrid();

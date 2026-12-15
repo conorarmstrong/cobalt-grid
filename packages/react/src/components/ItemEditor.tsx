@@ -37,6 +37,8 @@ export interface ItemEditorProps {
   onSave?: (values: Record<string, string>) => void | string | Promise<string | void>;
   onDelete?: () => void;
   onClose: () => void;
+  /** Controls a view adds under the fields, such as the buttons that set a card's place in its lane */
+  children?: React.ReactNode;
 }
 
 const inputStyle: React.CSSProperties = {
@@ -57,7 +59,7 @@ const inputStyle: React.CSSProperties = {
 const buttonStyle: React.CSSProperties = { border: '1px solid var(--cg-border-strong, rgba(148,163,184,0.4))' };
 
 /** The box the Kanban, Gantt and calendar views use to add, change and delete an item. */
-export function ItemEditor({ heading, fields, range, t, onSave, onDelete, onClose }: ItemEditorProps) {
+export function ItemEditor({ heading, fields, range, t, onSave, onDelete, onClose, children }: ItemEditorProps) {
   const id = useId();
   const boxRef = useRef<HTMLFormElement | null>(null);
   const [values, setValues] = useState(() => Object.fromEntries(fields.map((f) => [f.key, f.value])));
@@ -226,6 +228,7 @@ export function ItemEditor({ heading, fields, range, t, onSave, onDelete, onClos
             </label>
           );
         })}
+        {children}
         {error && (
           <div role="alert" style={{ fontSize: 12, color: 'var(--cg-danger, #fb7185)' }}>
             {error}

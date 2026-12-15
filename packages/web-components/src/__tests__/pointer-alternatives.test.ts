@@ -279,3 +279,34 @@ describe('element header buttons are reached from the keyboard', () => {
     expect(el.shadowRoot!.activeElement?.closest('.cg-header-tool') ?? null).toBeNull();
   });
 });
+
+describe('element cell menu: Select to here', () => {
+  const range = (el: CobaltGridElement) => {
+    const s = el.gridEngine.getState();
+    const r = s.selectionRanges[s.selectionRanges.length - 1];
+    return `${r.start.rowIndex},${r.start.colIndex}-${r.end.rowIndex},${r.end.colIndex}`;
+  };
+
+  it('extends the range from the first cell to the cell the menu opened on, though opening it selects that cell', async () => {
+    const el = mount(['context-menu']);
+    el.gridEngine.setActiveCell({ rowIndex: 0, colIndex: 0 });
+    await openCellMenu(el, 3, 2);
+    expect(item(el, 'Select to here')).toBeDefined();
+    item(el, 'Select to here')!.click();
+    expect(range(el)).toBe('0,0-3,2');
+    expect(el.gridEngine.getState().activeCell).toMatchObject({ rowIndex: 0, colIndex: 0 });
+  });
+
+  it('extends a range the menu opens inside, and is left out when it would change nothing', async () => {
+    const el = mount(['context-menu']);
+    el.gridEngine.setActiveCell({ rowIndex: 1, colIndex: 0 });
+    el.gridEngine.setSelectionRanges([{ start: { rowIndex: 1, colIndex: 0 }, end: { rowIndex: 4, colIndex: 2 } }]);
+    await openCellMenu(el, 2, 1);
+    item(el, 'Select to here')!.click();
+    expect(range(el)).toBe('1,0-2,1');
+    const one = mount(['context-menu']);
+    one.gridEngine.setActiveCell({ rowIndex: 2, colIndex: 1 });
+    await openCellMenu(one, 2, 1);
+    expect(item(one, 'Select to here')).toBeUndefined();
+  });
+});
