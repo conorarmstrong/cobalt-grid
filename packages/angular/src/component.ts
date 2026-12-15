@@ -237,6 +237,8 @@ export class CobaltGridComponent implements AfterViewInit, OnChanges, OnDestroy 
   @Input() renderFindBar: PartProps<Data>['renderFindBar'];
   /** How quick search reads its text. */
   @Input() searchOptions: PartProps<Data>['searchOptions'];
+  /** Tooltips the grid draws, in place of the browser's: on hover and for the active cell or header. */
+  @Input({ transform: (value: boolean | '' | object | undefined) => (value === '' ? true : value) }) tooltips: PartProps<Data>['tooltips'];
   /** Ranges drawn in a colour, like the selection. */
   @Input() rangeHighlights: PartProps<Data>['rangeHighlights'];
   /** A handle at the corner of the selection that grows it when dragged. */

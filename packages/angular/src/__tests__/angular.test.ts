@@ -89,6 +89,7 @@ afterEach(() => TestBed.resetTestingModule());
       (cobaltPivotTreeMapClick)="mapClicks.push($event)"
       [pinnedMaxWidth]="cap"
       [searchOptions]="search"
+      [tooltips]="tips"
       resizablePinnedAreas
       enableFind
       (cobaltPinnedAreaChange)="pinChanges.push($event)"
@@ -127,6 +128,7 @@ class HostComponent {
   pinChanges: unknown[] = [];
   cap = { left: 200 };
   search = { match: 'any' as const };
+  tips = { showDelay: 10 };
   sorts: Array<{ sortModel: unknown[] }> = [];
   clicks: Array<{ rowId: unknown }> = [];
   @ViewChild(CobaltGridComponent) grid!: CobaltGridComponent;
@@ -268,6 +270,7 @@ describe('@cobalt-grid/angular', () => {
     const e = el as unknown as Record<string, unknown>;
     expect(e.pinnedMaxWidth).toBe(host.cap);
     expect(e.searchOptions).toBe(host.search);
+    expect(e.tooltips).toBe(host.tips);
     for (const a of ['resizable-pinned-areas', 'enable-find']) expect(el.hasAttribute(a), a).toBe(true);
     el.dispatchEvent(new CustomEvent('cobalt-pinned-area-change', { detail: { side: 'left', width: 100, collapsed: false } }));
     expect(host.pinChanges).toEqual([{ side: 'left', width: 100, collapsed: false }]);

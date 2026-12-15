@@ -37,6 +37,7 @@ The header renderer is in `@cobalt-grid/dom/header`. It draws the rows above the
 | `HEADER_CSS`, `HEADER_FEATURE_CSS` | The rules that place and size the header, in `@cobalt-grid/dom/header-css`, and the rules of the header features and of hover, focus and touch, which `@cobalt-grid/dom/header-features` carries. The element adopts both. |
 | `startColumnResize`, `ResizeOptions` | A drag on a resize handle. |
 | `selectionSummary` | How many rows the select-all box covers and whether they are all selected, in `@cobalt-grid/dom/select-summary`. |
+| `attachTooltips`, `isCutOff`, `TooltipBehaviour`, `TooltipTarget`, `TooltipHooks`, `TooltipController` | The behaviour of the grid's own tooltips, in `@cobalt-grid/dom/tooltips`: when a cell or header shows one, on hover and for the active cell, Escape, and the pointer moving onto it. The React grid and the element draw them. |
 
 The body renderer is in `@cobalt-grid/dom/view`. It draws the header container, the body rows and the pinned rows into the viewport element.
 

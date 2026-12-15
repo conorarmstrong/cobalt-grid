@@ -411,12 +411,14 @@ describe('@cobalt-grid/vue v-model, props and events', () => {
   it('passes the header, find, search and pinned area options to the element, and re-emits the pinned area event', async () => {
     const pinnedMaxWidth = { left: 200 };
     const searchOptions = { match: 'any' as const };
+    const tooltips = { showDelay: 10 };
     const renderFindBar = () => null;
-    const w = mount(CobaltGrid, { props: { columns, rows, pinnedMaxWidth, searchOptions, renderFindBar, resizablePinnedAreas: true, enableFind: true }, attachTo: document.body });
+    const w = mount(CobaltGrid, { props: { columns, rows, pinnedMaxWidth, searchOptions, tooltips, renderFindBar, resizablePinnedAreas: true, enableFind: true }, attachTo: document.body });
     await ready();
     const el = w.element as GridEl & Record<string, unknown>;
     expect(el.pinnedMaxWidth).toBe(pinnedMaxWidth);
     expect(el.searchOptions).toBe(searchOptions);
+    expect(el.tooltips).toBe(tooltips);
     expect(el.renderFindBar).toBe(renderFindBar);
     for (const a of ['resizable-pinned-areas', 'enable-find']) expect(el.hasAttribute(a), a).toBe(true);
     for (const m of ['setPinnedArea', 'find', 'findNext', 'findPrevious', 'closeFind']) expect(typeof (w.vm as unknown as Record<string, unknown>)[m], m).toBe('function');

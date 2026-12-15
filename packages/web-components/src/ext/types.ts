@@ -114,6 +114,18 @@ export interface ElementFocusOutlineParams<T extends Record<string, unknown> = R
   editing: boolean;
 }
 
+/** The `tooltips` object. */
+export interface ElementTooltipOptions {
+  /** Milliseconds the pointer rests on a cell or header before its tooltip shows. Default 400. */
+  showDelay?: number;
+  /** Milliseconds a tooltip stays up, then hides. Default `0`, which keeps it until the pointer leaves. */
+  hideDelay?: number;
+  /** Show a tooltip only where the text is cut off, whatever text the tooltip would hold. */
+  onlyWhenTruncated?: boolean;
+  /** Replaces the content of a tooltip. Return text or a node, or null for no tooltip. */
+  render?: (params: { text: string; kind: 'cell' | 'header'; element: HTMLElement }) => string | Node | null | undefined;
+}
+
 /** Detail of `cobalt-cell-notes-change`. `change.text` is null when the note was removed. */
 export interface CellNotesChangeDetail {
   notes: CellNote[];
@@ -246,6 +258,8 @@ export interface PartProps<T extends Record<string, unknown> = Record<string, un
   renderFindBar: SlotFn<ElementFindBarParams<T>> | undefined;
   /** How quick search reads its text: any word, phrases, exclusions, chosen columns, ranking and fuzzy matching. */
   searchOptions: QuickSearchOptions | undefined;
+  /** Tooltips the grid draws, in place of the browser's `title`: on hover and for the active cell or header. `true` takes the defaults. */
+  tooltips: boolean | ElementTooltipOptions | undefined;
   /** Ranges drawn in a colour, like the selection. `addRangeHighlight` adds more. */
   rangeHighlights: RangeHighlight[] | undefined;
   /** Puts a handle at the corner of the selection that grows it when dragged, in place of the fill handle. */
