@@ -2,6 +2,7 @@
 
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import type { ColumnKey, GridRow, RowId } from '@cobalt-grid/core';
+import { calendarAnnouncement } from '@cobalt-grid/dom/announce-more';
 import type { Translate } from './grid/locale.js';
 import type { OccurrenceRef } from './recurringEdit.js';
 import { DAY_MS, MIN_MS, type Occurrence } from './calendarTime.js';
@@ -51,6 +52,8 @@ export interface CalendarTimeGridProps<T> {
   onCreate: (slot: { startMs: number; endMs: number; resource?: string }) => void;
   onChange: (rowId: RowId, changes: Rec) => void;
   refocus: (rowId: RowId) => void;
+  /** Says a move to a screen reader */
+  announce: (text: string) => void;
   colors: string[];
 }
 
@@ -147,6 +150,7 @@ export default function CalendarTimeGrid<T>(props: CalendarTimeGridProps<T>) {
     if (Object.keys(changes).length === 0) return;
     if (o.recurring) props.onChangeOccurrence(o.row, refOf(o), { startMs, endMs }, changes);
     else props.onChange(o.row.id, changes);
+    props.announce(calendarAnnouncement(String((o.row.data as Rec)[titleField] ?? o.row.id), `${fmt.long.format(new Date(startMs))} ${timeText(startMs)}`, t));
   };
 
   const columnAt = (clientX: number, fallback: number): number => {

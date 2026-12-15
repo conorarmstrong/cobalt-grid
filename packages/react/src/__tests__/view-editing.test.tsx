@@ -268,3 +268,18 @@ it('labels fields from their names, or as told', () => {
   expect(dialog()!.textContent).toContain('Start date');
   expect(dialog()!.textContent).toContain('Name');
 });
+
+describe('calendar, said to a screen reader', () => {
+  it('says the new day of an event moved in the month view', () => {
+    const h = handlers();
+    mount(<CalendarView {...calendar} locale="en-GB" {...h} />);
+    key(host.querySelector('[data-item-id="a"][tabindex="0"]')!, { key: 'ArrowRight', altKey: true });
+    expect(host.querySelector('[role="status"][aria-live="polite"]')!.textContent).toBe('Alpha moved to 9 December 2026');
+  });
+
+  it('says nothing when the calendar cannot be edited', () => {
+    mount(<CalendarView {...calendar} onDeleteItem={vi.fn()} />);
+    key(host.querySelector('[data-item-id="a"][tabindex="0"]')!, { key: 'ArrowRight', altKey: true });
+    expect(host.querySelector('[role="status"][aria-live="polite"]')!.textContent).toBe('');
+  });
+});

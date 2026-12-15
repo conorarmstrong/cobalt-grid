@@ -1,8 +1,9 @@
 // What the element says aloud about edits, selections and refused changes, and the name of the grid when `aria-labelledby` gives it.
 // It loads the first time one of them happens.
 import './locale-late.js';
-import type { CellChangeSource, CellMutation, CellRange, GridEngine } from '@cobalt-grid/core';
+import type { CellChangeSource, CellMutation, CellRange, GridEngine, GridRow } from '@cobalt-grid/core';
 import { changeAnnouncement, selectionAnnouncement } from '@cobalt-grid/dom/announce';
+import { expandAnnouncement, invalidAnnouncement } from '@cobalt-grid/dom/announce-more';
 import type { Translate } from './locale.js';
 
 /** How long a selection must hold still before its size is said */
@@ -30,8 +31,16 @@ export class Announcer<T> {
   }
 
   changes(changes: readonly CellMutation[], source: CellChangeSource): void {
-    this.#say(changeAnnouncement(changes, source, this.engine().getState().columns, this.t()));
+    const state = this.engine().getState();
+    const text = changeAnnouncement(changes, source, state.columns, this.t());
+    this.#say(text && invalidAnnouncement(text, changes, source, state.validationErrors, this.t()));
   }
+
+  /** A group, tree node or detail row opened or closed, `expanded` being what it is now */
+  expanded(row: GridRow<T>, expanded: boolean): void {
+    this.#say(expandAnnouncement(row, expanded, this.engine().getState().visibleColumns, this.t()));
+  }
+
 
   /** Says what changed in the selection, and a change the data source refused. Called when either may have changed. */
   sync(): void {

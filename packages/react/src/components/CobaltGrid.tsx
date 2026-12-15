@@ -1325,6 +1325,7 @@ function CobaltGridView<T = Record<string, unknown>>(props: CobaltGridProps<T>) 
     t,
     columns: () => stateRef.current.columns,
     ranges: state.selectionRanges,
+    engine,
   });
 
   const sheet = useSheetTools<T>({
@@ -2731,7 +2732,6 @@ function CobaltGridView<T = Record<string, unknown>>(props: CobaltGridProps<T>) 
       pendingPress.current?.();
     };
   }, []);
-  useEffect(() => { inputPart.request(); }, []);
   const whenFillLoaded = useCallback((run: () => void) => {
     if (fillPart.get()) run();
     else fillPart.load().then(

@@ -18,6 +18,7 @@ import {
   type Occurrence,
   type OccurrenceRef,
 } from '@cobalt-grid/core/internal/lazy';
+import { calendarAnnouncement } from '@cobalt-grid/dom/announce-more';
 import type { GridRow, RowId } from '@cobalt-grid/core';
 import type { Translate } from '../locale.js';
 import { isRtl } from './board-ui.js';
@@ -120,7 +121,7 @@ export function timeGrid(args: TimeGridArgs): { node: HTMLElement; dispose(): vo
     if (Object.keys(changes).length === 0) return;
     if (o.recurring) args.onChangeOccurrence(o.row, occurrenceRef(o), { startMs, endMs }, changes);
     else args.onChange(o.row.id, changes);
-    args.announce(t('calMoved', { title: titleOf(o), date: `${fmt.long.format(new Date(startMs))} ${timeText(startMs)}` }));
+    args.announce(calendarAnnouncement(titleOf(o), `${fmt.long.format(new Date(startMs))} ${timeText(startMs)}`, t));
   };
 
   const columnAt = (clientX: number, fallback: number): number => {

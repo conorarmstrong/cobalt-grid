@@ -46,6 +46,7 @@ import {
   type ItemField,
 } from '@cobalt-grid/core/internal/lazy';
 import '../locale-late.js';
+import { coalesced, ganttAnnouncement } from '@cobalt-grid/dom/announce-more';
 import { DIALOG_CSS, itemDialog } from './board-ui.js';
 import type { ElementPart } from './host.js';
 import type { ElementGanttView } from './types.js';
@@ -168,6 +169,11 @@ const part: ElementPart = {
     live.dataset.ganttLive = '';
     live.setAttribute('role', 'status');
     live.setAttribute('aria-live', 'polite');
+    // A bar moved by a key or a button is said once the keys stop. The text is cleared first so the same words are said again.
+    const sayLater = coalesced((text) => {
+      live.textContent = '';
+      setTimeout(() => (live.textContent = text));
+    });
     // The chart as it was last drawn, which the boxes read when they save
     let current: GanttModel<Record<string, unknown>> | null = null;
     // Every data row of the grid, whatever a filter or a page shows: the checks for a loop read all of them, and the messages name them
@@ -533,18 +539,20 @@ const part: ElementPart = {
       body.append(svg);
 
       // Moving a task: the dates it would have, raised as an event. The chart does not change the rows.
-      const shiftBy = (task: GanttTask<Record<string, unknown>>, deltaDays: number) => {
+      const shiftBy = (task: GanttTask<Record<string, unknown>>, deltaDays: number, say = false) => {
         if (!movable || deltaDays === 0) return;
         const { start, end } = ganttShiftDates(task, deltaDays, hoursMode, calendar);
+        if (say) sayLater(ganttAnnouncement('moved', task.title, start, end, safeViewLocale(locale) ?? 'en-US', t));
         focusId = task.id;
         notice = '';
         emit('cobalt-gantt-shift', { rowId: task.row.id, start, end });
       };
       // Changing an edge of a task: the dates it would have, raised as an event
-      const resizeBy = (task: GanttTask<Record<string, unknown>>, edge: GanttEdge, deltaDays: number) => {
+      const resizeBy = (task: GanttTask<Record<string, unknown>>, edge: GanttEdge, deltaDays: number, say = false) => {
         if (!resizable) return;
         const dates = ganttResizeDates(task, edge, deltaDays, hoursMode, calendar);
         if (!dates) return;
+        if (say) sayLater(ganttAnnouncement('resized', task.title, dates.start, dates.end, safeViewLocale(locale) ?? 'en-US', t));
         focusId = task.id;
         notice = '';
         emit('cobalt-gantt-resize', { rowId: task.row.id, edge, ...dates });
@@ -650,8 +658,8 @@ const part: ElementPart = {
         const go = { previous: at - 1, next: at + 1, first: 0, last: bars.length - 1 };
         e.preventDefault();
         e.stopPropagation();
-        if (action.kind === 'shift') shiftBy(task, action.days);
-        else if (action.kind === 'resize') resizeBy(task, action.edge, action.days);
+        if (action.kind === 'shift') shiftBy(task, action.days, true);
+        else if (action.kind === 'resize') resizeBy(task, action.edge, action.days, true);
         else if (action.kind === 'progress') {
           const next = ganttProgressBy(task.progress, action.by);
           if (next !== null) progressTo(task, next, true);
@@ -894,7 +902,7 @@ const part: ElementPart = {
               const sb = el('span', undefined, glyph);
               sb.title = t(key);
               sb.setAttribute('aria-label', t(key));
-              sb.addEventListener('click', () => shiftBy(task, sign));
+              sb.addEventListener('click', () => shiftBy(task, sign, true));
               shift.append(sb);
             }
             text.append(shift);
@@ -1020,6 +1028,7 @@ const part: ElementPart = {
       for (const off of [...drags]) off();
       dropBox();
       chart?.remove();
+      sayLater.cancel();
       live.remove();
       chart = null;
       grid.style.display = '';

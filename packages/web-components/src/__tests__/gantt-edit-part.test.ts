@@ -411,3 +411,45 @@ describe('a drag left open when the element leaves the page', () => {
     for (const [type] of add.mock.calls) expect(remove.mock.calls.some(([t]) => t === type)).toBe(true);
   });
 });
+
+describe('saying a move to a screen reader', () => {
+  const said = (el: El) => q(el, '[data-gantt-live]').textContent;
+  const later = () => vi.advanceTimersByTime(300);
+  afterEach(() => vi.useRealTimers());
+
+  it('says the new dates of a bar moved by a key, in the language of the grid', async () => {
+    const { el } = await run({}, ROWS, { locale: 'en-GB' });
+    vi.useFakeTimers();
+    key(q(el, '[data-task-bar="a"]'), 'ArrowRight');
+    later();
+    expect(said(el)).toBe('A moved to 8 December to 12 December');
+  });
+
+  it('says only the last of keys pressed in a row', async () => {
+    const { el } = await run({}, ROWS, { locale: 'en-GB' });
+    vi.useFakeTimers();
+    key(q(el, '[data-task-bar="a"]'), 'ArrowRight');
+    key(q(el, '[data-task-bar="a"]'), 'ArrowLeft');
+    later();
+    expect(said(el)).toBe('A moved to 6 December to 10 December');
+  });
+
+  it('says a resize by key and the move of a shift button', async () => {
+    const { el } = await run({}, ROWS, { locale: 'de-DE' });
+    vi.useFakeTimers();
+    key(q(el, '[data-task-bar="a"]'), 'ArrowRight', { altKey: true, shiftKey: true });
+    later();
+    expect(said(el)).toBe('A now runs 7. Dezember to 12. Dezember');
+    q(el, '[data-task-bar="a"] [aria-label="Shift 1 day later"]').click();
+    later();
+    expect(said(el)).toBe('A moved to 8. Dezember to 12. Dezember');
+  });
+
+  it('says nothing when the task cannot be moved', async () => {
+    const { el } = await run({ movable: false }, ROWS, { locale: 'en-GB' });
+    vi.useFakeTimers();
+    key(q(el, '[data-task-bar="a"]'), 'ArrowRight');
+    later();
+    expect(said(el)).toBe('');
+  });
+});
