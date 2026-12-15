@@ -1,0 +1,380 @@
+cell-flash-api
+  - 1 span.cg-flash cg-flash-up
+
+charts-model
+  - 1 button.cg-btn cg-btn-primary
+  - 1 div.cg-chart-drawer
+  - 1 strong.
+  - 1 svg.
+  - 14 button.cg-btn
+  - 3 div.
+
+controlled-filters
+  + 1 div.cg-row cg-row-even
+  + 1 svg.cg-icon
+  + 12 span.cg-cell-text
+  + 2 div.cg-row cg-row-odd
+  + 3 div.cg-cell cg-cell-center cg-cell-center-zone
+  + 3 div.cg-center
+  + 3 input.cg-checkbox
+  + 6 div.cg-cell cg-cell-center-zone
+  + 6 div.cg-cell cg-cell-center-zone cg-cell-right
+  - 1 span.
+  - 1 svg.cg-icon cg-icon-closed
+
+controlled-grouping
+  + 1 div.cg-overlay cg-overlay-loading
+  + 1 span.
+  + 1 span.cg-spinner
+  - 16 div.cg-cell cg-cell-center-zone
+  - 16 div.cg-cell cg-cell-center-zone cg-cell-right
+  - 2 button.cg-expand-btn
+  - 2 div.cg-group-overlay
+  - 2 div.cg-row cg-row-even
+  - 2 div.cg-row cg-row-even cg-row-group
+  - 2 span.cg-group-count
+  - 2 span.cg-group-field
+  - 2 span.cg-group-label
+  - 2 span.cg-group-overlay-inner
+  - 2 span.cg-group-value
+  - 2 svg.cg-icon
+  - 28 span.cg-cell-text
+  - 4 div.cg-row cg-row-odd
+  - 8 div.cg-cell cg-cell-center cg-cell-center-zone
+  - 8 div.cg-center
+  - 8 input.cg-checkbox
+
+controlled-quick-search
+  + 1 div.cg-cell cg-cell-center cg-cell-center-zone
+  + 1 div.cg-center
+  + 1 div.cg-row cg-row-odd
+  + 1 input.cg-checkbox
+  + 2 div.cg-cell cg-cell-center-zone
+  + 2 div.cg-cell cg-cell-center-zone cg-cell-right
+  + 4 span.cg-cell-text
+  - 1 span.
+
+copy-outline-bulk
+  - 1 button.cg-btn cg-btn-danger
+  - 1 div.cg-bulk-bar
+  - 1 span.cg-bulk-count
+  - 2 button.cg-btn
+
+detail-rows
+  + 1 div.cg-overlay cg-overlay-loading
+  + 1 span.
+  + 1 span.cg-spinner
+  - 1 div.cg-detail-inner
+  - 1 div.cg-row cg-row-detail
+  - 1 div.probe
+  - 1 svg.cg-icon
+  - 12 div.cg-cell cg-cell-center-zone
+  - 12 div.cg-cell cg-cell-center-zone cg-cell-right
+  - 24 span.cg-cell-text
+  - 3 div.cg-row cg-row-even
+  - 3 div.cg-row cg-row-odd
+  - 5 svg.cg-icon cg-icon-dir
+  - 6 button.cg-expand-btn
+  - 6 div.cg-cell cg-cell-center cg-cell-center-zone
+  - 6 div.cg-center
+  - 6 input.cg-checkbox
+  - 6 span.cg-tree-cell
+
+draft-row
+  - 1 div.cg-center
+  - 1 div.cg-pinned-rows cg-pinned-rows-bottom
+  - 1 div.cg-row cg-row-draft cg-row-draft-bottom cg-row-pinned
+  - 5 div.cg-cell cg-cell-center-zone cg-draft-cell
+
+end-panel
+  - 1 div.cg-end-panel
+  - 1 div.probe
+
+filter-pills
+  + 1 div.cg-overlay cg-overlay-loading
+  + 1 span.cg-spinner
+  - 1 button.cg-expand-btn
+  - 1 div.cg-group-overlay
+  - 1 div.cg-pill-bar
+  - 1 div.cg-row cg-row-even
+  - 1 div.cg-row cg-row-even cg-row-group
+  - 1 div.cg-sr-only
+  - 1 select.cg-input cg-pill-add
+  - 1 span.cg-group-count
+  - 1 span.cg-group-field
+  - 1 span.cg-group-label
+  - 1 span.cg-group-overlay-inner
+  - 1 span.cg-group-value
+  - 1 svg.cg-icon cg-icon-closed
+  - 14 span.cg-cell-text
+  - 2 div.cg-row cg-row-odd
+  - 3 div.cg-pill-row
+  - 3 span.cg-muted cg-pill-title
+  - 4 div.cg-cell cg-cell-center cg-cell-center-zone
+  - 4 div.cg-center
+  - 4 input.cg-checkbox
+  - 5 option.
+  - 7 button.cg-chip-remove
+  - 7 button.cg-pill-label
+  - 7 span.cg-chip cg-pill
+  - 7 svg.cg-icon
+  - 8 div.cg-cell cg-cell-center-zone
+  - 8 div.cg-cell cg-cell-center-zone cg-cell-right
+
+filter-pills-groups-columns
+  + 1 div.cg-overlay cg-overlay-loading
+  + 1 span.
+  + 1 span.cg-spinner
+  - 1 div.cg-pill-bar
+  - 1 div.cg-sr-only
+  - 1 select.cg-input cg-pill-add
+  - 16 div.cg-cell cg-cell-center-zone
+  - 16 div.cg-cell cg-cell-center-zone cg-cell-right
+  - 2 button.cg-expand-btn
+  - 2 div.cg-group-overlay
+  - 2 div.cg-pill-row
+  - 2 div.cg-row cg-row-even
+  - 2 div.cg-row cg-row-even cg-row-group
+  - 2 span.cg-group-count
+  - 2 span.cg-group-field
+  - 2 span.cg-group-label
+  - 2 span.cg-group-overlay-inner
+  - 2 span.cg-group-value
+  - 2 span.cg-muted cg-pill-title
+  - 28 span.cg-cell-text
+  - 4 div.cg-row cg-row-odd
+  - 5 option.
+  - 6 button.cg-chip-remove
+  - 6 button.cg-pill-label
+  - 6 span.cg-chip cg-pill
+  - 8 div.cg-cell cg-cell-center cg-cell-center-zone
+  - 8 div.cg-center
+  - 8 input.cg-checkbox
+  - 8 svg.cg-icon
+
+find
+  + 7 div.cg-cell cg-cell-center-zone
+  - 1 div.cg-cell cg-cell-active cg-cell-center-zone cg-cell-in-range cg-find-match cg-find-match-current cg-range-bottom cg-range-left cg-range-right cg-range-top
+  - 1 div.cg-find-bar
+  - 1 input.cg-find-input cg-input
+  - 1 mark.cg-find-current cg-find-hit
+  - 1 span.
+  - 1 span.cg-fill-handle
+  - 1 span.cg-find-count
+  - 3 button.cg-btn cg-btn-ghost cg-find-btn
+  - 3 svg.cg-icon
+  - 6 div.cg-cell cg-cell-center-zone cg-find-match
+  - 6 mark.cg-find-hit
+
+formula-bar
+  - 1 span.
+
+frozen-rows
+  - 1 div.cg-frozen-rows
+
+group-panel
+  + 1 div.cg-overlay cg-overlay-loading
+  + 1 span.
+  + 1 span.cg-spinner
+  - 16 div.cg-cell cg-cell-center-zone
+  - 16 div.cg-cell cg-cell-center-zone cg-cell-right
+  - 2 button.cg-expand-btn
+  - 2 div.cg-group-overlay
+  - 2 div.cg-row cg-row-even
+  - 2 div.cg-row cg-row-even cg-row-group
+  - 2 span.cg-group-count
+  - 2 span.cg-group-field
+  - 2 span.cg-group-label
+  - 2 span.cg-group-overlay-inner
+  - 2 span.cg-group-value
+  - 2 svg.cg-icon
+  - 28 span.cg-cell-text
+  - 4 div.cg-row cg-row-odd
+  - 8 div.cg-cell cg-cell-center cg-cell-center-zone
+  - 8 div.cg-center
+  - 8 input.cg-checkbox
+
+group-panel-side-bar
+  - 1 button.cg-btn cg-btn-icon
+  - 1 button.cg-btn cg-btn-icon cg-sidebar-tab cg-sidebar-tab-on
+  - 1 div.cg-groups-panel
+  - 1 div.cg-sidebar-body
+  - 1 div.cg-sidebar-head
+  - 1 div.cg-sidebar-panel
+  - 1 select.cg-input
+  - 1 span.cg-muted
+  - 1 strong.
+  - 3 button.cg-btn cg-btn-icon cg-sidebar-tab
+  - 5 svg.cg-icon
+  - 6 option.
+
+index-bar
+  - 1 div.cg-index-bar
+  - 27 button.cg-index-letter
+
+infer-types
+  - 12 div.cg-cell cg-cell-center-zone
+  - 24 div.cg-cell cg-cell-center-zone cg-cell-right
+  - 3 div.cg-cell-center-zone cg-header-cell
+  - 36 span.cg-cell-text
+  - 4 div.cg-cell-center-zone cg-header-cell cg-header-right
+  - 6 div.cg-cell cg-cell-center cg-cell-center-zone
+  - 6 input.cg-checkbox
+  - 7 button.cg-header-btn cg-header-menu-btn
+  - 7 span.cg-header-label
+  - 7 span.cg-resize-handle
+  - 7 svg.cg-icon
+
+merges
+  + 2 div.cg-cell cg-cell-center-zone
+  + 2 div.cg-cell cg-cell-center-zone cg-cell-right
+  + 3 span.cg-cell-text
+  - 1 div.cg-cell cg-cell-center-zone cg-cell-spanned
+
+overlays
+  - 1 div.cg-overlay-anchor
+  - 1 div.cg-overlay-anchors
+  - 1 i.probe
+
+range-highlights
+  - 1 span.cg-mark cg-mark-bottom cg-mark-end cg-mark-h
+  - 1 span.cg-mark cg-mark-bottom cg-mark-h cg-mark-start
+  - 1 span.cg-mark cg-mark-end cg-mark-h cg-mark-top
+  - 1 span.cg-mark cg-mark-h cg-mark-start cg-mark-top
+  - 1 span.cg-sr-only
+
+record-form
+  - 1 button.cg-btn
+  - 1 button.cg-btn cg-btn-primary
+  - 1 div.
+  - 1 div.cg-item-editor
+  - 1 form.
+  - 1 select.
+  - 1 strong.
+  - 2 option.
+  - 4 input.
+  - 5 label.
+
+record-form-add
+  - 1 button.cg-btn
+  - 1 button.cg-btn cg-btn-primary
+  - 1 div.
+  - 1 div.cg-item-editor
+  - 1 form.
+  - 1 strong.
+
+remote-cursors
+  + 1 div.cg-cell cg-cell-center-zone cg-cell-right
+  - 1 div.cg-cell cg-cell-center-zone cg-cell-remote cg-cell-right
+  - 1 div.cg-sr-only
+  - 1 span.cg-remote-cursor
+  - 1 span.cg-remote-cursor-label
+  - 1 span.cg-remote-cursor-labels
+  - 1 span.cg-sr-only
+
+resizable-pinned-areas
+  - 1 div.cg-pin-splitter
+  - 1 div.cg-pin-splitter-anchor
+
+responsive-columns
+  - 1 style.
+
+row-caption
+  + 3 div.cg-row cg-row-even
+  + 3 div.cg-row cg-row-odd
+  - 3 div.cg-row cg-row-caption-below cg-row-even
+  - 3 div.cg-row cg-row-caption-below cg-row-odd
+  - 6 div.cg-row-caption
+  - 6 span.cg-row-caption-text
+
+side-bar
+  - 3 button.cg-btn cg-btn-icon cg-sidebar-tab
+  - 3 svg.cg-icon
+
+side-bar-columns
+  - 1 button.cg-btn cg-btn-icon
+  - 1 button.cg-btn cg-btn-icon cg-sidebar-tab
+  - 1 button.cg-btn cg-btn-icon cg-sidebar-tab cg-sidebar-tab-on
+  - 1 div.cg-area
+  - 1 div.cg-area-title
+  - 1 div.cg-columns-actions
+  - 1 div.cg-columns-tool
+  - 1 div.cg-sidebar-body
+  - 1 div.cg-sidebar-head
+  - 1 div.cg-sidebar-panel
+  - 1 input.cg-input
+  - 1 label.cg-check-row
+  - 1 span.cg-area-hint cg-muted
+  - 1 span.cg-clearable
+  - 1 strong.
+  - 1 ul.cg-check-list cg-tool-list
+  - 15 button.cg-btn cg-btn-icon cg-btn-sm
+  - 18 svg.cg-icon
+  - 2 button.cg-btn cg-btn-ghost
+  - 5 li.cg-check-row cg-tool-row
+  - 5 span.cg-muted cg-tool-grip
+  - 5 span.cg-tool-actions
+  - 5 svg.cg-flip cg-icon
+  - 6 input.cg-checkbox
+  - 6 span.cg-check-label
+
+side-bar-filters
+  - 1 button.cg-btn cg-btn-icon
+  - 1 button.cg-btn cg-btn-icon cg-sidebar-tab
+  - 1 button.cg-btn cg-btn-icon cg-sidebar-tab cg-sidebar-tab-on
+  - 1 div.cg-filter-actions
+  - 1 div.cg-filters-list
+  - 1 div.cg-filters-panel
+  - 1 div.cg-sidebar-body
+  - 1 div.cg-sidebar-head
+  - 1 div.cg-sidebar-panel
+  - 1 strong.
+  - 2 input.cg-input
+  - 2 span.cg-clearable
+  - 3 svg.cg-icon
+  - 5 button.cg-filters-toggle
+  - 5 div.cg-filters-item
+  - 5 div.cg-filters-row
+  - 5 span.cg-filters-caret
+  - 5 span.cg-filters-title
+
+sticky-group-rows
+  + 1 div.cg-overlay cg-overlay-loading
+  + 1 span.
+  + 1 span.cg-spinner
+  - 16 div.cg-cell cg-cell-center-zone
+  - 16 div.cg-cell cg-cell-center-zone cg-cell-right
+  - 2 button.cg-expand-btn
+  - 2 div.cg-group-overlay
+  - 2 div.cg-row cg-row-even
+  - 2 div.cg-row cg-row-even cg-row-group
+  - 2 span.cg-group-count
+  - 2 span.cg-group-field
+  - 2 span.cg-group-label
+  - 2 span.cg-group-overlay-inner
+  - 2 span.cg-group-value
+  - 2 svg.cg-icon
+  - 28 span.cg-cell-text
+  - 4 div.cg-row cg-row-odd
+  - 8 div.cg-cell cg-cell-center cg-cell-center-zone
+  - 8 div.cg-center
+  - 8 input.cg-checkbox
+
+title-bar
+  - 1 button.cg-btn
+  - 1 div.cg-titlebar-actions
+  - 1 div.cg-titlebar-subtitle
+
+toolbar-ai
+  - 1 button.cg-btn
+  - 1 button.cg-btn cg-btn-icon cg-search-voice cg-voice
+  - 1 button.cg-btn cg-btn-icon cg-voice
+  - 1 form.cg-ask
+  - 1 input.cg-ask-input
+  - 1 span.cg-ask-host
+  - 1 span.cg-ask-note
+  - 1 span.cg-search-voice-host
+  - 2 svg.cg-icon
+
+toolbar-live-updates
+  - 1 button.cg-btn
