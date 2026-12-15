@@ -472,4 +472,6 @@ export const trLazy: Readonly<Record<string, string>> = {
   ganttLinkHandle: 'Bağlamak için başka bir göreve sürükleyin',
   ganttResizeStart: 'Başlangıcı değiştirmek için sürükleyin',
   ganttResizeEnd: 'Bitişi değiştirmek için sürükleyin',
+  ganttProgressHandle: 'Tamamlanma yüzdesini ayarlamak için sürükleyin',
+  ganttProgressSet: '{title}: %{pct} tamamlandı',
 };

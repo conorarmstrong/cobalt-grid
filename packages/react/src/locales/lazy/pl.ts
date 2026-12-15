@@ -472,4 +472,6 @@ export const plLazy: Readonly<Record<string, string>> = {
   ganttLinkHandle: 'Przeciągnij na inne zadanie, aby je powiązać',
   ganttResizeStart: 'Przeciągnij, aby zmienić początek',
   ganttResizeEnd: 'Przeciągnij, aby zmienić koniec',
+  ganttProgressHandle: 'Przeciągnij, aby ustawić procent ukończenia',
+  ganttProgressSet: '{title}: ukończono {pct}%',
 };

@@ -630,5 +630,7 @@
   "ganttLinkExists": "Those two tasks are linked already",
   "ganttLinkHandle": "Drag to another task to link them",
   "ganttResizeStart": "Drag to change the start",
-  "ganttResizeEnd": "Drag to change the end"
+  "ganttResizeEnd": "Drag to change the end",
+  "ganttProgressHandle": "Drag to set percent complete",
+  "ganttProgressSet": "{title}: {pct}% complete"
 }

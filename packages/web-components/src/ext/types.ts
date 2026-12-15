@@ -445,16 +445,37 @@ export interface ElementGanttView {
   todayDate?: string;
   /** First day of the week, 0 (Sunday) to 6. Default from the locale of the element, else Monday. */
   weekStart?: number;
-  /** Lets the user move a task by dragging its bar or with the arrow keys. Default true. The chart never changes the rows: it raises `cobalt-gantt-shift`. */
+  /** Lets the user move a task by dragging its bar or with the arrow keys. Default true. The chart never changes the rows: it raises `cobalt-gantt-shift`. `allow.move` wins over it when both are set. */
   movable?: boolean;
-  /** Lets the user change the start or the end of a task by dragging an edge of its bar, or with Alt, Shift and the arrow keys. Default true. The chart raises `cobalt-gantt-resize`. */
+  /** Lets the user change the start or the end of a task by dragging an edge of its bar, or with Alt, Shift and the arrow keys. Default true. The chart raises `cobalt-gantt-resize`. `allow.resize` wins over it when both are set. */
   resizable?: boolean;
-  /** Lets the user link two tasks by dragging from a bar's end handle to another bar, or with the Link to action, and remove a link with Delete. Default true. The chart raises `cobalt-gantt-link`. */
+  /** Lets the user link two tasks by dragging from a bar's end handle to another bar, or with the Link to action, and remove a link with Delete. Default true. The chart raises `cobalt-gantt-link`. `allow.link` wins over it when both are set. */
   linkable?: boolean;
-  /** Which of the task box's actions are on, each unless it is `false`: open a task to change it, add a task and delete one. The box raises `cobalt-item-edit`, `cobalt-item-create` and `cobalt-item-delete`. */
-  allow?: Omit<ElementBoardAllow, 'move'>;
+  /**
+   * What a person may do, each on unless it is `false`: move a task, change its start or end, link tasks, set its progress, and open the task box to change, add or delete a task.
+   * `move`, `resize` and `link` win over `movable`, `resizable` and `linkable` when both are set. The `read-only` attribute turns off every action but `move`.
+   */
+  allow?: ElementGanttAllow;
   /** Labels for the task box, by field. Without one the name of the field is used, as `Start date` for `startDate`. */
   fieldLabels?: Record<string, string>;
+}
+
+/** What a person may do on a Gantt chart. Each is on unless it is `false`. */
+export interface ElementGanttAllow {
+  /** Move a task by dragging its bar or with the arrow keys. */
+  move?: boolean;
+  /** Change the start or the end of a task. */
+  resize?: boolean;
+  /** Link two tasks, and remove a link. */
+  link?: boolean;
+  /** Set the progress of a task with the handle on its bar or with Alt and Up or Down Arrow. */
+  progress?: boolean;
+  /** Open a task in the box to change it. */
+  edit?: boolean;
+  /** Add a task in the box. */
+  create?: boolean;
+  /** Delete a task in the box. */
+  delete?: boolean;
 }
 
 /** Detail of `cobalt-gantt-shift`: the dates a task was moved to. With working hours they are `YYYY-MM-DDTHH:mm`. */
@@ -464,6 +485,12 @@ export interface GanttShiftDetail {
   start: string;
   /** `YYYY-MM-DD`, the last day of the task */
   end: string;
+}
+
+/** Detail of `cobalt-gantt-progress`: the percent complete a task was given, 0 to 100 in steps of 5 from the handle, or 10 from the keys. */
+export interface GanttProgressDetail {
+  rowId: RowId;
+  progress: number;
 }
 
 /** Detail of `cobalt-gantt-resize`: the dates a task has after the user dragged an edge of its bar. The same form as `cobalt-gantt-shift`. */

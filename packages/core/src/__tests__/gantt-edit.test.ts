@@ -6,6 +6,8 @@ import {
   ganttItemRecord,
   ganttItemSpecs,
   ganttKeyAction,
+  ganttProgressAt,
+  ganttProgressBy,
   ganttLinksLoop,
   ganttLinkType,
   ganttRemoveLink,
@@ -113,7 +115,39 @@ describe('the task box', () => {
   });
 });
 
+describe('ganttProgressAt', () => {
+  it('turns a drag of the handle into a percentage that snaps to 5', () => {
+    expect(ganttProgressAt(40, 0, 200)).toBe(40);
+    expect(ganttProgressAt(40, 20, 200)).toBe(50);
+    expect(ganttProgressAt(40, 12, 200)).toBe(45);
+    expect(ganttProgressAt(40, 11, 200)).toBe(45);
+    expect(ganttProgressAt(40, -400, 200)).toBe(0);
+    expect(ganttProgressAt(40, 400, 200)).toBe(100);
+  });
+  it('keeps the start for a bar with no width', () => {
+    expect(ganttProgressAt(40, 20, 0)).toBe(40);
+  });
+});
+
+describe('ganttProgressBy', () => {
+  it('steps the progress and stops at 0 and 100', () => {
+    expect(ganttProgressBy(40, 10)).toBe(50);
+    expect(ganttProgressBy(43, 10)).toBe(53);
+    expect(ganttProgressBy(95, 10)).toBe(100);
+    expect(ganttProgressBy(5, -10)).toBe(0);
+  });
+  it('is null when nothing changes', () => {
+    expect(ganttProgressBy(100, 10)).toBeNull();
+    expect(ganttProgressBy(0, -10)).toBeNull();
+  });
+});
+
 describe('ganttKeyAction', () => {
+  it('sets the progress with Alt and Up or Down Arrow', () => {
+    expect(ganttKeyAction({ key: 'ArrowUp', altKey: true })).toEqual({ kind: 'progress', by: 10 });
+    expect(ganttKeyAction({ key: 'ArrowDown', altKey: true })).toEqual({ kind: 'progress', by: -10 });
+    expect(ganttKeyAction({ key: 'ArrowDown' })).toEqual({ kind: 'walk', to: 'next' });
+  });
   it('moves by a day or a week, and walks the bars', () => {
     expect(ganttKeyAction({ key: 'ArrowRight' })).toEqual({ kind: 'shift', days: 1 });
     expect(ganttKeyAction({ key: 'ArrowLeft', shiftKey: true })).toEqual({ kind: 'shift', days: -7 });

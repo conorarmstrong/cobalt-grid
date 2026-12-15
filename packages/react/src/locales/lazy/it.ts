@@ -472,4 +472,6 @@ export const itLazy: Readonly<Record<string, string>> = {
   ganttLinkHandle: 'Trascina su un\'altra attività per collegarle',
   ganttResizeStart: 'Trascina per cambiare l\'inizio',
   ganttResizeEnd: 'Trascina per cambiare la fine',
+  ganttProgressHandle: 'Trascina per impostare la percentuale completata',
+  ganttProgressSet: '{title}: {pct}% completato',
 };

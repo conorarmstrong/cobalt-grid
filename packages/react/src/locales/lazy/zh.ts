@@ -472,4 +472,6 @@ export const zhLazy: Readonly<Record<string, string>> = {
   ganttLinkHandle: '拖到另一个任务以链接',
   ganttResizeStart: '拖动以更改开始',
   ganttResizeEnd: '拖动以更改结束',
+  ganttProgressHandle: '拖动以设置完成百分比',
+  ganttProgressSet: '{title}：已完成 {pct}%',
 };

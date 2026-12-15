@@ -182,6 +182,18 @@ describe('@cobalt-grid/lit', () => {
     expect(seen).toEqual(['1:2026-12-08', 'plan:0', 'resize:1:end:2026-12-10', 'link:add:1>2:1']);
   });
 
+  it('types the Gantt progress event and the allow option of the view', async () => {
+    await defineCobaltGrid();
+    const grid = document.createElement('cobalt-grid');
+    document.body.append(grid);
+    const seen: string[] = [];
+    grid.addEventListener('cobalt-gantt-progress', (e) => seen.push(`progress:${e.detail.rowId}:${e.detail.progress}`));
+    grid.ganttView = { titleField: 'name', startField: 'start', endField: 'end', allow: { progress: false, move: true, resize: false, link: false } };
+    expect(grid.ganttView.allow).toEqual({ progress: false, move: true, resize: false, link: false });
+    grid.dispatchEvent(new CustomEvent('cobalt-gantt-progress', { detail: { rowId: 1, progress: 55 } }));
+    expect(seen).toEqual(['progress:1:55']);
+  });
+
   it('types the plain-language filter hook on the element', async () => {
     await defineCobaltGrid();
     const grid = document.createElement('cobalt-grid');

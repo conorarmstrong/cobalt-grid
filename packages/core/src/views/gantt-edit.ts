@@ -23,6 +23,22 @@ export function ganttSnapDays(deltaPx: number, zoom: GanttZoom, pxPerDay: number
   return Math.round(deltaPx / pxPerDay / unit) * unit || 0;
 }
 
+/** What the handle of the progress of a bar snaps to, in percent. */
+export const GANTT_PROGRESS_STEP = 5;
+
+/** The progress a drag of the handle means: `start` moved by `deltaPx` along a bar `widthPx` wide, snapped to 5 and kept from 0 to 100. */
+export function ganttProgressAt(start: number, deltaPx: number, widthPx: number): number {
+  if (widthPx <= 0) return start;
+  const next = Math.round((start + (deltaPx / widthPx) * 100) / GANTT_PROGRESS_STEP) * GANTT_PROGRESS_STEP;
+  return Math.max(0, Math.min(100, next));
+}
+
+/** The progress after a key moves it by `by` points, kept from 0 to 100, or null when it does not change. */
+export function ganttProgressBy(current: number, by: number): number | null {
+  const next = Math.max(0, Math.min(100, Math.round(current + by)));
+  return next === Math.round(current) ? null : next;
+}
+
 const isoDate = (day: number): string => new Date(day * DAY_MS).toISOString().slice(0, 10);
 const isoMinute = (ms: number): string => new Date(ms).toISOString().slice(0, 16);
 
@@ -176,19 +192,21 @@ export function ganttItemChanges(changes: Rec, rec: Rec, f: GanttItemFields): Re
 export type GanttKeyAction =
   | { kind: 'shift'; days: number }
   | { kind: 'resize'; edge: GanttEdge; days: number }
+  | { kind: 'progress'; by: number }
   | { kind: 'link' }
   | { kind: 'open' }
   | { kind: 'walk'; to: 'previous' | 'next' | 'first' | 'last' };
 
 /**
  * The action of a key on a bar. The arrows move the task a day, or a week with Shift. Alt and Shift with an arrow change the end of the
- * task, and with Ctrl or Meta as well its start. Up and Down Arrow, Home and End walk the bars. L opens the box that links the task to
+ * task, and with Ctrl or Meta as well its start. Alt with Up or Down Arrow sets the progress by 10 points. Up and Down Arrow, Home and End walk the bars. L opens the box that links the task to
  * another, and Enter the box that changes it. The arrows follow time, not the direction of the text.
  */
 export function ganttKeyAction(e: { key: string; altKey?: boolean; shiftKey?: boolean; ctrlKey?: boolean; metaKey?: boolean }): GanttKeyAction | null {
   const dir = e.key === 'ArrowLeft' ? -1 : e.key === 'ArrowRight' ? 1 : 0;
   if (dir && e.altKey && e.shiftKey) return { kind: 'resize', edge: e.ctrlKey || e.metaKey ? 'start' : 'end', days: dir };
   if (dir) return { kind: 'shift', days: dir * (e.shiftKey ? 7 : 1) };
+  if (e.altKey && !e.shiftKey && !e.ctrlKey && !e.metaKey && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) return { kind: 'progress', by: e.key === 'ArrowUp' ? 10 : -10 };
   const walk = { ArrowUp: 'previous', ArrowDown: 'next', Home: 'first', End: 'last' } as const;
   if (e.key in walk) return { kind: 'walk', to: walk[e.key as keyof typeof walk] };
   // A letter or Enter with a modifier is the browser's, such as Ctrl+L
