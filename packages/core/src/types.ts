@@ -1571,6 +1571,11 @@ export interface RowTransaction<T = Record<string, unknown>> {
   upsert?: boolean;
   /** Reported on the `onRowsChanged` event. Defaults to `'transaction'`. */
   source?: string;
+  /**
+   * Marks the transaction as live data, so `engine.pauseLiveUpdates()` holds it. A held transaction
+   * returns an empty result. Default false.
+   */
+  live?: boolean;
 }
 
 export interface RowTransactionResult<T = Record<string, unknown>> {

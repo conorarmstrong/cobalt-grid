@@ -498,4 +498,9 @@ export const slLazy: Readonly<Record<string, string>> = {
   refreshNow: 'Osveži',
   pinnedAreaWider: 'Razširi pripeto območje',
   pinnedAreaNarrower: 'Zoži pripeto območje',
+  liveUpdatesPause: 'Začasno ustavi sprotne posodobitve',
+  liveUpdatesResume: 'Nadaljuj sprotne posodobitve',
+  liveUpdatesWaiting: 'Čakajoče posodobitve: {count}',
+  announceLiveUpdatesPaused: 'Sprotne posodobitve so začasno ustavljene.',
+  announceLiveUpdatesResumed: 'Sprotne posodobitve se nadaljujejo. Uporabljene posodobitve: {count}.',
 };

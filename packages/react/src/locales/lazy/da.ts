@@ -498,4 +498,9 @@ export const daLazy: Readonly<Record<string, string>> = {
   refreshNow: 'Opdater',
   pinnedAreaWider: 'Udvid fastgjort område',
   pinnedAreaNarrower: 'Formindsk fastgjort område',
+  liveUpdatesPause: 'Sæt live-opdateringer på pause',
+  liveUpdatesResume: 'Genoptag live-opdateringer',
+  liveUpdatesWaiting: 'Ventende opdateringer: {count}',
+  announceLiveUpdatesPaused: 'Live-opdateringer sat på pause.',
+  announceLiveUpdatesResumed: 'Live-opdateringer genoptaget. Anvendte opdateringer: {count}.',
 };

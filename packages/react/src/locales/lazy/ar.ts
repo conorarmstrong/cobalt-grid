@@ -498,4 +498,9 @@ export const arLazy: Readonly<Record<string, string>> = {
   refreshNow: 'تحديث',
   pinnedAreaWider: 'توسيع المنطقة المثبتة',
   pinnedAreaNarrower: 'تضييق المنطقة المثبتة',
+  liveUpdatesPause: 'إيقاف التحديثات المباشرة مؤقتًا',
+  liveUpdatesResume: 'استئناف التحديثات المباشرة',
+  liveUpdatesWaiting: 'تحديثات في الانتظار: {count}',
+  announceLiveUpdatesPaused: 'تم إيقاف التحديثات المباشرة مؤقتًا.',
+  announceLiveUpdatesResumed: 'تم استئناف التحديثات المباشرة. التحديثات المطبقة: {count}.',
 };

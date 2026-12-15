@@ -659,5 +659,10 @@
   "rowResetHeight": "행 높이 초기화",
   "refreshNow": "새로 고침",
   "pinnedAreaWider": "고정 영역 넓히기",
-  "pinnedAreaNarrower": "고정 영역 좁히기"
+  "pinnedAreaNarrower": "고정 영역 좁히기",
+  "liveUpdatesPause": "실시간 업데이트 일시 중지",
+  "liveUpdatesResume": "실시간 업데이트 다시 시작",
+  "liveUpdatesWaiting": "대기 중인 업데이트: {count}",
+  "announceLiveUpdatesPaused": "실시간 업데이트를 일시 중지했습니다.",
+  "announceLiveUpdatesResumed": "실시간 업데이트를 다시 시작했습니다. 적용된 업데이트: {count}."
 }

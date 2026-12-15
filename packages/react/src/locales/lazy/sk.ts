@@ -498,4 +498,9 @@ export const skLazy: Readonly<Record<string, string>> = {
   refreshNow: 'Aktualizovať',
   pinnedAreaWider: 'Rozšíriť ukotvenú oblasť',
   pinnedAreaNarrower: 'Zúžiť ukotvenú oblasť',
+  liveUpdatesPause: 'Pozastaviť živé aktualizácie',
+  liveUpdatesResume: 'Obnoviť živé aktualizácie',
+  liveUpdatesWaiting: 'Čakajúce aktualizácie: {count}',
+  announceLiveUpdatesPaused: 'Živé aktualizácie sú pozastavené.',
+  announceLiveUpdatesResumed: 'Živé aktualizácie sú obnovené. Použité aktualizácie: {count}.',
 };

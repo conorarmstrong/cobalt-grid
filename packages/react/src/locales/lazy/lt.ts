@@ -498,4 +498,9 @@ export const ltLazy: Readonly<Record<string, string>> = {
   refreshNow: 'Atnaujinti',
   pinnedAreaWider: 'Praplėsti užfiksuotą sritį',
   pinnedAreaNarrower: 'Susiaurinti užfiksuotą sritį',
+  liveUpdatesPause: 'Pristabdyti tiesioginius atnaujinimus',
+  liveUpdatesResume: 'Tęsti tiesioginius atnaujinimus',
+  liveUpdatesWaiting: 'Laukiantys atnaujinimai: {count}',
+  announceLiveUpdatesPaused: 'Tiesioginiai atnaujinimai pristabdyti.',
+  announceLiveUpdatesResumed: 'Tiesioginiai atnaujinimai tęsiami. Pritaikyti atnaujinimai: {count}.',
 };

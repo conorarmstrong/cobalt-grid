@@ -498,4 +498,9 @@ export const lvLazy: Readonly<Record<string, string>> = {
   refreshNow: 'Atsvaidzināt',
   pinnedAreaWider: 'Paplašināt piesprausto apgabalu',
   pinnedAreaNarrower: 'Sašaurināt piesprausto apgabalu',
+  liveUpdatesPause: 'Apturēt tiešsaistes atjauninājumus',
+  liveUpdatesResume: 'Atsākt tiešsaistes atjauninājumus',
+  liveUpdatesWaiting: 'Gaidošie atjauninājumi: {count}',
+  announceLiveUpdatesPaused: 'Tiešsaistes atjauninājumi apturēti.',
+  announceLiveUpdatesResumed: 'Tiešsaistes atjauninājumi atsākti. Piemērotie atjauninājumi: {count}.',
 };

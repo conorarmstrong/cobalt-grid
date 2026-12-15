@@ -61,7 +61,7 @@ import { useInferredColumns } from '../hooks/useInferredColumns.js';
 import { useCalculatedColumns, type AddCalculatedColumnResult } from '../hooks/useCalculatedColumns.js';
 import type { ChartModel, ChartType } from './IntegratedChart.js';
 import { useChartModels, type ChartModelsChange } from '../hooks/useChartModels.js';
-import { aiPart, chartPart, exportRunPart, importRunPart, fillPart, inputPart, findPart, remoteCursorsPart, extrasPart, menusPart, panelsPart, selectionToolsPart, touchPart, expressionPart, columnsPart, viewModesPart } from './lazyParts.js';
+import { aiPart, chartPart, exportRunPart, importRunPart, fillPart, inputPart, findPart, remoteCursorsPart, extrasPart, livePart, menusPart, panelsPart, selectionToolsPart, touchPart, expressionPart, columnsPart, viewModesPart } from './lazyParts.js';
 import { FilterPills } from './FilterPanels.js';
 import type { BulkAction, BulkActionName, PasteMode, PasteSpecial, RangeHighlight } from './grid/selectionExtras.js';
 import type { SelectionStore } from './grid/selectionTools.js';
@@ -168,6 +168,7 @@ import { useAnnounceChanges } from './grid/announceChanges.js';
 import { useScrollEvents, type ScrollEventHandlers, type ScrollPosition } from './grid/scrollEvents.js';
 import { cols as domColsOf, DomViewport, plan as planDomBody, scrollEvents as domScrollEvents, type DomMemo } from './grid/DomBody.js';
 import { DomHeader } from './grid/DomHeader.js';
+import type { LiveUpdatesButtonProps } from './grid/LiveUpdates.js';
 import { Toolbar, defaultToolbarItems, DEFAULT_STATUS_BAR_ITEMS, type StatusBarItem, type StatusBarKey } from './grid/Toolbar.js';
 import { useFullScreen } from './grid/fullScreen.js';
 import { useSideBar } from './grid/useSideBar.js';
@@ -1017,6 +1018,14 @@ const LazyAi = lazy<React.ComponentType<AiLayerProps<unknown>>>(() =>
   )
 );
 
+/** The Pause and Resume button for live updates. A failed load draws nothing. */
+const LazyLive = lazy<React.ComponentType<LiveUpdatesButtonProps>>(() =>
+  livePart.load().then(
+    (m) => ({ default: m.LiveUpdatesButton }),
+    () => ({ default: () => null })
+  )
+);
+
 /** The title bar, pop-ups, empty space menu and scroll options. A failed load draws nothing. */
 const LazyExtras = lazy<React.ComponentType<ExtrasProps<unknown>>>(() =>
   extrasPart.load().then(
@@ -1128,6 +1137,7 @@ function CobaltGridView<T = Record<string, unknown>>(props: CobaltGridProps<T>) 
     exportAllFromServer,
     icons,
     toolbarItems,
+    liveUpdatesControl = false,
     statusBarItems,
     tooltips,
     persistState,
@@ -2117,7 +2127,7 @@ function CobaltGridView<T = Record<string, unknown>>(props: CobaltGridProps<T>) 
   const persistRef = useRef(persistState);
   persistRef.current = persistState;
   const clearSavedState = () => panelsPart.get()?.clearSaved(persistRef.current);
-  const toolbarItemList = toolbarItems ?? defaultToolbarItems(enableFullScreen);
+  const toolbarItemList = toolbarItems ?? defaultToolbarItems(enableFullScreen, liveUpdatesControl);
   const statusItemList: StatusBarItem<T>[] = statusBarItems ?? DEFAULT_STATUS_BAR_ITEMS;
   const live = useRef({ fullScreen, sideBar: sideBarControl, clearSavedState });
   live.current = { fullScreen, sideBar: sideBarControl, clearSavedState };
@@ -3231,6 +3241,13 @@ function CobaltGridView<T = Record<string, unknown>>(props: CobaltGridProps<T>) 
             setPopover({ kind, x: rtl ? r.left : r.right, y: r.bottom + 4, opener: button });
           }}
           fullScreen={fullScreen.enabled ? { on: fullScreen.on, toggle: fullScreen.toggle } : null}
+          live={
+            toolbarItemList.includes('live') ? (
+              <Suspense fallback={null}>
+                <LazyLive engine={engine} t={t} say={setAnnouncement} />
+              </Suspense>
+            ) : null
+          }
           extras={toolbarExtras}
         />
       ))}

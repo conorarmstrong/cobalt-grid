@@ -498,4 +498,9 @@ export const nbLazy: Readonly<Record<string, string>> = {
   refreshNow: 'Oppdater',
   pinnedAreaWider: 'Gjør det festede området bredere',
   pinnedAreaNarrower: 'Gjør det festede området smalere',
+  liveUpdatesPause: 'Sett direkteoppdateringer på pause',
+  liveUpdatesResume: 'Gjenoppta direkteoppdateringer',
+  liveUpdatesWaiting: 'Ventende oppdateringer: {count}',
+  announceLiveUpdatesPaused: 'Direkteoppdateringer satt på pause.',
+  announceLiveUpdatesResumed: 'Direkteoppdateringer gjenopptatt. Brukte oppdateringer: {count}.',
 };

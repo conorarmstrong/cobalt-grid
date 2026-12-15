@@ -54,6 +54,7 @@ export const PARTS: Record<string, PartDef> = {
     events: ['cobalt-pivot-drill-down', 'cobalt-pivot-tree-map-click'],
     load: () => import('./pivot.js'),
   },
+  liveUpdates: { attrs: ['live-updates-control'], load: () => import('./live-updates.js') },
   headerSlots: {
     props: ['renderFloatingFilter'],
     load: () => import('./header-slots.js'),

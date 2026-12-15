@@ -498,4 +498,9 @@ export const mtLazy: Readonly<Record<string, string>> = {
   refreshNow: 'Aġġorna',
   pinnedAreaWider: 'Wessa\' ż-żona mwaħħla',
   pinnedAreaNarrower: 'Dejjaq iż-żona mwaħħla',
+  liveUpdatesPause: 'Waqqaf l-aġġornamenti diretti',
+  liveUpdatesResume: 'Kompli l-aġġornamenti diretti',
+  liveUpdatesWaiting: 'Aġġornamenti qed jistennew: {count}',
+  announceLiveUpdatesPaused: 'L-aġġornamenti diretti twaqqfu.',
+  announceLiveUpdatesResumed: 'L-aġġornamenti diretti nbdew mill-ġdid. Aġġornamenti applikati: {count}.',
 };

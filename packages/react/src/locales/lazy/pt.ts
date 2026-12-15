@@ -498,4 +498,9 @@ export const ptLazy: Readonly<Record<string, string>> = {
   refreshNow: 'Atualizar',
   pinnedAreaWider: 'Alargar área fixada',
   pinnedAreaNarrower: 'Reduzir área fixada',
+  liveUpdatesPause: 'Pausar as atualizações em direto',
+  liveUpdatesResume: 'Retomar as atualizações em direto',
+  liveUpdatesWaiting: 'Atualizações em espera: {count}',
+  announceLiveUpdatesPaused: 'Atualizações em direto em pausa.',
+  announceLiveUpdatesResumed: 'Atualizações em direto retomadas. Atualizações aplicadas: {count}.',
 };

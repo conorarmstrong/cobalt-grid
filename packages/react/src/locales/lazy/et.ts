@@ -498,4 +498,9 @@ export const etLazy: Readonly<Record<string, string>> = {
   refreshNow: 'Värskenda',
   pinnedAreaWider: 'Laienda kinnitatud ala',
   pinnedAreaNarrower: 'Kitsenda kinnitatud ala',
+  liveUpdatesPause: 'Peata otseuuendused',
+  liveUpdatesResume: 'Jätka otseuuendusi',
+  liveUpdatesWaiting: 'Ootel uuendusi: {count}',
+  announceLiveUpdatesPaused: 'Otseuuendused on peatatud.',
+  announceLiveUpdatesResumed: 'Otseuuendused jätkuvad. Rakendatud uuendusi: {count}.',
 };

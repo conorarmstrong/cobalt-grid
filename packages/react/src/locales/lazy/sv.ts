@@ -498,4 +498,9 @@ export const svLazy: Readonly<Record<string, string>> = {
   refreshNow: 'Uppdatera',
   pinnedAreaWider: 'Bredda fäst område',
   pinnedAreaNarrower: 'Smalna av fäst område',
+  liveUpdatesPause: 'Pausa liveuppdateringar',
+  liveUpdatesResume: 'Återuppta liveuppdateringar',
+  liveUpdatesWaiting: 'Väntande uppdateringar: {count}',
+  announceLiveUpdatesPaused: 'Liveuppdateringar pausade.',
+  announceLiveUpdatesResumed: 'Liveuppdateringar återupptagna. Tillämpade uppdateringar: {count}.',
 };

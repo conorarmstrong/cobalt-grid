@@ -498,4 +498,9 @@ export const deLazy: Readonly<Record<string, string>> = {
   refreshNow: 'Aktualisieren',
   pinnedAreaWider: 'Fixierten Bereich verbreitern',
   pinnedAreaNarrower: 'Fixierten Bereich verschmälern',
+  liveUpdatesPause: 'Live-Aktualisierungen anhalten',
+  liveUpdatesResume: 'Live-Aktualisierungen fortsetzen',
+  liveUpdatesWaiting: 'Wartende Aktualisierungen: {count}',
+  announceLiveUpdatesPaused: 'Live-Aktualisierungen angehalten.',
+  announceLiveUpdatesResumed: 'Live-Aktualisierungen fortgesetzt. Angewendete Aktualisierungen: {count}.',
 };

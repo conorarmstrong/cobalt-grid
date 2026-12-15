@@ -2632,6 +2632,7 @@ export class GridEngine<T = Record<string, unknown>> {
    * rejects with its own `RowKeyError`; one bad transaction does not stop the rest.
    */
   public queueTransaction(tx: RowTransaction<T>): Promise<RowTransactionResult<T>> {
+    if (this.#liveHold) return new Promise((ok, no) => this.#liveHold!.push(() => this.queueTransaction(tx).then(ok, no)));
     if (this.#txQueue) return this.#txQueue.add(tx);
     const mod = queuePart.get();
     if (mod) return this.#makeTxQueue(mod).add(tx);
@@ -2680,6 +2681,29 @@ export class GridEngine<T = Record<string, unknown>> {
     ));
   }
 
+  #liveHold: Array<() => void> | null = null;
+
+  /**
+   * Hold live updates: `queueTransaction`, `applyExternalUpdate` and `applyTransaction` with `live: true`. They wait,
+   * in order, until `resumeLiveUpdates`. The user's own edits and other calls still apply at once.
+   */
+  public pauseLiveUpdates(): void {
+    this.#liveHold ??= [];
+  }
+
+  /** Apply the held updates in the order they came, as one batch. Returns how many were held. */
+  public resumeLiveUpdates(): number {
+    const held = this.#liveHold ?? [];
+    this.#liveHold = null;
+    this.batch(() => held.forEach((run) => run()));
+    return held.length;
+  }
+
+  /** Whether `pauseLiveUpdates` is in effect, and how many updates it holds. No event is raised when this changes. */
+  public getLiveUpdates(): { paused: boolean; held: number } {
+    return { paused: !!this.#liveHold, held: this.#liveHold?.length ?? 0 };
+  }
+
   /** Apply the queued transactions now instead of waiting. Does nothing when none are queued. */
   public flushTransactions(): void {
     if (this.#txQueue) this.#txQueue.flush();
@@ -2718,6 +2742,10 @@ export class GridEngine<T = Record<string, unknown>> {
    * before anything is changed.
    */
   public applyTransaction(tx: RowTransaction<T>): RowTransactionResult<T> {
+    if (this.#liveHold && tx.live) {
+      this.#liveHold.push(() => void this.applyTransaction(tx));
+      return { added: [], updated: [], removed: [], unmatchedUpdates: [], unmatchedRemoves: [] };
+    }
     // A queued transaction must not be overtaken by one applied now
     if (this.#txQueue && this.#txQueue.size > 0) this.#txQueue.flush();
     return this.#applyTransactionNow(tx);
@@ -4333,6 +4361,10 @@ export class GridEngine<T = Record<string, unknown>> {
     options: { version?: number; source?: string } = {}
   ): boolean {
     if (!this.getRowById(rowId)) return false;
+    if (this.#liveHold) {
+      this.#liveHold.push(() => void this.applyExternalUpdate(rowId, fields, options));
+      return true;
+    }
     const editing = this.#state.editingCell;
     let draft: GridRow<T> | undefined;
     let written = 0;

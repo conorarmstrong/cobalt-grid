@@ -659,5 +659,10 @@
   "rowResetHeight": "איפוס גובה השורה",
   "refreshNow": "רענון",
   "pinnedAreaWider": "הרחבת האזור הנעוץ",
-  "pinnedAreaNarrower": "צמצום האזור הנעוץ"
+  "pinnedAreaNarrower": "צמצום האזור הנעוץ",
+  "liveUpdatesPause": "השהיית עדכונים חיים",
+  "liveUpdatesResume": "המשך עדכונים חיים",
+  "liveUpdatesWaiting": "עדכונים ממתינים: {count}",
+  "announceLiveUpdatesPaused": "העדכונים החיים הושהו.",
+  "announceLiveUpdatesResumed": "העדכונים החיים התחדשו. עדכונים שהוחלו: {count}."
 }

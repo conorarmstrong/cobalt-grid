@@ -498,4 +498,9 @@ export const zhLazy: Readonly<Record<string, string>> = {
   refreshNow: '刷新',
   pinnedAreaWider: '加宽固定区域',
   pinnedAreaNarrower: '收窄固定区域',
+  liveUpdatesPause: '暂停实时更新',
+  liveUpdatesResume: '恢复实时更新',
+  liveUpdatesWaiting: '等待中的更新:{count}',
+  announceLiveUpdatesPaused: '实时更新已暂停。',
+  announceLiveUpdatesResumed: '实时更新已恢复。已应用的更新:{count}。',
 };

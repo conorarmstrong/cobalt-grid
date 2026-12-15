@@ -498,4 +498,9 @@ export const trLazy: Readonly<Record<string, string>> = {
   refreshNow: 'Yenile',
   pinnedAreaWider: 'Sabitlenen alanı genişlet',
   pinnedAreaNarrower: 'Sabitlenen alanı daralt',
+  liveUpdatesPause: 'Canlı güncellemeleri duraklat',
+  liveUpdatesResume: 'Canlı güncellemeleri sürdür',
+  liveUpdatesWaiting: 'Bekleyen güncellemeler: {count}',
+  announceLiveUpdatesPaused: 'Canlı güncellemeler duraklatıldı.',
+  announceLiveUpdatesResumed: 'Canlı güncellemeler sürdürüldü. Uygulanan güncellemeler: {count}.',
 };
