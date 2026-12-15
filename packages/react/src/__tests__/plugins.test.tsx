@@ -84,4 +84,7 @@ it('starts a plugin once the manager code has arrived, and never when the grid w
   await part.load();
   await Promise.resolve();
   expect(onInit2).not.toHaveBeenCalled();
+  // Unmount, so parts that load later do not update a grid after the test ends
+  await React3.act(async () => root2.unmount());
+  el.remove();
 });
