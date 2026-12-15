@@ -191,10 +191,10 @@ export const MultiViewStudioDemo: React.FC = () => {
     setTasks((prev) => prev.map((t) => (t.id === rowId ? { ...t, stage: nextStage } : t)));
   };
 
-  const handleShiftTask = (rowId: RowId, nextStart: string, nextEnd: string) => {
-    setLastChange(`Gantt: "${titleOf(rowId)}" now runs ${nextStart} to ${nextEnd}.`);
+  const handleShiftTask = (rowId: RowId, nextStart: string, nextEnd?: string) => {
+    setLastChange(`Gantt: "${titleOf(rowId)}" now runs ${nextStart} to ${nextEnd ?? nextStart}.`);
     setTasks((prev) =>
-      prev.map((t) => (t.id === rowId ? { ...t, startDate: nextStart, endDate: nextEnd } : t))
+      prev.map((t) => (t.id === rowId ? { ...t, startDate: nextStart, ...(nextEnd !== undefined && { endDate: nextEnd }) } : t))
     );
   };
 
