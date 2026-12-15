@@ -19,8 +19,8 @@
     "gzip": 188900
   },
   "react": {
-    "minified": 1340600,
-    "gzip": 463400
+    "minified": 1377600,
+    "gzip": 473900
   },
   "web-components": {
     "minified": 1229500,
@@ -35,8 +35,8 @@
     "gzip": 3130
   },
   "solid": {
-    "minified": 5860,
-    "gzip": 2600
+    "minified": 5980,
+    "gzip": 2650
   },
   "preact": {
     "minified": 7190,

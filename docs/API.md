@@ -4333,6 +4333,8 @@ Cards grouped into lanes by a field. The component does not change your data. Up
 | `milestoneField` | `ColumnKey` | none | Truthy marks a milestone. Without it, a task whose start equals its end is a milestone. |
 | `todayDate` | `string` | today | Date of the "Today" marker, as `YYYY-MM-DD`. |
 | `onShiftTask` | `(rowId: RowId, nextStart: string, nextEnd: string) => void` | none | Called with `YYYY-MM-DD` dates when a bar is dragged or nudged by the day buttons. Without it bars are not draggable. |
+| `onResizeTask` | `(rowId: RowId, nextStart: string, nextEnd: string, edge: 'start' \| 'end') => void` | none | Called when the user changes the start or the end of a task by dragging an edge of its bar, or with Alt, Shift and Left or Right Arrow (and Ctrl as well for the start). The edge snaps to a day, to a week at the month scale, and to the working days of `calendar`. With working hours it moves by whole working days of work. An edge cannot pass the other. Without it the edges cannot be changed. |
+| `onChangeLinks` | `(change: GanttLinkChange) => void` | none | Called when the user adds a link by dragging from the handle at an end of a bar to another bar, or with the Link to box, or removes one by selecting it and pressing Delete. `change` is `{ rowId, action, predecessorId, type, links, value }`: `rowId` is the task that waits, `links` are all its links now and `value` is the same as dependency text, such as `a, bSS+2`. The type comes from the ends joined: end to start is `FS`, start to start `SS`, end to end `FF`, start to end `SF`. A drag from an end handle to the left half of a bar is finish to start. A link that makes a loop, or that is there already, is refused with a message above the chart and this is not called. The checks use the rows the chart shows. Without it links cannot be changed. |
 | `calendar` | `WorkCalendar` | none | The working week and the holidays. Days off are shaded, and with `autoSchedule` durations count working days only. With `workHours` set, see [Working hours](#working-hours-in-the-gantt). |
 | `autoSchedule` | `boolean` | `false` | Plans the dates from the links. See [Link types](#link-types-and-automatic-scheduling). |
 | `constraintField` | `ColumnKey` | none | Holds a constraint: `asap`, `snet`, `fnet`, `snlt`, `fnlt`, `mso` or `mfo`. Used with `autoSchedule`. |
@@ -4438,7 +4440,7 @@ A scope the callbacks cannot write falls back to `'all'`, and then the box is no
 
 Click a card or an event, or a task's name in the Gantt list, to open it. Double-clicking a Gantt bar works too. Dragging uses the mouse, so on a touch screen open the item and change its date or lane there.
 
-`KanbanView`, `GanttView` and `CalendarView` all take the shared `ViewLocaleProps` (`locale` and `localeText`). The new text is under the `localeText` keys `ganttApplySchedule`, `ganttCycle`, `ganttConflicts`, `ganttBaseline`, `ganttVariance`, `ganttResources`, `ganttOverloaded`, `ganttPeakHours`, `ganttLoadTitle`, `calViewMonth`, `calViewWeek`, `calViewDay`, `calToday`, `calAllDay`, `calRepeats` and `calUnassigned`. Text colours come from the theme variables `--cg-text`, `--cg-danger` and `--cg-warning`, and the bar label chips from `--cg-surface-elevated`. The old fixed colours are the fallbacks when a variable is not set.
+`KanbanView`, `GanttView` and `CalendarView` all take the shared `ViewLocaleProps` (`locale` and `localeText`). The new text is under the `localeText` keys `ganttApplySchedule`, `ganttCycle`, `ganttConflicts`, `ganttLinkTo`, `ganttLinkTask`, `ganttLinkType`, `ganttLinkFS`, `ganttLinkSS`, `ganttLinkFF`, `ganttLinkSF`, `ganttLinkLabel`, `ganttLinkLoop`, `ganttLinkExists`, `ganttLinkHandle`, `ganttResizeStart`, `ganttResizeEnd`, `ganttBaseline`, `ganttVariance`, `ganttResources`, `ganttOverloaded`, `ganttPeakHours`, `ganttLoadTitle`, `calViewMonth`, `calViewWeek`, `calViewDay`, `calToday`, `calAllDay`, `calRepeats` and `calUnassigned`. Text colours come from the theme variables `--cg-text`, `--cg-danger` and `--cg-warning`, and the bar label chips from `--cg-surface-elevated`. The old fixed colours are the fallbacks when a variable is not set.
 
 ### Scheduling functions
 
@@ -4509,6 +4511,15 @@ With it, `GanttView` counts a task in working minutes. The `startField` and `end
 | `ganttLinkPath(from, to, type)` | SVG path text of a link between two bars. `from` and `to` are `GanttPoint`: `x1`, `x2` and `y`. |
 | `ganttShiftDates(task, deltaDays, hoursMode, calendar?)` | The `{ start, end }` of a task moved by some days. With working hours it keeps the working time the task takes and starts at the next working time. |
 | `ganttDuration(task, hoursMode, calendar?)` | The length of a bar in days. |
+| `ganttResizeDates(task, edge, deltaDays, hoursMode, calendar?)` | The `{ start, end }` of a task with its `'start'` or `'end'` edge moved by days, or null when nothing changes. The edge falls on a working day in the direction it moves, an edge cannot pass the other, and a milestone or a task with no dates is left alone. |
+| `ganttSnapDays(deltaPx, zoom, pxPerDay?)`, `GANTT_SNAP_DAYS` | The whole days a drag of some pixels means: a day, or a week at the month scale. |
+| `ganttLinkType(from, to)` | The `LinkType` of a link from an end of one task to an end of another, each `'start'` or `'end'`. |
+| `ganttAddLink(tasks, predecessorId, successorId, type?)` | The links a task has with one added, as `{ ok: true, links, value }`, or `{ ok: false, reason: 'loop', path }` or `{ ok: false, reason: 'exists' }`. |
+| `ganttRemoveLink(tasks, predecessorId, successorId)` | The `{ links, value }` a task has without that link. |
+| `ganttLinksLoop(tasks, taskId, links)` | The first loop that the links written on a task would make, as ids with the first repeated at the end, or null. |
+| `ganttKeyAction(event)` | What a key does on a bar: shift, resize, link, open or walk. Shared by the React chart and the element. |
+| `ganttItemSpecs(fields, groups)`, `ganttItemRecord(rec, fields)`, `ganttItemChanges(changes, rec, fields)` | The inputs of the task box, the row's values with links and resources as text, and the changes in the form the row keeps them: a list stays a list. |
+| `GanttLinkChange` | The type `onChangeLinks` and `cobalt-gantt-link` carry. |
 | `GANTT_PX_PER_DAY`, `GANTT_ROW_HEIGHT`, `GANTT_DAY_MS`, `GANTT_PALETTE` | The pixels a day takes at each zoom, the height of a row, the milliseconds in a day and the six colours of the bars. |
 | `resolveViewWeekStart(locale, weekStart)`, `safeViewLocale(locale)`, `viewWeekdayNames(locale)`, `viewInitials(name)` | The first day of the week, a locale the browser accepts, the weekday names with Sunday first, and the initials of a name. The three views share them. |
 
@@ -4823,6 +4834,8 @@ All events bubble and are composed, so they cross the shadow boundary. Events th
 | `cobalt-column-drag-outside` | `{ colKey, clientX, clientY }` | A header is dropped outside the grid. Mouse and pen only. |
 | `cobalt-pinned-area-change` | `{ side, width, collapsed }` | The user, `setPinnedArea` or a handle changes the width of a pinned area or collapses it. `width` is `null` while it is left to `pinnedMaxWidth`. It needs `pinnedMaxWidth`, `resizable-pinned-areas` or a call to `setPinnedArea`. |
 | `cobalt-gantt-shift` | `{ rowId, start, end }` | The user moves a task in the Gantt view, by its bar or its arrow keys. The dates are `YYYY-MM-DD`, or `YYYY-MM-DDTHH:mm` with working hours. The chart does not change the rows: update them, and it draws again. |
+| `cobalt-gantt-resize` | `{ rowId, edge, start, end }` | The user changes the start or the end of a task in the Gantt view, by an edge of its bar or with Alt, Shift and an arrow. `edge` is `'start'` or `'end'`. The dates are as in `cobalt-gantt-shift`. |
+| `cobalt-gantt-link` | `{ rowId, action, predecessorId, type, links, value }` | The user adds a link to a task in the Gantt view, or removes one. `rowId` is the task that waits. `links` are all its links now and `value` is the same as dependency text. |
 | `cobalt-gantt-schedule` | `{ changes }` | The user presses Apply schedule. `changes` is a `ScheduleChange[]`: the tasks whose planned dates differ from the rows. |
 | `cobalt-row-resized` | `{ rowId, height }` | The user sets the height of a row with `row-resize`, or sets it back with two clicks on its edge. `height` is `null` when it is set back. |
 | `cobalt-refresh` | `{ waitUntil(promise) }` | A pull to refresh is released. See [Touch and pen in the element](#touch-and-pen-in-the-element). |
@@ -5323,10 +5336,16 @@ The table is hidden, not removed, so the grid keeps its place and its state. The
 | `todayDate` | `string` | today | The day of the marker, as `YYYY-MM-DD`. |
 | `weekStart` | `number` | from the `locale` attribute, else 1 | First day of the week, 0 (Sunday) to 6, for the day header. |
 | `movable` | `boolean` | `true` | Lets the user move a task. `false` leaves the bars still. |
+| `resizable` | `boolean` | `true` | Lets the user change the start or the end of a task. `false` draws no edges. |
+| `linkable` | `boolean` | `true` | Lets the user add and remove links. `false` draws no handles and the links are not buttons. |
+| `allow` | `{ edit?: boolean, create?: boolean, delete?: boolean }` | all on | Which actions of the task box are on: open a task to change it, add a task, delete one. The `read-only` attribute turns off the box, resizing and linking. |
+| `fieldLabels` | `Record<string, string>` | none | Labels for the task box, by field. Without one the name of the field is used, as `Start date` for `startDate`. |
 
-`cobalt-gantt-shift` has `{ rowId, start, end }`, and `cobalt-gantt-schedule` has `{ changes }`. Their types are `GanttShiftDetail` and `GanttScheduleDetail`. The phase rows collapse and open with a click, or Enter or Space.
+`cobalt-gantt-shift` has `{ rowId, start, end }`, and `cobalt-gantt-schedule` has `{ changes }`. `cobalt-gantt-resize` has `{ rowId, edge, start, end }` and `cobalt-gantt-link` has `{ rowId, action, predecessorId, type, links, value }`. The task box raises `cobalt-item-edit`, `cobalt-item-create` and `cobalt-item-delete`, as the Kanban and calendar boards do. Their types are `GanttShiftDetail`, `GanttResizeDetail`, `GanttLinkDetail` and `GanttScheduleDetail`. The phase rows collapse and open with a click, or Enter or Space.
 
-Keyboard: the task bars are one tab stop. Up Arrow and Down Arrow move between bars, Home and End go to the first and last, Left Arrow and Right Arrow move the task a day earlier or later, and Shift with an arrow moves it a week. The arrows follow time, not the layout direction, because the timeline is always drawn left to right. A wide bar also has two buttons that move it a day. The mouse moves a bar by dragging it, to whole days. A moved task is raised as `cobalt-gantt-shift` and the chart keeps the focus on it when you update the rows. The scale buttons and the critical path box are ordinary controls.
+Keyboard: the task bars are one tab stop. Up Arrow and Down Arrow move between bars, Home and End go to the first and last, Left Arrow and Right Arrow move the task a day earlier or later, and Shift with an arrow moves it a week. The arrows follow time, not the layout direction, because the timeline is always drawn left to right. A wide bar also has two buttons that move it a day. The mouse moves a bar by dragging it, to whole days. A moved task is raised as `cobalt-gantt-shift` and the chart keeps the focus on it when you update the rows.
+
+Resizing: the edges of a bar are dragged, to whole days, or to a week at the month scale, and fall on the working days of `calendar`. From the keyboard, Alt, Shift and Left or Right Arrow change the end by a day, and Ctrl as well changes the start. The new dates are raised as `cobalt-gantt-resize`. Linking: a small handle shows at each end of a bar when the row is hovered or has the focus. Drag from a handle to another bar, and the half of that bar you drop on and the end you started from give the type: end to start is finish to start, the default. A click on a handle, or L on a bar, opens the Link to box, a list of the other tasks with a link type, which is the way from the keyboard. A link is a button: click it or reach it with Tab, Up Arrow and Down Arrow move between links, and Delete removes it. A link that makes a loop, or is there already, is refused with a `role="alert"` message and no event. The checks use the rows the chart shows. The task box opens from the name of a task, Enter or a double click on its bar, or the Add button. It has the title, the dates, and the phase, owner, progress, resources and links where those fields are set. Links and resources are text such as `a, bSS+2` and `Ann, Bob:50%`, and a field that holds a list gets a list back. Links typed that make a loop are refused in the box. The scale buttons and the critical path box are ordinary controls.
 
 Each bar is a button named by `ganttBarTitle`, with the length in days, the progress and the baseline variance. The chart is a group named by `ganttTaskPhase`. A loop in the links is a `role="alert"`, and the constraint conflicts a `role="status"`. In a right-to-left grid the task list moves to the end side and the timeline stays left to right. The text uses the `gantt*` keys of `localeText`, which every language pack has.
 
@@ -6042,6 +6061,19 @@ The chart, Kanban, Gantt and calendar keys also apply when those components are 
 | `ganttOverloaded` | Overloaded |
 | `ganttPeakHours` | peak {n}h |
 | `ganttLoadTitle` | {resource}: {hours}h |
+| `ganttLinkTo` | Link {title} to... |
+| `ganttLinkTask` | Task |
+| `ganttLinkType` | Link type |
+| `ganttLinkFS` | Finish to start |
+| `ganttLinkSS` | Start to start |
+| `ganttLinkFF` | Finish to finish |
+| `ganttLinkSF` | Start to finish |
+| `ganttLinkLabel` | {from} to {to}, {type}. Press Delete to remove it. |
+| `ganttLinkLoop` | That link would make a loop: {path} |
+| `ganttLinkExists` | Those two tasks are linked already |
+| `ganttLinkHandle` | Drag to another task to link them |
+| `ganttResizeStart` | Drag to change the start |
+| `ganttResizeEnd` | Drag to change the end |
 | `rowNumbersCorner` | Select all cells |
 | `pasteRowsRefused` | Nothing was pasted. The new rows could not be made: {reason} |
 | `exportSelectedRows` | Export selected rows |
