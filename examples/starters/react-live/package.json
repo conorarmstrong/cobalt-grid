@@ -9,9 +9,9 @@
     "preview": "vite preview"
   },
   "dependencies": {
-    "@cobalt-grid/react": "^2.3.0",
-    "@cobalt-grid/core": "^2.3.0",
-    "@cobalt-grid/sync": "^2.3.0",
+    "@cobalt-grid/react": "^2.4.0",
+    "@cobalt-grid/core": "^2.4.0",
+    "@cobalt-grid/sync": "^2.4.0",
     "react": "^19.0.0",
     "react-dom": "^19.0.0"
   },
