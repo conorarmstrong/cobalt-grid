@@ -172,8 +172,17 @@ export class Extras<T extends Record<string, unknown>> {
       if (acts.length > 0) items.push({ kind: 'separator' }, { label: t('swipeActionsLabel'), items: acts });
     }
     // The click for what pulling the grid down does
-    const refresh = this.#h.refresh();
-    if (refresh) items.push({ kind: 'separator' }, { label: t('refreshNow'), onSelect: () => void refresh() });
+    const own = (this.#h.element as { onRefresh?: () => unknown }).onRefresh;
+    if (own || this.#h.element.hasAttribute('pull-to-refresh')) {
+      items.push({ kind: 'separator' }, {
+        label: t('refreshNow'),
+        // The app's function and the event both run, as for a pull
+        onSelect: () => {
+          void own?.();
+          ctx.emit('cobalt-refresh', { waitUntil: () => undefined });
+        },
+      });
+    }
     items.push(
       { kind: 'separator' },
       { label: `${t('export')} ${t('exportXlsx')}`, onSelect: () => this.#h.exportAs('xlsx') },

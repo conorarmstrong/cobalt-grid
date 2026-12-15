@@ -1970,16 +1970,6 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
       isEditable: (col, row) => this.#isEditable(col, row),
       focusGrid: () => this.#focusGrid(),
       fillOn: () => this.#ui?.fillHandleOn() ?? false,
-      refresh: () => {
-        const own = this.#pv.onRefresh;
-        if (!own && !this.hasAttribute('pull-to-refresh')) return null;
-        // The app's function and the event both run, as for a pull
-        return () => {
-          const waits: unknown[] = [own?.()];
-          this.#emit('cobalt-refresh', { waitUntil: (p: Promise<unknown>) => void waits.push(p) });
-          return Promise.all(waits);
-        };
-      },
       swipeActions: () => this.#pv.swipeActions,
     };
   }
