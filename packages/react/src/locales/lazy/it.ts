@@ -491,4 +491,9 @@ export const itLazy: Readonly<Record<string, string>> = {
   refreshNow: 'Aggiorna',
   pinnedAreaWider: 'Allarga area bloccata',
   pinnedAreaNarrower: 'Restringi area bloccata',
+  liveUpdatesPause: 'Metti in pausa gli aggiornamenti in tempo reale',
+  liveUpdatesResume: 'Riprendi gli aggiornamenti in tempo reale',
+  liveUpdatesWaiting: 'Aggiornamenti in attesa: {count}',
+  announceLiveUpdatesPaused: 'Aggiornamenti in tempo reale in pausa.',
+  announceLiveUpdatesResumed: 'Aggiornamenti in tempo reale ripresi. Aggiornamenti applicati: {count}.',
 };

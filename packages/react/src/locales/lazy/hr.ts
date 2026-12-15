@@ -491,4 +491,9 @@ export const hrLazy: Readonly<Record<string, string>> = {
   refreshNow: 'Osvježi',
   pinnedAreaWider: 'Proširi prikvačeno područje',
   pinnedAreaNarrower: 'Suzi prikvačeno područje',
+  liveUpdatesPause: 'Pauziraj ažuriranja uživo',
+  liveUpdatesResume: 'Nastavi ažuriranja uživo',
+  liveUpdatesWaiting: 'Ažuriranja na čekanju: {count}',
+  announceLiveUpdatesPaused: 'Ažuriranja uživo su pauzirana.',
+  announceLiveUpdatesResumed: 'Ažuriranja uživo su nastavljena. Primijenjena ažuriranja: {count}.',
 };

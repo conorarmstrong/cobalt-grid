@@ -491,4 +491,9 @@ export const esLazy: Readonly<Record<string, string>> = {
   refreshNow: 'Actualizar',
   pinnedAreaWider: 'Ampliar área fijada',
   pinnedAreaNarrower: 'Reducir área fijada',
+  liveUpdatesPause: 'Pausar las actualizaciones en vivo',
+  liveUpdatesResume: 'Reanudar las actualizaciones en vivo',
+  liveUpdatesWaiting: 'Actualizaciones en espera: {count}',
+  announceLiveUpdatesPaused: 'Actualizaciones en vivo en pausa.',
+  announceLiveUpdatesResumed: 'Actualizaciones en vivo reanudadas. Actualizaciones aplicadas: {count}.',
 };

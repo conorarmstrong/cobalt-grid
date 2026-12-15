@@ -491,4 +491,9 @@ export const elLazy: Readonly<Record<string, string>> = {
   refreshNow: 'Ανανέωση',
   pinnedAreaWider: 'Διεύρυνση καρφιτσωμένης περιοχής',
   pinnedAreaNarrower: 'Στένωση καρφιτσωμένης περιοχής',
+  liveUpdatesPause: 'Παύση ζωντανών ενημερώσεων',
+  liveUpdatesResume: 'Συνέχιση ζωντανών ενημερώσεων',
+  liveUpdatesWaiting: 'Ενημερώσεις σε αναμονή: {count}',
+  announceLiveUpdatesPaused: 'Οι ζωντανές ενημερώσεις τέθηκαν σε παύση.',
+  announceLiveUpdatesResumed: 'Οι ζωντανές ενημερώσεις συνεχίστηκαν. Εφαρμοσμένες ενημερώσεις: {count}.',
 };

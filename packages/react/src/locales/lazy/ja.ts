@@ -491,4 +491,9 @@ export const jaLazy: Readonly<Record<string, string>> = {
   refreshNow: '更新',
   pinnedAreaWider: '固定領域を広げる',
   pinnedAreaNarrower: '固定領域を狭める',
+  liveUpdatesPause: 'ライブ更新を一時停止',
+  liveUpdatesResume: 'ライブ更新を再開',
+  liveUpdatesWaiting: '待機中の更新: {count}',
+  announceLiveUpdatesPaused: 'ライブ更新を一時停止しました。',
+  announceLiveUpdatesResumed: 'ライブ更新を再開しました。適用した更新: {count}。',
 };

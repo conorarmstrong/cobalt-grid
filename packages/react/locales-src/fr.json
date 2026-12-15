@@ -652,5 +652,10 @@
   "rowResetHeight": "Réinitialiser la hauteur de ligne",
   "refreshNow": "Actualiser",
   "pinnedAreaWider": "Élargir la zone épinglée",
-  "pinnedAreaNarrower": "Rétrécir la zone épinglée"
+  "pinnedAreaNarrower": "Rétrécir la zone épinglée",
+  "liveUpdatesPause": "Mettre en pause les mises à jour en direct",
+  "liveUpdatesResume": "Reprendre les mises à jour en direct",
+  "liveUpdatesWaiting": "Mises à jour en attente : {count}",
+  "announceLiveUpdatesPaused": "Mises à jour en direct en pause.",
+  "announceLiveUpdatesResumed": "Mises à jour en direct reprises. Mises à jour appliquées : {count}."
 }

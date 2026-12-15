@@ -491,4 +491,9 @@ export const plLazy: Readonly<Record<string, string>> = {
   refreshNow: 'Odśwież',
   pinnedAreaWider: 'Poszerz przypięty obszar',
   pinnedAreaNarrower: 'Zawęź przypięty obszar',
+  liveUpdatesPause: 'Wstrzymaj aktualizacje na żywo',
+  liveUpdatesResume: 'Wznów aktualizacje na żywo',
+  liveUpdatesWaiting: 'Aktualizacje oczekujące: {count}',
+  announceLiveUpdatesPaused: 'Aktualizacje na żywo wstrzymane.',
+  announceLiveUpdatesResumed: 'Aktualizacje na żywo wznowione. Zastosowane aktualizacje: {count}.',
 };

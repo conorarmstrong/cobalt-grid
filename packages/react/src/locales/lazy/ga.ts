@@ -491,4 +491,9 @@ export const gaLazy: Readonly<Record<string, string>> = {
   refreshNow: 'Athnuaigh',
   pinnedAreaWider: 'Leathnaigh an limistéar greamaithe',
   pinnedAreaNarrower: 'Caolaigh an limistéar greamaithe',
+  liveUpdatesPause: 'Cuir nuashonruithe beo ar sos',
+  liveUpdatesResume: 'Atosaigh nuashonruithe beo',
+  liveUpdatesWaiting: 'Nuashonruithe ag fanacht: {count}',
+  announceLiveUpdatesPaused: 'Cuireadh nuashonruithe beo ar sos.',
+  announceLiveUpdatesResumed: 'Atosaíodh nuashonruithe beo. Nuashonruithe curtha i bhfeidhm: {count}.',
 };

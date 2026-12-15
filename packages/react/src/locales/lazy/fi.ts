@@ -491,4 +491,9 @@ export const fiLazy: Readonly<Record<string, string>> = {
   refreshNow: 'Päivitä',
   pinnedAreaWider: 'Levennä kiinnitettyä aluetta',
   pinnedAreaNarrower: 'Kavenna kiinnitettyä aluetta',
+  liveUpdatesPause: 'Keskeytä live-päivitykset',
+  liveUpdatesResume: 'Jatka live-päivityksiä',
+  liveUpdatesWaiting: 'Odottavia päivityksiä: {count}',
+  announceLiveUpdatesPaused: 'Live-päivitykset keskeytetty.',
+  announceLiveUpdatesResumed: 'Live-päivitykset jatkuvat. Otettuja päivityksiä käyttöön: {count}.',
 };

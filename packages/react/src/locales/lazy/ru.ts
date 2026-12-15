@@ -491,4 +491,9 @@ export const ruLazy: Readonly<Record<string, string>> = {
   refreshNow: 'Обновить',
   pinnedAreaWider: 'Расширить закреплённую область',
   pinnedAreaNarrower: 'Сузить закреплённую область',
+  liveUpdatesPause: 'Приостановить обновления в реальном времени',
+  liveUpdatesResume: 'Возобновить обновления в реальном времени',
+  liveUpdatesWaiting: 'Ожидающих обновлений: {count}',
+  announceLiveUpdatesPaused: 'Обновления в реальном времени приостановлены.',
+  announceLiveUpdatesResumed: 'Обновления в реальном времени возобновлены. Применено обновлений: {count}.',
 };

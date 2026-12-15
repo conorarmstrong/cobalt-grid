@@ -491,4 +491,9 @@ export const caLazy: Readonly<Record<string, string>> = {
   refreshNow: 'Actualitza',
   pinnedAreaWider: 'Eixampla l\'àrea fixada',
   pinnedAreaNarrower: 'Estreny l\'àrea fixada',
+  liveUpdatesPause: 'Posa en pausa les actualitzacions en directe',
+  liveUpdatesResume: 'Reprèn les actualitzacions en directe',
+  liveUpdatesWaiting: 'Actualitzacions en espera: {count}',
+  announceLiveUpdatesPaused: 'Actualitzacions en directe en pausa.',
+  announceLiveUpdatesResumed: 'Actualitzacions en directe represes. Actualitzacions aplicades: {count}.',
 };

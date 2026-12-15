@@ -491,4 +491,9 @@ export const ukLazy: Readonly<Record<string, string>> = {
   refreshNow: 'Оновити',
   pinnedAreaWider: 'Розширити закріплену область',
   pinnedAreaNarrower: 'Звузити закріплену область',
+  liveUpdatesPause: 'Призупинити оновлення наживо',
+  liveUpdatesResume: 'Відновити оновлення наживо',
+  liveUpdatesWaiting: 'Оновлень в очікуванні: {count}',
+  announceLiveUpdatesPaused: 'Оновлення наживо призупинено.',
+  announceLiveUpdatesResumed: 'Оновлення наживо відновлено. Застосовано оновлень: {count}.',
 };

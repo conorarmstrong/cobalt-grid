@@ -491,4 +491,9 @@ export const heLazy: Readonly<Record<string, string>> = {
   refreshNow: 'רענון',
   pinnedAreaWider: 'הרחבת האזור הנעוץ',
   pinnedAreaNarrower: 'צמצום האזור הנעוץ',
+  liveUpdatesPause: 'השהיית עדכונים חיים',
+  liveUpdatesResume: 'המשך עדכונים חיים',
+  liveUpdatesWaiting: 'עדכונים ממתינים: {count}',
+  announceLiveUpdatesPaused: 'העדכונים החיים הושהו.',
+  announceLiveUpdatesResumed: 'העדכונים החיים התחדשו. עדכונים שהוחלו: {count}.',
 };

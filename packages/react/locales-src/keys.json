@@ -652,7 +652,12 @@
     "rowResetHeight",
     "refreshNow",
     "pinnedAreaWider",
-    "pinnedAreaNarrower"
+    "pinnedAreaNarrower",
+    "liveUpdatesPause",
+    "liveUpdatesResume",
+    "liveUpdatesWaiting",
+    "announceLiveUpdatesPaused",
+    "announceLiveUpdatesResumed"
   ],
   "element": {
     "keys": [
@@ -1069,7 +1074,12 @@
       "rowResetHeight",
       "refreshNow",
       "pinnedAreaWider",
-      "pinnedAreaNarrower"
+      "pinnedAreaNarrower",
+      "liveUpdatesPause",
+      "liveUpdatesResume",
+      "liveUpdatesWaiting",
+      "announceLiveUpdatesPaused",
+      "announceLiveUpdatesResumed"
     ],
     "overrides": {
       "exportCsv": "CSV",

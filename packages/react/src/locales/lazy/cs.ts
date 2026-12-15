@@ -491,4 +491,9 @@ export const csLazy: Readonly<Record<string, string>> = {
   refreshNow: 'Aktualizovat',
   pinnedAreaWider: 'Rozšířit ukotvenou oblast',
   pinnedAreaNarrower: 'Zúžit ukotvenou oblast',
+  liveUpdatesPause: 'Pozastavit živé aktualizace',
+  liveUpdatesResume: 'Obnovit živé aktualizace',
+  liveUpdatesWaiting: 'Čekající aktualizace: {count}',
+  announceLiveUpdatesPaused: 'Živé aktualizace jsou pozastaveny.',
+  announceLiveUpdatesResumed: 'Živé aktualizace jsou obnoveny. Použité aktualizace: {count}.',
 };

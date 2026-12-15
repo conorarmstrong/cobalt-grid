@@ -491,4 +491,9 @@ export const bgLazy: Readonly<Record<string, string>> = {
   refreshNow: 'Опресни',
   pinnedAreaWider: 'Разшири фиксираната област',
   pinnedAreaNarrower: 'Стесни фиксираната област',
+  liveUpdatesPause: 'Пауза на актуализациите на живо',
+  liveUpdatesResume: 'Продължаване на актуализациите на живо',
+  liveUpdatesWaiting: 'Чакащи актуализации: {count}',
+  announceLiveUpdatesPaused: 'Актуализациите на живо са на пауза.',
+  announceLiveUpdatesResumed: 'Актуализациите на живо продължават. Приложени актуализации: {count}.',
 };

@@ -491,4 +491,9 @@ export const roLazy: Readonly<Record<string, string>> = {
   refreshNow: 'Reîmprospătează',
   pinnedAreaWider: 'Lărgește zona fixată',
   pinnedAreaNarrower: 'Îngustează zona fixată',
+  liveUpdatesPause: 'Întrerupe actualizările live',
+  liveUpdatesResume: 'Reia actualizările live',
+  liveUpdatesWaiting: 'Actualizări în așteptare: {count}',
+  announceLiveUpdatesPaused: 'Actualizările live sunt întrerupte.',
+  announceLiveUpdatesResumed: 'Actualizările live au fost reluate. Actualizări aplicate: {count}.',
 };

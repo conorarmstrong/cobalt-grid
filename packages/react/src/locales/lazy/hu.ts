@@ -491,4 +491,9 @@ export const huLazy: Readonly<Record<string, string>> = {
   refreshNow: 'Frissítés',
   pinnedAreaWider: 'Rögzített terület szélesítése',
   pinnedAreaNarrower: 'Rögzített terület keskenyítése',
+  liveUpdatesPause: 'Élő frissítések szüneteltetése',
+  liveUpdatesResume: 'Élő frissítések folytatása',
+  liveUpdatesWaiting: 'Várakozó frissítések: {count}',
+  announceLiveUpdatesPaused: 'Az élő frissítések szünetelnek.',
+  announceLiveUpdatesResumed: 'Az élő frissítések folytatódnak. Alkalmazott frissítések: {count}.',
 };

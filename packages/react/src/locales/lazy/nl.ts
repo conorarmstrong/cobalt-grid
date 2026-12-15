@@ -491,4 +491,9 @@ export const nlLazy: Readonly<Record<string, string>> = {
   refreshNow: 'Vernieuwen',
   pinnedAreaWider: 'Vastgezet gebied verbreden',
   pinnedAreaNarrower: 'Vastgezet gebied versmallen',
+  liveUpdatesPause: 'Live-updates onderbreken',
+  liveUpdatesResume: 'Live-updates hervatten',
+  liveUpdatesWaiting: 'Wachtende updates: {count}',
+  announceLiveUpdatesPaused: 'Live-updates onderbroken.',
+  announceLiveUpdatesResumed: 'Live-updates hervat. Toegepaste updates: {count}.',
 };

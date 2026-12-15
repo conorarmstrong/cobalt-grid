@@ -214,6 +214,7 @@ Formulas, Excel and PDF export, menus, charts and the searchable drop-down edito
 | `remoteCursors` | `RemoteCursor[]` | none | Other users' active cells. See [Remote cursors](#remote-cursors). |
 | `toolbarExtras` | `React.ReactNode` | none | Rendered at the end of the toolbar. |
 | `toolbarItems` | `ToolbarItem<T>[]` | all, in the usual order | Which parts the toolbar holds, and in what order. See [Toolbar and status bar](#toolbar-and-status-bar). |
+| `liveUpdatesControl` | `boolean` | `false` | Adds a Pause live updates button to the toolbar, for WCAG 2.2.2. While paused the engine holds streamed updates and the button shows how many wait. With `toolbarItems`, put `'live'` in the list instead. See [Pausing live updates](#pausing-live-updates). |
 | `statusBarItems` | `StatusBarItem<T>[]` | `['rows', 'stats', 'pager', 'zoom']` | Which parts the status bar holds, and in what order. |
 | `icons` | `IconOverrides` | none | Your own icons in place of the built-in ones. See [Icons](#icons). |
 | `tooltips` | `boolean \| TooltipOptions` | off | Tooltips the grid draws, in place of the browser's. See [Tooltips](#tooltips). |
@@ -783,7 +784,7 @@ The hook behind this is `useControlledGridState(engine, props)`. The component c
 | `headerSummary` | `ColumnFooter<T>` | none | A value worked out over the rows that pass the filters and shown under the title in the header. It takes the settings of `footer`. See [Column footers](#column-footers). |
 | `valueLabels` | `Record<string, string> \| ((value: unknown) => string \| undefined)` | none | Names for the codes in the column. Cells, the set filter, copy, find and the grid's exports show the label, and a code with no label shows as it is. `valueFormatter` still wins. Sorting, filtering and the stored value keep using the codes. |
 | `exportLabels` | `boolean` | `true` | With `valueLabels`: set `false` to write the codes, not the labels, in exports. |
-| `flashOnChange` | `boolean` | `false` | Flash the cell when its value changes. Green when the number rises or stays level, red when it falls. 0.9 s. |
+| `flashOnChange` | `boolean` | `false` | Flash the cell when its value changes. Green when the number rises or stays level, red when it falls. 0.9 s. A cell flashes at most three times a second. See [Flash limits](#flash-limits). |
 | `wrapText` | `boolean` | `false` | Wrap long text onto several lines. The row keeps its height and clips the overflow, unless the column also takes part in automatic height. |
 | `headerCheckAll` | `boolean` | `false` | A check-all box in the header of a `boolean` column. It sets every editable cell of the filtered rows, on every page, and skips read-only cells. It asks `onBeforeAction` with `checkAll`, then goes through `onBeforeCellChange` with the source `toggle`, and is one undo step. With `holdEdits` the cells are held, and with `onCellEditRequest` the app gets one request and the data is left alone. It shows `aria-checked="mixed"` when some editable cells are checked. It is off when no cell can be edited. |
 | `copyButton` | `boolean` | `false` | A small button in each cell that copies the cell. It shows when the pointer is over the cell or the cell is active. It uses the same text as a copy of that one cell, so `onBeforeCopy` can stop it and `processCopyValue` changes it. The name is `copyCell` from `localeText`. |
@@ -2131,6 +2132,7 @@ expect(getGridCellText(container, 7, 'name')).toBe('Ada');
 | `'columns'` | The columns menu. |
 | `'export'` | The export menu. |
 | `'fullScreen'` | The full screen button. It shows only with `enableFullScreen`, and is in the default list then. |
+| `'live'` | The Pause live updates button. It is in the default list with `liveUpdatesControl`. |
 | `'extras'` | `toolbarExtras`. |
 
 `statusBarItems` works the same way, with `'rows'` (row count, selection, held rows and loading), `'stats'` (the selection's count, sum, average, minimum and maximum), `'pager'` and `'zoom'`. A part that has nothing to show, such as `'pager'` without `pagination`, draws nothing.
@@ -2305,7 +2307,7 @@ With `enableFind`, Ctrl or Cmd+F while the grid has focus opens a small bar over
 | `findNext`, `findPrevious` | `() => void` | Move to the next or previous match, wrapping round. |
 | `closeFind` | `() => void` | Closes the bar and clears the highlights. |
 | `getContext` | `() => unknown` | The grid's `context` prop, as it is now. |
-| `flashCells` | `(cells: FlashCellRef[], options?: FlashOptions) => void` | Flashes cells for a while. A cell is `{ rowId, colKey }`. `options.duration` is in milliseconds, from 50 to 60000, default 900. `options.tone` is `'up'` (green), `'down'` (red) or `'neutral'` (the accent colour, the default). A cell not in view flashes when it scrolls into view, until its time is up. Cells that do not exist are ignored, as are those past 5000 in one call. Flashing a cell again starts it over. The flash is not announced and is not drawn with `prefers-reduced-motion`. `FlashCellRef` and `FlashOptions` are the types. |
+| `flashCells` | `(cells: FlashCellRef[], options?: FlashOptions) => void` | Flashes cells for a while. A cell is `{ rowId, colKey }`. `options.duration` is in milliseconds, from 50 to 60000, default 900. `options.tone` is `'up'` (green), `'down'` (red) or `'neutral'` (the accent colour, the default). A cell not in view flashes when it scrolls into view, until its time is up. Cells that do not exist are ignored, as are those past 5000 in one call. Flashing a cell again starts it over, unless it started a flash less than 334 ms ago. See [Flash limits](#flash-limits). The flash is not announced and is not drawn with `prefers-reduced-motion`. `FlashCellRef` and `FlashOptions` are the types. |
 | `addRangeHighlight` | `(highlight: RangeHighlight) => void` | Draws a range in a colour. A highlight with the same `id` is replaced. |
 | `removeRangeHighlight` | `(id: string) => void` | Removes a highlight made with `addRangeHighlight`. Highlights from the `rangeHighlights` prop stay. |
 | `clearRangeHighlights` | `() => void` | Removes every highlight made with `addRangeHighlight`. |
@@ -2828,7 +2830,10 @@ console.log(engine.getState().visibleRows.length); // 4: two group rows and thei
 | `setPinSelectedRows` | `(position: 'top' \| 'bottom' \| null) => void` | Keeps selected rows pinned while they are selected. Every selection change then works the rows out again, so on a very large grid it costs a pass over the rows each time. The React grid calls it for `pinSelectedRows`. |
 | `replaceRowId` | `(oldId: RowId, newId: RowId, source?: string) => boolean` | Swaps a row's key in place. The row keeps its position and data. Returns `false` if `oldId` is not a row or the keys are equal. Throws `RowKeyError` if `newId` is already used. See below. |
 | `applyTransaction` | `(tx: RowTransaction<T>) => RowTransactionResult<T>` | Adds, updates and removes in one pass. See [Row transactions](#row-transactions). |
-| `queueTransaction` | `(tx: RowTransaction<T>) => Promise<RowTransactionResult<T>>` | Collects transactions for `asyncTransactionWaitMillis`, then applies them in order as one batch. See [Queued transactions](#queued-transactions). |
+| `queueTransaction` | `(tx: RowTransaction<T>) => Promise<RowTransactionResult<T>>` | Collects transactions for `asyncTransactionWaitMillis`, then applies them in order as one batch. See [Queued transactions](#queued-transactions). Held while live updates are paused. |
+| `pauseLiveUpdates` | `() => void` | Holds live updates: `queueTransaction`, `applyExternalUpdate` and `applyTransaction` with `live: true`. Nothing else is held. See [Pausing live updates](#pausing-live-updates). |
+| `resumeLiveUpdates` | `() => number` | Applies the held updates in the order they came, as one batch, and returns how many there were. Returns 0 when updates were not paused. |
+| `getLiveUpdates` | `() => { paused: boolean; held: number }` | Whether live updates are paused, and how many calls are held. The engine raises no event when this changes. |
 | `flushTransactions` | `() => void` | Applies the queued transactions now. |
 | `updateCell` | `(rowId: RowId, colKey: ColumnKey, value: unknown) => boolean` | Writes one cell. Returns `false` if the row or column is unknown. Uses `valueSetter` when present. Does not touch history or audit. |
 | `updateCells` | `(updates: CellUpdate[]) => number` | Writes many cells with one recompute. Returns how many applied. |
@@ -3593,6 +3598,7 @@ When data changes on the server, call `markServerGroupsStale(paths)` with the gr
 | `merge` | `boolean` | Merge `update` payloads into existing data. Also applies to rows that `upsert` turns into updates. |
 | `upsert` | `boolean` | An `add` whose key already exists becomes an update of that row, so replaying a transaction is harmless. A key repeated inside `add` is folded into one row, the last one winning. A key that the same transaction removes is added as new. Off by default; without it, adding an existing key creates a second row. |
 | `source` | `string` | Reported on the `onRowsChanged` event. Default `'transaction'`. |
+| `live` | `boolean` | Marks the transaction as live data, so `engine.pauseLiveUpdates()` holds it. A held transaction returns an empty result. Off by default. |
 
 `RowTransactionResult<T>` has these fields.
 
@@ -3616,6 +3622,21 @@ A feed that sends many small updates a second can call `engine.queueTransaction(
 - `engine.flushTransactions()` applies the queue at once. `destroy` drops it and rejects what was waiting.
 - `onRowsChanged` fires once for each queued transaction, after the batch is applied.
 - Queued transactions are not undoable unless you give them a `source`, as with `applyTransaction`.
+
+### Pausing live updates
+
+Data that updates for more than five seconds needs a way to pause (WCAG 2.2.2). `engine.pauseLiveUpdates()` holds what a feed sends, and `engine.resumeLiveUpdates()` applies it, in order, as one batch.
+
+- Held: `queueTransaction`, `applyExternalUpdate` and `applyTransaction` with `live: true`. A held `queueTransaction` promise settles once it has been resumed and applied.
+- Not held: edits by the user, `updateCell`, and any `applyTransaction` without `live`. The user can edit while paused. A held update that comes later wins on resume.
+- `@cobalt-grid/sync` pushes of another client's field changes go through `applyExternalUpdate`, so they are held. Adds, removes and moves from sync are not.
+- `engine.getLiveUpdates()` returns `{ paused, held }`. `held` counts calls, not rows. Held updates are kept in memory until resume.
+- `liveUpdatesControl` on `CobaltGrid`, or the `live-updates-control` attribute on `<cobalt-grid>`, adds the button. It reads Pause live updates, then Resume live updates, with `Updates waiting: 12` beside it while paused. Pausing and resuming are announced in the live region. The button is opt-in, because the grid cannot tell a feed from other changes. Without it, the page that calls `pauseLiveUpdates` must draw its own control. With `toolbarItems`, add `'live'` where it should sit. The button shows what the engine holds, so a pause made from code shows too. Removing the attribute resumes.
+- The text is the `liveUpdatesPause`, `liveUpdatesResume`, `liveUpdatesWaiting`, `announceLiveUpdatesPaused` and `announceLiveUpdatesResumed` keys of `localeText`.
+
+### Flash limits
+
+`flashOnChange` and `api.flashCells` never flash a cell more than three times in any second (WCAG 2.3.1). A cell starts a new flash at most once every 334 ms. A change inside that time joins the flash that is showing and does not restart it. When 24 cells have started a flash within one second, the flashes after that are drawn at about a third of the strength, so a busy table does not strobe. Under `prefers-reduced-motion` the flash is cut as before.
 
 ### Deferred reordering
 
@@ -4713,6 +4734,7 @@ What it does not have is listed in [Not in the element](#not-in-the-element). Se
 | `formula-bar` | boolean attribute | Shows a formula bar under the toolbar. It has the address of the active cell and its raw value, with a percent column as a percentage. Enter stores it, Escape puts the cell value back. |
 | `export-menu` | boolean attribute | Replaces the CSV, XLSX and PDF buttons with one Export menu: XLSX, CSV, JSON, PDF and Copy as Markdown table. |
 | `undo-buttons` | boolean attribute | Adds Undo and Redo buttons to the toolbar. Undo and redo work from the keyboard and from `undo()` and `redo()` without it. |
+| `live-updates-control` | boolean attribute | Adds a Pause live updates button to the toolbar. See [Pausing live updates](#pausing-live-updates). |
 | `no-fill-handle` | boolean attribute | Turns off the fill handle, Ctrl+D and the Fill entries of the context menu. All are present only for a grid that can be edited. |
 | `pull-to-refresh` | boolean attribute | Turns on pull to refresh by touch, with no function: `cobalt-refresh` fires. With `context-menu`, the cell menu has a Refresh entry that runs `onRefresh` and fires the same event, for a click in place of a pull. See [Touch and pen in the element](#touch-and-pen-in-the-element). |
 | `src` | URL | Fetches JSON and loads it. Either an array of objects or `{ columns, rows }`. For an array, columns are created from the first object's keys with capitalised titles. A failure raises `cobalt-load-error` and shows a message. |
@@ -5916,6 +5938,11 @@ The chart, Kanban, Gantt and calendar keys also apply when those components are 
 | `releaseToRefresh` | Release to refresh |
 | `refreshing` | Refreshing |
 | `refreshNow` | Refresh |
+| `liveUpdatesPause` | Pause live updates |
+| `liveUpdatesResume` | Resume live updates |
+| `liveUpdatesWaiting` | Updates waiting: {count} |
+| `announceLiveUpdatesPaused` | Live updates paused. |
+| `announceLiveUpdatesResumed` | Live updates resumed. Updates applied: {count}. |
 | `voiceStart` | Start voice input |
 | `voiceStop` | Stop voice input |
 | `voiceListening` | Listening |
