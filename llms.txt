@@ -30,4 +30,5 @@ The docs are Markdown files in the repository. The @cobalt-grid/mcp package serv
 - [Feature matrix: Cobalt Grid against the mainstream grids](https://github.com/conorarmstrong/cobalt-grid/blob/main/docs/FEATURE_MATRIX.md): Cobalt Grid against AG Grid, MUI X, Handsontable, Syncfusion, DevExtreme, Kendo, TanStack Table and Tabulator: licences, features by area, and where Cobalt Grid is weaker.
 - [Migrating from 1.x to 2.0](https://github.com/conorarmstrong/cobalt-grid/blob/main/docs/MIGRATING-2.md): 2.0.0 draws the React grid, the custom element and the framework wrappers with one renderer, @cobalt-grid/dom.
 - [Support policy](https://github.com/conorarmstrong/cobalt-grid/blob/main/docs/SUPPORT.md): Supported versions of React, Node, browsers, TypeScript and Vue, and how long a major version gets fixes.
+- [Translating and reviewing a language pack](https://github.com/conorarmstrong/cobalt-grid/blob/main/docs/TRANSLATING.md): Cobalt Grid ships 33 language packs.
 - [Working with Cobalt Grid](https://github.com/conorarmstrong/cobalt-grid/blob/main/skills/cobalt-grid/SKILL.md): Rules for coding assistants: look up names in the API reference before writing them.

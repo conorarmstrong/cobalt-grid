@@ -148,7 +148,7 @@ See [Getting started](docs/GETTING_STARTED.md) for Vue, Angular, Svelte, Solid, 
 - Right-to-left layout, and automatic row height for wrapped text.
 - A light and dark pair that follows the system setting.
 - Seven themes built from CSS variables: `obsidian`, `alpine`, `midnight`, `paper`, `liquid-glass`, `compact-terminal` and `high-contrast`.
-- Every visible string can be replaced through `localeText`. German, French and Spanish packs are included.
+- Every visible string can be replaced through `localeText`. 33 language packs are included, such as German, French, Spanish and Irish. They are machine translated and marked as not yet reviewed by a native speaker. See [Translating](docs/TRANSLATING.md).
 
 **Governance**
 

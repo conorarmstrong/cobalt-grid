@@ -1,4 +1,7 @@
 {
+  "_meta": {
+    "review": "unreviewed"
+  },
   "searchPlaceholder": "Поиск по всем столбцам",
   "clearFilters": "Сбросить фильтры",
   "clearInput": "Очистить текст",

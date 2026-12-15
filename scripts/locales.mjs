@@ -46,6 +46,9 @@ export const ELEMENT_LATE = [
   'ganttLinkTo', 'ganttLinkTask', 'ganttLinkType', 'ganttLinkFS', 'ganttLinkSS', 'ganttLinkFF', 'ganttLinkSF', 'ganttLinkLabel', 'ganttLinkLoop', 'ganttLinkExists', 'ganttLinkHandle', 'ganttResizeStart', 'ganttResizeEnd', 'ganttProgressHandle', 'ganttProgressSet'
 ];
 
+/** What a pack's `_meta.review` may say. `unreviewed` is a machine translation no native speaker has checked. */
+export const REVIEW_STATUSES = ['unreviewed', 'reviewed'];
+
 const q = (s) => `'${s.replace(/\\/g, '\\\\').replace(/'/g, "\\'").replace(/\n/g, '\\n')}'`;
 const lines = (list, text) => list.map((k) => `  ${k}: ${q(text[k])},`).join('\n');
 
@@ -54,7 +57,7 @@ export function generate() {
   const out = [];
   const all = [...keys.core, ...keys.lazy];
   const check = (name, obj) => {
-    const have = Object.keys(obj);
+    const have = Object.keys(obj).filter((k) => k !== '_meta');
     const missing = all.filter((k) => !(k in obj));
     const extra = have.filter((k) => !all.includes(k));
     if (missing.length || extra.length) {
@@ -84,9 +87,13 @@ ${lines(keys.lazy, en)}
 `,
   ]);
 
+  const review = {};
   for (const [code, name] of Object.entries(languages)) {
     const text = read(`${code}.json`);
     check(`${code}.json`, text);
+    const status = text._meta?.review;
+    if (!REVIEW_STATUSES.includes(status)) throw new Error(`${code}.json: _meta.review must be one of ${REVIEW_STATUSES.join(', ')}`);
+    review[code] = status;
     out.push([
       path.join(reactSrc, 'locales', `${code}.ts`),
       `${HEADER}import type { LocalePack } from '../components/grid/locale.js';
@@ -124,6 +131,18 @@ export type LocaleCode = ${Object.keys(languages).map((c) => `'${c}'`).join(' | 
 /** Loads the core half of each pack. Only the pack that is asked for downloads. */
 export const LOCALE_LOADERS: Record<LocaleCode, () => Promise<LocalePack>> = {
 ${Object.keys(languages).map((c) => `  ${c}: () => import('../../locales/${c}.js').then((m) => m.${c}),`).join('\n')}
+};
+`,
+  ]);
+
+  out.push([
+    path.join(reactSrc, 'components/grid/localeReview.ts'),
+    `${HEADER}/** Whether a native speaker has checked each language pack. \`unreviewed\` is a machine translation. See docs/TRANSLATING.md. */
+export type LocaleReview = 'unreviewed' | 'reviewed';
+
+/** The review status of every pack, by language code. */
+export const LOCALE_REVIEW: Readonly<Record<string, LocaleReview>> = {
+${Object.entries(review).map(([c, r]) => `  ${c}: '${r}',`).join('\n')}
 };
 `,
   ]);

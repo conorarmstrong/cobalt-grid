@@ -1,4 +1,7 @@
 {
+  "_meta": {
+    "review": "unreviewed"
+  },
   "searchPlaceholder": "Rechercher dans toutes les colonnes",
   "clearFilters": "Effacer les filtres",
   "clearInput": "Effacer le texte",
