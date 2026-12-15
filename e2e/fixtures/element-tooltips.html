@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>cobalt-grid tooltips</title>
+    <style>
+      body { margin: 0; padding: 16px; font-family: system-ui, sans-serif; background: #fff; }
+      cobalt-grid { display: block; }
+      #box { width: 700px; }
+    </style>
+  </head>
+  <body>
+    <div id="box">
+      <cobalt-grid id="grid" height="360px"></cobalt-grid>
+    </div>
+
+    <script type="module">
+      import './cobalt-grid.bundle.js';
+
+      const grid = document.getElementById('grid');
+      grid.columns = [
+        { key: 'name', title: 'Name', width: 180, headerTooltip: 'The name of the item', tooltip: (v) => `Item called ${v}` },
+        { key: 'city', title: 'City', width: 160, headerTooltip: 'Where it is kept', tooltip: (v) => `Kept in ${v}` },
+        { key: 'qty', title: 'Qty', dataType: 'number', width: 120 },
+      ];
+      const rows = [];
+      for (let i = 0; i < 40; i++) rows.push({ id: i + 1, name: `Item ${i + 1}`, city: i % 2 ? 'Dublin' : 'Cork', qty: i });
+      grid.rows = rows;
+      // `?tooltips` turns the option on before anything is drawn
+      const on = new URLSearchParams(location.search).get('tooltips');
+      if (on === 'fast') grid.tooltips = { showDelay: 0 };
+      else if (on === 'attr') grid.setAttribute('enable-tooltips', '');
+      window.grid = grid;
+      window.__ready = true;
+    </script>
+  </body>
+</html>

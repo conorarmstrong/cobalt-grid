@@ -72,6 +72,7 @@ export const PARTS: Record<string, PartDef> = {
     load: () => import('./find.js'),
   },
   search: { props: ['searchOptions'], load: () => import('./search.js') },
+  tooltips: { props: ['tooltips'], attrs: ['enable-tooltips'], load: () => import('./tooltips.js') },
   viewModes: {
     props: ['cardView', 'alignedGrids'],
     attrs: ['page-scroll', 'card-view'],

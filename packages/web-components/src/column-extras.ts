@@ -552,6 +552,8 @@ export class ColumnExtras<T extends Record<string, unknown>> {
       viaFocus = false;
     };
     const show = (cell: HTMLElement, focus: boolean) => {
+      // The `tooltips` part draws this one, with the others
+      if (this.#el.hasAttribute('enable-tooltips') || (this.#el as unknown as { tooltips?: unknown }).tooltips) return;
       if (cell === source) return;
       if (cell !== dismissed) dismissed = null;
       else return;

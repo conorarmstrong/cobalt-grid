@@ -45,6 +45,7 @@ export default defineConfig({
       '@cobalt-grid/dom/header-css': path.resolve(__dirname, '../../packages/dom/src/header-css.ts'),
       '@cobalt-grid/dom/header': path.resolve(__dirname, '../../packages/dom/src/header.ts'),
       '@cobalt-grid/dom/announce': path.resolve(__dirname, '../../packages/dom/src/announce.ts'),
+      '@cobalt-grid/dom/tooltips': path.resolve(__dirname, '../../packages/dom/src/tooltips.ts'),
       '@cobalt-grid/dom/select-summary': path.resolve(__dirname, '../../packages/dom/src/select-summary.ts'),
       '@cobalt-grid/dom/pinned-areas': path.resolve(__dirname, '../../packages/dom/src/pinned-areas.ts'),
       '@cobalt-grid/dom/find-controller': path.resolve(__dirname, '../../packages/dom/src/find-controller.ts'),

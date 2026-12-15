@@ -121,13 +121,15 @@ describe('@cobalt-grid/svelte', () => {
   it('passes the header, find, search and pinned area options to the element, and calls the pinned area event prop', async () => {
     const pinnedMaxWidth = { left: 200 };
     const searchOptions = { match: 'any' as const };
+    const tooltips = { showDelay: 10 };
     const renderFindBar = () => null;
     const onPin = vi.fn();
-    const { el: get } = put(CobaltGrid, { columns, rows, pinnedMaxWidth, searchOptions, renderFindBar, resizablePinnedAreas: true, enableFind: true, onCobaltPinnedAreaChange: onPin });
+    const { el: get } = put(CobaltGrid, { columns, rows, pinnedMaxWidth, searchOptions, tooltips, renderFindBar, resizablePinnedAreas: true, enableFind: true, onCobaltPinnedAreaChange: onPin });
     await ready();
     const el = get() as unknown as HTMLElement & Record<string, unknown>;
     expect(el.pinnedMaxWidth).toBe(pinnedMaxWidth);
     expect(el.searchOptions).toBe(searchOptions);
+    expect(el.tooltips).toBe(tooltips);
     expect(el.renderFindBar).toBe(renderFindBar);
     for (const a of ['resizable-pinned-areas', 'enable-find']) expect(el.hasAttribute(a), a).toBe(true);
     el.dispatchEvent(new CustomEvent('cobalt-pinned-area-change', { detail: { side: 'left', width: 100, collapsed: false } }));

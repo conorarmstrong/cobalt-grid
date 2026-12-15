@@ -497,7 +497,7 @@ The custom element has the side bar with the same keys: see [Side bar in the ele
 | Escape | A tooltip is showing | Hide it. Focus stays where it was. |
 | Escape | Full screen where the browser has no full screen mode | Leave full screen. The browser's own full screen mode takes Escape itself. |
 
-Tooltips from the `tooltips` prop show on hover, and also for the active cell or header while the grid has keyboard focus. The tooltip names itself on that cell with `aria-describedby`. Escape hides it and leaves focus where it was.
+Tooltips from the `tooltips` prop, or the `tooltips` property or `enable-tooltips` attribute of the custom element, show on hover, and also for the active cell or header while the grid has keyboard focus. The tooltip names itself on that cell with `aria-describedby`. Escape hides it and leaves focus where it was. A click hides a tooltip, and the next key that moves the active cell shows the tooltip of the new one. Without the option the element leaves the browser's `title`, which shows on hover only.
 
 ## Hooks for the app
 

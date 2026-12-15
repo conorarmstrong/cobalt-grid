@@ -387,7 +387,7 @@ const CONTROLLED = [
   ['chartModels', 'chart-change', 'models', 'controlled-chart-models'],
 ] as const;
 
-const PART_PROPS = ['conditionalFormats', 'colourScales', 'cellNotes', 'cellMerges', 'titleBar', 'popups', 'emptyAreaMenu', 'sortTypes', 'postSort', 'sortWorker', 'naturalLanguageFilter', 'aiSampleRows', 'aiTimeoutMs', 'enableVoiceInput', 'renderFocusOutline', 'chartModels', 'cardView', 'alignedGrids', 'chat', 'propertyGrid', 'renderFloatingFilter', 'pinnedMaxWidth', 'renderFindBar', 'searchOptions', 'rangeHighlights', 'rangeHandle', 'copyOutline', 'pasteMode', 'pasteKey', 'pasteSkipBlanks', 'bulkActions', 'previewChanges', 'clipboardJson', 'namedRanges', 'validateFormula', 'formulaHelp', 'overlays', 'groupHeaders', 'sideBar', 'devtools', 'ganttView', 'kanbanView', 'calendarView'] as const;
+const PART_PROPS = ['conditionalFormats', 'colourScales', 'cellNotes', 'cellMerges', 'titleBar', 'popups', 'emptyAreaMenu', 'sortTypes', 'postSort', 'sortWorker', 'naturalLanguageFilter', 'aiSampleRows', 'aiTimeoutMs', 'enableVoiceInput', 'renderFocusOutline', 'chartModels', 'cardView', 'alignedGrids', 'chat', 'propertyGrid', 'renderFloatingFilter', 'pinnedMaxWidth', 'renderFindBar', 'searchOptions', 'tooltips', 'rangeHighlights', 'rangeHandle', 'copyOutline', 'pasteMode', 'pasteKey', 'pasteSkipBlanks', 'bulkActions', 'previewChanges', 'clipboardJson', 'namedRanges', 'validateFormula', 'formulaHelp', 'overlays', 'groupHeaders', 'sideBar', 'devtools', 'ganttView', 'kanbanView', 'calendarView'] as const;
 
 /** The same props as Vue declares them: any type, no default */
 const partProp = <K extends (typeof PART_PROPS)[number]>() => ({ type: null as unknown as PropType<PartProps<Data>[K]>, default: undefined });
@@ -548,6 +548,7 @@ export const CobaltGrid = defineComponent({
     renderFindBar: partProp<'renderFindBar'>(),
     /** How quick search reads its text. */
     searchOptions: partProp<'searchOptions'>(),
+    tooltips: { type: [Boolean, Object] as unknown as PropType<PartProps<Data>['tooltips']>, default: undefined },
     /** Shows each row as a card, in place of the table, when the grid is narrower than 600 pixels. `true` takes the defaults. */
     cardView: partProp<'cardView'>(),
     /** Other grids that scroll sideways and change columns with this one. Give each grid the others. */

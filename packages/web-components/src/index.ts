@@ -113,7 +113,7 @@ export type { SwipeAction, SwipeActions, SwipeActionParams } from '@cobalt-grid/
 export type { CellRendererParams, ElementColumn, DetailRenderer, ElementFloatingFilterParams, ElementHeaderButton } from './renderers.js';
 import type { CellRendererParams, DetailRenderer, EditingState } from './renderers.js';
 export type { CorePart };
-export type { PartAttrs, PartMethods, PartProps, CellNotesChangeDetail, ChartChangeDetail, PivotDrillDownDetail, PivotTreeMapClickDetail, ElementEmptyAreaMenu, ElementFocusOutlineParams, ElementPopups, ElementTitleBar, MergeChangeDetail, PopupContent, ElementAlignedGrid, ElementCardParams, ElementCardView, ElementPropertyGrid, PropertyChangeDetail, PropertyOption, PropertySchema, PropertySpec, PropertyType, ElementFindBarParams, ElementFloatingFilterRenderParams, PinnedAreaChangeDetail, SlotFn, ElementSideBar, ElementSideBarPanel, ElementSideBarPanelParams, SideBarChangeDetail, ElementGanttView, GanttShiftDetail, GanttScheduleDetail, GanttResizeDetail, GanttLinkDetail, GanttProgressDetail, ElementGanttAllow, ElementKanbanView, ElementKanbanCardParams, ElementCalendarView, ElementBoardAllow, CardMoveDetail, ItemEditDetail, ItemCreateDetail, ItemDeleteDetail } from './ext/types.js';
+export type { PartAttrs, PartMethods, PartProps, CellNotesChangeDetail, ChartChangeDetail, PivotDrillDownDetail, PivotTreeMapClickDetail, ElementEmptyAreaMenu, ElementFocusOutlineParams, ElementPopups, ElementTitleBar, MergeChangeDetail, PopupContent, ElementAlignedGrid, ElementCardParams, ElementCardView, ElementPropertyGrid, PropertyChangeDetail, PropertyOption, PropertySchema, PropertySpec, PropertyType, ElementFindBarParams, ElementTooltipOptions, ElementFloatingFilterRenderParams, PinnedAreaChangeDetail, SlotFn, ElementSideBar, ElementSideBarPanel, ElementSideBarPanelParams, SideBarChangeDetail, ElementGanttView, GanttShiftDetail, GanttScheduleDetail, GanttResizeDetail, GanttLinkDetail, GanttProgressDetail, ElementGanttAllow, ElementKanbanView, ElementKanbanCardParams, ElementCalendarView, ElementBoardAllow, CardMoveDetail, ItemEditDetail, ItemCreateDetail, ItemDeleteDetail } from './ext/types.js';
 export type { ChartAggregation, ChartModel, ChartTheme, ChartType } from '@cobalt-grid/core/internal/charts';
 export type { ElementBulkAction, ElementBulkActionName, ElementGroupHeaderParams, ElementGroupHeaders, ElementOverlay, ElementOverlayAnchor, ElementValidateFormulaParams } from './ext/types.js';
 export type { PasteMode, RangeHighlight } from '@cobalt-grid/dom/selection-tools';
@@ -1048,6 +1048,7 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
   declare public pinnedMaxWidth: PartProps<T>['pinnedMaxWidth'];
   declare public renderFindBar: PartProps<T>['renderFindBar'];
   declare public searchOptions: PartProps<T>['searchOptions'];
+  declare public tooltips: PartProps<T>['tooltips'];
   declare public setPinnedArea: PartMethods['setPinnedArea'];
   declare public find: PartMethods['find'];
   // Written out, since the name of a string of the language text may not be quoted in the first load
