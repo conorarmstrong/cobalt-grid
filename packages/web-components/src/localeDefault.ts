@@ -41,5 +41,7 @@ export const DEFAULT_LOCALE = {
   zoom: 'Zoom',
   zoomReset: 'Back to 100%',
   toggleDetail: 'Show or hide details',
+  kanbanPosition: 'Position in lane',
+  selectToHere: 'Select to here',
   defaultColumnTitle: 'Col {n}',
 } as const;

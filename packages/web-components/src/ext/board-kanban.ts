@@ -1,6 +1,6 @@
 import { UNASSIGNED_LANE, heldLane, initials, itemChanges, itemFields, kanbanBoard, kanbanDropIndex, kanbanPlace, kanbanStep, kanbanWip, laneAccent, laneOf, swimlaneOf, type ItemFieldSpec } from '@cobalt-grid/core/internal/lazy';
 import type { GridRow, RowId } from '@cobalt-grid/core';
-import { arrowStep, findItem, type BoardEnv, type BoardHandle } from './board-ui.js';
+import { arrowStep, findItem, type BoardEnv, type BoardHandle, type ItemPlace } from './board-ui.js';
 import { h } from './h.js';
 import type { ElementKanbanView } from './types.js';
 
@@ -16,6 +16,8 @@ export function mountKanban(env: BoardEnv, options: () => ElementKanbanView): Bo
   let open: (() => void) | null = null;
   const cleanups: Array<() => void> = [];
   let current: string | null = null;
+  // What the open card box calls when the board is drawn again, so its place buttons follow the lane
+  let syncPlace: (() => void) | null = null;
 
   const laneName = (lane: string) => (lane === UNASSIGNED_LANE ? t('kanbanUnassigned') : lane);
   const model = () => {
@@ -42,6 +44,7 @@ export function mountKanban(env: BoardEnv, options: () => ElementKanbanView): Bo
   const close = () => {
     open?.();
     open = null;
+    syncPlace = null;
   };
 
   /** The box for a card, or for a new one that starts in a lane */
@@ -63,6 +66,7 @@ export function mountKanban(env: BoardEnv, options: () => ElementKanbanView): Bo
     open = env.openItem({
       heading: t(row ? 'itemEdit' : 'itemAdd'),
       fields,
+      place: row && env.can('move') ? place(row.id) : undefined,
       onSave: row && !env.can('edit') ? undefined : (text) => {
         close();
         if (row) {
@@ -82,6 +86,38 @@ export function mountKanban(env: BoardEnv, options: () => ElementKanbanView): Bo
         (row ? findItem(host, String(row.id)) : host.querySelector<HTMLElement>('.cg-kb-add'))?.focus();
       },
     });
+  };
+
+  /** Where a card is in its lane, as the board holds it now */
+  const placeOf = (id: RowId) => {
+    const { lanes, cells } = model();
+    for (let s = 0; s < cells.length; s++) {
+      for (let l = 0; l < lanes.length; l++) {
+        const at = cells[s][l].findIndex((r) => r.id === id);
+        if (at >= 0) return { row: cells[s][l][at], lane: lanes[l], swim: s, at, count: cells[s][l].length };
+      }
+    }
+    return null;
+  };
+
+  /** The buttons of a card's box that put it one place earlier or later in its lane. Nothing when it has no neighbour. */
+  const place = (id: RowId): ItemPlace | undefined => {
+    if ((placeOf(id)?.count ?? 0) < 2) return undefined;
+    const can = (delta: -1 | 1) => {
+      const at = placeOf(id);
+      return at !== null && at.at + delta >= 0 && at.at + delta < at.count;
+    };
+    return {
+      label: t('kanbanPosition'),
+      can,
+      move: (delta) => {
+        const at = placeOf(id);
+        if (at && can(delta)) moveTo(at.row, at.lane, at.swim, at.at + delta);
+      },
+      watch: (sync) => {
+        syncPlace = sync;
+      },
+    };
   };
 
   const focusCard = (id: string) => findItem(host, id)?.focus();
@@ -256,6 +292,7 @@ export function mountKanban(env: BoardEnv, options: () => ElementKanbanView): Bo
         board.append(section);
       });
     }
+    syncPlace?.();
     host.replaceChildren(...(refused !== '' ? [h('div', { class: 'cg-kb-refused', role: 'alert' }, refused)] : []), board);
     if (focused !== null) focusCard(focused);
   };

@@ -142,9 +142,11 @@ interface ViewEditorProps<T> extends ViewEditProps {
   changed?: (changes: Rec, rec: Rec) => Rec;
   /** What is wrong with what was typed, as a message that keeps the box open. Called with the item, or nothing for a new one. */
   check?: (text: Record<string, string>, row?: GridRow<T>) => string | undefined;
+  /** Controls under the fields of an item that exists */
+  extra?: (row: GridRow<T>) => React.ReactNode;
 }
 
-function ViewEditor<T>({ target, specs, range, t, onClose, onEditItem, onCreateItem, onDeleteItem, onDeleteOccurrence, onEditOccurrence, occurrenceRecord, fieldLabels, record, changed, check }: ViewEditorProps<T>) {
+function ViewEditor<T>({ target, specs, range, t, onClose, onEditItem, onCreateItem, onDeleteItem, onDeleteOccurrence, onEditOccurrence, occurrenceRecord, fieldLabels, record, changed, check, extra }: ViewEditorProps<T>) {
   if (!target) return null;
   const row = target.row;
   const rec = row ? (row.data as Rec) : target.values;
@@ -183,7 +185,9 @@ function ViewEditor<T>({ target, specs, range, t, onClose, onEditItem, onCreateI
             }
           : undefined
       }
-    />
+    >
+      {row && extra?.(row)}
+    </ItemEditor>
   );
 }
 
@@ -362,6 +366,33 @@ export function KanbanView<T = Record<string, unknown>>({
       return text ? fresh(text, was) : was;
     });
     return true;
+  };
+
+  /** The buttons in a card's box that set its place in its lane, as Alt and Up or Down do. Nothing when the lane holds one card. */
+  const place = (open: GridRow<T>) => {
+    // The box holds the row it opened on, and the rows may have been replaced since
+    const row = board.cells.flat(2).find((r) => r.id === open.id);
+    if (!row) return null;
+    const l = discoveredLanes.indexOf(laneOf(row, laneField));
+    const swim = board.cells.findIndex((sw) => sw[l]?.includes(row));
+    if (swim < 0) return null;
+    const cell = board.cells[swim][l];
+    if (cell.length < 2) return null;
+    const at = cell.indexOf(row);
+    const step = (by: number) => {
+      if (at + by >= 0 && at + by < cell.length) moveTo(row, discoveredLanes[l], swim, at + by);
+    };
+    return (
+      <div role="group" aria-label={t('kanbanPosition')} data-kanban-position style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 12 }}>
+        <span aria-hidden="true">{t('kanbanPosition')}</span>
+        <button type="button" className="cg-btn" data-place="up" aria-disabled={at === 0 || undefined} onClick={() => step(-1)}>
+          {t('panelMoveUp')}
+        </button>
+        <button type="button" className="cg-btn" data-place="down" aria-disabled={at === cell.length - 1 || undefined} onClick={() => step(1)}>
+          {t('panelMoveDown')}
+        </button>
+      </div>
+    );
   };
 
   const dropOn = (lane: string, swim: number) => (e: React.DragEvent<HTMLElement>) => {
@@ -715,6 +746,7 @@ export function KanbanView<T = Record<string, unknown>>({
       onCreateItem={onCreateItem && ((values) => onCreateItem(withLane(values)))}
       onDeleteItem={onDeleteItem}
       fieldLabels={fieldLabels}
+      extra={onMoveCard ? place : undefined}
     />
     </>
   );

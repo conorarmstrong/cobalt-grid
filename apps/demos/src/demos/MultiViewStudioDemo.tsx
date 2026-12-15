@@ -11,6 +11,7 @@ import {
   CobaltGrid,
   GanttView,
   KanbanView,
+  type KanbanMove,
   type CobaltGridApi,
 } from '@cobalt-grid/react';
 
@@ -186,9 +187,16 @@ export const MultiViewStudioDemo: React.FC = () => {
     []
   );
 
-  const handleMoveCard = (rowId: RowId, nextStage: string) => {
+  const handleMoveCard = (rowId: RowId, nextStage: string, move: KanbanMove) => {
     setLastChange(`Kanban: moved "${titleOf(rowId)}" to ${nextStage}.`);
-    setTasks((prev) => prev.map((t) => (t.id === rowId ? { ...t, stage: nextStage } : t)));
+    // The order of the list is the order in a lane: the card goes before the one the board names, or last
+    setTasks((prev) => {
+      const card = prev.find((t) => t.id === rowId);
+      if (!card) return prev;
+      const rest = prev.filter((t) => t.id !== rowId);
+      const at = move.beforeId === null ? rest.length : rest.findIndex((t) => t.id === move.beforeId);
+      return [...rest.slice(0, at), { ...card, stage: nextStage }, ...rest.slice(at)];
+    });
   };
 
   const handleShiftTask = (rowId: RowId, nextStart: string, nextEnd?: string) => {

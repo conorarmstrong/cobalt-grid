@@ -8,7 +8,7 @@ The figures come from the code on the `integration/roadmap` branch. Re-run the c
 
 - axe-core finds no violation of the WCAG 2.0, 2.1 and 2.2 A and AA rules it knows, in 68 scans of the React grid and the custom element, at rest and with menus, editors, panels and views open, in Chromium, Firefox and WebKit.
 - The built-in themes pass the text, status and focus ring contrast pairs listed below. The liquid glass theme is only partly measurable.
-- Every drag has a route of clicks except two, listed in [Pointer alternatives to dragging](#pointer-alternatives-to-dragging).
+- Every drag has a route of clicks, listed in [Pointer alternatives to dragging](#pointer-alternatives-to-dragging).
 - Unit tests check the ARIA roles and attributes the grid sets, and the live region messages.
 - No person has tested the grid with a screen reader. No disabled user has tested it. Whether it works well in practice is not known.
 
@@ -94,8 +94,8 @@ WCAG 2.2 criterion 2.5.7 asks for a way to do every drag with a single pointer a
 | Drag rows onto a group or a parent (`rowDragInto`) | Both | Change the cell the drop would set: the group column, or the parent id | `cell-editing` |
 | Resize a row by its bottom edge (`enableRowResize`) | Both | Cell menu: Make row taller, Make row shorter, Reset row height | `pointer-alternatives` |
 | Drag the fill handle | Both | Cell menu: Fill down, Fill up, Fill right, Fill left. They show when the selection has more than one row or column along that way. | `pointer-alternatives` |
-| Select a range by dragging over cells | Both | Click a cell, then Shift and click another (existing, mouse and pen). Column and row checkboxes select whole columns and rows. See the gap below for a finger. | `cobalt-grid.interaction` |
-| Drag the corner handles of a selection (touch) | Both | None for a finger. See the gap below. | none |
+| Select a range by dragging over cells | Both | Click a cell, then Shift and click another (existing, mouse and pen). For a finger: tap a cell, then press and hold another and choose Select to here in the cell menu. Column and row checkboxes select whole columns and rows. | `cobalt-grid.interaction`, `pointer-alternatives` |
+| Drag the corner handles of a selection (touch) | Both | Cell menu: Select to here, which extends the range from its first cell to the cell the menu opened on | `pointer-alternatives` |
 | Drag a cell range out, or drop text or a file on a cell (`enableCellDragOut`, `enableCellDrop`) | React | Cell menu: Copy, Paste (existing) | `cell-dnd` |
 | Drop a file to import it (`fileImport`) | Both | The app's own file input, with `api.importFile` or `element.importFile`. A file comes from outside the page, so the grid has no control for it. | `file-import` |
 | Drag a column in the side bar columns panel | Both | The Move up and Move down buttons, and the buttons that group or add a value (existing) | `panels`, `sidebar-part` |
@@ -107,7 +107,7 @@ WCAG 2.2 criterion 2.5.7 asks for a way to do every drag with a single pointer a
 | Drag a progress bar in a cell | Both | A click on the bar sets the value where it lands (existing) | `edit-extras` |
 | Scrub the index bar | Both | A click on a letter (existing) | `row-extras` |
 | Drag a Kanban card to another lane or swimlane | Both | The card box has the lane and swimlane lists (existing). It needs `onEditItem`. | `kanban-board`, `kanban-part` |
-| Drag a Kanban card to another place in its lane | Both | None. See the gap below. | none |
+| Drag a Kanban card to another place in its lane | Both | The card box has Move up and Move down in a Position in lane group. It needs `onMoveCard`, and the box needs `onEditItem` or `onDeleteItem`. | `kanban-board`, `kanban-part`, `pointer-alternatives` |
 | Drag a Gantt bar | Both | The task box has the dates (existing, needs `onEditItem`). The small arrows on a wide bar move it by a day (existing). | `gantt-editing`, `gantt-edit-part` |
 | Drag a Gantt bar edge, its progress handle | Both | The task box has the dates and the percent complete (existing, needs `onEditItem`) | `gantt-editing`, `gantt-progress` |
 | Drag from a Gantt link handle to another bar | Both | A click on the handle opens the Link to box (existing) | `gantt-editing`, `gantt-edit-part` |
@@ -116,10 +116,7 @@ WCAG 2.2 criterion 2.5.7 asks for a way to do every drag with a single pointer a
 
 The routes for a column, a row and a cell are entries in menus the grid already had, so they use the menu's keys too. A key is not enough for 2.5.7 alone, but it is the route for 2.1.1, and each row of the table has one in [KEYBOARD.md](KEYBOARD.md).
 
-Two gaps remain.
-
-- **A finger cannot extend a selection without the corner handles.** Shift and click is a key with a click, and a finger has no Shift key. The corner handles are drags. A tap on a column header or a row checkbox selects that column or row, but a block of cells in between has no tap route.
-- **A Kanban card cannot be put in another place in its lane by clicks.** Alt and Up or Down move it from the keyboard. With the lane lists in the card box a card can go to another lane, where it lands last.
+A long press on a cell opens the cell menu on a touch screen, as a right click does.
 
 ## Languages
 

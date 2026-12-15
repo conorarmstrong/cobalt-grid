@@ -288,3 +288,52 @@ describe('KanbanView in right-to-left text', () => {
     expect(onMoveCard).toHaveBeenCalledWith('d', 'Doing', expect.anything());
   });
 });
+
+describe('KanbanView position in lane, by click', () => {
+  const place = (which: 'up' | 'down') => host.querySelector<HTMLElement>(`[role="dialog"] [data-place="${which}"]`)!;
+  const open = (id: string) => act(() => void item(id).click());
+  const ok = vi.fn();
+
+  it('puts a card one place earlier or later from its box, with the call the Alt arrow keys make', () => {
+    const onMoveCard = vi.fn();
+    mount(<KanbanView {...base} onMoveCard={onMoveCard} onEditItem={ok} />);
+    open('a');
+    expect(host.querySelector('[role="dialog"] [role="group"]')!.getAttribute('aria-label')).toBe('Position in lane');
+    expect(place('up').getAttribute('aria-disabled')).toBe('true');
+    act(() => place('up').click());
+    expect(onMoveCard).not.toHaveBeenCalled();
+    act(() => place('down').click());
+    expect(onMoveCard).toHaveBeenCalledWith('a', 'Todo', { index: 1, beforeId: 'c' });
+  });
+
+  it('says the new place when an order field keeps it, and follows the card as the page moves it', () => {
+    const onMoveCard = vi.fn();
+    const withOrder = (n: Record<string, number>) => data.map((d) => ({ id: d.id, data: { ...d, n: n[d.id] ?? d.n } }));
+    mount(<KanbanView {...base} rows={withOrder({})} orderField="n" onMoveCard={onMoveCard} onEditItem={ok} />);
+    open('b');
+    act(() => place('down').click());
+    expect(onMoveCard).toHaveBeenCalledWith('b', 'Todo', expect.objectContaining({ index: 2 }));
+    expect(host.querySelector('[role="status"]')!.textContent).toBe('Beta is now number 3 of 3 in Todo');
+    act(() => root!.render(<KanbanView {...base} rows={withOrder({ b: 4 })} orderField="n" onMoveCard={onMoveCard} onEditItem={ok} />));
+    expect(place('down').getAttribute('aria-disabled')).toBe('true');
+    expect(place('up').hasAttribute('aria-disabled')).toBe(false);
+  });
+
+  it('keeps a card in its swimlane', () => {
+    const onMoveCard = vi.fn();
+    mount(<KanbanView {...base} swimlaneField="team" onMoveCard={onMoveCard} onEditItem={ok} />);
+    open('a');
+    act(() => place('down').click());
+    expect(onMoveCard).toHaveBeenCalledWith('a', 'Todo', expect.objectContaining({ index: 1, swimlane: 'Red' }));
+  });
+
+  it('is left out for a card alone in its lane, and without onMoveCard', () => {
+    mount(<KanbanView {...base} onMoveCard={vi.fn()} onEditItem={ok} />);
+    open('d');
+    expect(host.querySelector('[role="dialog"]')).not.toBeNull();
+    expect(host.querySelector('[data-place]')).toBeNull();
+    act(() => root!.render(<KanbanView {...base} onEditItem={ok} />));
+    open('a');
+    expect(host.querySelector('[data-place]')).toBeNull();
+  });
+});

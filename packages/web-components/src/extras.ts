@@ -1,7 +1,7 @@
 // The menus and the formula bar. This module loads the first time one is wanted, so a grid that
 // shows neither does not pay for it.
 import './locale-late.js';
-import { colIndexToLetter, type ColumnDef, type GridRow, type GridState } from '@cobalt-grid/core';
+import { colIndexToLetter, type CellAddress, type ColumnDef, type GridRow, type GridState } from '@cobalt-grid/core';
 import { writeClipboardText } from '@cobalt-grid/core/internal';
 import { clampRowHeight, fillFromEdge, ROW_RESIZE_STEP } from '@cobalt-grid/core/internal/lazy';
 import { normalizeRect } from './selection-util.js';
@@ -100,7 +100,7 @@ export class Extras<T extends Record<string, unknown>> {
     else clip.readText().then((text) => this.#h.edit.pasteText(text), fail);
   }
 
-  #defaultItems(rowIndex: number, colIndex: number): MenuEntry[] {
+  #defaultItems(rowIndex: number, colIndex: number, anchor?: CellAddress | null): MenuEntry[] {
     const { ctx, edit, selection } = this.#h;
     const t = ctx.t;
     const s = ctx.engine.getState();
@@ -122,6 +122,26 @@ export class Extras<T extends Record<string, unknown>> {
       { label: t('paste'), shortcut: k('V'), onSelect: () => this.#pasteFromClipboard() },
       { label: t('clearCells'), shortcut: 'Del', onSelect: () => edit.clear(s.selectionRanges.length > 0 ? s.selectionRanges : [range]) },
     ];
+    // A click for Shift and click, which a finger cannot do. It shows when it would change the range.
+    const from = anchor ?? s.activeCell;
+    if (from && s.visibleRows.length > 0) {
+      const to = normalizeRect({ start: from, end: { rowIndex, colIndex } });
+      const now = normalizeRect(range);
+      if (to.r0 !== now.r0 || to.r1 !== now.r1 || to.c0 !== now.c0 || to.c1 !== now.c1) {
+        items.push({ kind: 'separator' }, {
+          label: t('selectToHere'),
+          onSelect: () => {
+            const addr: CellAddress = { rowIndex, colIndex, rowId: s.visibleRows[rowIndex]?.id, colKey: s.visibleColumns[colIndex]?.key };
+            const { engine } = ctx;
+            const prior = engine.getState().selectionRanges.slice(0, -1);
+            engine.batch(() => {
+              engine.setActiveCell(from);
+              engine.setSelectionRanges([...prior, { start: from, end: addr }]);
+            });
+          },
+        });
+      }
+    }
     // A click for what the fill handle drags and Ctrl + D do. Each shows when the selection has more than one row or column along that way.
     if (this.#h.fillOn() && !s.readOnly) {
       const block = normalizeRect(range);
@@ -192,10 +212,10 @@ export class Extras<T extends Record<string, unknown>> {
   }
 
   /** Opens the cell context menu at a point in client coordinates. */
-  public openContextMenu(x: number, y: number, rowIndex: number, colIndex: number): void {
+  public openContextMenu(x: number, y: number, rowIndex: number, colIndex: number, anchor?: CellAddress | null): void {
     const { ctx, menu } = this.#h;
     const s = ctx.engine.getState();
-    const defaults = this.#defaultItems(rowIndex, colIndex);
+    const defaults = this.#defaultItems(rowIndex, colIndex, anchor);
     const params: ContextMenuParams<T> = {
       row: s.visibleRows[rowIndex] as GridRow<T> | undefined,
       column: s.visibleColumns[colIndex],

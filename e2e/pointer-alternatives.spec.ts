@@ -117,3 +117,71 @@ test.describe('header buttons by keyboard, in the element', () => {
     expect(await onNameHeader()).toBe(true);
   });
 });
+
+const BOARDS = path.join(process.cwd(), 'e2e/fixtures/element-boards.html');
+const ROW_OPTIONS = path.join(process.cwd(), 'e2e/fixtures/element-row-options.html');
+
+test.describe('a finger extends a range and sets the place of a card, in the React grid', () => {
+  test('Select to here extends the range from the first cell to the cell the menu opened on', async ({ page }) => {
+    await page.goto('/?v=fill#/rows');
+    const cellAt = (ri: number) => page.locator(`.cg-viewport[data-cg-live] .cg-body .cg-row[data-ri="${ri}"] [data-ci="1"]`);
+    await cellAt(0).waitFor({ timeout: 90_000 });
+    await cellAt(0).click();
+    await cellAt(3).click({ button: 'right' });
+    await menuItem(page, 'Select to here').click();
+    await expect(page.locator('.cg-viewport[data-cg-live] .cg-cell-in-range')).toHaveCount(4);
+    await expect(cellAt(0)).toHaveClass(/cg-cell-active/);
+  });
+
+  test('Move down in the card box puts a card one place later in its lane', async ({ page }) => {
+    await page.goto('/#/multiview');
+    await page.getByRole('button', { name: 'Kanban', exact: true }).click();
+    const lanes = page.locator('[data-lane]');
+    await expect(lanes.first()).toBeVisible();
+    const crowded = lanes.filter({ has: page.locator('[data-item-id] + [data-item-id]') }).first();
+    const titles = () => crowded.locator('[data-item-id]').evaluateAll((els) => els.map((e) => e.getAttribute('data-item-id')));
+    const before = await titles();
+    await crowded.locator('[data-item-id]').first().click();
+    const box = page.getByRole('dialog');
+    const place = box.getByRole('group', { name: 'Position in lane' });
+    await expect(place.getByRole('button', { name: 'Move up' })).toHaveAttribute('aria-disabled', 'true');
+    await place.getByRole('button', { name: 'Move down' }).click();
+    await expect.poll(titles).toEqual([before[1], before[0], ...before.slice(2)]);
+    await expect(place.getByRole('button', { name: 'Move up' })).not.toHaveAttribute('aria-disabled', 'true');
+    await place.getByRole('button', { name: 'Move up' }).click();
+    await expect.poll(titles).toEqual(before);
+  });
+});
+
+test.describe('a finger extends a range and sets the place of a card, in the element', () => {
+  test('Select to here extends the range from the first cell to the cell the menu opened on', async ({ page }) => {
+    await serveElementPage(page, '**/wc/**', readFileSync(ROW_OPTIONS));
+    await page.goto('/wc/index.html');
+    await page.waitForFunction(() => (window as unknown as { __ready?: boolean }).__ready === true);
+    await page.evaluate(() => document.querySelector('cobalt-grid')!.setAttribute('context-menu', ''));
+    const cellAt = (ri: number) => page.locator(`cobalt-grid ${S.row}[data-ri="${ri}"] ${S.cell}[data-ci="1"]`);
+    await cellAt(0).click();
+    await cellAt(3).click({ button: 'right' });
+    await page.locator('cobalt-grid .popover .mi', { hasText: 'Select to here' }).click();
+    await expect(page.locator('cobalt-grid .cg-cell-in-range')).toHaveCount(4);
+    await expect(cellAt(0)).toHaveClass(/cg-cell-active/);
+  });
+
+  test('Move down in the card box puts a card one place later in its lane', async ({ page }) => {
+    await serveElementPage(page, '**/wc/**', readFileSync(BOARDS));
+    await page.goto('/wc/index.html');
+    await page.waitForFunction(() => (window as unknown as { __ready?: boolean }).__ready === true);
+    const todo = page.locator('cobalt-grid .cg-kb-lane[data-lane="Todo"]');
+    const titles = () => todo.locator('.cg-kb-title').allTextContents();
+    expect(await titles()).toEqual(['Write docs', 'Plan']);
+    await todo.locator('.cg-kb-card').first().click();
+    const place = page.locator('cobalt-grid [role="dialog"] [role="group"]');
+    await expect(place).toHaveAttribute('aria-label', 'Position in lane');
+    await expect(place.locator('[data-place="up"]')).toHaveAttribute('aria-disabled', 'true');
+    await place.locator('[data-place="down"]').click();
+    await expect.poll(titles).toEqual(['Plan', 'Write docs']);
+    await expect(place.locator('[data-place="down"]')).toHaveAttribute('aria-disabled', 'true');
+    await place.locator('[data-place="up"]').click();
+    await expect.poll(titles).toEqual(['Write docs', 'Plan']);
+  });
+});

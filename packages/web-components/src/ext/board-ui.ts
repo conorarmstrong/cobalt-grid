@@ -16,6 +16,8 @@ export const DIALOG_CSS = `
 .cg-dlg input,.cg-dlg select{height:32px;padding:0 8px;font:inherit;font-size:13px;color:inherit;background:var(--cg-bg);border:1px solid var(--cg-border-strong);border-radius:6px;min-width:0;box-sizing:border-box;width:100%}
 .cg-dlg-err{font-size:12px;color:var(--cg-danger)}
 .cg-dlg-btns{display:flex;gap:8px;margin-top:4px}
+.cg-dlg-place{display:flex;align-items:center;gap:8px;font-size:12px}
+.cg-dlg-place [aria-disabled=true]{opacity:.5}
 .cg-dlg-del{margin-inline-start:auto;color:var(--cg-danger)}
 `;
 
@@ -136,6 +138,18 @@ export interface ItemDialogOptions {
   onSave?: (text: Record<string, string>) => void | string;
   onDelete?: () => void;
   onClose: () => void;
+  /** Buttons that put the item one place earlier or later in its list, shown under the fields */
+  place?: ItemPlace;
+}
+
+/** The buttons of the item box that set a card's place in its lane */
+export interface ItemPlace {
+  label: string;
+  /** Whether the item can go one place earlier (-1) or later (1) now */
+  can(delta: -1 | 1): boolean;
+  move(delta: -1 | 1): void;
+  /** Hands over what the box calls when the list changes, so the buttons show what can still move */
+  watch(sync: () => void): void;
 }
 
 export interface ScopeDialogOptions {
@@ -184,6 +198,24 @@ export function itemDialog(layer: HTMLElement, t: Translate, o: ItemDialogOption
       error.hidden = true;
     });
     form.append(h('label', {}, f.label, input));
+  }
+  if (o.place) {
+    const p = o.place;
+    const group = h('div', { class: 'cg-dlg-place', role: 'group', 'aria-label': p.label }, h('span', { 'aria-hidden': 'true' }, p.label));
+    const steps: Array<[-1 | 1, HTMLButtonElement]> = [
+      [-1, btn(t('panelMoveUp'), () => p.can(-1) && p.move(-1), { 'data-place': 'up' })],
+      [1, btn(t('panelMoveDown'), () => p.can(1) && p.move(1), { 'data-place': 'down' })],
+    ];
+    const sync = () => {
+      for (const [delta, b] of steps) {
+        if (p.can(delta)) b.removeAttribute('aria-disabled');
+        else b.setAttribute('aria-disabled', 'true');
+      }
+    };
+    group.append(...steps.map(([, b]) => b));
+    form.append(group);
+    p.watch(sync);
+    sync();
   }
   form.append(error);
   const buttons = h('div', { class: 'cg-dlg-btns' });
