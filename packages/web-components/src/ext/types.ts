@@ -286,6 +286,8 @@ export interface PartProps<T extends Record<string, unknown> = Record<string, un
   kanbanView: ElementKanbanView<T> | undefined;
   /** Shows the rows as events in a month, week or day, as the React `CalendarView` does, in place of the table. The page writes the changes the user asks for. */
   calendarView: ElementCalendarView<T> | undefined;
+  /** Offers a developer tools button in the toolbar. It opens a panel with the engine's state, how long and how often it recomputed, and a log of changes. */
+  devtools: boolean | undefined;
 }
 
 /** The methods the lazy parts of the element add. Each loads its part first, so each returns a promise. */
@@ -330,6 +332,10 @@ export interface PartMethods {
   closeSideBar(): Promise<void>;
   /** Resolves to the key of the open side bar panel, or `null`. */
   getSideBarPanel(): Promise<string | null>;
+  /** Opens the developer tools panel, whatever `devtools` is. */
+  openDevtools(): Promise<void>;
+  /** Closes the developer tools panel. */
+  closeDevtools(): Promise<void>;
 }
 
 /** The properties of the lazy parts that are attributes of the element, as the wrappers take them: a flag is on when true. */

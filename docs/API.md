@@ -4988,6 +4988,9 @@ Events: `cobalt-cell-notes-change` (`{ notes, change }`, where `change.text` is 
 | `openSideBar(key?)` | method | Opens a side bar panel, or the first one without a key. Returns a promise. |
 | `closeSideBar()` | method | Closes the open side bar panel. Returns a promise. |
 | `getSideBarPanel()` | method | Resolves to the key of the open side bar panel, or `null`. |
+| `devtools` | `boolean` | A Grid devtools button in the toolbar, which opens a panel with the engine's state, timings and a log of changes. See [Developer tools in the element](#developer-tools-in-the-element). |
+| `openDevtools()` | method | Opens the developer tools panel, whatever `devtools` is. Returns a promise. |
+| `closeDevtools()` | method | Closes the developer tools panel. Returns a promise. |
 | `kanbanView` | `ElementKanbanView` | Shows the rows as cards in lanes, in place of the table. See [Kanban and calendar views in the element](#kanban-and-calendar-views-in-the-element). |
 | `calendarView` | `ElementCalendarView` | Shows the rows as events in a month, week or day, in place of the table. See [Kanban and calendar views in the element](#kanban-and-calendar-views-in-the-element). |
 
@@ -5140,6 +5143,47 @@ Each box is a dialog with `aria-modal`. Tab stays in it, Escape closes it, and f
 
 Not the same as in React: the box is drawn by the element, and the rows come from the grid's engine and not from a prop.
 
+### Developer tools in the element
+
+`devtools` adds a Grid devtools button to the toolbar. It opens the panel of `CobaltGridDevtools` over the end corner of the grid: the State, Timings and Events tabs described under [Developer tools](#developer-tools). The recorder that counts and times `recompute` and writes the log, and the rows of the State and Timings tabs, are the React panel's own code, from `@cobalt-grid/core`. The part loads the first time `devtools` is set or `openDevtools()` is called, so a page that does neither does not download it.
+
+```js
+grid.devtools = true; // the button appears in the toolbar
+await grid.openDevtools(); // opens the panel, with or without `devtools`
+await grid.closeDevtools();
+```
+
+The element has no `NODE_ENV` to check, so `devtools` is the switch: set it only in a development build. The recorder watches the engine only while the panel is open or `devtools` is set, and takes its wrapper off `recompute` when both end and when the element leaves the page. The panel is a region named Cobalt Grid devtools with a button for each tab (`aria-pressed`) and a Close devtools button. Escape closes it and returns focus to the toolbar button. Its text is in English, as the React panel's is. `PartProps` and `PartMethods` carry the types, and the six wrappers pass `devtools` and the two methods on: `devtools` in Vue, Svelte, Solid, Preact, Angular and Lit, and `openDevtools` and `closeDevtools` on the handle or component.
+
+### Theme designer in the element
+
+`<cobalt-theme-designer>` is the element's version of `ThemeDesigner`. It is a separate custom element in its own subpath, so a page that does not import it does not download it.
+
+```js
+import '@cobalt-grid/web-components/designer';
+```
+
+```html
+<cobalt-theme-designer height="420"></cobalt-theme-designer>
+```
+
+A page with no bundler can load `@cobalt-grid/web-components/designer-bundle`, one file that holds the designer and the `<cobalt-grid>` it draws. In a framework, import the subpath once and use the tag as any custom element. It has the same three tabs as the React designer. Theme has the base, colours, controls, icon set and density, and every token with a colour picker for hex colours and a number box for pixel sizes. Grid has toggles for the attributes the element offers (`floating-filters`, `group-panel`, `row-selection`, `formula-bar`, `undo-buttons`, `export-menu`, `zoom-control` and `pagination`) and the attributes to copy. Export gives CSS, `createTheme` code that imports from `@cobalt-grid/web-components/theme`, DTCG tokens and Tokens Studio tokens, each with a copy button, and a box to import a token file. A WCAG contrast check sits under the preview. The token groups, the contrast checks, the sample rows, the export text and the token import are the React designer's code, from `@cobalt-grid/dom/theme`.
+
+| Member | Type | Default | Description |
+| --- | --- | --- | --- |
+| `initial` | `CreateThemeOptions` | obsidian | The theme to start from. Setting it again replaces the theme. |
+| `for`, `grid` | `string` attribute, `HTMLElement \| string` property | none | A `<cobalt-grid>` to edit, or its id. The designer then draws no preview, starts from the theme of that grid when `initial` is not set, and sets the theme and the toggled attributes on it as you edit. It puts back what the grid had when the designer is removed or given another grid. |
+| `rows` | `Record<string, unknown>[]` | a sample table | The rows of the preview grid. |
+| `columns` | `ElementColumn[]` | sample columns | The columns of the preview grid. Use with `rows`. |
+| `height` | `number`, attribute | `380` | The height of the preview grid in pixels. |
+| `theme` | `CobaltTheme` | | The theme as it is now. Read only. |
+| `gridAttributes` | `string[]` | | The grid attributes that are toggled on. Read only. |
+| `cobalt-theme-change` | event | | Raised when first drawn and after each change, with `{ theme, gridAttributes }` (`ThemeChangeDetail`). It bubbles and crosses the shadow root. |
+
+The tabs follow the tab pattern: a tablist, Left and Right, Home and End move between them, and only the selected tab is in the tab order. Focus stays on a list after it changes. Colours follow the system light or dark scheme and the text sits on its own background. `defineThemeDesignerElement(tagName = 'cobalt-theme-designer')` registers the tag, and runs on import. `CobaltThemeDesignerElement` is the class. The interface is in English only, as the React designer's is.
+
+The shared code is exported from `@cobalt-grid/dom/theme` for anyone who draws a designer of their own: `tokenOverrides(options, tokens)` (the tokens that differ from a theme made without them), `createThemeCode(options, from?)` (a `createTheme` call as source text, importing from `from`), `DESIGNER_GROUPS` (the tokens in groups by part), `contrastChecks(theme)` with `ContrastCheck` and `contrastGrade(ratio)`, `DESIGNER_FORMATS` with `DesignerFormat` and `exportDesignerTheme(format, theme, options, code)`, and `SAMPLE_ROWS` with `SAMPLE_STATUSES`, the rows and statuses of the sample table.
+
 ### Property grid in the element
 
 `propertyGrid` shows one object as rows of names and values, with an editor for each value by its type, under headings that open and close. It is a part of `<cobalt-grid>` and not a separate tag. The element already has the theme, direction, language, height, `hide-header` and `read-only`, and a second tag would copy all of that and need a component in every wrapper. While it is set, the part draws the object in place of the rows and columns, and the toolbar, pager and status bar are hidden. Set it to `undefined` to get the rows back.
@@ -5172,9 +5216,8 @@ New parts are added through one registry. See the [README of the element package
 
 The element does not have these React grid features:
 
-- `ThemeDesigner`, from `@cobalt-grid/react/designer`, and icon sets made of your own components. `createTheme`, the built-in icon sets by name and the design token files are in the element: see [Themes in code for the element](#themes-in-code-for-the-element).
+- Icon sets made of your own components. The element has the theme designer as `<cobalt-theme-designer>`: see [Theme designer in the element](#theme-designer-in-the-element). `createTheme`, the built-in icon sets by name and the design token files are in the element: see [Themes in code for the element](#themes-in-code-for-the-element).
 - The headless parts (`@cobalt-grid/react/parts`). They are React hooks and components that hold the state of a grid you draw yourself, and the element is the grid, so there is nothing for it to draw. Use `gridEngine` for your own layout.
-- The developer tools panel (`CobaltGridDevtools`). It is a React component that reads the grid through React hooks. `engine.getState()` and `engine.subscribe` give the same data from the element's `gridEngine`.
 - The Gantt view (`GanttView`). It is a React component that takes `rows` as a prop. The Kanban board and the calendar are in the element: see [Kanban and calendar views in the element](#kanban-and-calendar-views-in-the-element).
 - The standalone React components `PivotPanel`, `PivotRecordsDialog` and `PivotTreeMap`, which take an engine and sit anywhere on the page. The element has the same panel, records dialog and tree map inside the grid: see `pivot-panel`, `pivot-drill-down` and `pivot-tree-map`.
 - Undo and redo in a grid that shows a transposed view acting on the source's history. The element makes its own engine and cannot show an engine that you made, so it cannot show a transposed view at all. Call `undo` and `redo` of the source engine.

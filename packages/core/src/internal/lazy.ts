@@ -31,3 +31,5 @@ export { bandLevelOf, headerLevels, HeaderNav, RESIZE_STEP } from '../controller
 export { ClipboardKeys } from '../controller/clipboard.js';
 // The logic the Kanban, Gantt and calendar views share, for the React views and the element, which load them lazily
 export * from '../views/index.js';
+// The developer tools recorder and the rows of its panels, which the React panel and the element's panel share
+export * from './devtools-recorder.js';

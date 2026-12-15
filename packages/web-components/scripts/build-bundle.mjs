@@ -1,6 +1,7 @@
 // Emits two builds of the element for a plain web page, both with @cobalt-grid/core inlined.
 //   dist/standalone/cobalt-grid.js   loads the files in dist/standalone/chunks when it needs them
 //   dist/cobalt-grid.bundle.js       everything in one file
+//   dist/cobalt-theme-designer.bundle.js   the theme designer and the element in one file
 // Run after tsc and after @cobalt-grid/core is built. An optional argument sets the output path of
 // the single file, and then only that one is built.
 import { build } from 'esbuild';
@@ -27,6 +28,9 @@ const shared = {
 await build({ ...shared, entryPoints: [path.join(root, 'src/index.ts')], outfile });
 
 if (!only) {
+  // The theme designer with the element inside it, for a page with no bundler
+  await build({ ...shared, entryPoints: [path.join(root, 'src/designer.ts')], outfile: path.join(root, 'dist/cobalt-theme-designer.bundle.js') });
+
   // Chunk names change with their content, so old ones would pile up
   rmSync(standalone, { recursive: true, force: true });
   await build({

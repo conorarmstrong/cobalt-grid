@@ -984,6 +984,9 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
   declare public sideBar: boolean | ElementSideBar<T> | undefined;
   declare public kanbanView: PartProps<T>['kanbanView'];
   declare public calendarView: PartProps<T>['calendarView'];
+  declare public devtools: PartProps<T>['devtools'];
+  declare public openDevtools: PartMethods['openDevtools'];
+  declare public closeDevtools: PartMethods['closeDevtools'];
   declare public openSideBar: PartMethods['openSideBar'];
   declare public closeSideBar: PartMethods['closeSideBar'];
   declare public getSideBarPanel: PartMethods['getSideBarPanel'];

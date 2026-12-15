@@ -234,6 +234,8 @@ export interface CobaltGridHandle<T extends Data = Data> {
   openSideBar: CobaltGridElement<T>['openSideBar'];
   closeSideBar: CobaltGridElement<T>['closeSideBar'];
   getSideBarPanel: CobaltGridElement<T>['getSideBarPanel'];
+  openDevtools: CobaltGridElement<T>['openDevtools'];
+  closeDevtools: CobaltGridElement<T>['closeDevtools'];
   loadFromUrl(url: string): Promise<boolean>;
   hydrateFromHtmlTable(table: HTMLTableElement): void;
   undo(): void;

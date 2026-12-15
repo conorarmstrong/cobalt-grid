@@ -268,6 +268,8 @@ export class CobaltGridComponent implements AfterViewInit, OnChanges, OnDestroy 
   @Input() kanbanView: PartProps<Data>['kanbanView'];
   /** The rows as events in a month, week or day, in place of the table. The changes come through `cobaltItemEdit`, `cobaltItemCreate` and `cobaltItemDelete`. */
   @Input() calendarView: PartProps<Data>['calendarView'];
+  /** A developer tools button in the toolbar, which opens a panel with the engine's state, timings and a log of changes. */
+  @Input() devtools: PartProps<Data>['devtools'];
   /** The page scrolls the grid, not the grid itself. */
   @Input({ transform: booleanAttribute }) pageScroll = false;
   /** A write to a row's data refreshes the row. */
@@ -520,6 +522,14 @@ export class CobaltGridComponent implements AfterViewInit, OnChanges, OnDestroy 
   /** Resolves to the key of the open side bar panel, or `null`. */
   getSideBarPanel(): Promise<string | null> {
     return this.need().getSideBarPanel();
+  }
+  /** Opens the developer tools panel, whatever `devtools` is. */
+  openDevtools(): Promise<void> {
+    return this.need().openDevtools();
+  }
+  /** Closes the developer tools panel. */
+  closeDevtools(): Promise<void> {
+    return this.need().closeDevtools();
   }
   loadFromUrl(url: string): Promise<boolean> {
     return this.need().loadFromUrl(url);

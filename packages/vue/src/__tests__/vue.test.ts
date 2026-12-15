@@ -462,6 +462,13 @@ describe('@cobalt-grid/vue v-model, props and events', () => {
     expect(w.emitted('cobalt-item-edit')).toEqual([[{ rowId: 1, changes: { title: 'x' } }]]);
     expect(w.emitted('cobalt-item-create')).toEqual([[{ values: { title: 'y' } }]]);
     expect(w.emitted('cobalt-item-delete')).toEqual([[{ rowId: 2 }]]);
+  it('passes devtools to the element, and gives the handle its methods', async () => {
+    const w = mount(CobaltGrid, { props: { columns, rows, devtools: true }, attachTo: document.body });
+    await ready();
+    const el = w.element as GridEl & Record<string, unknown>;
+    expect(el.devtools).toBe(true);
+    const handle = w.vm as unknown as CobaltGridHandle;
+    for (const m of ['openDevtools', 'closeDevtools'] as const) expect(typeof handle[m], m).toBe('function');
     w.unmount();
   });
 

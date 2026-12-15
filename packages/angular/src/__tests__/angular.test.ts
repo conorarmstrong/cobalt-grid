@@ -132,7 +132,7 @@ class HostComponent {
 @Component({
   standalone: true,
   imports: [CobaltGridComponent],
-  template: `<cobalt-grid-ng [columns]="columns" [rows]="rows" [cardView]="cards" [chat]="chatOptions" [propertyGrid]="props" [sideBar]="bar" [kanbanView]="board" [calendarView]="cal" (cobaltCardMove)="boardEvents.push(['move', $event])" (cobaltItemEdit)="boardEvents.push(['edit', $event])" (cobaltItemCreate)="boardEvents.push(['create', $event])" (cobaltItemDelete)="boardEvents.push(['delete', $event])" pageScroll trackDataMutations (cobaltPropertyChange)="propChanges.push($event)" (cobaltSideBarChange)="barChanges.push($event)" />`,
+  template: `<cobalt-grid-ng [columns]="columns" [rows]="rows" [cardView]="cards" [chat]="chatOptions" [propertyGrid]="props" [sideBar]="bar" [devtools]="tools" [kanbanView]="board" [calendarView]="cal" (cobaltCardMove)="boardEvents.push(['move', $event])" (cobaltItemEdit)="boardEvents.push(['edit', $event])" (cobaltItemCreate)="boardEvents.push(['create', $event])" (cobaltItemDelete)="boardEvents.push(['delete', $event])" pageScroll trackDataMutations (cobaltPropertyChange)="propChanges.push($event)" (cobaltSideBarChange)="barChanges.push($event)" />`,
 })
 class ModesHost {
   columns = [{ key: 'name', title: 'Name', width: 120 }];
@@ -146,6 +146,7 @@ class ModesHost {
   board = { laneField: 'stage', titleField: 'title' };
   cal = { titleField: 'title', dateField: 'start' };
   boardEvents: unknown[] = [];
+  tools = true;
   @ViewChild(CobaltGridComponent) grid!: CobaltGridComponent;
 }
 
@@ -301,6 +302,8 @@ describe('@cobalt-grid/angular', () => {
     el.dispatchEvent(new CustomEvent('cobalt-item-create', { detail: { values: { title: 'y' } } }));
     el.dispatchEvent(new CustomEvent('cobalt-item-delete', { detail: { rowId: 2 } }));
     expect(host.boardEvents).toEqual([['move', { rowId: 1, lane: 'Done' }], ['edit', { rowId: 1, changes: { title: 'x' } }], ['create', { values: { title: 'y' } }], ['delete', { rowId: 2 }]]);
+    expect(e.devtools).toBe(true);
+    for (const m of ['openDevtools', 'closeDevtools'] as const) expect(typeof host.grid[m], m).toBe('function');
     el.dispatchEvent(new CustomEvent('cobalt-property-change', { detail: { key: 'a' } }));
     expect(host.propChanges).toHaveLength(1);
   });

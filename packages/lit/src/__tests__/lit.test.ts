@@ -178,6 +178,13 @@ describe('@cobalt-grid/lit', () => {
     expect(grid.calendarView?.view).toBe('week');
     for (const [n, detail] of [['cobalt-card-move', { rowId: 1, lane: 'Done' }], ['cobalt-item-edit', { rowId: 2, changes: { title: 'x' } }], ['cobalt-item-create', { values: { title: 'y' } }], ['cobalt-item-delete', { rowId: 3 }]] as const) grid.dispatchEvent(new CustomEvent(n, { detail }));
     expect(seen).toEqual(['move 1 Done', 'edit 2 title', 'create title', 'delete 3']);
+  it('types devtools and its methods on the element', async () => {
+    await defineCobaltGrid();
+    const grid = document.createElement('cobalt-grid');
+    document.body.append(grid);
+    grid.devtools = true;
+    expect(grid.devtools).toBe(true);
+    for (const m of ['openDevtools', 'closeDevtools'] as const) expect(typeof grid[m], m).toBe('function');
   });
 
   it('types hideHeader and nonce on the element', async () => {
