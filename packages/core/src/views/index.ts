@@ -4,3 +4,4 @@ export * from './series-edit.js';
 export * from './item-fields.js';
 export * from './kanban.js';
 export * from './calendar.js';
+export * from './gantt-edit.js';
