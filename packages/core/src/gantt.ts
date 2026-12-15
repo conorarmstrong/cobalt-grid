@@ -5,7 +5,10 @@ import { toWallClockMs } from './dates.js';
 import { endMoment, planGantt, type GanttPlan, type GanttPlanFields } from './gantt-plan.js';
 import {
   baselineVariance,
+  durationBetween,
+  finishFor,
   isWorkingDay,
+  nextWorkingDay,
   parseLinks,
   parseResources,
   type BaselineVariance,
@@ -71,6 +74,8 @@ export interface GanttTask<T = Record<string, unknown>> {
   deps: string[];
   links: LinkSpec[];
   isMilestone: boolean;
+  /** Whether the row has an end of its own. Without one the bar is drawn four days long, which is not data. */
+  hasEnd: boolean;
 }
 
 export interface GanttModel<T = Record<string, unknown>> {
@@ -85,6 +90,18 @@ export interface GanttModelOptions {
   autoSchedule?: boolean;
   /** The group of a task whose group field is empty */
   generalLabel: string;
+  /**
+   * Every row the links and the plan reach, when `rows` are only some of them, as a chart that a filter or a page shows. Links
+   * are read against all of them, and the plan is worked out on all of them, so a task that is not shown still counts.
+   */
+  allRows?: Array<GridRow<any>>; // eslint-disable-line @typescript-eslint/no-explicit-any
+}
+
+/** The links written on every data row, as the loop checks of the chart need them: the rows a chart shows may be only some of them. */
+export function ganttLinkGraph<T>(rows: Array<GridRow<T>>, dependencyField: ColumnKey | undefined): Array<Pick<GanttTask, 'id' | 'links'>> {
+  const data = rows.filter((r) => !r.kind || r.kind === 'data');
+  const known = new Set(data.map((r) => String(r.id)));
+  return data.map((r) => ({ id: String(r.id), links: dependencyField ? parseLinks((r.data as Record<string, unknown>)[dependencyField], known) : [] }));
 }
 
 /** Midnight today on the user's calendar, as milliseconds whose UTC fields hold it. */
@@ -96,13 +113,14 @@ export function ganttToday(): number {
 /** The tasks of a Gantt, planned when `autoSchedule` is set. `rows` are the data rows. */
 export function ganttModel<T>(rows: Array<GridRow<T>>, fields: GanttFields, options: GanttModelOptions): GanttModel<T> {
   const { calendar, autoSchedule, generalLabel } = options;
+  const every = (options.allRows as Array<GridRow<T>> | undefined)?.filter((r) => !r.kind || r.kind === 'data') ?? rows;
   const { startField, endField, titleField, groupField, ownerField, progressField, dependencyField, milestoneField, baselineStartField, baselineEndField, resourceField } = fields;
-  const plan = autoSchedule ? planGantt(rows, fields, calendar) : null;
+  const plan = autoSchedule ? planGantt(every, fields, calendar) : null;
   const planned = plan?.result ?? null;
   const timedPlan = plan?.timed ?? null;
   const hoursMode = hasWorkHours(calendar);
   const groupColorIdx = new Map<string, number>();
-  const known = new Set(rows.map((r) => String(r.id)));
+  const known = new Set(every.map((r) => String(r.id)));
   const tasks = rows.map((row, idx): GanttTask<T> => {
     const rec = row.data as Record<string, unknown>;
     const sched = planned?.byId.get(String(row.id));
@@ -164,6 +182,7 @@ export function ganttModel<T>(rows: Array<GridRow<T>>, fields: GanttFields, opti
       deps: links.map((l) => l.id),
       links,
       isMilestone,
+      hasEnd: rawEnd !== null || Boolean(sched || timed),
     };
   });
   return { plan, tasks, hoursMode };
@@ -194,12 +213,18 @@ export function ganttItems<K extends Pick<GanttTask, 'groupName' | 'dated' | 'st
   const out: Array<GanttItem<K>> = [];
   for (const [groupName, items] of byGroup.entries()) {
     const datedItems = items.filter((i) => i.dated);
+    let first = Infinity;
+    let last = -Infinity;
+    for (const i of datedItems) {
+      if (i.startMs < first) first = i.startMs;
+      if (i.endMs > last) last = i.endMs;
+    }
     out.push({
       kind: 'phase',
       groupName,
       dated: datedItems.length > 0,
-      startMs: Math.min(...datedItems.map((i) => i.startMs)),
-      endMs: Math.max(...datedItems.map((i) => i.endMs)),
+      startMs: first,
+      endMs: last,
       progress: Math.round(items.reduce((s, i) => s + i.progress, 0) / items.length),
       count: items.length,
       colorIndex: items[0].colorIndex,
@@ -222,9 +247,15 @@ export interface GanttScale {
 /** The scale of the timeline: the days it covers and where a moment falls. */
 export function ganttScale<T>(tasks: Array<GanttTask<T>>, zoom: GanttZoom, hoursMode: boolean, calendar: WorkCalendar | undefined): GanttScale {
   const dated = tasks.filter((p) => p.dated);
-  const firstMs = (dated.length ? Math.min(...dated.map((p) => p.startMs)) : ganttToday()) - DAY_MS * 2;
+  let earliest = Infinity;
+  let latest = -Infinity;
+  for (const p of dated) {
+    if (p.startMs < earliest) earliest = p.startMs;
+    if (p.endMs > latest) latest = p.endMs;
+  }
+  const firstMs = (dated.length ? earliest : ganttToday()) - DAY_MS * 2;
   const minMs = hoursMode ? Math.floor(firstMs / DAY_MS) * DAY_MS : firstMs;
-  const maxMs = (dated.length ? Math.max(...dated.map((p) => p.endMs)) : ganttToday()) + DAY_MS * 3;
+  const maxMs = (dated.length ? latest : ganttToday()) + DAY_MS * 3;
   const totalDays = Math.max(7, Math.ceil((maxMs - minMs) / DAY_MS));
   const pxPerDay = GANTT_PX_PER_DAY[zoom];
   // With working hours a day column shows the working time of the day, so a bar is as wide as the work in it
@@ -265,7 +296,8 @@ export function ganttCriticalIds<T>(tasks: Array<GanttTask<T>>, planned: boolean
     for (const task of dated) if (task.critical) set.add(task.id);
     return set;
   }
-  const latestEnd = Math.max(...dated.map((p) => p.endMs));
+  let latestEnd = -Infinity;
+  for (const p of dated) if (p.endMs > latestEnd) latestEnd = p.endMs;
   for (const task of dated) {
     if (task.endMs >= latestEnd - DAY_MS || task.deps.length > 0) {
       set.add(task.id);
@@ -282,8 +314,8 @@ export function ganttAssignments<T>(tasks: Array<GanttTask<T>>, hoursMode: boole
     .flatMap((task) =>
       task.resources.map((r) => ({
         resource: r.name,
-        start: hoursMode ? Math.floor(task.startMs / DAY_MS) : Math.round(task.startMs / DAY_MS),
-        finish: hoursMode ? Math.floor(Math.max(task.startMs, task.lastMs - 1) / DAY_MS) : Math.round(Math.max(task.startMs, task.lastMs) / DAY_MS),
+        start: Math.floor(task.startMs / DAY_MS),
+        finish: Math.floor(Math.max(task.startMs, hoursMode ? task.lastMs - 1 : task.lastMs) / DAY_MS),
         units: r.units,
       }))
     );
@@ -323,15 +355,38 @@ export function ganttLinkPath(from: GanttPoint, to: GanttPoint, type: LinkType):
   return `M ${fx} ${from.y} L ${vx} ${from.y} L ${vx} ${to.y} L ${tx + into * 2} ${to.y}`;
 }
 
-/** The dates of a task moved by some days. With working hours the work it takes is kept and it starts at the next working time. */
-export function ganttShiftDates<T>(task: GanttTask<T>, deltaDays: number, hoursMode: boolean, calendar: WorkCalendar | undefined): { start: string; end: string } {
+/**
+ * The dates of a task moved by some days. With working hours the work it takes is kept and it starts at the next working time. With a
+ * calendar of working days the number of working days it takes is kept, and it starts on a working day. A time of day is kept. A
+ * milestone ends where it starts, and a task that had no end gets none: `end` is then left out.
+ */
+export function ganttShiftDates<T>(task: GanttTask<T>, deltaDays: number, hoursMode: boolean, calendar: WorkCalendar | undefined): { start: string; end?: string } {
   if (hoursMode) {
     const minutes = workingMinutesBetween(task.startMs, task.endMs, calendar);
     const start = snapToWorkingTime(task.startMs + deltaDays * DAY_MS, 'forward', calendar);
-    const end = task.isMilestone || minutes <= 0 ? start : addWorkingMinutes(start, minutes, calendar);
-    return { start: new Date(start).toISOString().slice(0, 16), end: new Date(end).toISOString().slice(0, 16) };
+    const startText = new Date(start).toISOString().slice(0, 16);
+    if (task.isMilestone) return { start: startText, end: startText };
+    if (!task.hasEnd) return { start: startText };
+    const end = minutes <= 0 ? start : addWorkingMinutes(start, minutes, calendar);
+    return { start: startText, end: new Date(end).toISOString().slice(0, 16) };
   }
-  return { start: new Date(task.startMs + deltaDays * DAY_MS).toISOString().slice(0, 10), end: new Date(task.lastMs + deltaDays * DAY_MS).toISOString().slice(0, 10) };
+  const timeOf = (ms: number): number => ((ms % DAY_MS) + DAY_MS) % DAY_MS;
+  const text = (day: number, time: number): string => new Date(day * DAY_MS + time).toISOString().slice(0, time ? 16 : 10);
+  const startDay = Math.floor(task.startMs / DAY_MS);
+  const lastDay = Math.floor(Math.max(task.startMs, task.lastMs) / DAY_MS);
+  let start = startDay + deltaDays;
+  let last = lastDay + deltaDays;
+  if (calendar) {
+    // The days of work it takes stay the same, and the first of them is a working day
+    const length = Math.max(1, durationBetween(startDay, lastDay, calendar));
+    start = nextWorkingDay(start, calendar);
+    last = task.isMilestone ? start : finishFor(start, length, calendar);
+  }
+  const startTime = timeOf(task.startMs);
+  if (task.isMilestone) return { start: text(start, startTime), end: text(start, startTime) };
+  const out: { start: string; end?: string } = { start: text(start, startTime) };
+  if (task.hasEnd) out.end = text(last, timeOf(task.lastMs));
+  return out;
 }
 
 /** The length of a bar in days, to show on it. */

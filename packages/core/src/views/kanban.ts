@@ -70,6 +70,11 @@ export interface KanbanMove {
   swimlane?: string;
   /** With an order field: a number that puts the card between its new neighbours */
   order?: number;
+  /**
+   * With an order field, when the cards around the place cannot take a number between them (some have no order, or two share one):
+   * the order each other card of the cell must be written with, so every card of the cell has one. `order` is the moved card's.
+   */
+  renumber?: Array<{ id: RowId; order: number }>;
 }
 
 /** What `onCollapse` is told: a lane or a swimlane that was folded away or opened */
@@ -131,16 +136,32 @@ export function kanbanDropIndex(mids: number[], y: number): number {
   return mids.filter((m) => m < y).length;
 }
 
-/** The place of a card put at `index` among the cards of a cell, as the app is told it. The index is counted without the card. */
+/**
+ * The place of a card put at `index` among the cards of a cell, as the app is told it. The index is counted without the card.
+ * A card with no order sorts after those that have one. When the card goes among cards that have none, or between two with the
+ * same number, no number fits, so every card of the cell gets one in `renumber`.
+ */
 export function kanbanPlace<T>(cell: GridRow<T>[], movedId: RowId, index: number, orderField?: ColumnKey): KanbanMove {
   const rest = cell.filter((r) => r.id !== movedId);
-  const at = Math.max(0, Math.min(rest.length, Math.trunc(index)));
+  const at = Math.max(0, Math.min(rest.length, Number.isFinite(index) ? Math.trunc(index) : rest.length));
   const move: KanbanMove = { index: at, beforeId: rest[at]?.id ?? null };
-  if (orderField) {
-    const before = orderOf(rest[at - 1], orderField);
-    const after = orderOf(rest[at], orderField);
-    move.order = before !== undefined && after !== undefined ? (before + after) / 2 : before !== undefined ? before + 1 : after !== undefined ? after - 1 : 0;
+  if (!orderField) return move;
+  const orders = rest.map((r) => orderOf(r, orderField));
+  // The cards that have a number come first, in order
+  const numbered = orders.findIndex((o) => o === undefined);
+  const lead = numbered < 0 ? orders.length : numbered;
+  const sorted = orders.slice(0, lead).every((o, i) => i === 0 || (orders[i - 1] as number) <= (o as number)) && orders.slice(lead).every((o) => o === undefined);
+  const before = at > 0 ? orders[at - 1] : undefined;
+  const after = orders[at];
+  if (sorted && at <= lead) {
+    if (at === lead) return { ...move, order: before === undefined ? 0 : before + 1 };
+    if (before === undefined) return { ...move, order: (after as number) - 1 };
+    const mid = (before + (after as number)) / 2;
+    if (mid > before && mid < (after as number)) return { ...move, order: mid };
   }
+  const seq = [...rest.slice(0, at), cell.find((r) => r.id === movedId), ...rest.slice(at)];
+  move.order = at + 1;
+  move.renumber = seq.flatMap((r, i) => (r && r.id !== movedId && orderOf(r, orderField) !== i + 1 ? [{ id: r.id, order: i + 1 }] : []));
   return move;
 }
 

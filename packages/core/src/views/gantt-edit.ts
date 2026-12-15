@@ -42,8 +42,9 @@ export function ganttResizeDates<T>(task: GanttTask<T>, edge: GanttEdge, deltaDa
     if (start === task.startMs && end === task.endMs) return null;
     return { start: isoMinute(start), end: isoMinute(end) };
   }
-  const first = Math.round(task.startMs / DAY_MS);
-  const last = Math.round(task.lastMs / DAY_MS);
+  // A time of day belongs to the day it is on: 15:00 on the 5th is the 5th
+  const first = Math.floor(task.startMs / DAY_MS);
+  const last = Math.floor(task.lastMs / DAY_MS);
   const fit = (day: number) => (calendar && !isWorkingDay(day, calendar) ? (deltaDays > 0 ? nextWorkingDay(day, calendar) : previousWorkingDay(day, calendar)) : day);
   const start = edge === 'start' ? Math.min(last, fit(first + deltaDays)) : first;
   const end = edge === 'end' ? Math.max(first, fit(last + deltaDays)) : last;
@@ -188,9 +189,10 @@ export type GanttKeyAction =
 export function ganttKeyAction(e: { key: string; altKey?: boolean; shiftKey?: boolean; ctrlKey?: boolean; metaKey?: boolean }): GanttKeyAction | null {
   const dir = e.key === 'ArrowLeft' ? -1 : e.key === 'ArrowRight' ? 1 : 0;
   if (dir && e.altKey && e.shiftKey) return { kind: 'resize', edge: e.ctrlKey || e.metaKey ? 'start' : 'end', days: dir };
-  if (dir) return { kind: 'shift', days: dir * (e.shiftKey ? 7 : 1) };
+  // Alt+Arrow is Back in some browsers, and Ctrl+Arrow switches desktops on some systems: they are left to the system
+  if (dir) return e.altKey || e.ctrlKey || e.metaKey ? null : { kind: 'shift', days: dir * (e.shiftKey ? 7 : 1) };
   const walk = { ArrowUp: 'previous', ArrowDown: 'next', Home: 'first', End: 'last' } as const;
-  if (e.key in walk) return { kind: 'walk', to: walk[e.key as keyof typeof walk] };
+  if (Object.hasOwn(walk, e.key)) return { kind: 'walk', to: walk[e.key as keyof typeof walk] };
   // A letter or Enter with a modifier is the browser's, such as Ctrl+L
   if (e.ctrlKey || e.metaKey || e.altKey) return null;
   if (e.key === 'l' || e.key === 'L') return { kind: 'link' };
