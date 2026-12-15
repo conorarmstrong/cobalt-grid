@@ -66,6 +66,12 @@ export class EditorSetup<T extends Record<string, unknown>> {
     }
   }
 
+  /** The element has another engine: the editor this made goes, and the next setup makes its own */
+  drop(): void {
+    const feature = this.#host?.feature as RenderFeature<T> | undefined;
+    if (feature) this.#h.features.set(this.#h.features.get().filter((f) => f !== feature));
+  }
+
   /**
    * Starts an edit, or does what the key does in place. Undefined while the shared editors are not in, and then the element's own editor
    * opens, so a number typed at once is not lost.

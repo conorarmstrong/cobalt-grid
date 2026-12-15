@@ -24,6 +24,7 @@ import {
   type CellUpdate,
   type ColumnDef,
   type GridEngine,
+  type SharedHistory,
   type GridRow,
   type RowChange,
   type AuditEntry,
@@ -162,12 +163,17 @@ export class EditController<T extends Record<string, unknown>> {
     return this.#session;
   }
 
+  /** The engine whose steps these are, when this one shows a view of it, such as a transposed view */
+  get #shared() {
+    return this.#host.engine.historySource;
+  }
+
   public get canUndo(): boolean {
-    return this.history.canUndo();
+    return (this.#shared ?? this.history).canUndo();
   }
 
   public get canRedo(): boolean {
-    return this.history.canRedo();
+    return (this.#shared ?? this.history).canRedo();
   }
 
   #editable(col: ColumnDef<T> | undefined, row: GridRow<T> | undefined): row is GridRow<T> {
@@ -527,8 +533,19 @@ export class EditController<T extends Record<string, unknown>> {
     }
   }
 
+  #sharedStale = (shared: SharedHistory) => (m: CellMutation, entry: { stamp?: number }): boolean =>
+    entry.stamp !== undefined && shared.changedExternallySince(m.rowId, m.colKey, entry.stamp);
+
+  /** The step is the source engine's own: it applies it, and the grids that show the source and this view draw it */
+  #shareStep(run: () => unknown): void {
+    run();
+    this.#host.historyChanged();
+  }
+
   /** Reverses the last step. Does nothing when there is none. */
   public undo(): void {
+    const shared = this.#shared;
+    if (shared) return this.#shareStep(() => shared.undo(this.#sharedStale(shared)));
     const { engine } = this.#host;
     const entry = this.history.undo(this.#stale, true);
     this.#host.historyChanged();
@@ -562,6 +579,8 @@ export class EditController<T extends Record<string, unknown>> {
 
   /** Does the last undone step again. Does nothing when there is none. */
   public redo(): void {
+    const shared = this.#shared;
+    if (shared) return this.#shareStep(() => shared.redo(this.#sharedStale(shared)));
     const { engine } = this.#host;
     const entry = this.history.redo(this.#stale, true);
     this.#host.historyChanged();
