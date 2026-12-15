@@ -75,7 +75,8 @@ const STATUSES = ['new', 'packed', 'shipped', 'late'];
 // The table the demo page uses.
 export const ordersTable = {
   name: 'orders',
-  keyMode: 'both',
+  // Client keys lead: the browser makes each new row's key. See "Row keys" in packages/sync/README.md.
+  keyMode: 'client',
   columns: [
     col('customer', 'text', { searchable: true, validate: (v) => (v.length > 100 ? 'customer is at most 100 characters' : null) }),
     col('product', 'text', { searchable: true }),
@@ -107,6 +108,20 @@ export const ordersTable = {
       });
     }
     return rows;
+  },
+};
+
+// A small table that shows temporary keys. The server numbers new rows 1, 2, 3 and so on,
+// as a database with an auto-increment column would, and sends each number as a string.
+export const ticketsTable = {
+  name: 'tickets',
+  keyMode: 'server',
+  columns: [
+    col('title', 'text', { searchable: true, validate: (v) => (v.length > 100 ? 'title is at most 100 characters' : null) }),
+    col('done', 'boolean'),
+  ],
+  seed() {
+    return [1, 2, 3, 4, 5].map((i) => ({ key: String(i), values: { title: `Ticket ${i}`, done: i % 2 === 0 } }));
   },
 };
 

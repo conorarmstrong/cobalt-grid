@@ -102,6 +102,15 @@ export class Store {
     });
   }
 
+  // The next whole number after every key the table has held, live or removed, as a string.
+  // A "server" table stands in for a database that numbers its own rows.
+  async nextIntegerKey(q, t) {
+    const cast = this.d.intType;
+    const live = await q.get(`SELECT max(CAST(key AS ${cast})) AS n FROM ${t.sqlTable}`);
+    const gone = await q.get(`SELECT max(CAST(key AS ${cast})) AS n FROM cg_retired WHERE tbl = ?`, [t.name]);
+    return String(Math.max(Number(live?.n ?? 0), Number(gone?.n ?? 0)) + 1);
+  }
+
   async fillSeed(q, t) {
     const marks = ['?', '?', '?', ...t.cols.map(() => '?')].join(', ');
     const rows = t.def.seed();
@@ -536,7 +545,7 @@ export class Store {
         return { index, op: 'set', status: 'applied', key: row.key, version, value: op.value };
       }
       case 'add': {
-        const key = temporary ? randomUUID() : op.key;
+        const key = temporary ? (t.keyMode === 'server' ? await this.nextIntegerKey(q, t) : randomUUID()) : op.key;
         const hint = typeof op.afterKey === 'string' ? (resolve(op.afterKey) ?? '') : op.afterKey;
         const pos = await this.positionFor(q, t, hint, null);
         const values = {};

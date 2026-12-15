@@ -324,3 +324,43 @@ describe('idempotent replay', () => {
     assert.equal(good.body.results[0].status, 'applied');
   });
 });
+
+describe('server keys', () => {
+  test('a temporary add on a server table gets an integer key as a string', async () => {
+    const r = await s.mutate(
+      [
+        { op: 'add', key: 'tmp:a', temporary: true, values: { title: 'New' } },
+        { op: 'add', key: 'tmp:b', temporary: true, values: { title: 'Other' } },
+        set('tmp:a', 'done', true, null),
+      ],
+      { table: 'tickets' },
+    );
+    const [a, b, edit] = r.body.results;
+    assert.equal(a.tempKey, 'tmp:a');
+    assert.match(a.key, /^[0-9]+$/);
+    assert.equal(typeof a.key, 'string');
+    assert.equal(a.key, '6');
+    assert.equal(b.key, '7');
+    assert.equal(edit.status, 'applied');
+    assert.equal(edit.key, a.key);
+    // An edit sent later, once the client holds the real key, reaches the same row.
+    const later = await s.mutate([set(a.key, 'title', 'Renamed', 'New', 2)], { table: 'tickets', mutationId: '2' });
+    assert.equal(first(later).status, 'applied');
+    const rows = (await s.block({ endRow: 20 }, 'tickets')).body.rows;
+    const row = rows.find((x) => x.key === a.key);
+    assert.deepEqual([row.values.title, row.values.done], ['Renamed', true]);
+  });
+
+  test('a removed key is not issued again', async () => {
+    const add = await s.mutate([{ op: 'add', key: 'tmp:a', temporary: true, values: {} }], { table: 'tickets', mutationId: '3' });
+    const key = first(add).key;
+    await s.mutate([{ op: 'remove', key, baseVersion: 1 }], { table: 'tickets', mutationId: '4' });
+    const again = await s.mutate([{ op: 'add', key: 'tmp:a', temporary: true, values: {} }], { table: 'tickets', mutationId: '5' });
+    assert.equal(Number(first(again).key), Number(key) + 1);
+  });
+
+  test('a table that takes server keys refuses a client key', async () => {
+    const r = await s.mutate([{ op: 'add', key: 'abc', values: {} }], { table: 'tickets', mutationId: '6' });
+    assert.equal(first(r).error.code, 'bad_request');
+  });
+});

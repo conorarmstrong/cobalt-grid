@@ -17,6 +17,11 @@ after(() => s.close());
 beforeEach(() => s.reset());
 
 describe('discovery', () => {
+  test('orders takes client keys and tickets takes server keys', async () => {
+    assert.equal((await s.info('orders')).keyMode, 'client');
+    assert.equal((await s.info('tickets')).keyMode, 'server');
+  });
+
   test('tableInfo describes the fixture', async () => {
     const seq = await s.reset();
     const r = await s.call('GET', `/tables/${T}`);

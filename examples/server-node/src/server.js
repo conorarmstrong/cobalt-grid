@@ -10,7 +10,7 @@ import { RateLimiter, StreamTokens } from './limits.js';
 import { ANONYMOUS, toUser } from './policy.js';
 import { PresenceHub, checkCell } from './presence.js';
 import { Store } from './store.js';
-import { conformanceTable, ordersTable } from './tables.js';
+import { conformanceTable, ordersTable, ticketsTable } from './tables.js';
 import { isProtocolInt } from './values.js';
 
 const DEFAULT_MAX_BODY = 1024 * 1024;
@@ -71,7 +71,7 @@ export function createServer(options = {}) {
   } = options;
 
   const publicDir = resolve(publicDirOption);
-  const tables = [ordersTable];
+  const tables = [ordersTable, ticketsTable];
   if (conformance) tables.push(conformanceTable);
   const store = new Store({ path: dbPath, databaseUrl, tables, historyKeep, authorise });
   const limiter = rateLimit ? new RateLimiter(rateLimit) : null;

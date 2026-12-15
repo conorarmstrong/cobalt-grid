@@ -6,11 +6,11 @@
 import { mkdirSync, rmSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { Store } from './store.js';
-import { conformanceTable, ordersTable } from './tables.js';
+import { conformanceTable, ordersTable, ticketsTable } from './tables.js';
 
 const databaseUrl = process.env.DATABASE_URL || undefined;
 const dbPath = resolve(process.env.DB_PATH ?? 'data/cobalt.sqlite');
-const tables = [ordersTable];
+const tables = [ordersTable, ticketsTable];
 if (process.env.CONFORMANCE === '1') tables.push(conformanceTable);
 
 if (databaseUrl) {
