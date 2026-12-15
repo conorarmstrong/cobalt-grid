@@ -24,6 +24,26 @@ export type { HeaderDecorator, HeaderRowSlot, HeaderSlotHost, HeaderSlotKind } f
 export type HeaderEventType = 'click' | 'dblclick' | 'mousedown' | 'contextmenu' | 'dragstart' | 'dragend' | 'dragover' | 'dragleave' | 'drop' | 'input' | 'change';
 const EVENTS: HeaderEventType[] = ['click', 'dblclick', 'mousedown', 'contextmenu', 'dragstart', 'dragend', 'dragover', 'dragleave', 'drop', 'input', 'change'];
 
+/**
+ * Sets `data-cg-spaced` on the box while the user's text spacing is on, which WCAG 1.4.12 lets a person apply with a style of their own (line height 1.5).
+ * A probe with a line height of 1.2 of 16 pixels grows when that style wins over it, and the stylesheet then lets a title take two lines in place of an ellipsis.
+ * It returns a function that stops it. A box that has a probe already is left to it.
+ */
+export function watchSpacing(box: HTMLElement): () => void {
+  if (typeof ResizeObserver === 'undefined' || box.querySelector(':scope > [data-cg-probe]')) return () => undefined;
+  const probe = box.ownerDocument.createElement('span');
+  probe.style.cssText = 'position:absolute;visibility:hidden;pointer-events:none;width:1px;height:1lh;font-size:16px;line-height:1.2';
+  probe.setAttribute('aria-hidden', 'true');
+  probe.setAttribute('data-cg-probe', '');
+  box.append(probe);
+  const ro = new ResizeObserver(() => box.toggleAttribute('data-cg-spaced', probe.offsetHeight > 22));
+  ro.observe(probe);
+  return () => {
+    ro.disconnect();
+    probe.remove();
+  };
+}
+
 /** What the header asks of the app. The functions are stable, and may be set after the view is made. */
 export interface HeaderHooks<T> {
   openMenu(col: ColumnDef<T>, anchor: DOMRect, tab: 'general' | 'filter'): void;
@@ -79,6 +99,7 @@ const OWN_CLICK = 'button, a, input, select, textarea, [role="button"]';
  */
 export function createHeaderView<T>(host: HTMLElement, listen = true): HeaderView<T> {
   const patch = new HeaderPatch<T>(host);
+  let unwatch: (() => void) | undefined;
   let opts: HeaderViewOptions<T> | null = null;
   let state: GridState<T> | null = null;
   let dropMark: DropMark = null;
@@ -100,6 +121,7 @@ export function createHeaderView<T>(host: HTMLElement, listen = true): HeaderVie
 
   const paint = () => {
     if (!opts) return;
+    if (!unwatch && host.parentElement) unwatch = watchSpacing(host.parentElement);
     const { engine } = opts;
     state = opts.state;
     const picked = selectionSummary(engine, state);
@@ -286,6 +308,7 @@ export function createHeaderView<T>(host: HTMLElement, listen = true): HeaderVie
     refresh: () => paint(),
     destroy() {
       destroyed = true;
+      unwatch?.();
       if (listen) for (const [type, fn] of listeners) host.removeEventListener(type, fn, true);
       patch.destroy();
     },

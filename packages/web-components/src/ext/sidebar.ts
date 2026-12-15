@@ -22,7 +22,11 @@ const CSS = `
 .cg-sb-start{order:-1;border-inline-end:1px solid var(--cg-border)}
 .cg-sb-end .cg-sb-panel{order:-1;border-inline-end:1px solid var(--cg-border)}
 .cg-sb-start .cg-sb-panel{border-inline-start:1px solid var(--cg-border)}
+.cg-side-row{position:relative}
 .cg-side-row>.gridbox{min-width:0}
+.cg-sb-over .cg-sb-panel{position:absolute;inset-block:0;z-index:30;max-width:calc(100% - 85px);background:var(--cg-surface);box-shadow:0 0 12px var(--cg-pin-shadow)}
+.cg-sb-over.cg-sb-end .cg-sb-panel{inset-inline-end:37px}
+.cg-sb-over.cg-sb-start .cg-sb-panel{inset-inline-start:37px}
 .cg-sb-strip{display:flex;flex-direction:column;gap:4px;width:36px;padding:4px}
 .cg-sb-tab,.cg-sb-btn,.cg-sb-x{display:inline-flex;align-items:center;justify-content:center;color:inherit;background:none;border:1px solid transparent;border-radius:var(--cg-radius-sm);cursor:pointer}
 .cg-sb-tab{width:28px;height:28px;padding:0}
@@ -150,6 +154,10 @@ const part: ElementPart = {
     box.classList.add('cg-sb');
     const strip = h('div', { class: 'cg-sb-strip', role: 'toolbar', 'aria-orientation': 'vertical', 'aria-label': t('sideBar') });
     box.append(strip);
+    // A grid narrower than 520 pixels gets the panel over its rows, so the rows keep room (WCAG 1.4.10). The row's own width decides, not the screen's.
+    const row = box.parentElement;
+    const watch = row && typeof ResizeObserver !== 'undefined' ? new ResizeObserver(() => box.classList.toggle('cg-sb-over', row.clientWidth < 520)) : null;
+    if (row) watch?.observe(row);
     let stripKey = '';
     // The one button of the strip that Tab reaches: the one the focus was last on
     let stop = '';
@@ -317,7 +325,10 @@ const part: ElementPart = {
         closeSideBar: () => enabled() && set(null, 'api'),
         getSideBarPanel: () => current?.key ?? null,
       } as never,
-      dispose: () => show(null, true),
+      dispose: () => {
+        watch?.disconnect();
+        show(null, true);
+      },
     };
   },
 };

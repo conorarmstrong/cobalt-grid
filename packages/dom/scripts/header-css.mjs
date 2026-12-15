@@ -15,7 +15,7 @@ const INCLUDE = /\.cg-(header|floating-filter|resize-handle|sort-|drop-(before|a
 const EXCLUDE = /\.cg-(root|row|cell-active|body|col-hover|cell-in-range)|\.cg-cell(?![-\w])(?!\.cg-cell-center-zone)|cg-floating-operator/;
 
 /** Rules only the features use, and the interactive ones: floating filters, clear buttons, check-all boxes, summaries, rename boxes, wrapped and vertical titles, drop marks, the row number corner. */
-const FEATURE = /\.cg-(floating-filter|clearable|clear-btn|header-(rename|summary|check|vertical|wrap|icon)|drop-(before|after)|rn-corner|cell-rownum|icon-custom)/;
+const FEATURE = /data-cg-spaced|\.cg-(floating-filter|clearable|clear-btn|header-(rename|summary|check|vertical|wrap|icon)|drop-(before|after)|rn-corner|cell-rownum|icon-custom)/;
 
 /** Rules that change how the header answers the pointer or the keys: hover, focus, touch, forced colours, state marks. The first draw does not need them. */
 const INTERACTIVE = /:hover|:focus|::after|-focused|\[data-col-key\]|cg-state-marks/;

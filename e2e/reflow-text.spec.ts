@@ -9,10 +9,10 @@ import { serveElementPage } from './element-fixture';
  *
  * What the grid does and does not promise:
  * - Reflow: at 320 CSS pixels wide the page does not scroll sideways. The rows scroll inside the grid, which is allowed for a data table.
- *   With the side bar open, the 280 pixel panel and the 36 pixel strip leave the rows about 1 pixel, so the bar is closed to use the rows.
- * - Text spacing: row heights and the header are fixed, but a row of 24 pixels or more holds the text at line height 1.5. Text that is
- *   wider than its column is cut with an ellipsis, and spacing makes more of it wider. Width is set by the app, and the full text stays
- *   in the DOM, in the header's `title` and in the accessible name.
+ *   A side bar in a grid narrower than 520 pixels puts its panel over the rows, so the strip and a margin of rows stay in view.
+ * - Text spacing: row heights are fixed, but a row of 24 pixels or more holds the text at line height 1.5. Cell text that is wider than
+ *   its column is cut with an ellipsis, and spacing makes more of it wider. Width is set by the app, and the full text stays in the DOM
+ *   and in the accessible name. A header title takes two lines while the spacing applies, and the header row grows to hold them.
  * - Resize text: sizes are in pixels, not rem, so a larger root font size changes nothing. Browser zoom works, which is what 1.4.4 asks for,
  *   and an app that wants larger text sets `--cg-font-size` and a taller `rowHeight`.
  */
@@ -70,6 +70,26 @@ const MEASURE = `
 }`;
 type Box = { out: number; sel: string; text: string; sw: number; cw: number; sh: number; ch: number; left: number; right: number; width: number; fontSize: string; textOverflow: string; overflowX: string; title: string | null };
 const measure = (page: Page, selectors: string[]): Promise<Box[]> => page.evaluate(`(${MEASURE})(${JSON.stringify(selectors)})`) as Promise<Box[]>;
+
+/** Runs in the page: each header title with whether all of its text shows, shadow roots included. */
+const TITLES = `
+() => {
+  const find = (root) => {
+    const found = Array.from(root.querySelectorAll('.cg-header-cell:not(.cg-header-band) .cg-header-label'));
+    for (const host of Array.from(root.querySelectorAll('*'))) if (host.shadowRoot) found.push(...find(host.shadowRoot));
+    return found;
+  };
+  return find(document).map((e) => {
+    const range = document.createRange();
+    range.selectNodeContents(e);
+    const r = e.getBoundingClientRect();
+    const shows = Array.from(range.getClientRects()).every((q) => q.bottom <= r.bottom + 1 && q.right <= r.right + 1 && q.left >= r.left - 1);
+    const cell = e.closest('.cg-header-cell').getBoundingClientRect();
+    return { lines: Math.round(r.height / (parseFloat(getComputedStyle(e).lineHeight) || r.height)), text: (e.textContent || '').trim(), shows: shows && e.scrollWidth <= e.clientWidth + 1, inCell: r.top >= cell.top - 1 && r.bottom <= cell.bottom + 1 };
+  });
+}`;
+type Title = { lines: number; text: string; shows: boolean; inCell: boolean };
+const titles = (page: Page): Promise<Title[]> => page.evaluate(`(${TITLES})()`) as Promise<Title[]>;
 
 const docWidth = (page: Page) => page.evaluate(() => ({ scroll: document.documentElement.scrollWidth, client: document.documentElement.clientWidth }));
 const settle = (page: Page) => page.evaluate(() => new Promise<void>((r) => requestAnimationFrame(() => requestAnimationFrame(() => r()))));
@@ -135,6 +155,72 @@ for (const [name, open] of Object.entries(targets)) {
       const [viewport] = await measure(page, ['.cg-viewport']);
       expect(viewport.cw).toBeGreaterThan(200);
     });
+
+    test('with the side bar open at 320 pixels the panel overlays the rows, which keep their width, and Escape and the close button shut it', async ({ page }) => {
+      await open(page, '?fluid');
+      const [shut] = await measure(page, ['.cg-viewport']);
+      const tab = page.locator('.cg-sidebar-strip button, .cg-sb-tab').first();
+      await tab.click();
+      const panel = page.locator('.cg-sidebar-panel, .cg-sb-panel').first();
+      await expect(panel).toBeVisible();
+      const [opened] = await measure(page, ['.cg-viewport']);
+      const [box] = await measure(page, ['.cg-sidebar-panel, .cg-sb-panel']);
+      // The rows keep the width they had, and the panel leaves the strip and some rows in view
+      expect(opened.cw).toBe(shut.cw);
+      expect(opened.cw).toBeGreaterThan(200);
+      const [strip] = await measure(page, ['.cg-sidebar-strip, .cg-sb-strip']);
+      const panelWidth = box.right - box.left;
+      expect(panelWidth).toBeGreaterThan(150);
+      expect(panelWidth).toBeLessThanOrEqual(320 - strip.width - 40);
+      // The panel sits against the strip, over the rows, and the strip stays in view
+      expect(strip.left).toBeGreaterThanOrEqual(0);
+      expect(strip.right).toBeLessThanOrEqual(320);
+      expect(Math.abs(box.right - strip.left)).toBeLessThanOrEqual(2);
+      // The close button is in the panel head and works
+      const close = panel.locator('.cg-sidebar-head button, .cg-sb-head button');
+      await expect(close).toBeVisible();
+      await close.click();
+      await expect(panel).toHaveCount(0);
+      // Escape from inside the panel shuts it and puts the focus back on the tab
+      await tab.click();
+      await expect(panel).toBeVisible();
+      await panel.locator('button').first().focus();
+      await page.keyboard.press('Escape');
+      await expect(panel).toHaveCount(0);
+      await expect(tab).toBeFocused();
+    });
+  });
+}
+
+for (const [name, open] of Object.entries(targets)) {
+  test.describe(`side bar on a wide grid, ${name}`, () => {
+    test('a grid of 1000 pixels keeps the panel beside the rows, which give up its width', async ({ page }) => {
+      await page.setViewportSize({ width: 1000, height: 700 });
+      await open(page, '?fluid');
+      const [shut] = await measure(page, ['.cg-viewport']);
+      await page.locator('.cg-sidebar-strip button, .cg-sb-tab').first().click();
+      await expect(page.locator('.cg-sidebar-panel, .cg-sb-panel').first()).toBeVisible();
+      const [opened] = await measure(page, ['.cg-viewport']);
+      const [box] = await measure(page, ['.cg-sidebar-panel, .cg-sb-panel']);
+      expect(opened.cw).toBeLessThan(shut.cw - 200);
+      expect(box.left).toBeGreaterThanOrEqual(opened.right - 1);
+    });
+
+    test('a grid in a 400 pixel box on a wide screen overlays the panel too, since the grid decides and not the screen', async ({ page }) => {
+      await page.setViewportSize({ width: 1000, height: 700 });
+      await open(page, '?fluid');
+      await page.evaluate(() => {
+        const host = document.querySelector('.cg-root') ?? document.querySelector('cobalt-grid');
+        const box = host?.closest('cobalt-grid') ?? host;
+        if (box) (box as HTMLElement).style.cssText += ';display:block;width:400px;max-width:400px';
+      });
+      await settle(page);
+      const [shut] = await measure(page, ['.cg-viewport']);
+      await page.locator('.cg-sidebar-strip button, .cg-sb-tab').first().click();
+      await expect(page.locator('.cg-sidebar-panel, .cg-sb-panel').first()).toBeVisible();
+      const [opened] = await measure(page, ['.cg-viewport']);
+      expect(opened.cw).toBe(shut.cw);
+    });
   });
 }
 
@@ -150,7 +236,10 @@ for (const [name, open] of Object.entries(targets)) {
       expect(texts.length).toBeGreaterThan(10);
       // The spacing took effect: the text grew
       expect(texts.some((t, i) => t.sw > (before[i]?.sw ?? Infinity))).toBe(true);
+      // A title that needed more than two lines was cut before and is cut after, with the ellipsis of the second line. That is the known limit.
+      const cutTitles = new Set((await titles(page)).filter((t) => !t.shows).map((t) => t.text));
       for (const box of [...cells, ...texts]) {
+        if (cutTitles.has(box.text)) continue;
         expect(box.sh, `${box.sel} "${box.text}" is taller than its box`).toBeLessThanOrEqual(box.ch + 1);
         expect(box.out, `${box.sel} "${box.text}" reaches out of its cell`).toBeLessThanOrEqual(1);
       }
@@ -158,6 +247,41 @@ for (const [name, open] of Object.entries(targets)) {
       for (const t of texts.filter((x) => x.sw > x.cw + 1)) {
         expect(t.textOverflow, `"${t.text}" is cut without an ellipsis`).toBe('ellipsis');
       }
+    });
+
+    test('a header title that showed in full still shows in full under the spacing, on two lines, and the full text needs no hover', async ({ page }) => {
+      await open(page);
+      const before = await titles(page);
+      const fitted = before.filter((t) => t.shows).map((t) => t.text);
+      // The fixture has titles that fit and one that is cut with an ellipsis, so the test means something
+      expect(fitted.length).toBeGreaterThan(5);
+      expect(before.some((t) => !t.shows)).toBe(true);
+      await applySpacing(page);
+      const after = await titles(page);
+      for (const text of fitted) {
+        const t = after.find((x) => x.text === text)!;
+        expect(t.shows, `"${text}" is cut under the spacing`).toBe(true);
+        expect(t.inCell, `"${text}" reaches out of its header cell`).toBe(true);
+      }
+      // The spacing made some of them wrap, so the test covers the case it is about, and none takes more than two lines
+      expect(after.some((t) => t.lines === 2)).toBe(true);
+      expect(after.every((t) => t.lines <= 2)).toBe(true);
+      expect(before.every((t) => t.lines === 1)).toBe(true);
+      const [head] = await measure(page, ['.cg-header-row']);
+      expect(head.ch).toBeGreaterThanOrEqual(36);
+    });
+
+    test('a header title is back to one line with an ellipsis when the spacing goes', async ({ page }) => {
+      await open(page);
+      const before = await titles(page);
+      await applySpacing(page);
+      await page.evaluate(() => {
+        for (const s of Array.from(document.head.querySelectorAll('style'))) if (s.textContent?.includes('letter-spacing:0.12em')) s.remove();
+        for (const host of Array.from(document.querySelectorAll('*'))) if (host.shadowRoot) host.shadowRoot.adoptedStyleSheets = host.shadowRoot.adoptedStyleSheets.slice(0, -1);
+      });
+      await settle(page);
+      await settle(page);
+      expect(await titles(page)).toEqual(before);
     });
 
     test('a row of 24 pixels still holds the text at line height 1.5', async ({ page }) => {
