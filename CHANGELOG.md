@@ -21,12 +21,14 @@ All notable changes to Cobalt Grid are recorded here. The format follows [Keep a
 - The element has the `tooltips` property and the `enable-tooltips` attribute: cell and header tooltips shown on hover and for the active cell or header, closed with Escape, and hoverable (WCAG 1.4.13). The logic is shared in `@cobalt-grid/dom/tooltips`.
 - The element's chat offers `createChart` when `enable-charts` is set.
 - Locale keys `selectToHere` and `kanbanPosition` in all 33 packs.
+- `watchSpacing` in `@cobalt-grid/dom/header` sees the user's text spacing, so header titles take two lines when it applies (WCAG 1.4.12).
 - `staleMergeMs` on `SyncClient` in `blocks` mode merges stale marks over a short window, 100 ms by default, before one `invalidate`.
 - `npm run load` in the Node reference server compares broadcast and viewport filtering under a steady write rate.
 - A `tickets` table in the Node example shows server-assigned integer keys for temporary adds, and the sync README has a "Row keys" section.
 
 ### Changed
 
+- With a side bar open in a grid narrower than 520 pixels, the panel overlays the rows and leaves the strip and some rows in view (WCAG 1.4.10).
 - The tooltip logic of the React grid moved to `@cobalt-grid/dom/tooltips`, shared with the element. With `tooltips` on, the element draws `headerTooltipRenderer` tooltips from the new part.
 - The Multi-view demo reorders its Kanban cards when one is moved within a lane.
 - The `web-components` whole-package size budget is raised for the new lazy parts.

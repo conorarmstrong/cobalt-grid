@@ -13,7 +13,7 @@ To propose a change to this page, open an issue. See [CONTRIBUTING.md](CONTRIBUT
 | Area | State |
 | --- | --- |
 | Release | 2.4.0, on npm. 2.0.0 was the first release on npm, on 13 December 2026. |
-| Tests | About 8,919 unit and component tests in jsdom, run in three time zones in CI, 1,530 Playwright tests across three browsers, 121 protocol conformance checks and the reference servers' own tests. |
+| Tests | About 8,955 unit and component tests in jsdom, run in three time zones in CI, 1,599 Playwright tests across three browsers, 121 protocol conformance checks and the reference servers' own tests. |
 | CI | Lint, build, size budget, typecheck, coverage, benchmarks, package checks, and consumer smoke tests for Vite and Next.js. A release workflow runs on each tag. It builds and tests, and publishes to npm with provenance. |
 | Packages | Thirteen, ESM only: core, dom, react, web-components, vue, svelte, solid, preact, lit, angular, sync, codemod and mcp. The custom element also ships as one bundled file. |
 | Renderers | One shared renderer, `@cobalt-grid/dom`, draws the body and header of the React grid, the custom element and the wrappers. The element has nearly every React feature, including the Kanban, calendar and Gantt views, the developer tools and the theme designer. It still lacks a few, listed in [Not in the element](docs/API.md#not-in-the-element). |
@@ -27,16 +27,11 @@ No person has reviewed the code yet. Native speakers have reviewed all 33 langua
 
 The remaining items are grouped into sprints, in order. A sprint has no fixed length or date. The next starts when the last one's goal is met. Item numbers are the ones used before, so links and the changelog still match.
 
-### Sprint 1: Close the accessibility gaps in code
+### Sprint 1: Release 2.5.0
 
-Goal: fix the gaps the conformance work found that need no outside help, then release 2.5.0 with them and the accessibility and language work already on `main`.
+Goal: publish the accessibility, language and live data work on `main` as 2.5.0. Every code item of this sprint is merged with tests, and `docs/CONFORMANCE.md` is updated for it.
 
-| # | Item | Why | Done when |
-| --- | --- | --- | --- |
-| 8.19 | The side bar on a narrow screen | At 320 pixels wide, an open side bar leaves the rows about 1 pixel wide (WCAG 1.4.10). | On a narrow screen the side bar overlays the grid or shrinks, and `e2e/reflow-text.spec.ts` checks the rows stay usable. |
-| 8.21 | Header titles under extra text spacing | With the WCAG 1.4.12 spacing overrides, some header titles that fitted are cut with an ellipsis. | Header titles wrap or the header grows, so no title is cut that fitted before. |
-
-Done when every item above is merged with tests, `docs/CONFORMANCE.md` is updated for them, and 2.5.0 is on npm.
+Done when 2.5.0 is on npm.
 
 ### Sprint 2: Screen reader pass
 

@@ -1,5 +1,5 @@
-| Supports | 10 | 8 | 18 |
-| Partially Supports | 10 | 9 | 19 |# Accessibility conformance report
+| Supports | 10 | 9 | 19 |
+| Partially Supports | 10 | 8 | 18 |# Accessibility conformance report
 
 WCAG 2.2 edition, in the structure of the ITI VPAT 2.5.
 
@@ -129,9 +129,9 @@ Where one rating is given, it covers both products. "Review" means the rating re
 | 1.4.3 Contrast (Minimum) | Partially Supports | All seven built-in themes pass the measured text, success, danger and focus ring pairs (`packages/react/src/__tests__/theme-contrast.test.ts`). The element gets the same tokens (`scripts/themes.test.ts`). axe's colour rule passes on every scan, including the overview grid in six themes. Liquid glass is translucent, and only its primary button pair is measured. Custom themes, user cell colours and chart colours are not measured. |
 | 1.4.4 Resize Text | Supports | Sizes are in pixels, so browser zoom scales the whole grid. A 640 pixel view stands in for 200 percent zoom, and `--cg-font-size` with a taller `rowHeight` doubles the text. Both are tested with no loss of content (`e2e/reflow-text.spec.ts`). A text-only size setting in the browser does not change the grid. |
 | 1.4.5 Images of Text | Supports | Text is drawn as DOM text and SVG text. The grid draws no images of text. |
-| 1.4.10 Reflow | Partially Supports | At 320 CSS pixels the page does not scroll sideways, and the toolbar, the column menu and the side bar fit (`e2e/reflow-text.spec.ts`). The grid itself scrolls in two directions, which the data table exception allows. With the side bar open at 320 pixels the rows are left about 1 pixel wide until the bar is closed. Several pinned columns can fill a narrow view. |
+| 1.4.10 Reflow | Supports | At 320 CSS pixels the page does not scroll sideways, and the toolbar, the column menu and the side bar fit. The grid itself scrolls in two directions, which the data table exception allows. In a grid under 520 pixels wide the side bar panel overlays the rows, so they keep their width, and Escape and the close button shut it. The width is the grid's own, not the screen's. Tests: `e2e/reflow-text.spec.ts`, in both products and three browsers. |
 | 1.4.11 Non-text Contrast | Partially Supports | The focus ring is measured on rows and surfaces. Borders of inputs, icons, the state marks and chart colours are not measured. axe does not test this. |
-| 1.4.12 Text Spacing | Partially Supports | Tested with the WCAG overrides (`e2e/reflow-text.spec.ts`). Rows of 24 pixels or more do not clip text vertically. Text wider than its column ends in an ellipsis, and the extra spacing cuts some header titles that fitted before. The full text stays in the DOM and in the header `title`. Rows under 24 pixels clip. |
+| 1.4.12 Text Spacing | Partially Supports | Tested with the WCAG overrides (`e2e/reflow-text.spec.ts`). Rows of 24 pixels or more do not clip text vertically. When the user's spacing applies, the grid sees it with `watchSpacing` and header titles take two lines, so a title that showed in full still does. A title that needs more than two lines, and cell text wider than its column, end in an ellipsis. The full text stays in the DOM and in `title`. Rows under 24 pixels clip. |
 | 1.4.13 Content on Hover or Focus | Partially Supports | With the `tooltips` option, in the React grid and, as the `tooltips` property or `enable-tooltips` attribute, in the element: the tooltip shows on hover and for the active cell or header, closes with Escape without moving focus, stays while the pointer is on it, and is named with `aria-describedby`. The logic is shared in `@cobalt-grid/dom/tooltips` (`packages/react/src/__tests__/panels.test.tsx`, `packages/web-components/src/__tests__/tooltips-part.test.ts`, `e2e/element-tooltips.spec.ts`). Without the option, both use the browser's own `title`, which shows on hover only, and that is the default. Hover tooltips on sparklines and charts and the cell note text have not been checked. |
 | 2.4.5 Multiple Ways | Not Applicable | A page-level criterion. The grid offers search, find and filters inside itself. |
 | 2.4.6 Headings and Labels | Partially Supports | Column titles are the header labels, and popovers and dialogs have an `aria-label`. Both grids can be named. Whether the labels are descriptive to a reader is not known, because no reader has been used. |
@@ -154,8 +154,7 @@ These are the gaps that apply to the ratings above. Report new ones through the 
 | Issue | Criteria | Details |
 | --- | --- | --- |
 | No screen reader testing | 1.3.1, 2.4.6, 3.3.1, 3.3.2, 4.1.2, 4.1.3 | Planned with VoiceOver and NVDA. Until then these stay at Partially Supports. |
-| The side bar crowds a 320 pixel view | 1.4.10 | With the bar open, the rows are about 1 pixel wide until it is closed. |
-| Text spacing can cut header titles | 1.4.12 | The full text stays in the DOM and in `title`. |
+| Long text under extra spacing | 1.4.12 | Header titles longer than two lines, and cell text wider than its column, end in an ellipsis. The full text stays in the DOM and in `title`. |
 | Browser `title` tooltips by default | 1.4.13 | Without the `tooltips` option, cell and header tooltips use the browser's `title`, which shows on hover only. |
 | The active cell's id can go missing | 2.4.3, 4.1.2 | After it scrolls far from view, `aria-activedescendant` points at nothing until the row returns. See [KEYBOARD.md](KEYBOARD.md#accessibility-semantics). |
 | Fixed English text | 3.3.2 | The toolbar label and the formula input label. |

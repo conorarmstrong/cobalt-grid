@@ -315,7 +315,7 @@ The survey of 11 December 2026 also read these grids. The count is how many of t
 7. A formula that names another sheet counts rows in that sheet's stored order. `INDIRECT` reads A1 text only. There are no R1C1 references.
 8. PDF export needs a TrueType font from you for text beyond Western European. It does not shape Devanagari or Thai.
 9. Every drag has a route of clicks in a menu or an item box. Some routes need a prop, such as `onEditItem` or `onMoveCard`. See [Pointer alternatives to dragging](ACCESSIBILITY.md#pointer-alternatives-to-dragging).
-10. About 8,919 unit tests and 1,530 Playwright tests pass. That shows the code does what the tests say. It does not replace years of use.
+10. About 8,955 unit tests and 1,599 Playwright tests pass. That shows the code does what the tests say. It does not replace years of use.
 
 ## When to pick something else
 
