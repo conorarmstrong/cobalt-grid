@@ -1,6 +1,6 @@
 # Decisions: Phase 6
 
-> **Status.** Decision 6.1 was accepted by the project owner on 13 December 2026 and is implemented in 2.0.0. Decision 6.3 was accepted earlier. The other sections, 6.2 and 6.4 to 6.7, are still proposals. The project owner decides each one. When a decision is made, mark it here as accepted or rejected, with the date, and update the roadmap.
+> **Status.** Decision 6.1 was accepted by the project owner on 13 December 2026 and is implemented in 2.0.0. Decision 6.3 was accepted earlier, and decision 6.4 was accepted on 15 December 2026. The other sections, 6.2 and 6.5 to 6.7, are still proposals. The project owner decides each one. When a decision is made, mark it here as accepted or rejected, with the date, and update the roadmap.
 
 Every number on this page was measured on 13 December 2026, at release 1.6.5. Sizes come from `npm run build` and `node scripts/size.mjs`, which bundle with esbuild, minify and treat React as external. The extra breakdowns used the same esbuild settings on a single import. Line counts are `wc -l`. Test counts are lines that open an `it` or `test` call. 1 kB is 1,000 bytes, as in the README.
 
@@ -405,6 +405,10 @@ Done. It was one pull request before 1.1 that did five things:
 
 ## 6.4 How far should the AI features go?
 
+**Status: decided on 15 December 2026, for the plain-language filter, and built under roadmap item 8.17.** The owner chose that the plain-language filter uses the app's own model, with the built-in phrase reader as the offline fallback. The grid ships no model and no API keys, and makes no network call. The app passes a function, `naturalLanguageFilter`, as it passes `chat.onAsk` to the chat panel. That function is sent the column schema and the phrase, and sample rows only when the app sets `aiSampleRows` above 0. The grid checks the reply with `validateFilterModel` and never runs anything it holds. It uses the reader when the function throws, takes more than 20 seconds or gives a reply the check refuses. The applied filters show as chips and can be undone.
+
+Because the reader is the fallback, and a fallback that reads little is not worth having, the rule below to freeze it is replaced for this feature. The reader now reads dates, number ranges, negation, `and` and `or` across columns, values the columns hold and synonyms of column titles, and it has a table of tests. It stays English and rule based, with no model inside it. The earlier recommendation to export a public `GridCommand` and `applyGridCommands` was not part of this decision and is not built. The rest of the section is kept as it was written before the decision. Its sizes and line counts are those of 1.6.5.
+
 **Decision:** deepen the built-in AI helpers, or keep them as small hooks the user drives with their own model.
 
 ### What exists
@@ -540,5 +544,5 @@ Add the short merge window to the sync client. Then add a load script to `exampl
 | Done | 6.1, accepted on 13 December 2026. 6.3, adopted, with its floors raised before the first publish. |
 | Soon | 6.5, which only changes examples and docs. |
 | Now, by writing them down | 6.6 and 6.7 confirm what the code already does. 6.2 needs no work yet. |
-| Small next item | 6.4: export `GridCommand` and `applyGridCommands`. |
+| Done | 6.4, accepted on 15 December 2026 for the plain-language filter. Exporting `GridCommand` is still open. |
 | Before roadmap item 3.9 | 6.1 step 0 and roadmap item 3.5, the shared controller. |
