@@ -67,10 +67,9 @@ The stylesheet has a `prefers-reduced-motion: reduce` rule that cuts animations 
 The full list, with the criteria each affects, is under [Known issues](CONFORMANCE.md#known-issues) in the conformance report. In short:
 
 - No screen reader testing yet.
-- Two drags have no route of clicks, listed below.
 - At 320 pixels, the open side bar leaves the rows about 1 pixel wide.
 - Extra text spacing can cut header titles. The full text stays in the DOM and in `title`.
-- Element cell tooltips use the browser's `title`, which shows on hover only.
+- Without the `tooltips` option, tooltips use the browser's `title`, which shows on hover only.
 - The active cell's id exists only while its row is drawn.
 - The formula input's `aria-label` is fixed English text.
 

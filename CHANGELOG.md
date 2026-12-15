@@ -17,9 +17,16 @@ All notable changes to Cobalt Grid are recorded here. The format follows [Keep a
 - `aria-label` and `aria-labelledby` on `<cobalt-grid>` name the grid inside its shadow root. The Solid and Angular wrappers take `ariaLabel` and `ariaLabelledby`.
 - The element announces edits, undo and redo, paste and fill, selection size and refused changes, as the React grid does. The wording is shared in `@cobalt-grid/dom/announce`.
 - axe scans with the WCAG 2.2 tag of 68 states of the React grid and the element, in Chromium, Firefox and WebKit, and end-to-end checks of reflow, text spacing, focus beside pinned columns and the click routes.
+- The Kanban card box has Move up and Move down in a Position in lane group, and the cell menu has Select to here, so every drag now has a route of clicks (WCAG 2.5.7). In the React grid and the element.
+- The element has the `tooltips` property and the `enable-tooltips` attribute: cell and header tooltips shown on hover and for the active cell or header, closed with Escape, and hoverable (WCAG 1.4.13). The logic is shared in `@cobalt-grid/dom/tooltips`.
+- The element's chat offers `createChart` when `enable-charts` is set.
+- Locale keys `selectToHere` and `kanbanPosition` in all 33 packs.
 
 ### Changed
 
+- The tooltip logic of the React grid moved to `@cobalt-grid/dom/tooltips`, shared with the element. With `tooltips` on, the element draws `headerTooltipRenderer` tooltips from the new part.
+- The Multi-view demo reorders its Kanban cards when one is moved within a lane.
+- The `web-components` whole-package size budget is raised for the new lazy parts.
 - React tooltips also show for the active cell or header, hide on Escape without moving focus, and stay while the pointer is on them. The element's header tooltip does the same.
 - With `enableRowDrag` alone, Alt + Shift + Up and Down move the active row in the element, as in the React grid.
 - Status badges mix 45% of their colour into the text, not 70%, and the alpine success colour is darker, so both pass contrast on light themes.

@@ -144,7 +144,7 @@ See [Getting started](docs/GETTING_STARTED.md) for Vue, Angular, Svelte, Solid, 
 
 - A self-rated [WCAG 2.2 AA conformance report](docs/CONFORMANCE.md) for the React grid and the custom element, backed by axe scans of 68 states in three browsers.
 - ARIA grid roles, `aria-sort`, `aria-activedescendant` and live announcements for sorting, filtering, edits, undo and selection.
-- Every drag has a route of clicks in a menu, for WCAG 2.5.7, except the two listed in [ACCESSIBILITY.md](docs/ACCESSIBILITY.md#pointer-alternatives-to-dragging).
+- Every drag has a route of clicks in a menu or an item box, for WCAG 2.5.7. See [ACCESSIBILITY.md](docs/ACCESSIBILITY.md#pointer-alternatives-to-dragging).
 - A full keyboard model: arrows, Home and End, Page Up and Down, Tab, F2, Enter, Escape, type to edit, and the usual clipboard and undo shortcuts. Header cells take focus, so sorting, resizing, moving and the column menu work from the keyboard.
 - Honours `prefers-reduced-motion` and forced-colours mode.
 - Right-to-left layout, and automatic row height for wrapped text.
@@ -263,7 +263,7 @@ The [live demos](https://conorarmstrong.github.io/cobalt-grid/) are also what `n
 | Pivot, group and chart | Grouping presets, a pivot builder and charts |
 | Tree and master-detail | An organisation tree and nested order grids |
 | Mail client | A folder tree, a grouped conversation list and a reading pane |
-| Kanban, Gantt, calendar | Four views over one dataset, in React and in the element |
+| Kanban, Gantt, calendar | Five views over one dataset, in React and in the element: Gantt, grid, transposed, Kanban and calendar |
 | Themes and Web Component | Seven themes and the custom element |
 | Theme builder | Edit theme variables, check contrast and export |
 | AI audit and migration | Governed edits and column converters for AG Grid and MUI |
