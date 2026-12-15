@@ -49,18 +49,11 @@ Goal: test the grid with real screen readers, fix what the pass finds, and raise
 
 Done when the pass is written up, its faults are fixed or listed as known issues, and the report gives the real results.
 
-### Sprint 3: Act on the design decisions
-
-Goal: do the work that decisions 6.2, 6.5, 6.6 and 6.7 call for. All four were accepted on 15 December 2026. The reasoning is in [docs/DECISIONS.md](docs/DECISIONS.md).
-
-| # | Item | Why | Done when |
-| --- | --- | --- | --- |
-| 9.4 | Measure who should filter pushed changes (6.7) | Broadcast is the default. The optional `viewport` feature filters on the server but is undocumented and unmeasured. | Stale marks are merged over a short window before an `invalidate`, a load script compares viewport off and on, `viewport` and `viewportDelayMs` are documented, and the default is chosen from the numbers and recorded in `docs/DECISIONS.md`. |
-
 ### Later
 
 | # | Item | Why | Done when |
 | --- | --- | --- | --- |
+| 9.7 | Re-run the push filtering load test on a quiet machine | The 9.4 run was made with a load average far above the core count, so its ratios are indicative only. They favour broadcast, which stays the default. | `npm run load` in `examples/server-node` is run with a load average under 4, and the table in decision 6.7 is replaced with its numbers. If viewport wins, the client default is changed. |
 | 9.6 | Shrink what core alone loads first | A page that uses `GridEngine` from core alone loads about 16 kB of code that only the lazy parts use. The React and element first loads keep that under 2 kB. The new size row holds it at today's level with a cap of 16.4 kB. | The core-alone lazy-leak cap in `scripts/size-budget.json` is 2,000 bytes or less and CI passes. |
 | 9.5 | Keep the edit queue across a reload (6.6) | A reload loses edits that were not yet sent. | The sync client takes a storage hook, replayed edits go through the usual conflict rules, and a test reloads a client with unsent and in-flight edits and every client converges with the server. |
 

@@ -21,6 +21,8 @@ All notable changes to Cobalt Grid are recorded here. The format follows [Keep a
 - The element has the `tooltips` property and the `enable-tooltips` attribute: cell and header tooltips shown on hover and for the active cell or header, closed with Escape, and hoverable (WCAG 1.4.13). The logic is shared in `@cobalt-grid/dom/tooltips`.
 - The element's chat offers `createChart` when `enable-charts` is set.
 - Locale keys `selectToHere` and `kanbanPosition` in all 33 packs.
+- `staleMergeMs` on `SyncClient` in `blocks` mode merges stale marks over a short window, 100 ms by default, before one `invalidate`.
+- `npm run load` in the Node reference server compares broadcast and viewport filtering under a steady write rate.
 - A `tickets` table in the Node example shows server-assigned integer keys for temporary adds, and the sync README has a "Row keys" section.
 
 ### Changed
@@ -31,6 +33,7 @@ All notable changes to Cobalt Grid are recorded here. The format follows [Keep a
 - `scripts/size.mjs` has a first-load row for core used alone, with a size budget and a lazy-leak cap.
 - The Node example's `orders` table uses `keyMode: "client"`, so client keys lead, as decision 6.5 says.
 - The sync README says the queue of unsent edits is lost on reload.
+- The sync README and API.md document `viewport` and `viewportDelayMs`, with the Node server's one-process limit.
 - React tooltips also show for the active cell or header, hide on Escape without moving focus, and stay while the pointer is on them. The element's header tooltip does the same.
 - With `enableRowDrag` alone, Alt + Shift + Up and Down move the active row in the element, as in the React grid.
 - Status badges mix 45% of their colour into the text, not 70%, and the alpine success colour is darker, so both pass contrast on light themes.

@@ -631,7 +631,7 @@ What the numbers say:
 - Server time per `changes` reply was 3 to 8 times higher with viewport on.
 - With a 200 ms poll and a 100 ms merge window, the merge cannot join marks across polls. It helps when a push stream delivers events one by one.
 
-This is the second case under "What would change my mind". **Proposed default: keep `viewport` off.** The client default is unchanged until the owner decides. Run it again on a quiet machine before relying on the ratios.
+This is the second case under "What would change my mind". **Default: `viewport` stays off.** The numbers favour broadcast, which is what the accepted decision keeps unless a measurement says otherwise, so the client is unchanged. Run it again on a quiet machine before relying on the ratios.
 
 To repeat: `cd examples/server-node && npm install && npm run load -- --clients 100 --rate 20 --duration 15 --update-ratio 0.5`. Other flags are `--rows`, `--poll-ms`, `--merge-ms` and `--block`. It prints the load average at start and end, and says when it is above 4.
 
