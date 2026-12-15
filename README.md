@@ -210,11 +210,11 @@ Measured with `npm run size`. Each figure is one minified ES module.
 
 | Package | Minified | Gzipped |
 | --- | ---: | ---: |
-| `@cobalt-grid/core` | 520 kB | 180 kB |
-| `@cobalt-grid/react`, with core, React external | 1,314 kB | 452 kB |
-| `@cobalt-grid/web-components`, with core | 1,093 kB | 372 kB |
+| `@cobalt-grid/core` | 545 kB | 189 kB |
+| `@cobalt-grid/react`, with core, React external | 1,359 kB | 467 kB |
+| `@cobalt-grid/web-components`, with core | 1,233 kB | 419 kB |
 
-These are the whole packages. A page downloads less to begin with: 386 kB, or 140 kB gzipped, for an app that uses `<CobaltGrid />`, and 237 kB, or 84 kB gzipped, for `<cobalt-grid>`. Formulas, Excel and PDF export, menus and charts [load when first used](docs/GETTING_STARTED.md#loading-on-demand). The React stylesheet is 89 kB, or 15 kB gzipped.
+These are the whole packages. A page downloads less to begin with: 386 kB, or 140 kB gzipped, for an app that uses `<CobaltGrid />`, and 237 kB, or 85 kB gzipped, for `<cobalt-grid>`. Formulas, Excel and PDF export, menus and charts [load when first used](docs/GETTING_STARTED.md#loading-on-demand). The React stylesheet is 89 kB, or 15 kB gzipped.
 
 ## How it compares on licensing
 
@@ -261,7 +261,7 @@ The [live demos](https://conorarmstrong.github.io/cobalt-grid/) are also what `n
 | Pivot, group and chart | Grouping presets, a pivot builder and charts |
 | Tree and master-detail | An organisation tree and nested order grids |
 | Mail client | A folder tree, a grouped conversation list and a reading pane |
-| Kanban, Gantt, calendar | Four views over one dataset |
+| Kanban, Gantt, calendar | Four views over one dataset, in React and in the element |
 | Themes and Web Component | Seven themes and the custom element |
 | Theme builder | Edit theme variables, check contrast and export |
 | AI audit and migration | Governed edits and column converters for AG Grid and MUI |
@@ -293,6 +293,7 @@ npm run lint       # ESLint
 npm run typecheck  # strict TypeScript across all packages
 npm run build      # build packages and the demo site
 npm run bench      # engine benchmarks (run build:packages first)
+npm run bench:vs   # Cobalt Grid next to AG Grid Community, MUI X and TanStack Table
 npm run size       # bundle sizes against their budgets
 ```
 
@@ -300,7 +301,7 @@ The packages run on Node 22 or later. The [support policy](docs/SUPPORT.md) list
 
 ## Known limits
 
-- The `<cobalt-grid>` custom element draws with the same renderer as the React grid, and has nearly every React feature, including charts, the pivot panel, row drag, touch gestures and the selection tools. It has the theme designer as `<cobalt-theme-designer>` and the developer tools panel as `devtools`. It lacks the headless parts. See [Not in the element](docs/API.md#not-in-the-element).
+- The `<cobalt-grid>` custom element draws with the same renderer as the React grid, and has nearly every React feature, including the Kanban, calendar and Gantt views, charts, the pivot panel, row drag, touch gestures and the selection tools. It has the theme designer as `<cobalt-theme-designer>` and the developer tools panel as `devtools`. It lacks the headless parts. See [Not in the element](docs/API.md#not-in-the-element).
 - `INDIRECT` reads `A1` text only, not named ranges.
 - PDF export needs a TrueType font from you for text beyond Western European. With one, Hebrew and Arabic are reordered and Arabic is joined, and a right-to-left grid is laid out from the right. Other complex scripts, such as Devanagari and Thai, are not shaped.
 - PDF pictures are PNG without an alpha channel, and JPEG. Parquet files are uncompressed.

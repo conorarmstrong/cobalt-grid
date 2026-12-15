@@ -4,6 +4,47 @@ All notable changes to Cobalt Grid are recorded here. The format follows [Keep a
 
 ## [Unreleased]
 
+The element and the five framework packages now have every view React has: Kanban, calendar, Gantt, the developer tools and the theme designer. The plain-language filter reads more, and a benchmark compares the grid with others. The React first load is about 139.7 kB gzipped, and the element about 84.7 kB.
+
+### Added
+
+- Element views: `kanbanView`, `calendarView` and `ganttView` show the rows as a board, a calendar or a Gantt chart. Each loads as its own part. Events: `cobalt-card-move`, `cobalt-item-edit`, `cobalt-item-delete`, and the Gantt `cobalt-gantt-shift` and `cobalt-gantt-schedule`. The six wrapper packages expose the properties and the events.
+- Gantt in React and the element: resize a bar by its edge, draw a link by dragging, delete a link, a refused link that would make a loop, a task box with the fuller fields, and progress by dragging a handle or pressing Alt and Up or Down. The `allow` option turns each of these off. New handlers: `onResizeTask`, `onChangeLinks` and `onProgressTask`. New element events: `cobalt-gantt-resize`, `cobalt-gantt-link` and `cobalt-gantt-progress`. The strings are in the 15 packs.
+- Kanban in React and the element: WIP limits on lanes, swimlanes, reordering cards inside a lane, and lanes that fold.
+- An `engine` property on the element, and `engine` in the Vue, Angular, Svelte, Solid, Preact and Lit wrappers. A grid built on an engine you made is drawn as it is. Undo of a transposed view acts on the source engine's history.
+- The developer tools panel in the element: the `devtools` property, and `openDevtools()` and `closeDevtools()`. The wrappers expose them.
+- `<cobalt-theme-designer>`, from `@cobalt-grid/web-components/designer`. `@cobalt-grid/dom/theme` exports the token groups, contrast checks, export text and sample rows it shares with React.
+- The plain-language filter reads dates, ranges, negation, and and or across columns, synonyms and the values a column holds, with no model. `aiTimeoutMs` sets how long it waits for your model, and the hook can be aborted. The result shows as chips, with Undo. Decision 6.4 is accepted and written in `docs/DECISIONS.md`.
+- A comparison benchmark in `bench/compare`, run with `npm run bench:vs`. It times Cobalt Grid, AG Grid Community, MUI X Data Grid and TanStack Table in one browser. Handsontable is not in it, because its licence does not allow a published comparison.
+- `bench/edit-commit`, which times the draw of an edit commit.
+
+### Changed
+
+- `onMoveCard` and `cobalt-card-move` now carry `index`, `beforeId`, `swimlane` and `order`. A drop that changes nothing is not reported.
+- The plain-language filter sends no sample rows to the model unless `aiSampleRows` is set.
+- The wrappers ignore `rows` and `columns` when `engine` is given, and warn in development.
+- The Gantt shift handlers get a changed type. The end of a task that had none is left out, not made up.
+- An edit commit draws once. The view holds its paint while the commit, the end of the edit and the move run.
+- The size budgets carry the new lazy parts. The element first load is about 84.7 kB gzipped, from 84.4 kB.
+
+### Fixed
+
+- The Gantt loop check reads every row, not the shown page.
+- Kanban and calendar boards show every filtered row.
+- Kanban order among cards that have none is stable.
+- A repeating event keeps its rule when moved, and a delete asks for its scope.
+- A Gantt shift keeps milestones, the time of day and the working days.
+- Gantt resize rounds to the day.
+- Dialog focus returns inside the shadow root and stays in the box.
+- Swapping the engine rebinds the formulas and drops a `src` fetch still in flight.
+- The model hook is released when the element disconnects. Gantt drags and the devtools focus are released as well.
+- The devtools recorder stops by removing only its own wrapper.
+- The theme designer escapes line breaks in its code and skips values that are not finite.
+- Vue and Svelte apply `engine` before the other props. A bare `devtools` attribute reads as on in Vue and Angular.
+- `AskBox` resets its unmount flag in StrictMode and drops stale chips.
+- Read-only blocks moving in the Gantt chart.
+- Plain-language filter: stale compound filters are dropped, `or` binds correctly, text values are kept, model replies are checked more tightly, month-end ranges are right, and negation works over lists.
+
 ## [2.3.0] - 2026-12-15
 
 The first load is smaller. The React grid goes from 147.3 kB to about 140.0 kB gzipped, and the element from 90.2 kB to about 84.4 kB.

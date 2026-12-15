@@ -13,11 +13,12 @@ To propose a change to this page, open an issue. See [CONTRIBUTING.md](CONTRIBUT
 | Area | State |
 | --- | --- |
 | Release | 2.3.0, on npm. 2.0.0 was the first release on npm, on 13 December 2026. |
-| Tests | About 7,910 unit and component tests in jsdom, run in three time zones in CI, 1,089 Playwright tests across three browsers, 121 protocol conformance checks and the reference servers' own tests. |
+| Tests | About 8,516 unit and component tests in jsdom, run in three time zones in CI, 1,284 Playwright tests across three browsers, 121 protocol conformance checks and the reference servers' own tests. |
 | CI | Lint, build, size budget, typecheck, coverage, benchmarks, package checks, and consumer smoke tests for Vite and Next.js. A release workflow runs on each tag. It builds and tests, and publishes to npm with provenance. |
 | Packages | Thirteen, ESM only: core, dom, react, web-components, vue, svelte, solid, preact, lit, angular, sync, codemod and mcp. The custom element also ships as one bundled file. |
-| Renderers | One shared renderer, `@cobalt-grid/dom`, draws the body and header of the React grid, the custom element and the wrappers. The element has nearly every React feature. It still lacks a few, listed in [Not in the element](docs/API.md#not-in-the-element). |
+| Renderers | One shared renderer, `@cobalt-grid/dom`, draws the body and header of the React grid, the custom element and the wrappers. The element has nearly every React feature, including the Kanban, calendar and Gantt views, the developer tools and the theme designer. It still lacks a few, listed in [Not in the element](docs/API.md#not-in-the-element). |
 | Live data | Protocol version 1, the `@cobalt-grid/sync` client, and Node and PHP reference servers. New and not yet confirmed in production use. |
+| Benchmarks | An engine benchmark with a CI guard, and a comparison with AG Grid Community, MUI X and TanStack Table, run by hand with `npm run bench:vs`. |
 | Demo site | 23 demos. Pages deploys on push to `main`. |
 
 None of the finished work has had a human review yet.
@@ -40,12 +41,11 @@ Goal: make the grid easy to find, evaluate and switch to.
 
 ## Phase 6: Decisions to make
 
-These are open design questions. Each needs a short written decision before work starts. Recommendations are in [docs/DECISIONS.md](docs/DECISIONS.md). Decisions 6.1 and 6.3 are made.
+These are open design questions. Each needs a short written decision before work starts. Recommendations are in [docs/DECISIONS.md](docs/DECISIONS.md). Decisions 6.1, 6.3 and 6.4 are made.
 
 | # | Question | Options |
 | --- | --- | --- |
 | 6.2 | Should `core` be split into entry points? | Open, and needs no work yet, as [docs/DECISIONS.md](docs/DECISIONS.md) says. Formulas, export, row features and text helpers load on demand when first used, and a size check fails when code only those parts use reaches a first load. Some features have their own entries already: `filter-sql`, `legacy-excel`, `link` and `data-worker`. The question left is whether the rest should also be separate public imports. |
-| 6.4 | How far should the AI features go? | The schema generator and query parser are small today. Decide whether to deepen them or keep them as hooks for the user's own model. |
 | 6.5 | Which key strategy is the default for new rows? | Keys generated in the browser, or temporary keys swapped for server keys. The live data protocol supports both. The protocol and the examples must pick one to lead with. |
 | 6.6 | Is offline editing in scope? | The live data protocol assumes a server that is reachable and decides every conflict. Editing offline for long periods needs merging without a server, such as a CRDT. That is a much larger design and may belong in a separate package. |
 | 6.7 | Who filters pushed changes in server-side mode? | The server can track each browser's sort and filter and push only what matters. Or it can broadcast every change and let browsers mark blocks stale. The first scales better. The second keeps servers simple and is the default today. |
@@ -56,10 +56,7 @@ Goal: tidy what the shared renderer and the element work left open.
 
 | # | Item | Why | Done when |
 | --- | --- | --- | --- |
-| 8.8 | Undo of a transposed view in the element | The element makes its own engine, so it cannot show a transposed view built on an engine you made. Undo and redo there act on the source engine. | The element accepts an engine you made, and undo of a transposed view acts on the source's history. |
-| 8.9 | Kanban, Gantt and calendar views in the element | They are React components that take `rows` and keep their own dialogs and drag state. They stay React only unless someone asks. | Someone asks, and the three views are parts of the element, or the decision to keep them React only is written in [docs/DECISIONS.md](docs/DECISIONS.md). |
 | 8.16 | A published accessibility conformance report | axe runs on every demo, but no conformance report is published. AG Grid publishes one each release, and buyers ask for it. | After the screen reader pass in 2.2, a WCAG 2.2 AA report for the React grid and the element is in `docs/` and linked from the README. |
-| 8.17 | A better plain-language filter | The filter box reads a small set of phrases. Commercial grids sell this feature. Decision 6.4 asks how far the AI features go. | 6.4 is decided. Either the parser reads dates, ranges, negation and several columns in one phrase, with tests, or the docs say it stays basic and the matrix says why. |
 
 ## Not planned
 

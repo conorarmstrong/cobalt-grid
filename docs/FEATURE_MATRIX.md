@@ -260,19 +260,19 @@ Each table has Cobalt Grid first. A Paid cell names the edition where a page doe
 | Plain JavaScript or a custom element | Yes | Yes | No, React only | Yes | Yes | Yes, jQuery | Partial | Yes | Yes |
 
 - React: Yes here means supported, whatever the licence.
-- Angular, Cobalt Grid: Partial. Through the element.
-- Vue, Cobalt Grid: Partial. A typed wrapper over the element.
-- Svelte, Cobalt Grid: Partial. Through the element.
+- Angular, Cobalt Grid: Yes. A typed wrapper over the element, with every view and `engine`.
+- Vue, Cobalt Grid: Yes. A typed wrapper over the element, with every view and `engine`.
+- Svelte, Cobalt Grid: Yes. A wrapper over the element, with every view and `engine`.
 - Svelte, AG Grid: Partial. Community integration.
 - Svelte, Handsontable: No. Not in the official list.
 - Svelte, Syncfusion: No. Not in the official list.
 - Svelte, DevExtreme: No. Not in the official list.
-- Solid, Cobalt Grid: Partial. Through the element.
+- Solid, Cobalt Grid: Yes. A wrapper over the element, with every view and `engine`.
 - Solid, AG Grid: Partial. Community integration.
 - Solid, Handsontable: No. Not in the official list.
 - Solid, Syncfusion: No. Not in the official list.
 - Solid, DevExtreme: No. Not in the official list.
-- Plain JavaScript or a custom element, Cobalt Grid: Partial. The element has nearly every React feature. See Not in the element.
+- Plain JavaScript or a custom element, Cobalt Grid: Yes. The element has the Kanban, calendar and Gantt views, the developer tools and the theme designer. It has no headless parts. See Not in the element.
 - Plain JavaScript or a custom element, Kendo: Partial. A separate jQuery product.
 - Plain JavaScript or a custom element, TanStack Table: Framework-agnostic core.
 - Plain JavaScript or a custom element: Cobalt Preact and Lit wrappers also sit on the element.
@@ -316,7 +316,7 @@ The survey of 11 December 2026 also read these grids. The count is how many of t
 8. A formula that names another sheet counts rows in that sheet's stored order. `INDIRECT` reads A1 text only. There are no R1C1 references.
 9. PDF export needs a TrueType font from you for text beyond Western European. It does not shape Devanagari or Thai.
 10. A few actions are pointer only: dragging to group, dragging rows, dragging the fill handle and double-clicking to autosize. Each has a menu or API route instead.
-11. About 7,670 unit tests and 1,014 Playwright tests pass. That shows the code does what the tests say. It does not replace years of use.
+11. About 8,516 unit tests and 1,284 Playwright tests pass. That shows the code does what the tests say. It does not replace years of use.
 
 ## When to pick something else
 
@@ -327,4 +327,4 @@ The survey of 11 December 2026 also read these grids. The count is how many of t
 - You want the full HyperFormula function set. Handsontable has it under a paid licence. Cobalt Grid has 206 functions, MIT.
 - You are on Blazor. Syncfusion lists it. Cobalt Grid does not support it.
 
-Cobalt Grid suits you when you want grouping, pivot, range selection, Excel export or formulas without a per-developer licence, and you can accept a new grid. The live demos and the benchmark on the website let you test it on your own data.
+Cobalt Grid suits you when you want grouping, pivot, range selection, Excel export or formulas without a per-developer licence, and you can accept a new grid. The live demos and the benchmark on the website let you test it on your own data. `npm run bench:vs` times it next to AG Grid Community, MUI X Data Grid and TanStack Table in one browser. See [Benchmarks](BENCHMARKS.md#comparison-with-other-grids).
