@@ -357,6 +357,62 @@ describe('calendarView repeating events', () => {
   });
 });
 
+describe('calendarView repeating events: boxes, rules and abilities', () => {
+  const REPEAT = [{ id: 'r', title: 'Gym', start: '2026-12-07T07:00', end: '2026-12-07T08:00', who: '', rule: 'FREQ=WEEKLY;BYDAY=MO,WE', skip: '' }];
+  const later = { view: 'week', recurrenceField: 'rule', exceptionField: 'skip', date: '2026-12-14' };
+  const submit = (el: El) => q(el, '[role="dialog"] form')!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+  const type = (el: El, name: string, value: string) => {
+    const input = q(el, `[role="dialog"] [name="${name}"]`) as HTMLInputElement;
+    input.value = value;
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+  };
+
+  it('shows the date of the occurrence in its box, and asks which ones a change reaches', async () => {
+    const { el, log } = await mount(later, { rows: REPEAT, ready: '[data-time-grid]' });
+    key(ev(el, 'r'), 'Enter');
+    expect((q(el, '[role="dialog"] [name="start"]') as HTMLInputElement).value).toBe('2026-12-14T07:00');
+    type(el, 'title', 'Gym 2');
+    submit(el);
+    expect(log).toEqual([]);
+    (q(el, '[data-scope="one"]') as HTMLElement).click();
+    expect(log.map((l) => l[0])).toEqual(['cobalt-item-edit', 'cobalt-item-create']);
+    expect(String((log[0][1].changes as Rec).skip)).toContain('2026-12-14T07:00');
+    expect(log[1][1].values).toMatchObject({ title: 'Gym 2', start: '2026-12-14T07:00' });
+  });
+
+  it('writes a title change to the series for all, without moving its dates', async () => {
+    const { el, log } = await mount({ ...later, occurrenceScope: 'all' }, { rows: REPEAT, ready: '[data-time-grid]' });
+    key(ev(el, 'r'), 'Enter');
+    type(el, 'title', 'Gym 2');
+    submit(el);
+    expect(log).toEqual([['cobalt-item-edit', { rowId: 'r', changes: { title: 'Gym 2' } }]]);
+  });
+
+  it('moves the days of the rule with the start when the series moves by a day', async () => {
+    const { el, log } = await mount({ recurrenceField: 'rule', exceptionField: 'skip', occurrenceScope: 'all' }, { rows: REPEAT });
+    const first = all(el, '.cg-cal-ev[data-recurring]')[1];
+    key(first, 'ArrowRight', { altKey: true });
+    expect(log).toEqual([['cobalt-item-edit', { rowId: 'r', changes: { start: '2026-12-08T07:00', end: '2026-12-08T08:00', rule: 'FREQ=WEEKLY;BYDAY=TU,TH' } }]]);
+  });
+
+  it('deletes the series without asking when it can only edit for a later occurrence but not delete', async () => {
+    const { el, log } = await mount({ ...later, allow: { edit: false } }, { rows: REPEAT, ready: '[data-time-grid]' });
+    key(ev(el, 'r'), 'Enter');
+    q(el, '.cg-dlg-del')!.click();
+    q(el, '.cg-dlg-del')!.click();
+    expect(q(el, '[data-scope-dialog]')).toBeNull();
+    expect(log).toEqual([['cobalt-item-delete', { rowId: 'r' }]]);
+  });
+});
+
+describe('calendarView with a paged grid', () => {
+  it('shows every event the filters leave, as the pager is hidden', async () => {
+    const { el } = await mount({}, { rows: ROWS });
+    el.gridEngine.setPagination({ enabled: true, pageSize: 1 });
+    await until(() => expect(all(el, '.cg-cal-ev').length).toBeGreaterThanOrEqual(4));
+  });
+});
+
 describe('calendarView lifecycle', () => {
   it('goes back to the table when the property is cleared, and each load of a board waits for its property', async () => {
     const { el } = await mount();

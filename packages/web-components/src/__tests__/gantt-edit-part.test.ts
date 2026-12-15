@@ -384,3 +384,16 @@ describe('a drag when the chart goes', () => {
     expect(seen).toEqual([]);
   });
 });
+
+describe('read-only', () => {
+  it('turns off moving as well as resizing, linking and the task box', async () => {
+    const { el, seen } = await run({}, ROWS, { 'read-only': '' });
+    const bar = q(el, '[data-task-bar="a"]');
+    expect(bar.hasAttribute('data-movable')).toBe(false);
+    key(bar, 'ArrowRight');
+    pointer(bar, 'pointerdown', 100);
+    pointer(window, 'pointerup', 100 + 34 * 2);
+    expect(seen).toEqual([]);
+    expect(all(el, '.cg-gantt-shift')).toHaveLength(0);
+  });
+});

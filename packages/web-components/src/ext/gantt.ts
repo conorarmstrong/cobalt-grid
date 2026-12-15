@@ -261,7 +261,7 @@ const part: ElementPart = {
       const weekFirst = resolveViewWeekStart(locale, o.weekStart) ?? 1;
       const dayNames = safeViewLocale(locale) ? viewWeekdayNames(locale).map((n) => n.slice(0, 2)) : ['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa'];
       const calendar = o.calendar;
-      const movable = o.movable !== false;
+      const movable = o.movable !== false && !cx.el.hasAttribute('read-only');
       const readOnly = cx.el.hasAttribute('read-only');
       const resizable = o.resizable !== false && !readOnly;
       const linkable = o.linkable !== false && !readOnly;

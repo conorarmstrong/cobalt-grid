@@ -307,6 +307,16 @@ describe('kanbanView order inside a lane', () => {
   });
 });
 
+describe('kanbanView with a paged grid', () => {
+  it('shows every card the filters leave, as the pager is hidden', async () => {
+    const { el } = await mount();
+    const before = all(el, '[data-item-id]').length;
+    el.gridEngine.setPagination({ enabled: true, pageSize: 1 });
+    await new Promise((r) => setTimeout(r, 60));
+    expect(all(el, '[data-item-id]')).toHaveLength(before);
+  });
+});
+
 describe('kanbanView swimlanes', () => {
   it('draws a row of lanes for each swimlane in order, with the cards in their cells and a count', async () => {
     const { el } = await mount(SWIM);
