@@ -178,6 +178,15 @@ describe('@cobalt-grid/lit', () => {
     expect(grid.naturalLanguageFilter).toBe(true);
   });
 
+  it('types devtools and its methods on the element', async () => {
+    await defineCobaltGrid();
+    const grid = document.createElement('cobalt-grid');
+    document.body.append(grid);
+    grid.devtools = true;
+    expect(grid.devtools).toBe(true);
+    for (const m of ['openDevtools', 'closeDevtools'] as const) expect(typeof grid[m], m).toBe('function');
+  });
+
   it('types hideHeader and nonce on the element', async () => {
     await defineCobaltGrid();
     const target = document.createElement('div');

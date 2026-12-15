@@ -171,6 +171,14 @@ describe('@cobalt-grid/preact', () => {
     expect(onProp).toHaveBeenCalledWith({ key: 'a' });
   });
 
+  it('passes devtools to the element, which has its methods', async () => {
+    const t = put({ columns, rows, devtools: true });
+    await ready();
+    const e = el(t) as unknown as HTMLElement & Record<string, unknown>;
+    expect(e.devtools).toBe(true);
+    for (const m of ['openDevtools', 'closeDevtools']) expect(typeof e[m], m).toBe('function');
+  });
+
   it('passes the side bar to the element and calls the handler of its event', async () => {
     const sideBar = { open: 'columns', position: 'start' as const };
     const onBar = vi.fn();

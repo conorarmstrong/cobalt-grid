@@ -42,7 +42,10 @@ These load as parts the first time one is set: `rangeHandle`, `rangeHighlights` 
 - `grid.sideBar = true` (or the `side-bar` attribute) adds a strip of buttons at one edge that open the columns, filters, pivot and groups panels beside the rows. `{ panels, open, position, width, savedFilters, filterExpression }` sets it up, and `openSideBar(key)` and `closeSideBar()` drive it. It raises `cobalt-side-bar-change`. See [Side bar in the element](../../docs/API.md#side-bar-in-the-element).
 - `track-data-mutations` refreshes a row when its data is written to in place. `linkGrids(a.gridEngine, b.gridEngine)` links two elements. See [Linking grids in the element](../../docs/API.md#linking-grids-in-the-element).
 
-The headless parts and the developer tools panel stay in the React package: they are built on React hooks, and the element is itself the grid.
+The headless parts stay in the React package: they are built on React hooks, and the element is itself the grid.
+
+- `grid.devtools = true` adds a Grid devtools button to the toolbar that opens a panel with the engine's state, timings and a log of changes. `openDevtools()` and `closeDevtools()` do the same from code.
+- `import '@cobalt-grid/web-components/designer'` defines `<cobalt-theme-designer>`, a visual designer for themes and grid attributes with a preview grid, contrast checks and export as CSS, `createTheme` code or design tokens. Give it a grid with `for="id"` to edit that grid in place. `@cobalt-grid/web-components/designer-bundle` is one file for a page with no bundler.
 
 ## Adding a part
 
