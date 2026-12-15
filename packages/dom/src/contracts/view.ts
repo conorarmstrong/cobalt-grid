@@ -324,6 +324,11 @@ export interface GridView<T> {
   /** React mode entry. Returns true when the view handled the event, and has called preventDefault if needed. */
   dispatch(type: DomEventType, e: Event): boolean;
   flush(): void;
+  /**
+   * Runs `fn` and draws once when it returns, whatever it changed in the engine. A `flush` inside it waits for the end.
+   * With `later`, an adapter that is about to call `update` draws then, and the view draws on the next frame if it has not.
+   */
+  hold<R>(fn: () => R, later?: boolean): R;
   viewport(): ViewportSnapshot;
   subscribeViewport(fn: (v: ViewportSnapshot) => void): () => void;
 

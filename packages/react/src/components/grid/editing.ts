@@ -121,6 +121,8 @@ export interface CellEditingArgs<T> {
   moveAfterEdit: (rowIndex: number, colIndex: number, move: EditMove) => void;
   scrollToCell: (rowIndex: number, colIndex: number) => void;
   focusGrid: () => void;
+  /** Runs `fn`, and the grid draws once when it returns */
+  batchPaint: <R>(fn: () => R) => R;
   showNotice: (text: string) => void;
   t: Translate;
 }
@@ -334,21 +336,26 @@ export function useCellEditing<T>(args: CellEditingArgs<T>): CellEditing<T> {
 
   /** Writes a cell the editor holds, and closes the editor unless the entry is blocked */
   function finishCell(rowIndex: number, colIndex: number, typed: unknown, move: EditMove) {
-    const { engine, stateRef, hook, moveAfterEdit, focusGrid, showNotice, t } = a.current;
+    const { engine, stateRef, hook, moveAfterEdit, focusGrid, batchPaint, showNotice, t } = a.current;
     const row = stateRef.current.visibleRows[rowIndex];
     const col = stateRef.current.visibleColumns[colIndex];
     if (!row || !col) return;
-    const outcome = hook.commitCellEdit(row.id, col.key, typed, 'Cell Edit', 'edit');
+    // The commit, the end of the edit and the move of the active cell draw the row once
+    const outcome = batchPaint(() => {
+      const out = hook.commitCellEdit(row.id, col.key, typed, 'Cell Edit', 'edit');
+      if (out.status === 'blocked') return out;
+      if (out.status === 'reverted') showNotice(t('editReverted', { message: out.message }));
+      engine.setEditingCell(null);
+      closeCell(false, out.status === 'applied');
+      moveAfterEdit(rowIndex, colIndex, move);
+      return out;
+    });
     if (outcome.status === 'blocked') {
       cellError.current = { rowId: row.id, colKey: col.key, message: outcome.message, n: ++errorCount.current };
       showNotice(outcome.message);
       bump();
       return;
     }
-    if (outcome.status === 'reverted') showNotice(t('editReverted', { message: outcome.message }));
-    engine.setEditingCell(null);
-    closeCell(false, outcome.status === 'applied');
-    moveAfterEdit(rowIndex, colIndex, move);
     focusGrid();
   }
 
@@ -361,7 +368,7 @@ export function useCellEditing<T>(args: CellEditingArgs<T>): CellEditing<T> {
       .then(({ spreadGroup }) => {
         // The edit may have ended while the code loaded
         if (open.current !== cur) return;
-        const { engine, hook, moveAfterEdit, focusGrid, showNotice, t } = a.current;
+        const { engine, hook, moveAfterEdit, focusGrid, batchPaint, showNotice, t } = a.current;
         const out = spreadGroup<T>({ engine, hook, row, col, value: typed, unreadable: t(unreadableKey(col)) });
         if (out.status === 'blocked' || out.status === 'reverted') {
           cellError.current = { rowId: row.id, colKey: col.key, message: out.message, n: ++errorCount.current };
@@ -369,9 +376,11 @@ export function useCellEditing<T>(args: CellEditingArgs<T>): CellEditing<T> {
           bump();
           return;
         }
-        engine.setEditingCell(null);
-        closeCell(false, out.status === 'applied');
-        moveAfterEdit(rowIndex, colIndex, move);
+        batchPaint(() => {
+          engine.setEditingCell(null);
+          closeCell(false, out.status === 'applied');
+          moveAfterEdit(rowIndex, colIndex, move);
+        });
         focusGrid();
       })
       .catch(() => a.current.showNotice(a.current.t('loadFailed')));

@@ -11,6 +11,8 @@ export interface LegacyEditorHost<T extends Record<string, unknown>> {
   paint(): void;
   select(rowIndex: number, colIndex: number): void;
   focusGrid(): void;
+  /** Runs `fn`, and the grid draws once when it returns */
+  batch<R>(fn: () => R): R;
   /** The edit is over */
   finish(): void;
 }
@@ -39,11 +41,13 @@ export function makeLegacyEditor<T extends Record<string, unknown>>(
     initial ?? rawText,
     initial !== undefined,
     (text: string, exit: EditExit) => {
-      finish();
-      if (text === rawText) h.paint();
-      else h.commit(row, col, coerceEditValue(col, text));
-      if (exit === 'enter') h.select(currentIndex() + 1, colIndex);
-      else if (exit === 'tab') h.select(currentIndex(), colIndex + 1);
+      h.batch(() => {
+        finish();
+        if (text === rawText) h.paint();
+        else h.commit(row, col, coerceEditValue(col, text));
+        if (exit === 'enter') h.select(currentIndex() + 1, colIndex);
+        else if (exit === 'tab') h.select(currentIndex(), colIndex + 1);
+      });
       if (exit !== 'blur') h.focusGrid();
     },
     () => {

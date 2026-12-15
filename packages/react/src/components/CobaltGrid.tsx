@@ -1700,6 +1700,7 @@ function CobaltGridView<T = Record<string, unknown>>(props: CobaltGridProps<T>) 
   const focusGrid = useCallback(() => {
     viewportRef.current?.focus({ preventScroll: true });
   }, []);
+  const batchPaint = useCallback(<R,>(fn: () => R): R => (domViewRef.current ? domViewRef.current.hold(fn, true) : fn()), []);
 
   // ---------- Selection helpers ----------
   const ranges = state.selectionRanges;
@@ -1828,6 +1829,7 @@ function CobaltGridView<T = Record<string, unknown>>(props: CobaltGridProps<T>) 
     enableFormulas: props.enableFormulas !== false,
     selectCell,
     moveAfterEdit,
+    batchPaint,
     scrollToCell,
     focusGrid,
     showNotice,

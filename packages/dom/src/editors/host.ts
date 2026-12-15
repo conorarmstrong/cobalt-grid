@@ -116,22 +116,29 @@ export function createEditorHost<T>(opts: EditorHostOptions<T>): EditorHost<T> {
         const commit: EditorContext<T>['commit'] = (typed, move = null) => {
           if (!live()) return;
           const session = opts.session();
-          const out = commitCellEdit({ ...session, engine }, target.rowId, target.colKey, typed);
-          if (out.status === 'blocked') {
+          // The commit, the end of the edit and the move draw once
+          const blocked = view.hold(() => {
+            const out = commitCellEdit({ ...session, engine }, target.rowId, target.colKey, typed);
+            if (out.status === 'blocked') return out.message;
+            const from = at();
+            const s = engine.getState();
+            engine.setEditingCell(null);
+            const to = cellAfterCommit(move, from, { rows: s.visibleRows.length, cols: s.visibleColumns.length }, session.rules);
+            if (to !== from) {
+              engine.setActiveCell({ ...to, rowId: s.visibleRows[to.rowIndex]?.id, colKey: s.visibleColumns[to.colIndex]?.key });
+              view.scrollToCell(to.rowIndex, to.colIndex);
+            }
+            return null;
+          });
+          if (blocked !== null) {
             // The editor stays, with the message
-            open!.ctx = { ...open!.ctx, error: out.message };
+            open!.ctx = { ...open!.ctx, error: blocked };
             open!.instance.update?.(open!.ctx as EditorContext<unknown>);
             open!.instance.focus();
             return;
           }
-          const from = at();
-          const s = engine.getState();
-          settle();
-          const to = cellAfterCommit(move, from, { rows: s.visibleRows.length, cols: s.visibleColumns.length }, session.rules);
-          if (to !== from) {
-            engine.setActiveCell({ ...to, rowId: s.visibleRows[to.rowIndex]?.id, colKey: s.visibleColumns[to.colIndex]?.key });
-            view.scrollToCell(to.rowIndex, to.colIndex);
-          }
+          // The editor is out of the page when the grid has drawn, so taking the focus from it commits nothing
+          view.dom.viewport.focus();
         };
         const cancel = () => {
           if (live()) settle();

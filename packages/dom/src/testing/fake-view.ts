@@ -95,6 +95,7 @@ export function fakeView<T>(engine: GridEngine<T>, layout: FakeLayout): FakeView
       return false;
     },
     flush: () => void calls.push('flush()'),
+    hold: (fn) => fn(),
     viewport(): ViewportSnapshot {
       const sc = scale();
       return {

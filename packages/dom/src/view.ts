@@ -170,6 +170,8 @@ export function createGridView<T>(host: HTMLElement, input: GridViewInput<T>): G
   /** The rows are in the DOM, but not in the order of their index: a fast scroll left them */
   let unsorted = false;
   let depth = 0;
+  /** Calls of `hold` that have not returned */
+  let holds = 0;
   let frame = 0;
   /** Counts engine and option changes. A row element whose stamp is older is written again. */
   let epoch = 0;
@@ -297,7 +299,7 @@ export function createGridView<T>(host: HTMLElement, input: GridViewInput<T>): G
       schedule();
       return;
     }
-    if (depth > 0 || painting) return;
+    if (depth > 0 || holds > 0 || painting) return;
     paint();
   };
 
@@ -832,7 +834,7 @@ export function createGridView<T>(host: HTMLElement, input: GridViewInput<T>): G
       return d(type, e);
     } finally {
       depth--;
-      if (depth === 0 && dirty && !destroyed) paint();
+      if (depth === 0 && holds === 0 && dirty && !destroyed) paint();
     }
   };
   const onScroll = () => {
@@ -949,8 +951,20 @@ export function createGridView<T>(host: HTMLElement, input: GridViewInput<T>): G
       }
       return run(type, e);
     },
+    hold(fn, later = false) {
+      holds++;
+      try {
+        return fn();
+      } finally {
+        holds--;
+        if (holds === 0 && depth === 0 && dirty && !destroyed) {
+          if (later) schedule();
+          else paint();
+        }
+      }
+    },
     flush() {
-      if (dirty) paint();
+      if (dirty && holds === 0) paint();
       if (unsorted) {
         if (sortTimer) clearTimeout(sortTimer);
         sortTimer = 0;
@@ -989,7 +1003,11 @@ export function createGridView<T>(host: HTMLElement, input: GridViewInput<T>): G
         void lateLoad('geometry').then((ok) => ok && view.scrollToCell(ri, ci, align));
         return;
       }
+      const top = host.scrollTop;
+      const left = host.scrollLeft;
       G.scrollToCell(geoCtx(), ri, ci, align);
+      // A cell already in view moves nothing, so there is nothing to draw
+      if (host.scrollTop === top && host.scrollLeft === left) return;
       mark(Dirty.SCROLL);
       paintSoon();
     },

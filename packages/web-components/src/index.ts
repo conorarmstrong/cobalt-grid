@@ -1757,6 +1757,7 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
         paint: () => this.#paint(),
         select: (r, c) => this.#selection?.select(r, c),
         focusGrid: () => this.#focusGrid(),
+        batch: (fn) => (this.#view ? this.#view.hold(fn) : fn()),
         finish: () => {
           this.#editing = null;
           this.#engine.setEditingCell(null);
