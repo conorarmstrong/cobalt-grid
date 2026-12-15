@@ -33,6 +33,14 @@
       "types": "./dist/theme.d.ts",
       "import": "./dist/theme.js"
     },
+    "./designer": {
+      "types": "./dist/designer.d.ts",
+      "import": "./dist/designer.js"
+    },
+    "./designer-bundle": {
+      "types": "./dist/designer.d.ts",
+      "import": "./dist/cobalt-theme-designer.bundle.js"
+    },
     "./standalone": {
       "types": "./dist/index.d.ts",
       "import": "./dist/standalone/cobalt-grid.js"
