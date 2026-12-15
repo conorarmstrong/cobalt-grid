@@ -13,6 +13,7 @@ All notable changes to Cobalt Grid are recorded here. The format follows [Keep a
 - `engine.pauseLiveUpdates()`, `resumeLiveUpdates()` and `getLiveUpdates()` hold and release `queueTransaction`, `applyExternalUpdate` and `applyTransaction` with `live: true` (WCAG 2.2.2).
 - `liveUpdatesControl` in the React grid, or `live-updates-control` on the element, adds a Pause live updates button with a count of held updates and announcements. `'live'` is a new `toolbarItems` key.
 - `localeText` keys for the live updates button, in all 33 packs.
+- Announcements for an edit kept but invalid, with its message; a group, tree or detail row opening or closing; a page change in the React grid; Gantt bars moved or resized by key; and React calendar moves. The wording is in the new entry `@cobalt-grid/dom/announce-more`, with six `localeText` keys in all 33 packs (WCAG 4.1.3, 3.3.1).
 - `docs/SCREEN_READER_PASS.md`, a step-by-step script for testing the grid with VoiceOver and NVDA.
 - `localeText` keys `sparklineSummary`, `sparklineSingle`, `sparklineRange`, `sparklineRising`, `sparklineFalling`, `sparklineFlat` and `chartBinRange`, in all 33 packs.
 
