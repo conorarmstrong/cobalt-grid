@@ -982,6 +982,9 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
   declare public openChat: PartMethods['openChat'];
   declare public closeChat: PartMethods['closeChat'];
   declare public sideBar: boolean | ElementSideBar<T> | undefined;
+  declare public devtools: PartProps<T>['devtools'];
+  declare public openDevtools: PartMethods['openDevtools'];
+  declare public closeDevtools: PartMethods['closeDevtools'];
   declare public openSideBar: PartMethods['openSideBar'];
   declare public closeSideBar: PartMethods['closeSideBar'];
   declare public getSideBarPanel: PartMethods['getSideBarPanel'];

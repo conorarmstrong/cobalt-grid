@@ -29,3 +29,5 @@ export * from './filter-ops.js';
 // The controllers that only keys and the clipboard events of the React grid reach, which load with its input part
 export { bandLevelOf, headerLevels, HeaderNav, RESIZE_STEP } from '../controller/header-nav.js';
 export { ClipboardKeys } from '../controller/clipboard.js';
+// The developer tools recorder and the rows of its panels, which the React panel and the element's panel share
+export * from './devtools-recorder.js';
