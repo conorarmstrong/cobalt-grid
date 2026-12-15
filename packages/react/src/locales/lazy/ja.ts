@@ -472,4 +472,6 @@ export const jaLazy: Readonly<Record<string, string>> = {
   ganttLinkHandle: '別のタスクにドラッグしてリンク',
   ganttResizeStart: 'ドラッグして開始を変更',
   ganttResizeEnd: 'ドラッグして終了を変更',
+  ganttProgressHandle: 'ドラッグして進捗率を設定',
+  ganttProgressSet: '{title}: {pct}% 完了',
 };

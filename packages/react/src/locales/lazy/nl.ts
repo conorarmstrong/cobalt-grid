@@ -472,4 +472,6 @@ export const nlLazy: Readonly<Record<string, string>> = {
   ganttLinkHandle: 'Sleep naar een andere taak om te koppelen',
   ganttResizeStart: 'Sleep om het begin te wijzigen',
   ganttResizeEnd: 'Sleep om het einde te wijzigen',
+  ganttProgressHandle: 'Sleep om het voltooide percentage in te stellen',
+  ganttProgressSet: '{title}: {pct}% voltooid',
 };

@@ -183,4 +183,46 @@ describe('a transposed view in the element', () => {
     right.redo();
     expect(source.getState().rawRows[1].data.name).toBe('Bea');
   });
+
+  it('releases the hook on disconnect and holds exactly one hook after several remounts', () => {
+    const engine = A();
+    const release = vi.fn();
+    const spy = vi.spyOn(engine, 'registerPipelineHook').mockImplementation(() => release);
+    const el = mount();
+    el.engine = engine;
+    for (let i = 0; i < 4; i++) {
+      document.body.appendChild(el);
+      el.remove();
+    }
+    const live = spy.mock.calls.length - release.mock.calls.length;
+    expect(live).toBe(0);
+    document.body.appendChild(el);
+    expect(spy.mock.calls.length - release.mock.calls.length).toBe(1);
+  });
+
+  it('binds the formulas of the new engine and drops the old sheet', async () => {
+    const el = mount();
+    document.body.appendChild(el);
+    el.engine = new GridEngine<Row>({ columns, rows: [{ id: 1, name: 'x', qty: 1 }] });
+    const next = new GridEngine<Row>({ columns, rows: [{ id: 5, name: 'y', qty: '=1+2' }] });
+    el.engine = next;
+    await vi.waitFor(() => expect(text(el, 0, 1)).toBe('3'));
+  });
+
+  it('ignores a src fetch that was in flight when the engine was swapped', async () => {
+    let finish: (v: unknown) => void = () => {};
+    const fetchMock = vi.fn(() => new Promise((r) => (finish = r)));
+    vi.stubGlobal('fetch', fetchMock);
+    const el = mount();
+    document.body.appendChild(el);
+    const app = A();
+    const own = el.gridEngine;
+    const pending = el.loadFromUrl('/rows.json');
+    el.engine = app;
+    finish({ ok: true, json: async () => [{ id: 9, name: 'Late', qty: 1 }] });
+    expect(await pending).toBe(false);
+    expect(app.getState().rawRows.map((r) => r.data.name)).toEqual(['Ann', 'Bob']);
+    expect(own).not.toBe(app);
+    vi.unstubAllGlobals();
+  });
 });

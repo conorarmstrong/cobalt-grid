@@ -507,6 +507,17 @@ describe('@cobalt-grid/vue v-model, props and events', () => {
     w.unmount();
   });
 
+  it('re-emits the Gantt progress event and takes the allow option of the view', async () => {
+    const ganttView = { titleField: 'name', startField: 'start', endField: 'end', allow: { progress: false, move: true } };
+    const w = mount(CobaltGrid, { props: { columns, rows, ganttView }, attachTo: document.body });
+    await ready();
+    const el = w.element as GridEl & Record<string, unknown>;
+    expect(el.ganttView).toBe(ganttView);
+    el.dispatchEvent(new CustomEvent('cobalt-gantt-progress', { detail: { rowId: 1, progress: 55 } }));
+    expect(w.emitted('cobalt-gantt-progress')).toEqual([[{ rowId: 1, progress: 55 }]]);
+    w.unmount();
+  });
+
   it('passes the plain-language filter hook to the element', async () => {
     const naturalLanguageFilter = async () => [];
     const w = mount(CobaltGrid, { props: { columns, rows, naturalLanguageFilter, aiTimeoutMs: 5000 }, attachTo: document.body });

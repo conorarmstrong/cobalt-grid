@@ -472,4 +472,6 @@ export const svLazy: Readonly<Record<string, string>> = {
   ganttLinkHandle: 'Dra till en annan uppgift för att länka',
   ganttResizeStart: 'Dra för att ändra starten',
   ganttResizeEnd: 'Dra för att ändra slutet',
+  ganttProgressHandle: 'Dra för att ange hur många procent som är klart',
+  ganttProgressSet: '{title}: {pct} % klart',
 };

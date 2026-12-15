@@ -397,3 +397,17 @@ describe('read-only', () => {
     expect(all(el, '.cg-gantt-shift')).toHaveLength(0);
   });
 });
+
+describe('a drag left open when the element leaves the page', () => {
+  it('does not raise an event afterwards, and leaves no window listener', async () => {
+    const { el, seen } = await run();
+    const add = vi.spyOn(window, 'addEventListener');
+    const remove = vi.spyOn(window, 'removeEventListener');
+    pointer(q(el, '[data-task-bar="a"] [data-edge="end"]'), 'pointerdown', 100);
+    el.remove();
+    await new Promise((r) => setTimeout(r, 5));
+    pointer(window, 'pointerup', 100 + 68);
+    expect(seen).toEqual([]);
+    for (const [type] of add.mock.calls) expect(remove.mock.calls.some(([t]) => t === type)).toBe(true);
+  });
+});

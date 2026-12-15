@@ -472,4 +472,6 @@ export const arLazy: Readonly<Record<string, string>> = {
   ganttLinkHandle: 'اسحب إلى مهمة أخرى لربطهما',
   ganttResizeStart: 'اسحب لتغيير البداية',
   ganttResizeEnd: 'اسحب لتغيير النهاية',
+  ganttProgressHandle: 'اسحب لضبط نسبة الإنجاز',
+  ganttProgressSet: '{title}: اكتمل {pct}%',
 };

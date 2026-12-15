@@ -472,4 +472,6 @@ export const koLazy: Readonly<Record<string, string>> = {
   ganttLinkHandle: '다른 작업으로 끌어 연결',
   ganttResizeStart: '끌어서 시작 변경',
   ganttResizeEnd: '끌어서 종료 변경',
+  ganttProgressHandle: '드래그하여 진행률 설정',
+  ganttProgressSet: '{title}: {pct}% 완료',
 };

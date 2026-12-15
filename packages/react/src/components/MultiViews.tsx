@@ -40,6 +40,8 @@ import {
   ganttKeyAction,
   ganttLinksLoop,
   ganttLinkType,
+  ganttProgressAt,
+  ganttProgressBy,
   ganttRemoveLink,
   ganttResizeDates,
   ganttSnapDays,
@@ -722,6 +724,24 @@ export function KanbanView<T = Record<string, unknown>>({
 
 export type { GanttZoom, GanttLinkChange };
 
+/** What a person may do on a Gantt chart. Each is on unless it is `false`. `false` turns the action off even when its callback is given. */
+export interface GanttAllow {
+  /** Move a task: `onShiftTask`. */
+  move?: boolean;
+  /** Change the start or the end of a task: `onResizeTask`. */
+  resize?: boolean;
+  /** Link tasks and remove links: `onChangeLinks`. */
+  link?: boolean;
+  /** Set the progress of a task: `onProgressTask`. */
+  progress?: boolean;
+  /** Open a task to change it: `onEditItem`. */
+  edit?: boolean;
+  /** Add a task: `onCreateItem`. */
+  create?: boolean;
+  /** Delete a task: `onDeleteItem`. */
+  delete?: boolean;
+}
+
 export interface GanttViewProps<T = Record<string, unknown>> extends ViewLocaleProps, ViewEditProps {
   rows: GridRow<T>[];
   titleField: ColumnKey;
@@ -754,6 +774,17 @@ export interface GanttViewProps<T = Record<string, unknown>> extends ViewLocaleP
    * link that makes a loop is refused with a message, and this is not called. Leave it out and links cannot be changed.
    */
   onChangeLinks?: (change: GanttLinkChange) => void;
+  /**
+   * Called when the user sets how much of a task is done, in percent from 0 to 100. A handle on the bar is dragged, and snaps to
+   * steps of 5, or Alt with Up or Down Arrow on a focused bar sets it 10 points up or down, and is announced. Milestones have no
+   * handle. The view does not change your rows. Leave it out and the progress cannot be changed.
+   */
+  onProgressTask?: (rowId: RowId, progress: number) => void;
+  /**
+   * Which actions are on, each unless it is `false`. `false` turns off the action of its callback even when you give one, so one
+   * set of callbacks can serve a read-only view. `true` gives no callback to an action that has none. The Kanban board of the element takes the same names.
+   */
+  allow?: GanttAllow;
   /** Which days are worked. Without it the weekends are only shaded, and no duration counts working days. */
   calendar?: WorkCalendar;
   /**
@@ -789,7 +820,20 @@ const localToday = ganttToday;
  * Gantt timeline. The empty state is handled here so the timeline component
  * below always runs the same hooks in the same order.
  */
-export function GanttView<T = Record<string, unknown>>(props: GanttViewProps<T>) {
+export function GanttView<T = Record<string, unknown>>(raw: GanttViewProps<T>) {
+  const { allow } = raw;
+  const props: GanttViewProps<T> = allow
+    ? {
+        ...raw,
+        onShiftTask: allow.move === false ? undefined : raw.onShiftTask,
+        onResizeTask: allow.resize === false ? undefined : raw.onResizeTask,
+        onChangeLinks: allow.link === false ? undefined : raw.onChangeLinks,
+        onProgressTask: allow.progress === false ? undefined : raw.onProgressTask,
+        onEditItem: allow.edit === false ? undefined : raw.onEditItem,
+        onCreateItem: allow.create === false ? undefined : raw.onCreateItem,
+        onDeleteItem: allow.delete === false ? undefined : raw.onDeleteItem,
+      }
+    : raw;
   const pack = useLocaleText(props.localeText);
   const t = useMemo(() => createTranslator(pack), [pack]);
   const [editing, setEditing] = useState<EditTarget<T> | null>(null);
@@ -868,6 +912,7 @@ function GanttTimeline<T = Record<string, unknown>>({
   onShiftTask,
   onResizeTask,
   onChangeLinks,
+  onProgressTask,
   calendar,
   autoSchedule,
   constraintField,
@@ -1021,6 +1066,34 @@ function GanttTimeline<T = Record<string, unknown>>({
     onResizeTask(task.row.id, dates.start, dates.end, edge);
   };
 
+  // The progress of a task, raised and told to a screen reader
+  const [said, setSaid] = useState('');
+  const [progressPreview, setProgressPreview] = useState<{ id: string; value: number } | null>(null);
+  const progressTo = (task: Task, progress: number, announce: boolean) => {
+    if (!onProgressTask || task.isMilestone || progress === task.progress) return;
+    setNotice('');
+    if (announce) setSaid(t('ganttProgressSet', { title: task.title, pct: progress }));
+    onProgressTask(task.row.id, progress);
+  };
+  const startProgress = (e: React.PointerEvent, task: Task, width: number) => {
+    if (!onProgressTask || e.button > 0) return;
+    e.preventDefault();
+    e.stopPropagation();
+    const startX = e.clientX;
+    const at = (ev: PointerEvent) => ganttProgressAt(task.progress, ev.clientX - startX, width);
+    const move = (ev: PointerEvent) => setProgressPreview({ id: task.id, value: at(ev) });
+    const end = (ev: PointerEvent) => {
+      window.removeEventListener('pointermove', move);
+      window.removeEventListener('pointerup', end);
+      window.removeEventListener('pointercancel', end);
+      setProgressPreview(null);
+      if (ev.type === 'pointerup') progressTo(task, at(ev), false);
+    };
+    window.addEventListener('pointermove', move);
+    window.addEventListener('pointerup', end);
+    window.addEventListener('pointercancel', end);
+  };
+
   // A link is raised, or refused with a message
   const linkTasks = (predecessorId: string, successorId: string, type: LinkType): string | null => {
     const next = ganttAddLink(parsed, predecessorId, successorId, type);
@@ -1106,13 +1179,16 @@ function GanttTimeline<T = Record<string, unknown>>({
     const at = barIds.indexOf(task.id);
     const go = { previous: at - 1, next: at + 1, first: 0, last: barIds.length - 1 };
     const on =
-      action.kind === 'shift' ? Boolean(onShiftTask) : action.kind === 'resize' ? Boolean(onResizeTask) : action.kind === 'link' ? Boolean(onChangeLinks) : action.kind === 'open' ? Boolean(onOpen) : true;
+      action.kind === 'shift' ? Boolean(onShiftTask) : action.kind === 'resize' ? Boolean(onResizeTask) : action.kind === 'link' ? Boolean(onChangeLinks) : action.kind === 'progress' ? Boolean(onProgressTask) && !task.isMilestone : action.kind === 'open' ? Boolean(onOpen) : true;
     if (!on) return;
     e.preventDefault();
     e.stopPropagation();
     if (action.kind === 'shift') shiftByDays(task, action.days);
     else if (action.kind === 'resize') resizeTask(task, action.edge, action.days);
-    else if (action.kind === 'walk') barRefs.current.get(barIds[Math.max(0, Math.min(barIds.length - 1, go[action.to]))])?.focus();
+    else if (action.kind === 'progress') {
+      const next = ganttProgressBy(task.progress, action.by);
+      if (next !== null) progressTo(task, next, true);
+    } else if (action.kind === 'walk') barRefs.current.get(barIds[Math.max(0, Math.min(barIds.length - 1, go[action.to]))])?.focus();
     else if (action.kind === 'link') setLinkFor(task.id);
     else onOpen?.(task.row);
   };
@@ -1203,6 +1279,9 @@ function GanttTimeline<T = Record<string, unknown>>({
         </div>
       )}
 
+      <div role="status" aria-live="polite" style={{ position: 'absolute', width: 1, height: 1, overflow: 'hidden', clip: 'rect(0 0 0 0)', whiteSpace: 'nowrap' }}>
+        {said}
+      </div>
       {notice && (
         <div role="alert" data-link-error="" style={{ padding: '6px 12px', fontSize: 12, color: 'var(--cg-danger, #f43f5e)' }}>
           {notice}
@@ -1607,7 +1686,7 @@ function GanttTimeline<T = Record<string, unknown>>({
                   tabIndex: task.id === tabStop ? 0 : -1,
                   'data-gantt-bar': task.id,
                   'aria-label': barTitle,
-                  'aria-keyshortcuts': 'Enter L Alt+Shift+ArrowLeft Alt+Shift+ArrowRight',
+                  'aria-keyshortcuts': `Enter L Alt+Shift+ArrowLeft Alt+Shift+ArrowRight${onProgressTask && !task.isMilestone ? ' Alt+ArrowUp Alt+ArrowDown' : ''}`,
                   onFocus: () => setTabId(task.id),
                   onKeyDown: (e: React.KeyboardEvent) => onBarKey(e, task),
                   ref: (node: HTMLElement | null) => {
@@ -1627,10 +1706,10 @@ function GanttTimeline<T = Record<string, unknown>>({
                     key={`bar-${task.id}`}
                     data-task-bar={task.id}
                     data-critical={criticalIds.has(task.id) ? 'true' : undefined}
-                    onPointerEnter={onChangeLinks ? () => setHandlesOf((was) => ({ ...was, hover: task.id })) : undefined}
-                    onPointerLeave={onChangeLinks ? () => setHandlesOf((was) => ({ ...was, hover: was.hover === task.id ? null : was.hover })) : undefined}
-                    onFocus={onChangeLinks ? () => setHandlesOf((was) => ({ ...was, focus: task.id })) : undefined}
-                    onBlur={onChangeLinks ? () => setHandlesOf((was) => ({ ...was, focus: was.focus === task.id ? null : was.focus })) : undefined}
+                    onPointerEnter={onChangeLinks || onProgressTask ? () => setHandlesOf((was) => ({ ...was, hover: task.id })) : undefined}
+                    onPointerLeave={onChangeLinks || onProgressTask ? () => setHandlesOf((was) => ({ ...was, hover: was.hover === task.id ? null : was.hover })) : undefined}
+                    onFocus={onChangeLinks || onProgressTask ? () => setHandlesOf((was) => ({ ...was, focus: task.id })) : undefined}
+                    onBlur={onChangeLinks || onProgressTask ? () => setHandlesOf((was) => ({ ...was, focus: was.focus === task.id ? null : was.focus })) : undefined}
                     style={{
                       position: 'absolute',
                       top,
@@ -1695,7 +1774,7 @@ function GanttTimeline<T = Record<string, unknown>>({
                           style={{
                             position: 'absolute',
                             inset: 0,
-                            width: `${task.progress}%`,
+                            width: `${progressPreview?.id === task.id ? progressPreview.value : task.progress}%`,
                             background: `linear-gradient(90deg, ${task.palette.solid}, ${task.palette.solid}cc)`,
                           }}
                         />
@@ -1777,6 +1856,30 @@ function GanttTimeline<T = Record<string, unknown>>({
                             />
                           ))}
                       </div>
+                    )}
+                    {onProgressTask && !task.isMilestone && (
+                      <span
+                        data-progress-handle={task.id}
+                        aria-hidden="true"
+                        title={t('ganttProgressHandle')}
+                        onPointerDown={(e) => startProgress(e, task, width)}
+                        style={{
+                          position: 'absolute',
+                          left: left + (width * (progressPreview?.id === task.id ? progressPreview.value : task.progress)) / 100 - 5,
+                          top: 27,
+                          width: 10,
+                          height: 10,
+                          boxSizing: 'border-box',
+                          borderRadius: 2,
+                          transform: 'rotate(45deg)',
+                          border: '2px solid var(--cg-accent, #6366f1)',
+                          background: 'var(--cg-bg, #0c0f17)',
+                          cursor: 'ew-resize',
+                          zIndex: 6,
+                          touchAction: 'none',
+                          opacity: progressPreview?.id === task.id || handlesOf.hover === task.id || handlesOf.focus === task.id ? 1 : 0,
+                        }}
+                      />
                     )}
                     {onChangeLinks &&
                       (['start', 'end'] as const).map((edge) => {

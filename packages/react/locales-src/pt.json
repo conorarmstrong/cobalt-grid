@@ -630,5 +630,7 @@
   "ganttLinkExists": "Essas duas tarefas já estão ligadas",
   "ganttLinkHandle": "Arraste para outra tarefa para as ligar",
   "ganttResizeStart": "Arraste para alterar o início",
-  "ganttResizeEnd": "Arraste para alterar o fim"
+  "ganttResizeEnd": "Arraste para alterar o fim",
+  "ganttProgressHandle": "Arraste para definir a percentagem concluída",
+  "ganttProgressSet": "{title}: {pct}% concluído"
 }

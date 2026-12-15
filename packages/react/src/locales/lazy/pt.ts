@@ -472,4 +472,6 @@ export const ptLazy: Readonly<Record<string, string>> = {
   ganttLinkHandle: 'Arraste para outra tarefa para as ligar',
   ganttResizeStart: 'Arraste para alterar o início',
   ganttResizeEnd: 'Arraste para alterar o fim',
+  ganttProgressHandle: 'Arraste para definir a percentagem concluída',
+  ganttProgressSet: '{title}: {pct}% concluído',
 };

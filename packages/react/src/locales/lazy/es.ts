@@ -472,4 +472,6 @@ export const esLazy: Readonly<Record<string, string>> = {
   ganttLinkHandle: 'Arrastre a otra tarea para vincularlas',
   ganttResizeStart: 'Arrastre para cambiar el inicio',
   ganttResizeEnd: 'Arrastre para cambiar el fin',
+  ganttProgressHandle: 'Arrastra para fijar el porcentaje completado',
+  ganttProgressSet: '{title}: {pct} % completado',
 };

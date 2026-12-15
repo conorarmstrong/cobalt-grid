@@ -110,7 +110,7 @@ export type { SwipeAction, SwipeActions, SwipeActionParams } from '@cobalt-grid/
 export type { CellRendererParams, ElementColumn, DetailRenderer, ElementFloatingFilterParams, ElementHeaderButton } from './renderers.js';
 import type { CellRendererParams, DetailRenderer, EditingState } from './renderers.js';
 export type { CorePart };
-export type { PartAttrs, PartMethods, PartProps, CellNotesChangeDetail, ChartChangeDetail, PivotDrillDownDetail, PivotTreeMapClickDetail, ElementEmptyAreaMenu, ElementFocusOutlineParams, ElementPopups, ElementTitleBar, MergeChangeDetail, PopupContent, ElementAlignedGrid, ElementCardParams, ElementCardView, ElementPropertyGrid, PropertyChangeDetail, PropertyOption, PropertySchema, PropertySpec, PropertyType, ElementFindBarParams, ElementFloatingFilterRenderParams, PinnedAreaChangeDetail, SlotFn, ElementSideBar, ElementSideBarPanel, ElementSideBarPanelParams, SideBarChangeDetail, ElementGanttView, GanttShiftDetail, GanttScheduleDetail, GanttResizeDetail, GanttLinkDetail, ElementKanbanView, ElementKanbanCardParams, ElementCalendarView, ElementBoardAllow, CardMoveDetail, ItemEditDetail, ItemCreateDetail, ItemDeleteDetail } from './ext/types.js';
+export type { PartAttrs, PartMethods, PartProps, CellNotesChangeDetail, ChartChangeDetail, PivotDrillDownDetail, PivotTreeMapClickDetail, ElementEmptyAreaMenu, ElementFocusOutlineParams, ElementPopups, ElementTitleBar, MergeChangeDetail, PopupContent, ElementAlignedGrid, ElementCardParams, ElementCardView, ElementPropertyGrid, PropertyChangeDetail, PropertyOption, PropertySchema, PropertySpec, PropertyType, ElementFindBarParams, ElementFloatingFilterRenderParams, PinnedAreaChangeDetail, SlotFn, ElementSideBar, ElementSideBarPanel, ElementSideBarPanelParams, SideBarChangeDetail, ElementGanttView, GanttShiftDetail, GanttScheduleDetail, GanttResizeDetail, GanttLinkDetail, GanttProgressDetail, ElementGanttAllow, ElementKanbanView, ElementKanbanCardParams, ElementCalendarView, ElementBoardAllow, CardMoveDetail, ItemEditDetail, ItemCreateDetail, ItemDeleteDetail } from './ext/types.js';
 export type { ChartAggregation, ChartModel, ChartTheme, ChartType } from '@cobalt-grid/core/internal/charts';
 export type { ElementBulkAction, ElementBulkActionName, ElementGroupHeaderParams, ElementGroupHeaders, ElementOverlay, ElementOverlayAnchor, ElementValidateFormulaParams } from './ext/types.js';
 export type { PasteMode, RangeHighlight } from '@cobalt-grid/dom/selection-tools';
@@ -411,6 +411,7 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
         if (name === 'columns' || name === 'rows') preset = true;
       }
     }
+    this.#hook();
     this.#watch();
     this.#unsubFormulas = formulasPart.subscribe(() => this.#onFormulasPart());
     // It may have loaded or failed while the element was out of the page
@@ -466,6 +467,11 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
     }
   }
 
+  /** Adds the hook that loads the grouping and pivot code to an engine of the app, once */
+  #hook(): void {
+    if (this.#engine !== this.#own && !this.#unhook) this.#unhook = this.#engine.registerPipelineHook(createLazyEnterpriseHook<T>());
+  }
+
   /** Follows the engine, and the rows it adds and removes */
   #watch(): void {
     this.#unsub = this.#engine.subscribe(() => this.#render());
@@ -490,6 +496,8 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
     this.#unsubRows = null;
     this.#unsubFormulas?.();
     this.#unsubFormulas = null;
+    this.#unhook?.();
+    this.#unhook = null;
     this.#resizeObserver?.disconnect();
     this.#resizeObserver = null;
     this.#dirObserver?.disconnect();
@@ -717,6 +725,8 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
     const to = next ?? this.#own;
     if (to === this.#engine) return;
     const on = this.#unsub !== null;
+    // The hook goes first, so a throw leaves the element as it was
+    const hook = on && to !== this.#own ? to.registerPipelineHook(createLazyEnterpriseHook<T>()) : null;
     if (on) {
       this.#unsub?.();
       this.#unsubRows?.();
@@ -730,7 +740,12 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
     this.#editing = null;
     this.#ph?.reset();
     this.#unhook?.();
-    this.#unhook = to === this.#own ? null : to.registerPipelineHook(createLazyEnterpriseHook<T>());
+    this.#unhook = hook;
+    // A fetch of `src` still in flight must not land in the new engine
+    this.#loadToken++;
+    this.#loadedSrc = null;
+    // Formulas bound to the old engine's rows are dropped
+    this.#sheet = new FormulaSheet<T>();
     this.#engine = this.#ctx.engine = to;
     this.#appliedFormat = '|';
     this.#appliedReadOnly = false;
@@ -739,6 +754,7 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
     this.#appliedRowHeight = 0;
     if (!on) return;
     this.#watch();
+    this.#bindLoaded();
     this.#syncAttributes();
     this.#syncEditing();
     this.#render();

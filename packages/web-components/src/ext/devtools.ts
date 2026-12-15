@@ -92,6 +92,8 @@ const part: ElementPart = {
     };
 
     function shut(focus: boolean): void {
+      // Focus inside the panel would drop to the page when the panel goes
+      if (panel?.contains(cx.root.activeElement)) focus = true;
       stopWatching?.();
       stopWatching = null;
       panel?.remove();

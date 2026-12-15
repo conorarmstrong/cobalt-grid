@@ -472,4 +472,6 @@ export const LAZY_LOCALE_TEXT = {
   ganttLinkHandle: 'Drag to another task to link them',
   ganttResizeStart: 'Drag to change the start',
   ganttResizeEnd: 'Drag to change the end',
+  ganttProgressHandle: 'Drag to set percent complete',
+  ganttProgressSet: '{title}: {pct}% complete',
 } as const;
