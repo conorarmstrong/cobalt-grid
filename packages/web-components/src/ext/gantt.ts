@@ -32,6 +32,8 @@ import {
   ganttKeyAction,
   ganttLinksLoop,
   ganttLinkType,
+  ganttProgressAt,
+  ganttProgressBy,
   ganttRemoveLink,
   ganttResizeDates,
   ganttSnapDays,
@@ -117,7 +119,8 @@ const CSS = `
 .cg-gantt-edge[data-edge=start]{left:0}
 .cg-gantt-edge[data-edge=end]{right:0}
 .cg-gantt-handle{position:absolute;top:14px;width:10px;height:10px;box-sizing:border-box;border-radius:50%;border:2px solid var(--cg-accent);background:var(--cg-bg);cursor:crosshair;opacity:0;z-index:6;touch-action:none}
-.cg-gantt-line-row:hover .cg-gantt-handle,.cg-gantt-line-row:focus-within .cg-gantt-handle,.cg-gantt-linking .cg-gantt-handle{opacity:1}
+.cg-gantt-line-row:hover .cg-gantt-handle,.cg-gantt-line-row:focus-within .cg-gantt-handle,.cg-gantt-linking .cg-gantt-handle,.cg-gantt-line-row:hover .cg-gantt-progress,.cg-gantt-line-row:focus-within .cg-gantt-progress{opacity:1}
+.cg-gantt-progress{position:absolute;top:27px;width:10px;height:10px;box-sizing:border-box;border-radius:2px;transform:rotate(45deg);border:2px solid var(--cg-accent);background:var(--cg-bg);cursor:ew-resize;opacity:0;z-index:6;touch-action:none}
 .cg-gantt-svg g[data-link-item]{outline:none}
 .cg-gantt-svg g[data-link-item]:focus path[data-link],.cg-gantt-svg g[data-selected] path[data-link]{stroke:var(--cg-accent);stroke-width:2.6}
 .cg-gantt-target{box-shadow:0 0 0 3px var(--cg-accent)!important}
@@ -157,6 +160,10 @@ const part: ElementPart = {
     // A bar to give the focus to when the chart is drawn again
     let refocus: string | null = null;
     let notice = '';
+    // Tells a screen reader the progress a key set. It is kept when the chart is drawn again.
+    const live = el('div', 'sr-only');
+    live.setAttribute('role', 'status');
+    live.setAttribute('aria-live', 'polite');
     // The chart as it was last drawn, which the boxes read when they save
     let current: GanttModel<Record<string, unknown>> | null = null;
     let closeBox: (() => void) | null = null;
@@ -249,10 +256,12 @@ const part: ElementPart = {
       const weekFirst = resolveViewWeekStart(locale, o.weekStart) ?? 1;
       const dayNames = safeViewLocale(locale) ? viewWeekdayNames(locale).map((n) => n.slice(0, 2)) : ['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa'];
       const calendar = o.calendar;
-      const movable = o.movable !== false;
       const readOnly = cx.el.hasAttribute('read-only');
-      const resizable = o.resizable !== false && !readOnly;
-      const linkable = o.linkable !== false && !readOnly;
+      // `allow` wins over the flag of the same action when both are set, as `allow` does on a Kanban board
+      const movable = o.allow?.move ?? o.movable !== false;
+      const resizable = (o.allow?.resize ?? o.resizable !== false) && !readOnly;
+      const linkable = (o.allow?.link ?? o.linkable !== false) && !readOnly;
+      const progressable = o.allow?.progress !== false && !readOnly;
       const can = (what: 'edit' | 'create' | 'delete') => !readOnly && o.allow?.[what] !== false;
       const canOpen = can('edit') || can('delete');
 
@@ -527,6 +536,17 @@ const part: ElementPart = {
         notice = '';
         emit('cobalt-gantt-resize', { rowId: task.row.id, edge, ...dates });
       };
+      // The progress of a task: raised as an event, and told to a screen reader when a key set it
+      const progressTo = (task: GanttTask<Record<string, unknown>>, progress: number, said: boolean) => {
+        if (!progressable || task.isMilestone || progress === task.progress) return;
+        focusId = task.id;
+        notice = '';
+        if (said) {
+          live.textContent = '';
+          setTimeout(() => (live.textContent = t('ganttProgressSet', { title: task.title, pct: progress })));
+        }
+        emit('cobalt-gantt-progress', { rowId: task.row.id, progress });
+      };
       // A link between two tasks: raised as an event, or refused with a message
       const refuse = (message: string) => {
         notice = message;
@@ -613,12 +633,16 @@ const part: ElementPart = {
         const at = bars.indexOf(node);
         const action = ganttKeyAction(e);
         if (!action) return;
+        if (action.kind === 'progress' && (!progressable || task.isMilestone)) return;
         const go = { previous: at - 1, next: at + 1, first: 0, last: bars.length - 1 };
         e.preventDefault();
         e.stopPropagation();
         if (action.kind === 'shift') shiftBy(task, action.days);
         else if (action.kind === 'resize') resizeBy(task, action.edge, action.days);
-        else if (action.kind === 'walk') focusBar(go[action.to]);
+        else if (action.kind === 'progress') {
+          const next = ganttProgressBy(task.progress, action.by);
+          if (next !== null) progressTo(task, next, true);
+        } else if (action.kind === 'walk') focusBar(go[action.to]);
         else if (action.kind === 'link') openLink(task);
         else openBox(task);
       };
@@ -665,6 +689,30 @@ const part: ElementPart = {
           node.style.left = `${left0}px`;
           node.style.width = `${width0}px`;
           if (ev.type === 'pointerup') resizeBy(task, edge, ganttSnapDays(ev.clientX - startX, zoom, pxPerDay));
+        };
+        window.addEventListener('pointermove', move);
+        window.addEventListener('pointerup', end);
+        window.addEventListener('pointercancel', end);
+      };
+      // Dragging the handle on a bar sets how much of it is done, in steps of 5
+      const progressDrag = (e: PointerEvent, task: GanttTask<Record<string, unknown>>, fill: HTMLElement, grip: HTMLElement, left: number, width: number) => {
+        if (e.button > 0) return;
+        e.preventDefault();
+        e.stopPropagation();
+        const startX = e.clientX;
+        const at = (ev: PointerEvent) => ganttProgressAt(task.progress, ev.clientX - startX, width);
+        const move = (ev: PointerEvent) => {
+          const p = at(ev);
+          fill.style.width = `${p}%`;
+          grip.style.left = `${left + (width * p) / 100 - 5}px`;
+        };
+        const end = (ev: PointerEvent) => {
+          window.removeEventListener('pointermove', move);
+          window.removeEventListener('pointerup', end);
+          window.removeEventListener('pointercancel', end);
+          fill.style.width = `${task.progress}%`;
+          grip.style.left = `${left + (width * task.progress) / 100 - 5}px`;
+          if (ev.type === 'pointerup') progressTo(task, at(ev), false);
         };
         window.addEventListener('pointermove', move);
         window.addEventListener('pointerup', end);
@@ -800,7 +848,7 @@ const part: ElementPart = {
           b.title = title;
           b.setAttribute('role', 'button');
           b.setAttribute('aria-label', title);
-          b.setAttribute('aria-keyshortcuts', 'Enter L Alt+Shift+ArrowLeft Alt+Shift+ArrowRight');
+          b.setAttribute('aria-keyshortcuts', `Enter L Alt+Shift+ArrowLeft Alt+Shift+ArrowRight${progressable ? ' Alt+ArrowUp Alt+ArrowDown' : ''}`);
           b.dataset.taskBar = task.id;
           b.tabIndex = -1;
           b.addEventListener('keydown', (e) => keys(e, task, b));
@@ -838,6 +886,15 @@ const part: ElementPart = {
           b.append(fill, text);
           bars.push(b);
           wrapper.append(b);
+          if (progressable) {
+            const grip = el('span', 'cg-gantt-progress');
+            grip.dataset.progressHandle = task.id;
+            grip.title = t('ganttProgressHandle');
+            grip.setAttribute('aria-hidden', 'true');
+            grip.style.left = `${l + (width * task.progress) / 100 - 5}px`;
+            grip.addEventListener('pointerdown', (e) => progressDrag(e, task, fill, grip, l, width));
+            wrapper.append(grip);
+          }
           handles(wrapper, task, l, l + width);
         }
         if (task.baseline) {
@@ -938,12 +995,13 @@ const part: ElementPart = {
       chart.setAttribute('aria-label', t('ganttTaskPhase'));
       // The table is hidden, not removed, so the grid keeps its place and its state
       grid.style.display = 'none';
-      box.append(chart);
+      box.append(chart, live);
       dirty = true;
     };
     const close = (): void => {
       dropBox();
       chart?.remove();
+      live.remove();
       chart = null;
       grid.style.display = '';
       lastRows = null;

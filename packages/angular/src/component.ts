@@ -112,6 +112,7 @@ const OUTPUTS: ReadonlyArray<readonly [string, string]> = [
   ['cobalt-gantt-schedule', 'cobaltGanttSchedule'],
   ['cobalt-gantt-resize', 'cobaltGanttResize'],
   ['cobalt-gantt-link', 'cobaltGanttLink'],
+  ['cobalt-gantt-progress', 'cobaltGanttProgress'],
   ['cobalt-card-move', 'cobaltCardMove'],
   ['cobalt-item-edit', 'cobaltItemEdit'],
   ['cobalt-item-create', 'cobaltItemCreate'],
@@ -378,6 +379,7 @@ export class CobaltGridComponent implements AfterViewInit, OnChanges, OnDestroy 
   @Output() cobaltGanttResize = new EventEmitter<EventDetails['cobalt-gantt-resize']>();
   /** A link between two tasks was added or removed. */
   @Output() cobaltGanttLink = new EventEmitter<EventDetails['cobalt-gantt-link']>();
+  @Output() cobaltGanttProgress = new EventEmitter<EventDetails['cobalt-gantt-progress']>();
   @Output() cobaltCardMove = new EventEmitter<EventDetails['cobalt-card-move']>();
   @Output() cobaltItemEdit = new EventEmitter<EventDetails['cobalt-item-edit']>();
   @Output() cobaltItemCreate = new EventEmitter<EventDetails['cobalt-item-create']>();

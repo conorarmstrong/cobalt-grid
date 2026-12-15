@@ -3,7 +3,7 @@ import type { GridRow } from '@cobalt-grid/core';
 import type { ElementColumn } from '@cobalt-grid/web-components';
 import type { CellRendererParams, CobaltGridElement, Data, EventDetails } from './events.js';
 
-export type { CellRendererParams, ContextMenuParams, GridImportOptions, LocaleText, MenuEntry, PasteResult, WebComponentTheme, CobaltGridElement, CellEditDetail, SortChangeDetail, RowClickDetail, FilterChangeDetail, ZoomChangeDetail, CellsChangedDetail, RowSelectionChangeDetail, ExportDetail, ImportDetail, CellClickDetail, RowDblClickDetail, SelectionChangeDetail, PageChangeDetail, ColumnChangeDetail, ColumnFilterChangeDetail, GroupToggleDetail, ClipboardDetail, ScrollDetail, LoadDetail, LoadErrorDetail, MenuOpenDetail, SwipeActions, RefreshDetail, SwipeActionDetail, CellNotesChangeDetail, ChartChangeDetail, MergeChangeDetail, PivotDrillDownDetail, PivotTreeMapClickDetail, EventDetails as CobaltGridEventDetails, RowOptions, RowResizedDetail, FilterBoxDetail, RowsMovedDetail, RowsDragEndDetail, SavedFiltersChangeDetail, ColumnRenamedDetail, ColumnsEditedDetail, ColumnDragOutsideDetail, PropertyChangeDetail, SideBarChangeDetail, GanttShiftDetail, GanttScheduleDetail, GanttResizeDetail, GanttLinkDetail, PinnedAreaChangeDetail, CardMoveDetail, ItemEditDetail, ItemCreateDetail, ItemDeleteDetail } from './events.js';
+export type { CellRendererParams, ContextMenuParams, GridImportOptions, LocaleText, MenuEntry, PasteResult, WebComponentTheme, CobaltGridElement, CellEditDetail, SortChangeDetail, RowClickDetail, FilterChangeDetail, ZoomChangeDetail, CellsChangedDetail, RowSelectionChangeDetail, ExportDetail, ImportDetail, CellClickDetail, RowDblClickDetail, SelectionChangeDetail, PageChangeDetail, ColumnChangeDetail, ColumnFilterChangeDetail, GroupToggleDetail, ClipboardDetail, ScrollDetail, LoadDetail, LoadErrorDetail, MenuOpenDetail, SwipeActions, RefreshDetail, SwipeActionDetail, CellNotesChangeDetail, ChartChangeDetail, MergeChangeDetail, PivotDrillDownDetail, PivotTreeMapClickDetail, EventDetails as CobaltGridEventDetails, RowOptions, RowResizedDetail, FilterBoxDetail, RowsMovedDetail, RowsDragEndDetail, SavedFiltersChangeDetail, ColumnRenamedDetail, ColumnsEditedDetail, ColumnDragOutsideDetail, PropertyChangeDetail, SideBarChangeDetail, GanttShiftDetail, GanttScheduleDetail, GanttResizeDetail, GanttLinkDetail, GanttProgressDetail, ElementGanttAllow, PinnedAreaChangeDetail, CardMoveDetail, ItemEditDetail, ItemCreateDetail, ItemDeleteDetail } from './events.js';
 export type { ElementColumn } from '@cobalt-grid/web-components';
 
 
@@ -64,6 +64,7 @@ declare global {
     'cobalt-gantt-schedule': CobaltGridEvent<'cobalt-gantt-schedule'>;
     'cobalt-gantt-resize': CobaltGridEvent<'cobalt-gantt-resize'>;
     'cobalt-gantt-link': CobaltGridEvent<'cobalt-gantt-link'>;
+    'cobalt-gantt-progress': CobaltGridEvent<'cobalt-gantt-progress'>;
     'cobalt-card-move': CobaltGridEvent<'cobalt-card-move'>;
     'cobalt-item-edit': CobaltGridEvent<'cobalt-item-edit'>;
     'cobalt-item-create': CobaltGridEvent<'cobalt-item-create'>;
