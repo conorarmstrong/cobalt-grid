@@ -29,3 +29,5 @@ export * from './filter-ops.js';
 // The controllers that only keys and the clipboard events of the React grid reach, which load with its input part
 export { bandLevelOf, headerLevels, HeaderNav, RESIZE_STEP } from '../controller/header-nav.js';
 export { ClipboardKeys } from '../controller/clipboard.js';
+// The logic the Kanban, Gantt and calendar views share, for the React views and the element, which load them lazily
+export * from '../views/index.js';

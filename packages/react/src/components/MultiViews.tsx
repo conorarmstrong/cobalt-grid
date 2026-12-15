@@ -20,11 +20,36 @@ import {
 } from '@cobalt-grid/core';
 import type { CalendarTimeGridProps } from './CalendarTimeGrid.js';
 import { endMoment, planGantt, type ScheduleChange } from './ganttPlan.js';
-import { planOccurrenceChange, planOccurrenceDelete, ScopeDialog, type OccurrenceRef, type OccurrenceScope, type SeriesAction, type SeriesFields } from './recurringEdit.js';
-import { DAY_MS as CAL_DAY, formatLike, hasTime, occurrencesIn, wallToLocalText, type Occurrence } from './calendarTime.js';
+import { planOccurrenceDelete, ScopeDialog, type OccurrenceRef, type OccurrenceScope, type SeriesAction, type SeriesFields } from './recurringEdit.js';
+import { hasTime, wallToLocalText } from './calendarTime.js';
+import {
+  BAR_PALETTE,
+  dayOf,
+  heldLane,
+  initials,
+  isoDay,
+  itemChanges,
+  itemFields,
+  kanbanCards,
+  kanbanLanes,
+  laneAccent,
+  monthModel,
+  moveChanges,
+  newDayValues,
+  occurrenceEdit,
+  occurrenceMove,
+  resolveWeekStart,
+  safeLocale,
+  scopeChoice,
+  weekdayNames,
+  weekFirstDay,
+  UNASSIGNED_LANE,
+  type CalendarEvent,
+  type ItemFieldSpec,
+} from '@cobalt-grid/core/internal/lazy';
 import { addLocaleText, createTranslator, type LocalePack, type LocaleCode, type Translate, useLocaleText } from './grid/locale.js';
 import { LAZY_LOCALE_TEXT } from './grid/localeLazy.js';
-import { ItemEditor, type EditorField } from './ItemEditor.js';
+import { ItemEditor } from './ItemEditor.js';
 
 // These components show strings the grid itself does not, so they bring them
 addLocaleText(LAZY_LOCALE_TEXT);
@@ -67,76 +92,14 @@ export interface ViewEditProps {
 
 type Rec = Record<string, unknown>;
 
-function labelFor(field: string, labels: Record<string, string> | undefined): string {
-  if (labels?.[field]) return labels[field];
-  const words = field.replace(/[_-]+/g, ' ').replace(/([a-z0-9])([A-Z])/g, '$1 $2').trim().toLowerCase();
-  return words.charAt(0).toUpperCase() + words.slice(1);
-}
 
-/** The day a value falls on, as milliseconds. Null when it is not a date. */
-function dayOf(value: unknown): number | null {
-  const ms = toWallClockMs(value);
-  return ms === null ? null : Math.floor(ms / DAY_MS) * DAY_MS;
-}
-
-function isoDay(ms: number): string {
-  return new Date(ms).toISOString().slice(0, 10);
-}
-
-/** A date some days later, in the form it was given, so its time of day is kept. */
-function moveDate(value: unknown, days: number): unknown {
-  if (value instanceof Date) {
-    if (value.getTime() % DAY_MS === 0) return new Date(value.getTime() + days * DAY_MS);
-    const d = new Date(value);
-    d.setDate(d.getDate() + days);
-    return d;
-  }
-  const text = String(value).trim();
-  const iso = /^(\d{4}-\d{2}-\d{2})([T ].*)?$/.exec(text);
-  if (iso) return isoDay(Date.parse(iso[1]) + days * DAY_MS) + (iso[2] ?? '');
-  const day = dayOf(value);
-  return day === null ? value : isoDay(day + days * DAY_MS);
-}
-
-type FieldSpec = { field: ColumnKey | undefined; type: EditorField['type']; required?: boolean; options?: EditorField['options'] };
-
-function editorFields(specs: FieldSpec[], rec: Rec, labels: Record<string, string> | undefined): EditorField[] {
-  return specs.flatMap(({ field, ...rest }) => {
-    if (!field) return [];
-    const raw = rec[field];
-    let value = raw === null || raw === undefined ? '' : String(raw);
-    if (rest.type === 'date') {
-      const day = dayOf(raw);
-      value = day === null ? '' : isoDay(day);
-    } else if (rest.type === 'datetime-local') {
-      const ms = toWallClockMs(raw);
-      value = ms === null ? '' : wallToLocalText(ms);
-    }
-    return [{ key: field, label: labelFor(field, labels), value, ...rest }];
-  });
-}
-
-/** What an editor's text means, for the fields that differ from what it opened with. */
-function editorChanges(fields: EditorField[], text: Record<string, string>, rec: Rec): Rec {
-  const out: Rec = {};
-  for (const f of fields) {
-    if (text[f.key] === f.value) continue;
-    const now = f.type === 'text' ? text[f.key].trim() : text[f.key];
-    if (now === '') out[f.key] = null;
-    else if (f.type === 'number') out[f.key] = Math.max(0, Math.min(100, Number(now) || 0));
-    else if (f.type === 'datetime-local') out[f.key] = formatLike(rec[f.key] ?? now, Date.parse(`${now}Z`));
-    else if (f.type === 'date' && f.value) out[f.key] = moveDate(rec[f.key], Math.round((Date.parse(now) - Date.parse(f.value)) / DAY_MS));
-    else out[f.key] = now;
-  }
-  return out;
-}
 
 /** Which item the edit box is open on. No row means a new item, with the values it starts from. */
 type EditTarget<T> = { row: GridRow<T>; occ?: OccurrenceRef } | { row?: undefined; occ?: undefined; values: Rec };
 
 interface ViewEditorProps<T> extends ViewEditProps {
   target: EditTarget<T> | null;
-  specs: FieldSpec[];
+  specs: ItemFieldSpec[];
   range?: [string, string];
   t: Translate;
   onClose: () => void;
@@ -148,7 +111,7 @@ function ViewEditor<T>({ target, specs, range, t, onClose, onEditItem, onCreateI
   if (!target) return null;
   const row = target.row;
   const rec = row ? (row.data as Rec) : target.values;
-  const fields = editorFields(specs, rec, fieldLabels);
+  const fields = itemFields(specs, rec, fieldLabels);
   return (
     <ItemEditor
       key={row ? `edit-${String(row.id)}` : 'new'}
@@ -160,12 +123,12 @@ function ViewEditor<T>({ target, specs, range, t, onClose, onEditItem, onCreateI
       onSave={row && !onEditItem ? undefined : (text) => {
         onClose();
         if (row) {
-          const changes = editorChanges(fields, text, rec);
+          const changes = itemChanges(fields, text, rec);
           if (Object.keys(changes).length > 0) onEditItem?.(row.id, changes);
           return;
         }
         // Everything filled in, with what the item started from
-        const typed = editorChanges(fields.map((f) => ({ ...f, value: '' })), text, {});
+        const typed = itemChanges(fields.map((f) => ({ ...f, value: '' })), text, {});
         onCreateItem?.(Object.fromEntries(Object.entries(typed).filter(([, v]) => v !== null)));
       }}
       onDelete={
@@ -209,72 +172,9 @@ function useRefocus(root: React.RefObject<HTMLElement | null>): (rowId: RowId) =
   };
 }
 
-/**
- * First day of the week, 0 for Sunday to 6 for Saturday. An explicit value wins,
- * then the locale's own week info where the browser has it. Undefined when neither is known.
- */
-function resolveWeekStart(locale: string | undefined, weekStart: number | undefined): number | undefined {
-  if (weekStart !== undefined && Number.isFinite(weekStart)) return ((Math.trunc(weekStart) % 7) + 7) % 7;
-  if (!locale) return undefined;
-  try {
-    const l = new Intl.Locale(locale) as Intl.Locale & {
-      getWeekInfo?: () => { firstDay: number };
-      weekInfo?: { firstDay: number };
-    };
-    const info = typeof l.getWeekInfo === 'function' ? l.getWeekInfo() : l.weekInfo;
-    return info ? info.firstDay % 7 : undefined;
-  } catch {
-    return undefined;
-  }
-}
-
-/** A locale the browser accepts, or undefined. */
-function safeLocale(locale: string | undefined): string | undefined {
-  if (!locale) return undefined;
-  try {
-    return Intl.DateTimeFormat.supportedLocalesOf(locale).length > 0 ? locale : undefined;
-  } catch {
-    return undefined;
-  }
-}
-
-/** Weekday names with Sunday first. */
-function weekdayNames(locale: string | undefined): string[] {
-  const f = new Intl.DateTimeFormat(safeLocale(locale) ?? 'en-US', { weekday: 'short', timeZone: 'UTC' });
-  // 4 January 2015 is a Sunday
-  return Array.from({ length: 7 }, (_, i) => f.format(new Date(Date.UTC(2015, 0, 4 + i))));
-}
-
 /** Colours for chips that sit on a bar or a tint. Theme variables, with the old fixed colours as fallbacks. */
 const CHIP_BG = 'var(--cg-surface-elevated, rgba(0,0,0,0.28))';
 const CHIP_TEXT = 'var(--cg-text, #fff)';
-
-const LANE_COLORS: Record<string, string> = {
-  Todo: '#94a3b8',
-  Backlog: '#94a3b8',
-  'In Progress': '#38bdf8',
-  Review: '#f59e0b',
-  Blocked: '#ef4444',
-  Done: '#22c55e',
-};
-
-const BAR_PALETTE = [
-  { solid: '#6366f1', soft: 'rgba(99, 102, 241, 0.28)', glow: 'rgba(99, 102, 241, 0.45)' },
-  { solid: '#0ea5e9', soft: 'rgba(14, 165, 233, 0.28)', glow: 'rgba(14, 165, 233, 0.45)' },
-  { solid: '#10b981', soft: 'rgba(16, 185, 129, 0.28)', glow: 'rgba(16, 185, 129, 0.45)' },
-  { solid: '#f59e0b', soft: 'rgba(245, 158, 11, 0.28)', glow: 'rgba(245, 158, 11, 0.45)' },
-  { solid: '#ec4899', soft: 'rgba(236, 72, 153, 0.28)', glow: 'rgba(236, 72, 153, 0.45)' },
-  { solid: '#a855f7', soft: 'rgba(168, 85, 247, 0.28)', glow: 'rgba(168, 85, 247, 0.45)' },
-];
-
-function initials(name: string): string {
-  return name
-    .split(/\s+/)
-    .filter(Boolean)
-    .slice(0, 2)
-    .map((p) => p[0].toUpperCase())
-    .join('');
-}
 
 // ==================== STUDIO KANBAN BOARD VIEW ====================
 
@@ -312,23 +212,13 @@ export function KanbanView<T = Record<string, unknown>>({
   const canOpen = Boolean(onEditItem || onDeleteItem);
   const rootRef = useRef<HTMLDivElement | null>(null);
   const refocus = useRefocus(rootRef);
-  const dataRows = rows.filter((r) => !r.kind || r.kind === 'data');
-
   // Lanes in the prop set the order. Any other lane value in the data is appended so no card is hidden.
-  const discoveredLanes = Array.from(
-    new Set([
-      ...(lanes ?? []),
-      ...dataRows.map((r) => String((r.data as Record<string, unknown>)[laneField] ?? 'Unassigned')),
-    ])
-  );
+  const discoveredLanes = kanbanLanes(rows, laneField, lanes);
+  const laneCards = kanbanCards(rows, laneField, discoveredLanes);
 
   /** A lane chosen in the edit box as the data holds it, which need not be text */
-  const withLane = (values: Rec): Rec => {
-    if (typeof values[laneField] !== 'string') return values;
-    const held = dataRows.map((r) => (r.data as Rec)[laneField]).find((v) => String(v) === values[laneField]);
-    return { ...values, [laneField]: held ?? values[laneField] };
-  };
-  const laneName = (lane: string) => (lane === 'Unassigned' ? t('kanbanUnassigned') : lane);
+  const withLane = (values: Rec): Rec => heldLane(rows, laneField, values);
+  const laneName = (lane: string) => (lane === UNASSIGNED_LANE ? t('kanbanUnassigned') : lane);
 
   return (
     <>
@@ -343,10 +233,8 @@ export function KanbanView<T = Record<string, unknown>>({
       }}
     >
       {discoveredLanes.map((lane, laneIdx) => {
-        const accent = LANE_COLORS[lane] ?? BAR_PALETTE[laneIdx % BAR_PALETTE.length].solid;
-        const cards = dataRows.filter(
-          (r) => String((r.data as Record<string, unknown>)[laneField] ?? 'Unassigned') === lane
-        );
+        const accent = laneAccent(lane, laneIdx);
+        const cards = laneCards[laneIdx];
         const isOver = overLane === lane;
         return (
           <div
@@ -401,7 +289,7 @@ export function KanbanView<T = Record<string, unknown>>({
                   className="cg-btn cg-btn-icon"
                   title={t('itemAdd')}
                   aria-label={`${t('itemAdd')}: ${laneName(lane)}`}
-                  onClick={() => setEditing({ values: lane === 'Unassigned' ? {} : { [laneField]: lane } })}
+                  onClick={() => setEditing({ values: lane === UNASSIGNED_LANE ? {} : { [laneField]: lane } })}
                 >
                   +
                 </button>
@@ -543,7 +431,7 @@ export function KanbanView<T = Record<string, unknown>>({
       onClose={() => setEditing(null)}
       specs={[
         { field: titleField, type: 'text', required: true },
-        { field: laneField, type: 'select', options: discoveredLanes.map((l) => ({ value: l === 'Unassigned' ? '' : l, label: laneName(l) })) },
+        { field: laneField, type: 'select', options: discoveredLanes.map((l) => ({ value: l === UNASSIGNED_LANE ? '' : l, label: laneName(l) })) },
         { field: subtitleField, type: 'text' },
         { field: badgeField, type: 'text' },
         { field: progressField, type: 'number' },
@@ -596,11 +484,6 @@ export interface GanttViewProps<T = Record<string, unknown>> extends ViewLocaleP
   showResourceLoad?: boolean;
   /** Called when the user applies the plan, with the tasks whose dates differ from the rows. Shows the button only when given. */
   onSchedule?: (changes: ScheduleChange[]) => void;
-}
-
-/** What a repeating event's occurrence is, for writing a change to part of its series. */
-function occRef<T>(o: Occurrence<T>): OccurrenceRef {
-  return { startMs: o.startMs, allDay: o.allDay, rowStartMs: o.rowStartMs, rowEndMs: o.rowEndMs };
 }
 
 function signed(n: number): string {
@@ -1625,16 +1508,7 @@ export interface CalendarViewProps<T = Record<string, unknown>> extends ViewLoca
 
 export type CalendarMode = 'month' | 'week' | 'day';
 
-interface CalEvent<T> {
-  row: GridRow<T>;
-  title: string;
-  color: string;
-  start: number;
-  end: number;
-  recurring?: boolean;
-  /** For one occurrence of a repeating event. */
-  occ?: OccurrenceRef;
-}
+type CalEvent<T> = CalendarEvent<T>;
 
 export function CalendarView<T = Record<string, unknown>>({
   rows,
@@ -1685,61 +1559,7 @@ export function CalendarView<T = Record<string, unknown>>({
     ? (resources ?? Array.from(new Set(rows.map((r) => String((r.data as Rec)?.[resourceField] ?? '').trim()).filter(Boolean))))
     : [];
 
-  const monthStart = Date.UTC(curYear, curMonth, 1);
-  const daysInMonth = new Date(Date.UTC(curYear, curMonth + 1, 0)).getUTCDate();
-  const monthEnd = monthStart + (daysInMonth - 1) * DAY_MS;
-  const firstDay = (new Date(monthStart).getUTCDay() - first + 7) % 7;
-  const dataRows = rows.filter((r) => !r.kind || r.kind === 'data');
-
-  const events: CalEvent<T>[] = [];
-  const undated: CalEvent<T>[] = [];
-  dataRows.forEach((row, idx) => {
-    const rec = row.data as Rec;
-    const start = dayOf(rec[dateField]);
-    const end = endField ? dayOf(rec[endField]) : null;
-    const event = {
-      row,
-      title: String(rec[titleField] ?? row.id),
-      color: BAR_PALETTE[idx % BAR_PALETTE.length].solid,
-      start: start ?? 0,
-      end: Math.max(start ?? 0, end ?? 0),
-    };
-    if (start === null) undated.push(event);
-    else if (recurrenceField && String(rec[recurrenceField] ?? '').trim()) {
-      // A repeating event is drawn on each day it falls on in this month
-      const length = event.end - event.start;
-      const found = occurrencesIn([row], { dateField, endField, recurrenceField, exceptionField }, monthStart, monthEnd + CAL_DAY);
-      for (const o of found) {
-        const day = Math.floor(o.startMs / CAL_DAY) * CAL_DAY;
-        events.push({ ...event, start: day, end: day + length, recurring: o.recurring, occ: o.recurring ? occRef(o) : undefined });
-      }
-    } else events.push(event);
-  });
-  events.sort((a, b) => a.start - b.start);
-
-  // Each day's events by line. An event keeps its line across a week, so its days join up.
-  const weekCount = Math.ceil((firstDay + daysInMonth) / 7);
-  const linesOf = new Map<number, Array<CalEvent<T> | undefined>>();
-  for (let w = 0; w < weekCount; w++) {
-    const from = Math.max(monthStart, monthStart + (w * 7 - firstDay) * DAY_MS);
-    const to = Math.min(monthEnd, monthStart + (w * 7 - firstDay + 6) * DAY_MS);
-    for (const ev of events) {
-      const s = Math.max(ev.start, from);
-      const e = Math.min(ev.end, to);
-      if (s > e) continue;
-      let line = 0;
-      const taken = (n: number): boolean => {
-        for (let d = s; d <= e; d += DAY_MS) if (linesOf.get(d)?.[n]) return true;
-        return false;
-      };
-      while (taken(line)) line++;
-      for (let d = s; d <= e; d += DAY_MS) {
-        const lines = linesOf.get(d) ?? [];
-        lines[line] = ev;
-        linesOf.set(d, lines);
-      }
-    }
-  }
+  const { monthStart, monthEnd, daysInMonth, firstDay, undated, linesOf } = monthModel(rows, { titleField, dateField, endField, recurrenceField, exceptionField }, curYear, curMonth, first);
 
   const dateText = (ms: number) =>
     new Date(ms).toLocaleDateString(safeLocale(locale) ?? 'en-US', { dateStyle: 'long', timeZone: 'UTC' });
@@ -1770,13 +1590,13 @@ export function CalendarView<T = Record<string, unknown>>({
     setCursor(localToday());
     showMonthOf(localToday());
   };
-  const weekFirstDay = cursor - ((new Date(cursor).getUTCDay() - first + 7) % 7) * DAY_MS;
+  const weekFirst = weekFirstDay(cursor, first);
   const heading =
     mode === 'month'
       ? monthName
       : mode === 'day'
         ? dateText(cursor)
-        : `${dateText(weekFirstDay)} - ${dateText(weekFirstDay + 6 * DAY_MS)}`;
+        : `${dateText(weekFirst)} - ${dateText(weekFirst + 6 * DAY_MS)}`;
 
   const series: SeriesFields | null = recurrenceField ? { dateField, endField, recurrenceField, exceptionField } : null;
   /** Writes what a plan says, as the callbacks the user gave. */
@@ -1787,25 +1607,14 @@ export function CalendarView<T = Record<string, unknown>>({
   };
   /** Takes the scope from the prop, or asks. A scope the callbacks cannot write becomes the whole series. */
   const chooseScope = (kind: 'edit' | 'delete', run: (scope: OccurrenceScope) => void) => {
-    const canFollow = kind === 'edit' ? Boolean(onEditItem && onCreateItem) : Boolean(onEditItem || onDeleteItem);
-    const canOne = kind === 'edit' ? Boolean(onEditItem && onCreateItem && exceptionField) : Boolean(onEditItem && exceptionField);
-    if (!series || (!canOne && !canFollow)) return run('all');
-    if (occurrenceScope !== 'ask') return run(occurrenceScope === 'one' && !canOne ? 'all' : occurrenceScope === 'following' && !canFollow ? 'all' : occurrenceScope);
-    setScopeAsk({ kind, canOne, canFollow, run });
+    const choice = scopeChoice(kind, { canEdit: Boolean(onEditItem), canCreate: Boolean(onCreateItem), canDelete: Boolean(onDeleteItem) }, series, occurrenceScope);
+    if ('scope' in choice) return run(choice.scope);
+    setScopeAsk({ kind, ...choice.ask, run });
   };
   /** A change to one occurrence of a repeating event. `all` is what writing it to the series row looks like. */
   const changeOccurrence = (row: GridRow<T>, occ: OccurrenceRef, next: { startMs: number; endMs: number }, all: Rec) => {
     chooseScope('edit', (scope) => {
-      const plan =
-        scope !== 'all' && series
-          ? planOccurrenceChange(
-              row.data as Rec,
-              series,
-              occ,
-              { ...next, extra: Object.fromEntries(Object.entries(all).filter(([k]) => k !== dateField && k !== endField)) },
-              scope
-            )
-          : null;
+      const plan = occurrenceEdit(row.data as Rec, series, occ, next, all, scope);
       if (plan) runAction(row, plan);
       else onEditItem?.(row.id, all);
     });
@@ -1826,17 +1635,13 @@ export function CalendarView<T = Record<string, unknown>>({
     }
     if (days === 0) return;
     if (ev && ev.occ) return moveOccurrence(row, ev.occ, days);
-    const changes: Rec = { [dateField]: moveDate(rec[dateField], days) };
-    if (endField && dayOf(rec[endField]) !== null) changes[endField] = moveDate(rec[endField], days);
-    onEditItem?.(row.id, changes);
+    onEditItem?.(row.id, moveChanges(rec, { dateField, endField }, days));
   };
 
   /** Moves one occurrence of a repeating event by whole days. */
   const moveOccurrence = (row: GridRow<T>, occ: OccurrenceRef, days: number) => {
-    const rec = row.data as Rec;
-    const all: Rec = { [dateField]: moveDate(rec[dateField], days) };
-    if (endField && dayOf(rec[endField]) !== null) all[endField] = moveDate(rec[endField], days);
-    changeOccurrence(row, occ, { startMs: occ.startMs + days * DAY_MS, endMs: occ.startMs + (occ.rowEndMs - occ.rowStartMs) + days * DAY_MS }, all);
+    const { next, all } = occurrenceMove(row.data as Rec, { dateField, endField }, occ, days);
+    changeOccurrence(row, occ, next, all);
   };
 
   const drop = (day: number) => {
@@ -2153,6 +1958,6 @@ export function CalendarView<T = Record<string, unknown>>({
   }
 
   function newItem(ms: number): Rec {
-    return { [dateField]: isoDay(ms), ...(endField ? { [endField]: isoDay(ms) } : null) };
+    return newDayValues({ dateField, endField }, ms);
   }
 }

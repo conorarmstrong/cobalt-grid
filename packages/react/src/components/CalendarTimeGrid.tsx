@@ -4,7 +4,22 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import type { ColumnKey, GridRow, RowId } from '@cobalt-grid/core';
 import type { Translate } from './grid/locale.js';
 import type { OccurrenceRef } from './recurringEdit.js';
-import { DAY_MS, MIN_MS, formatLike, layoutLanes, occurrencesIn, snapToSlot, type Occurrence } from './calendarTime.js';
+import { DAY_MS, MIN_MS, type Occurrence } from './calendarTime.js';
+import {
+  SLOT_PX,
+  dragTimes,
+  occurrenceChanges,
+  occurrenceRef,
+  resourceOf,
+  slotAt,
+  timeGridBounds,
+  timeGridCells,
+  timeGridColumns,
+  timeGridDays,
+  timeGridOccurrences,
+  timeKeyMove,
+  type TimeGridColumn,
+} from '@cobalt-grid/core/internal/lazy';
 
 type Rec = Record<string, unknown>;
 
@@ -39,19 +54,11 @@ export interface CalendarTimeGridProps<T> {
   colors: string[];
 }
 
-const SLOT_PX = 22;
 const round2 = (n: number) => Math.round(n * 100) / 100;
 const HEADER_PX = 34;
 const GUTTER_PX = 52;
 
-interface Column {
-  key: string;
-  day: number;
-  resource: string | null;
-  label: string;
-  /** In the week with resources: the label of the day this column sits under. */
-  dayLabel?: string;
-}
+type Column = TimeGridColumn;
 
 interface Drag {
   occ: Occurrence<unknown>;
@@ -67,23 +74,11 @@ interface Drag {
   fromCol: number;
 }
 
-const refOf = (o: Occurrence<unknown>): OccurrenceRef => ({ startMs: o.startMs, allDay: o.allDay, rowStartMs: o.rowStartMs, rowEndMs: o.rowEndMs });
-
-const resourceOf = (rec: Rec, field: ColumnKey | undefined): string => {
-  if (!field) return '';
-  const v = rec[field];
-  const first = Array.isArray(v) ? v[0] : v;
-  return first === null || first === undefined ? '' : String(first).trim();
-};
+const refOf = occurrenceRef;
 
 export default function CalendarTimeGrid<T>(props: CalendarTimeGridProps<T>) {
   const { rows, mode, cursor, weekStart, titleField, dateField, endField, resourceField, recurrenceField, exceptionField, slotMinutes, t, locale, colors } = props;
-  const slot = Math.max(5, Math.min(120, Math.floor(slotMinutes) || 30));
-  const startMin = Math.max(0, Math.min(23, Math.floor(props.dayStartHour))) * 60;
-  const endMin = Math.max(startMin / 60 + 1, Math.min(24, Math.floor(props.dayEndHour))) * 60;
-  const slots = Math.ceil((endMin - startMin) / slot);
-  const bodyH = slots * SLOT_PX;
-  const pxPerMin = SLOT_PX / slot;
+  const { slot, startMin, endMin, slots, bodyH, pxPerMin } = timeGridBounds(slotMinutes, props.dayStartHour, props.dayEndHour);
   const rootRef = useRef<HTMLDivElement | null>(null);
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const [drag, setDrag] = useState<Drag | null>(null);
@@ -109,42 +104,19 @@ export default function CalendarTimeGrid<T>(props: CalendarTimeGridProps<T>) {
     };
   }, [locale]);
 
-  const days = useMemo(() => {
-    if (mode === 'day') return [cursor];
-    const first = cursor - ((new Date(cursor).getUTCDay() - weekStart + 7) % 7) * DAY_MS;
-    return Array.from({ length: 7 }, (_, i) => first + i * DAY_MS);
-  }, [mode, cursor, weekStart]);
-  const from = days[0];
-  const to = days[days.length - 1] + DAY_MS;
-
+  const days = useMemo(() => timeGridDays(mode, cursor, weekStart), [mode, cursor, weekStart]);
+  const fields = { titleField, dateField, endField, resourceField, recurrenceField, exceptionField };
   const occs = useMemo(
-    () => occurrencesIn(rows, { dateField, endField, recurrenceField, exceptionField }, from, to, 60),
-    [rows, dateField, endField, recurrenceField, exceptionField, from, to]
+    () => timeGridOccurrences(rows, fields, days),
+    // `fields` is built from these
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [rows, dateField, endField, recurrenceField, exceptionField, days]
   );
 
-  const columns = useMemo<Column[]>(() => {
-    if (!resourceField) return days.map((day) => ({ key: String(day), day, resource: null, label: fmt.head.format(new Date(day)) }));
-    const seen: string[] = [];
-    for (const r of props.resources ?? []) if (!seen.includes(r)) seen.push(r);
-    let unassigned = false;
-    for (const o of occs) {
-      const r = resourceOf(o.row.data as Rec, resourceField);
-      if (!r) unassigned = true;
-      else if (!seen.includes(r) && !props.resources) seen.push(r);
-    }
-    const names: Array<string | null> = [...seen];
-    if (unassigned || names.length === 0) names.push(null);
-    // The day view has a column for each resource. The week view has them for each day, side by side.
-    return days.flatMap((day) =>
-      names.map((r) => ({
-        key: `${day}:r:${r ?? ''}`,
-        day,
-        resource: r ?? '',
-        label: r ?? t('calUnassigned'),
-        dayLabel: mode === 'week' ? fmt.head.format(new Date(day)) : undefined,
-      }))
-    );
-  }, [mode, resourceField, days, occs, props.resources, fmt, t]);
+  const columns = useMemo<Column[]>(
+    () => timeGridColumns({ mode, days, occs, resourceField, resources: props.resources, dayLabel: (day) => fmt.head.format(new Date(day)), unassigned: t('calUnassigned') }),
+    [mode, resourceField, days, occs, props.resources, fmt, t]
+  );
   const weekWithResources = mode === 'week' && !!resourceField;
   const perDay = weekWithResources ? columns.filter((c) => c.day === days[0]).length : 1;
 
@@ -157,21 +129,7 @@ export default function CalendarTimeGrid<T>(props: CalendarTimeGridProps<T>) {
   }, []);
 
   // The events of a column: timed ones, clipped to the day
-  const timed = columns.map((c) => {
-    const dayStart = c.day;
-    const list = occs.filter((o) => {
-      if (o.allDay) return false;
-      // Only what falls in the hours shown
-      if (o.startMs >= dayStart + endMin * MIN_MS || o.endMs <= dayStart + startMin * MIN_MS) return false;
-      return c.resource === null || c.resource === resourceOf(o.row.data as Rec, resourceField);
-    });
-    const spans = list.map((o) => ({ start: Math.max(o.startMs, dayStart), end: Math.min(o.endMs, dayStart + DAY_MS) }));
-    const lanes = layoutLanes(spans);
-    return list.map((o, i) => ({ o, ...lanes[i] }));
-  });
-  const allDay = columns.map((c) =>
-    occs.filter((o) => o.allDay && o.startMs < c.day + DAY_MS && o.endMs > c.day && (c.resource === null || c.resource === resourceOf(o.row.data as Rec, resourceField)))
-  );
+  const { timed, allDay } = timeGridCells(columns, occs, { startMin, endMin }, resourceField);
   const hasAllDay = allDay.some((l) => l.length > 0);
 
   const colorOf = (row: GridRow<T>) => colors[rows.indexOf(row) % colors.length] ?? colors[0];
@@ -185,13 +143,7 @@ export default function CalendarTimeGrid<T>(props: CalendarTimeGridProps<T>) {
 
   /** Writes a change of an occurrence as a change of the row: a repeating event moves as a whole. */
   const commit = (o: Occurrence<T>, startMs: number, endMs: number, resource?: string) => {
-    const rec = o.row.data as Rec;
-    const shift = startMs - o.startMs;
-    const changes: Rec = {};
-    if (shift !== 0) changes[dateField] = formatLike(rec[dateField], o.rowStartMs + shift);
-    const lengthChange = endMs - startMs - (o.endMs - o.startMs);
-    if (endField && (shift !== 0 || lengthChange !== 0)) changes[endField] = formatLike(rec[endField] ?? rec[dateField], o.rowEndMs + shift + lengthChange);
-    if (resourceField && resource !== undefined && resource !== resourceOf(rec, resourceField)) changes[resourceField] = resource === '' ? null : resource;
+    const changes = occurrenceChanges(o, startMs, endMs, resource, fields);
     if (Object.keys(changes).length === 0) return;
     if (o.recurring) props.onChangeOccurrence(o.row, refOf(o), { startMs, endMs }, changes);
     else props.onChange(o.row.id, changes);
@@ -222,12 +174,11 @@ export default function CalendarTimeGrid<T>(props: CalendarTimeGridProps<T>) {
       const delta = (dy / pxPerMin) * MIN_MS;
       let next: Drag;
       if (d.mode === 'resize') {
-        next = { ...d, moved: true, endMs: Math.max(d.occ.startMs + slot * MIN_MS, snapToSlot(d.occ.endMs + delta, slot)) };
+        next = { ...d, moved: true, ...dragTimes('resize', d.occ, delta, 0, slot) };
       } else {
         const col = columnAt(ev.clientX, d.col);
         const dayShift = columns[col].day - columns[d.fromCol].day;
-        const startMs = snapToSlot(d.occ.startMs + delta, slot) + dayShift;
-        next = { ...d, moved: true, startMs, endMs: startMs + (d.occ.endMs - d.occ.startMs), col };
+        next = { ...d, moved: true, ...dragTimes('move', d.occ, delta, dayShift, slot), col };
       }
       dragRef.current = next;
       setDrag(next);
@@ -272,30 +223,29 @@ export default function CalendarTimeGrid<T>(props: CalendarTimeGridProps<T>) {
     if (!e.altKey || !props.canEdit || !e.key.startsWith('Arrow')) return;
     e.preventDefault();
     props.refocus(o.row.id);
-    const step = slot * MIN_MS;
-    if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
-      const d = e.key === 'ArrowUp' ? -step : step;
-      if (e.shiftKey) {
-        if (endField) commit(o, o.startMs, Math.max(o.startMs + step, o.endMs + d));
-      } else commit(o, o.startMs + d, o.endMs + d);
-      return;
-    }
-    const dir = e.key === 'ArrowRight' ? 1 : -1;
     const rtl = e.currentTarget instanceof HTMLElement && getComputedStyle(e.currentTarget).direction === 'rtl';
-    const sign = rtl ? -dir : dir;
-    if (mode === 'week') commit(o, o.startMs + sign * DAY_MS, o.endMs + sign * DAY_MS);
-    else if (resourceField) {
-      const target = columns[Math.max(0, Math.min(columns.length - 1, col + sign))];
-      commit(o, o.startMs, o.endMs, target.resource ?? undefined);
-    }
+    const dir = e.key === 'ArrowRight' ? 1 : -1;
+    const plan = timeKeyMove({
+      key: e.key,
+      shift: e.shiftKey,
+      sign: rtl ? -dir : dir,
+      mode,
+      slotMinutes: slot,
+      hasEnd: Boolean(endField),
+      hasResources: Boolean(resourceField),
+      startMs: o.startMs,
+      endMs: o.endMs,
+      column: col,
+      columns: columns.length,
+    });
+    if (!plan) return;
+    commit(o, plan.startMs, plan.endMs, plan.column === undefined ? undefined : (columns[plan.column].resource ?? undefined));
   };
 
   const slotClick = (e: React.MouseEvent, c: Column) => {
     if (!props.canCreate || e.target !== e.currentTarget) return;
     const rect = (e.currentTarget as HTMLElement).getBoundingClientRect();
-    const index = Math.max(0, Math.min(slots - 1, Math.floor((e.clientY - rect.top) / SLOT_PX)));
-    const start = c.day + (startMin + index * slot) * MIN_MS;
-    props.onCreate({ startMs: start, endMs: start + slot * MIN_MS, resource: c.resource ?? undefined });
+    props.onCreate(slotAt(e.clientY - rect.top, c, { startMin, slot, slots }));
   };
 
   const hours = Array.from({ length: Math.ceil((endMin - startMin) / 60) }, (_, i) => startMin / 60 + i);
