@@ -47,6 +47,14 @@ describe('drawChartSvg', () => {
     expect(svg.querySelectorAll('[data-i]').length).toBeGreaterThan(0);
   });
 
+  it('writes the range of a histogram bin from the chartBinRange text', () => {
+    const values = Array.from({ length: 20 }, (_, i) => ({ label: String(i), value: i }));
+    const text: Record<string, string> = { chartBinRange: '{from} bis {to}' };
+    const tr = (k: string, v?: Record<string, string | number>) => (text[k] ?? k).replace(/\{(\w+)\}/g, (_m, n: string) => String(v?.[n] ?? ''));
+    const svg = drawChartSvg({ data: values, type: 'histogram', title: 'x', bins: 4, locale: 'de-DE', t: tr as never });
+    expect(svg.innerHTML).toContain('0 bis 4,75');
+  });
+
   it('draws the empty message when there is nothing to plot', () => {
     const svg = drawChartSvg({ data: [], type: 'bar', title: 'x', t });
     expect(svg.textContent).toContain('chartNoData');

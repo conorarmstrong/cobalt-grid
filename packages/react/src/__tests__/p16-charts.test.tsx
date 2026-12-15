@@ -109,6 +109,14 @@ describe('IntegratedChart new types', () => {
     expect(out).toContain('Count');
     expect((out.match(/<rect /g) ?? []).length).toBeGreaterThanOrEqual(4);
   });
+  it('writes the range of a histogram bin from the localeText', () => {
+    const rows = Array.from({ length: 20 }, (_, i) => ({ label: String(i), value: i }));
+    const en = renderToStaticMarkup(<IntegratedChart data={rows} type="histogram" bins={4} />);
+    expect(en).toContain('0 to 4.75');
+    const de = renderToStaticMarkup(<IntegratedChart data={rows} type="histogram" bins={4} locale="de-DE" localeText={{ chartBinRange: '{from} bis {to}' }} />);
+    expect(de).toContain('0 bis 4,75');
+    expect(de).not.toContain('0 to 4,75');
+  });
   it('draws tree map cells for positive values only', () => {
     const out = html({ type: 'treemap' });
     expect((out.match(/<rect /g) ?? []).length).toBe(2);

@@ -141,7 +141,7 @@ export const IntegratedChart: React.FC<IntegratedChartProps> = ({
       const binned = histogramBins(source.slice(0, MAX_HISTOGRAM_VALUES), bins);
       const edge = (n: number) => (formatValue ? formatValue(n, 0) : n.toLocaleString(locale));
       return {
-        data: binned.map((b) => ({ label: `${edge(b.from)} to ${edge(b.to)}`, value: b.count }) as ChartDatum),
+        data: binned.map((b) => ({ label: t('chartBinRange', { from: edge(b.from), to: edge(b.to) }), value: b.count }) as ChartDatum),
         series: [{ name: t('chartHistogramCount'), values: binned.map((b) => b.count) }] as ChartSeries[],
       };
     }

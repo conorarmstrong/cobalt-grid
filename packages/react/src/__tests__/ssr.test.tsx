@@ -256,7 +256,7 @@ describe('react components render to static markup', () => {
       expect(html).toContain('cg-theme-liquid-glass');
       expect(html).toContain('Alpha');
       expect(html).toContain('$100.00'); // evaluated =B1*C1
-      expect(html).toContain('aria-label="Sparkline"');
+      expect(html).toContain('aria-label="Sparkline, 4 points, from 10 to 30, last 30, rising"');
       expect(html).toContain('cg-formula-bar');
       expect(html).toContain('cg-floating-filter-row');
     });

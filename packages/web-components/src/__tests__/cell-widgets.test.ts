@@ -54,7 +54,7 @@ async function ready(): Promise<CobaltGridElement<Row>> {
 describe('cell widgets in the element', () => {
   it('draws a sparkline, a link, a button, actions and markdown, with the same marks as the React grid', async () => {
     const el = await ready();
-    expect(cell(el, 0, 0).querySelector('svg[role="img"]')?.getAttribute('aria-label')).toBe('Sparkline');
+    expect(cell(el, 0, 0).querySelector('svg[role="img"]')?.getAttribute('aria-label')).toBe('Sparkline, 3 points, from 1 to 3, last 2, rising');
     expect(cell(el, 0, 0).querySelectorAll('svg rect').length).toBe(3);
     expect(cell(el, 0, 0).querySelectorAll('svg title').length).toBe(3);
     expect(cell(el, 0, 1).querySelector('.cg-link-cell a')?.getAttribute('href')).toBe('https://example.com');

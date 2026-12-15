@@ -12,6 +12,7 @@ interface Props<T> {
   formatted: string;
   row: GridRow<T>;
   t: Translate;
+  locale?: string;
   openMenu?: (anchor: HTMLElement, items: MenuEntry[]) => void;
 }
 

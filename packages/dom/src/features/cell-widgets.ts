@@ -1,4 +1,4 @@
-import { parseInlineMarkdown, safeHref, type ColumnDef, type GridRow, type MarkdownNode, type RowAction } from '@cobalt-grid/core';
+import { parseInlineMarkdown, safeHref, sparklineSummary, type ColumnDef, type GridRow, type MarkdownNode, type RowAction } from '@cobalt-grid/core';
 import type { ContentBuilder, FeatureHooks, RenderFeature } from '../contracts/feature.js';
 import type { CellContent, CellParams } from '../contracts/model.js';
 import type { VNode } from '../contracts/vnode.js';
@@ -90,12 +90,12 @@ function actionsNode<T>(col: ColumnDef<T>, list: RowAction<T>[], t: (key: string
 
 type Build<T> = (p: CellParams<T>) => CellContent;
 
-function build<T>(col: ColumnDef<T>, t: (key: string) => string): Build<T> | null {
+function build<T>(col: ColumnDef<T>, t: (key: string, vars?: Record<string, string | number>) => string, locale?: string): Build<T> | null {
   const content = col.content;
   switch (col.dataType) {
     case 'sparkline':
       return ({ value }) => {
-        const node = Array.isArray(value) ? sparklineNode(value as number[], col.sparkline, t('sparklineLabel')) : null;
+        const node = Array.isArray(value) ? sparklineNode(value as number[], col.sparkline, sparklineSummary(value as number[], col.sparkline?.type, t, locale)) : null;
         return node ? nodes(node) : EMPTY;
       };
     case 'markdown':
@@ -237,7 +237,7 @@ export const cellWidgets: RenderFeature<never> = {
     return {
       columns: (col) => col.dataType !== undefined && WIDGET_TYPES.has(col.dataType),
       cellContent(col): ContentBuilder<never> | null {
-        const fn = build<never>(col, ctx.t as (key: string) => string);
+        const fn = build<never>(col, ctx.t as (key: string, vars?: Record<string, string | number>) => string, ctx.options().locale);
         if (!fn) return null;
         const once = (p: CellParams<never>): CellContent => {
           let c = made.get(p);
