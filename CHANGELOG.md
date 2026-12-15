@@ -21,6 +21,7 @@ All notable changes to Cobalt Grid are recorded here. The format follows [Keep a
 - The element has the `tooltips` property and the `enable-tooltips` attribute: cell and header tooltips shown on hover and for the active cell or header, closed with Escape, and hoverable (WCAG 1.4.13). The logic is shared in `@cobalt-grid/dom/tooltips`.
 - The element's chat offers `createChart` when `enable-charts` is set.
 - Locale keys `selectToHere` and `kanbanPosition` in all 33 packs.
+- A `tickets` table in the Node example shows server-assigned integer keys for temporary adds, and the sync README has a "Row keys" section.
 
 ### Changed
 
@@ -28,6 +29,8 @@ All notable changes to Cobalt Grid are recorded here. The format follows [Keep a
 - The Multi-view demo reorders its Kanban cards when one is moved within a lane.
 - The `web-components` whole-package size budget is raised for the new lazy parts.
 - `scripts/size.mjs` has a first-load row for core used alone, with a size budget and a lazy-leak cap.
+- The Node example's `orders` table uses `keyMode: "client"`, so client keys lead, as decision 6.5 says.
+- The sync README says the queue of unsent edits is lost on reload.
 - React tooltips also show for the active cell or header, hide on Escape without moving focus, and stay while the pointer is on them. The element's header tooltip does the same.
 - With `enableRowDrag` alone, Alt + Shift + Up and Down move the active row in the element, as in the React grid.
 - Status badges mix 45% of their colour into the text, not 70%, and the alpine success colour is darker, so both pass contrast on light themes.

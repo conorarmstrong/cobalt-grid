@@ -55,8 +55,6 @@ Goal: do the work that decisions 6.2, 6.5, 6.6 and 6.7 call for. All four were a
 
 | # | Item | Why | Done when |
 | --- | --- | --- | --- |
-| 9.2 | Client keys lead in the examples and docs (6.5) | The protocol and the sync client default to keys made in the browser, but the Node example's `orders` table uses both modes, and no example shows a real integer key swap. | `orders` uses `keyMode: "client"`, a small table on `keyMode: "server"` issues integer keys and a test follows a queued edit to the real row, and the sync README has a "Row keys" section. |
-| 9.3 | Say what happens offline (6.6) | The sync client keeps unsent edits only in memory, and nothing says so. | The sync README says, next to `status`, that the queue is resent while the page stays open and lost on reload. |
 | 9.4 | Measure who should filter pushed changes (6.7) | Broadcast is the default. The optional `viewport` feature filters on the server but is undocumented and unmeasured. | Stale marks are merged over a short window before an `invalidate`, a load script compares viewport off and on, `viewport` and `viewportDelayMs` are documented, and the default is chosen from the numbers and recorded in `docs/DECISIONS.md`. |
 
 ### Later
