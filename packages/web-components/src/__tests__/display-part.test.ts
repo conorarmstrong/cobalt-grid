@@ -86,6 +86,21 @@ describe('hide-focus-outline, state-marks and renderFocusOutline', () => {
     expect(q(el, '.wrap').classList.contains('cg-no-focus-outline')).toBe(false);
   });
 
+  it('draws no cue for state-marks="false", the stronger set for a bare attribute and by the high-contrast theme', async () => {
+    const el = mount({ 'state-marks': 'false' });
+    await vi.waitFor(() => expect(q(el, '.wrap').classList.contains('cg-no-cues')).toBe(true));
+    expect(q(el, '.wrap').classList.contains('cg-state-marks')).toBe(false);
+    el.setAttribute('state-marks', '');
+    await vi.waitFor(() => expect(q(el, '.wrap').classList.contains('cg-state-marks')).toBe(true));
+    expect(q(el, '.wrap').classList.contains('cg-no-cues')).toBe(false);
+    el.removeAttribute('state-marks');
+    await vi.waitFor(() => expect(q(el, '.wrap').classList.contains('cg-state-marks')).toBe(false));
+    el.setAttribute('theme', 'high-contrast');
+    await vi.waitFor(() => expect(q(el, '.wrap').classList.contains('cg-state-marks')).toBe(true));
+    el.setAttribute('theme', 'alpine');
+    await vi.waitFor(() => expect(q(el, '.wrap').classList.contains('cg-state-marks')).toBe(false));
+  });
+
   it('draws the app outline in the active cell, and moves it with the active cell', async () => {
     const el = mount();
     const seen: Array<Record<string, unknown>> = [];

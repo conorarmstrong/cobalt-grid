@@ -49,6 +49,7 @@ const part: ElementPart = {
     const wrap = cx.root.querySelector<HTMLElement>('.wrap')!;
     const viewport = cx.root.querySelector<HTMLElement>('.cg-viewport')!;
     const on = (name: string) => cx.el.hasAttribute(name);
+    const more = typeof matchMedia === 'function' ? matchMedia('(prefers-contrast: more)') : null;
     let stopLock: (() => void) | null = null;
     let watch: MutationObserver | null = null;
     let frame = 0;
@@ -80,7 +81,11 @@ const part: ElementPart = {
       else delete viewport.dataset.cgScrollbars;
       stopLock?.();
       stopLock = on('scroll-axis-lock') ? lockWheelAxis(viewport) : null;
-      wrap.classList.toggle('cg-state-marks', on('state-marks'));
+      // `state-marks` alone or with any value but "false" is the stronger set, "false" draws no cue, and with no attribute the
+      // default cues show and the stronger set follows the high-contrast theme and a request for more contrast
+      const marks = cx.el.getAttribute('state-marks');
+      wrap.classList.toggle('cg-state-marks', marks === null ? cx.el.getAttribute('theme') === 'high-contrast' || Boolean(more?.matches) : marks !== 'false');
+      wrap.classList.toggle('cg-no-cues', marks === 'false');
       const draw = Boolean(cx.prop('renderFocusOutline'));
       wrap.classList.toggle('cg-no-focus-outline', on('hide-focus-outline') || draw);
       if (draw && !watch && typeof MutationObserver !== 'undefined') {
@@ -93,6 +98,7 @@ const part: ElementPart = {
       drawFocus();
     };
     sync();
+    more?.addEventListener?.('change', sync);
 
     // With `tab-behavior="leave"` Tab is not the grid's: focus moves on, and the arrow keys are the way between cells. A field keeps its Tab.
     cx.key((e) => (e.key === 'Tab' && cx.el.getAttribute('tab-behavior') === 'leave' && !isField(e.composedPath()[0]) ? 'skip' : false));
@@ -102,10 +108,11 @@ const part: ElementPart = {
       render: soon,
       dispose() {
         stopLock?.();
+        more?.removeEventListener?.('change', sync);
         watch?.disconnect();
         cancelAnimationFrame(frame);
         delete viewport.dataset.cgScrollbars;
-        wrap.classList.remove('cg-state-marks', 'cg-no-focus-outline');
+        wrap.classList.remove('cg-state-marks', 'cg-no-cues', 'cg-no-focus-outline');
         for (const old of cx.root.querySelectorAll('.cg-focus-draw')) old.remove();
       },
     };

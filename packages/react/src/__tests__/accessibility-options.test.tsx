@@ -134,6 +134,56 @@ describe('focus outline', () => {
   });
 });
 
+describe('default state cues (WCAG 1.4.1)', () => {
+  const css = readFileSync(resolve(__dirname, '../styles/cobalt-grid.css'), 'utf8');
+  const start = css.indexOf('DEFAULT STATE CUES');
+  const block = css.slice(start, css.indexOf('STATE WITHOUT COLOUR ALONE'));
+  const rule = (sel: string) => {
+    const at = block.indexOf(sel);
+    return at < 0 ? '' : block.slice(block.indexOf('{', at) + 1, block.indexOf('}', at));
+  };
+
+  it('puts a cue besides colour on each state that would be colour only', () => {
+    expect(start).toBeGreaterThan(0);
+    expect(rule('.cg-cell-invalid .cg-cell-text')).toMatch(/underline wavy/);
+    expect(rule('.cg-cell-rejected .cg-cell-text')).toMatch(/underline wavy/);
+    expect(rule('.cg-cell-warning .cg-cell-text')).toMatch(/underline dotted/);
+    expect(rule('.cg-cell-pending .cg-cell-text')).toMatch(/font-style: italic/);
+    expect(rule('.cg-row-selected')).toMatch(/inset calc\(3px/);
+    expect(rule('.cg-flash-up:where(:not(.cg-no-cues *))::before')).toMatch(/25B2/);
+    expect(rule('.cg-flash-down:where(:not(.cg-no-cues *))::before')).toMatch(/25BC/);
+    expect(rule('.cg-header-btn-active')).toMatch(/inset 0 -2px 0 currentColor/);
+  });
+
+  it('keeps every cue below the stronger set and behind cg-no-cues', () => {
+    const selectors = [...block.replace(/\/\*[\s\S]*?\*\//g, '').matchAll(/(^|\})\s*([^{}]+)\{/g)].flatMap((m) => m[2]!.split(','));
+    expect(selectors.length).toBeGreaterThan(8);
+    for (const sel of selectors) expect(sel).toContain(':where(:not(.cg-no-cues *))');
+  });
+
+  it('is switched off by stateMarks false and the stronger set follows unset', () => {
+    const root = (props: Partial<CobaltGridProps<Rec>>) => mount(props).container.querySelector('.cg-root')!;
+    expect(root({ stateMarks: false }).className).toContain('cg-no-cues');
+    expect(root({ stateMarks: false }).className).not.toContain('cg-state-marks');
+    expect(root({}).className).not.toContain('cg-no-cues');
+    expect(root({}).className).not.toContain('cg-state-marks');
+    expect(root({ theme: 'high-contrast' }).className).toContain('cg-state-marks');
+    expect(root({ theme: 'high-contrast', stateMarks: false }).className).not.toContain('cg-state-marks');
+  });
+
+  it('turns the stronger set on under prefers-contrast: more when stateMarks is unset', () => {
+    const original = window.matchMedia;
+    window.matchMedia = ((query: string) => ({ matches: query.includes('prefers-contrast: more'), media: query, addEventListener: () => {}, removeEventListener: () => {}, addListener: () => {}, removeListener: () => {} })) as unknown as typeof window.matchMedia;
+    try {
+      const root = (props: Partial<CobaltGridProps<Rec>>) => mount(props).container.querySelector('.cg-root')!;
+      expect(root({}).className).toContain('cg-state-marks');
+      expect(root({ stateMarks: false }).className).not.toContain('cg-state-marks');
+    } finally {
+      window.matchMedia = original;
+    }
+  });
+});
+
 describe('stateMarks', () => {
   it('adds the class only when asked', () => {
     expect(mount().container.querySelector('.cg-root')!.classList.contains('cg-state-marks')).toBe(false);

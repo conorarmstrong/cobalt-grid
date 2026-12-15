@@ -120,7 +120,7 @@ import { useScrollAnchor } from './grid/useScrollAnchor.js';
 import { useCellEditing, type CellEditing, type CobaltGridEditingProps } from './grid/editing.js';
 import { canSpreadGroup } from './grid/editOptions.js';
 import { createTranslator, type LocaleCode, type LocalePack, useLocaleText } from './grid/locale.js';
-import { themeClassFor, toAutoPair, useResolvedTheme, type CobaltGridThemeSetting } from './autoTheme.js';
+import { themeClassFor, toAutoPair, usePrefersMoreContrast, useResolvedTheme, type CobaltGridThemeSetting } from './autoTheme.js';
 import { remapEditMove, writeClipboardText } from '@cobalt-grid/core/internal';
 import { canGroupColumn, widestCell, ZOOM_MAX, ZOOM_MIN, clampZoom, drawnScale, wheelZoom } from '@cobalt-grid/core/internal';
 import { useRemoteCursors, type RemoteCursor } from './grid/remoteCursors.js';
@@ -642,11 +642,13 @@ export interface CobaltGridProps<T = Record<string, unknown>>
    */
   onRefresh?: () => void | Promise<unknown>;
   /**
-   * Shows selection, errors, warnings, pending changes, live-data flashes, sort and filter state with
-   * patterns, lines, arrows and shapes as well as colour, so none depends on colour alone (WCAG 1.4.1). It works
-   * with every theme. Selected rows get a hatch and a bar at the start edge, ranges a dashed edge, errors a wavy
-   * underline, flashes an arrow and an edge line, the sorted title an underline and the filter button a
-   * double border. Not in the custom element.
+   * How states show without colour (WCAG 1.4.1). Left unset, the grid draws a small default cue for each state
+   * that would otherwise be colour only: a wavy line under an invalid or rejected value, a dotted line under a
+   * warning, italic text for a pending change, a bar at the start edge of a selected row (unless a ticked check
+   * box already says it), an arrow in a live-data flash and a line under the filter button. `true` adds the
+   * stronger set: hatching, dashed and dotted outlines, larger corner marks, an edge line in a flash, a bold
+   * sorted title and a double border on the filter button. `false` draws neither, for an app that draws its own.
+   * Unset also turns the stronger set on under `prefers-contrast: more` and in the high-contrast theme.
    */
   stateMarks?: boolean;
   /**
@@ -1199,6 +1201,8 @@ function CobaltGridView<T = Record<string, unknown>>(props: CobaltGridProps<T>) 
   const resolvedColumns = calculated.columns;
 
   const resolvedTheme = useResolvedTheme(theme);
+  const prefersMoreContrast = usePrefersMoreContrast();
+  const stateMarksOn = props.stateMarks ?? (resolvedTheme === 'high-contrast' || prefersMoreContrast);
   const densityState = useDensity(props);
   const effectiveRowHeight = densityRowHeight(
     rowHeight ?? gridOptions.defaultRowHeight ?? THEME_ROW_HEIGHT[resolvedTheme] ?? 36,
@@ -3170,7 +3174,7 @@ function CobaltGridView<T = Record<string, unknown>>(props: CobaltGridProps<T>) 
       {...rootProps}
       {...rootAttrs}
       ref={rootRef}
-      className={`cg-vars cg-root ${themeClass}${className ? ` ${className}` : ''}${touch ? ' cg-touch' : ''}${props.hideFocusOutline ? ' cg-no-focus-outline' : ''}${props.stateMarks ? ' cg-state-marks' : ''}${enableCellTextSelection ? ' cg-cell-text-selection' : ''}${fullScreen.className}${lineClasses(props)}${state.treeData.guideLines ? ' cg-tree-guided' : ''}${rootProps?.className ? ` ${rootProps.className}` : ''}`}
+      className={`cg-vars cg-root ${themeClass}${className ? ` ${className}` : ''}${touch ? ' cg-touch' : ''}${props.hideFocusOutline ? ' cg-no-focus-outline' : ''}${stateMarksOn ? ' cg-state-marks' : ''}${props.stateMarks === false ? ' cg-no-cues' : ''}${enableCellTextSelection ? ' cg-cell-text-selection' : ''}${fullScreen.className}${lineClasses(props)}${state.treeData.guideLines ? ' cg-tree-guided' : ''}${rootProps?.className ? ` ${rootProps.className}` : ''}`}
       style={rootStyle}
       dir={direction}
       data-theme={toAutoPair(theme) ? 'auto' : (theme as string)}

@@ -59,3 +59,17 @@ export function useResolvedTheme(theme: CobaltGridThemeSetting): CobaltGridTheme
   if (!pair) return theme as CobaltGridTheme;
   return dark ? pair.dark : pair.light;
 }
+
+const MORE_CONTRAST = '(prefers-contrast: more)';
+const subscribeMore = (onChange: () => void): (() => void) => {
+  if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return () => {};
+  const mql = window.matchMedia(MORE_CONTRAST);
+  mql.addEventListener?.('change', onChange);
+  return () => mql.removeEventListener?.('change', onChange);
+};
+const moreSnapshot = (): boolean => typeof window !== 'undefined' && typeof window.matchMedia === 'function' && window.matchMedia(MORE_CONTRAST).matches;
+
+/** True while the system asks for more contrast (`prefers-contrast: more`). It re-renders when the setting changes. */
+export function usePrefersMoreContrast(): boolean {
+  return useSyncExternalStore(subscribeMore, moreSnapshot, () => false);
+}

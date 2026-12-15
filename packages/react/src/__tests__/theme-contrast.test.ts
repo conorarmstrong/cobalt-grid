@@ -113,6 +113,8 @@ const PAIRS: Pair[] = [
   { name: 'accent text on rows', fg: '--cg-accent', bg: '--cg-bg', min: TEXT },
   { name: 'accent text on selected row', fg: '--cg-accent', bg: '--cg-row-selected', min: TEXT, under: '--cg-bg' },
   { name: 'success text on rows', fg: '--cg-success', bg: '--cg-bg', min: TEXT },
+  { name: 'warning line on rows', fg: '--cg-warning', bg: '--cg-bg', min: NON_TEXT },
+  { name: 'danger line on selected row', fg: '--cg-danger', bg: '--cg-row-selected', min: NON_TEXT, under: '--cg-bg' },
   { name: 'danger text on rows', fg: '--cg-danger', bg: '--cg-bg', min: TEXT },
   { name: 'text on the accent chip', fg: '--cg-text', bg: '--cg-accent-soft', min: TEXT, under: '--cg-surface' },
   { name: 'primary button text', fg: '--cg-accent-contrast', bg: '--cg-accent', min: TEXT },

@@ -368,7 +368,7 @@ export interface PartAttrs {
   scrollAxisLock?: boolean;
   /** Hides the built-in outline of the active cell and the focused header cell. */
   hideFocusOutline?: boolean;
-  /** Shows selection, errors, sort and filter state with patterns and shapes as well as colour. */
+  /** The `state-marks` attribute: unset draws small default cues for states that would be colour only, `true` the stronger set of patterns and shapes, and `"false"` neither. */
   stateMarks?: boolean;
   /** What Tab does in the body: `'cells'` (default) moves to the next cell, `'leave'` moves focus on to the next control on the page. */
   tabBehavior?: 'cells' | 'leave';
