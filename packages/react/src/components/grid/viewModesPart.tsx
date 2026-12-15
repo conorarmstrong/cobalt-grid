@@ -235,7 +235,8 @@ export function ViewModes<T>({ engine, state, options, selectable, t, root, view
     [engine],
   );
   // The options are given to `update` after each render. A new engine, or a viewport node that the live body
-  // put in place of the first one, starts it again on the node in the page.
+  // put in place of the first one, starts it again on the node in the page. `setCards` only runs on a width change.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   React.useEffect(() => {
     const el = viewport.current;
     if (handle.current && attachedTo.current === el) {
