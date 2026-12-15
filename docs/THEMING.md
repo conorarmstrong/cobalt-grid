@@ -923,3 +923,5 @@ It has a live preview grid, with a WCAG contrast check for the main text pairs u
 - **Export.** CSS, `createTheme` code, DTCG tokens and Tokens Studio tokens, each with a copy button, and a box to import a token file.
 
 The designer's code loads when the first one is drawn, and the main entry does not import it. Its interface is in English only.
+
+The custom element has the same designer as its own tag. `import '@cobalt-grid/web-components/designer'` defines `<cobalt-theme-designer>`, with the same three tabs, the contrast check and the same exports. Its Grid tab toggles the element's attributes, and its `createTheme` code imports from `@cobalt-grid/web-components/theme`. Give it `for="my-grid"`, the id of a `<cobalt-grid>`, and it edits that grid in place instead of drawing a preview. See [Theme designer in the element](API.md#theme-designer-in-the-element).
