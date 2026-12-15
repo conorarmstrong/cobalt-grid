@@ -1097,7 +1097,7 @@ function GanttTimeline<T = Record<string, unknown>>({
   const sayLater = useMemo(() => coalesced(setSaid), []);
   useEffect(() => () => sayLater.cancel(), [sayLater]);
   const tell = (kind: 'moved' | 'resized', task: Task, start: string, end: string | undefined) =>
-    sayLater(ganttAnnouncement(kind, task.title, start, end, safeLocale(locale) ?? 'en-US', t));
+    sayLater(ganttAnnouncement(kind, task.title, start, end, safeLocale(locale) ?? 'en-GB', t));
 
   const resizeTask = (task: Task, edge: GanttEdge, deltaDays: number, say = false) => {
     if (!onResizeTask) return;
@@ -2132,8 +2132,8 @@ export function CalendarView<T = Record<string, unknown>>({
   const { monthStart, monthEnd, daysInMonth, firstDay, undated, linesOf } = monthModel(rows, { titleField, dateField, endField, recurrenceField, exceptionField }, curYear, curMonth, first);
 
   const dateText = (ms: number) =>
-    new Date(ms).toLocaleDateString(safeLocale(locale) ?? 'en-US', { dateStyle: 'long', timeZone: 'UTC' });
-  const monthName = new Date(monthStart).toLocaleString(safeLocale(locale) ?? 'en-US', {
+    new Date(ms).toLocaleDateString(safeLocale(locale) ?? 'en-GB', { dateStyle: 'long', timeZone: 'UTC' });
+  const monthName = new Date(monthStart).toLocaleString(safeLocale(locale) ?? 'en-GB', {
     month: 'long',
     year: 'numeric',
     timeZone: 'UTC',

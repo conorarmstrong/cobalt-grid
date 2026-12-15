@@ -76,9 +76,9 @@ export function timeGrid(args: TimeGridArgs): { node: HTMLElement; dispose(): vo
   const { slot, startMin, endMin, slots, bodyH, pxPerMin } = timeGridBounds(args.slotMinutes, args.dayStartHour, args.dayEndHour);
   const loc = (() => {
     try {
-      return args.locale && Intl.DateTimeFormat.supportedLocalesOf(args.locale).length > 0 ? args.locale : 'en-US';
+      return args.locale && Intl.DateTimeFormat.supportedLocalesOf(args.locale).length > 0 ? args.locale : 'en-GB';
     } catch {
-      return 'en-US';
+      return 'en-GB';
     }
   })();
   const fmt = {

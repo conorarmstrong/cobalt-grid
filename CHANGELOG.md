@@ -19,6 +19,7 @@ All notable changes to Cobalt Grid are recorded here. The format follows [Keep a
 
 ### Changed
 
+- The Gantt and calendar views use British English (`en-GB`) for dates and times when no `locale` is set, in React and the element. Before, they used US English. For example a date reads "8 December 2026" and a time reads "9:00", not "December 8, 2026" and "9:00 AM". Set `locale` to keep the old format.
 - The stronger `stateMarks` set turns on by itself under `prefers-contrast: more` and in the high-contrast theme.
 - In the element, `state-marks="false"` now means off, not on.
 - `alpine` and `paper` chart series 2, 3, 4, 7 and 8 are darker, so every series reaches 3 to 1 on the chart background, in the React grid and the element.

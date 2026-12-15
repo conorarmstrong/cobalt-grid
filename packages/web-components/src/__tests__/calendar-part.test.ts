@@ -158,13 +158,13 @@ describe('calendarView switcher, week and day', () => {
   it('opens in the view asked for, switches between them and steps by a week or a day', async () => {
     const { el } = await mount({ view: 'week', views: ['month', 'week', 'day'] }, { ready: '[data-time-grid]' });
     expect(q(el, '[data-view-mode="week"]')!.getAttribute('aria-pressed')).toBe('true');
-    expect(q(el, '.cg-cal-title')!.textContent).toBe('December 7, 2026 - December 13, 2026');
+    expect(q(el, '.cg-cal-title')!.textContent).toBe('7 December 2026 - 13 December 2026');
     all(el, '.cg-cal-tools .btn').find((b) => b.textContent?.includes('Next'))!.click();
-    expect(q(el, '.cg-cal-title')!.textContent).toBe('December 14, 2026 - December 20, 2026');
+    expect(q(el, '.cg-cal-title')!.textContent).toBe('14 December 2026 - 20 December 2026');
     q(el, '[data-view-mode="day"]')!.click();
     await until(() => expect(q(el, '[data-time-grid="day"]')).not.toBeNull());
     all(el, '.cg-cal-tools .btn').find((b) => b.textContent?.includes('Next'))!.click();
-    expect(q(el, '.cg-cal-title')!.textContent).toBe('December 16, 2026');
+    expect(q(el, '.cg-cal-title')!.textContent).toBe('16 December 2026');
     q(el, '[data-view-mode="month"]')!.click();
     expect(q(el, '.cg-cal-title')!.textContent).toBe('December 2026');
   });
@@ -181,7 +181,7 @@ describe('calendarView switcher, week and day', () => {
     expect(a.style.top).toBe(`${18 * SLOT}px`);
     expect(a.style.height).toBe(`${SLOT}px`);
     // The name is what is drawn, and then the day and the rest
-    expect(a.textContent).toBe('Standup, December 8, 2026 9:00 AM - 9:30 AM');
+    expect(a.textContent).toBe('Standup, 8 December 2026 9:00 - 9:30');
   });
 
   it('limits the hours and honours the slot size', async () => {

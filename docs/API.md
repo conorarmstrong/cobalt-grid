@@ -4426,7 +4426,7 @@ The same engine is in core, as pure functions with no DOM. See [Scheduling funct
 | `endField` | `ColumnKey` | Last day of the event. With it an event is drawn on every day it covers. |
 | `year` | `number` | Initial year. |
 | `month` | `number` | Initial month, zero based (0 is January). |
-| `locale` | `string` | BCP 47 locale for the month and weekday names. Without it they are English (en-US). |
+| `locale` | `string` | BCP 47 locale for the month and weekday names. Without it they are British English (en-GB). |
 | `localeText` | `Partial<LocaleText> \| LocaleCode` | Overrides for the view's text. |
 | `weekStart` | `number` | First day of the week, 0 (Sunday) to 6. The default comes from `locale` through `Intl.Locale` week info where the browser has it, else Sunday. |
 | `view` | `CalendarMode` | The view it opens in: `'month'` (default), `'week'` or `'day'`. |

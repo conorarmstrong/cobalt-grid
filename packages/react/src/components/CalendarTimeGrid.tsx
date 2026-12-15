@@ -94,9 +94,9 @@ export default function CalendarTimeGrid<T>(props: CalendarTimeGridProps<T>) {
   const fmt = useMemo(() => {
     const loc = (() => {
       try {
-        return locale && Intl.DateTimeFormat.supportedLocalesOf(locale).length > 0 ? locale : 'en-US';
+        return locale && Intl.DateTimeFormat.supportedLocalesOf(locale).length > 0 ? locale : 'en-GB';
       } catch {
-        return 'en-US';
+        return 'en-GB';
       }
     })();
     return {

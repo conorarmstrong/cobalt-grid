@@ -61,7 +61,7 @@ export function mountCalendar(env: BoardEnv, options: () => ElementCalendarView,
     closeDialog?.();
     closeDialog = null;
   };
-  const dateText = (ms: number) => new Date(ms).toLocaleDateString(safeLocale(locale()) ?? 'en-US', { dateStyle: 'long', timeZone: 'UTC' });
+  const dateText = (ms: number) => new Date(ms).toLocaleDateString(safeLocale(locale()) ?? 'en-GB', { dateStyle: 'long', timeZone: 'UTC' });
 
   const emitEdit = (rowId: RowId, changes: Rec) => env.emit('cobalt-item-edit', { rowId, changes });
 
@@ -208,7 +208,7 @@ export function mountCalendar(env: BoardEnv, options: () => ElementCalendarView,
     const canEdit = env.can('edit');
     const model = monthModel(rows, fields, curYear, curMonth, weekStart);
     const { monthStart, monthEnd, daysInMonth, firstDay, undated, linesOf } = model;
-    const monthName = new Date(monthStart).toLocaleString(safeLocale(loc) ?? 'en-US', { month: 'long', year: 'numeric', timeZone: 'UTC' });
+    const monthName = new Date(monthStart).toLocaleString(safeLocale(loc) ?? 'en-GB', { month: 'long', year: 'numeric', timeZone: 'UTC' });
     const weekFirst = weekFirstDay(cursor, weekStart);
     const heading = mode === 'month' ? monthName : mode === 'day' ? dateText(cursor) : `${dateText(weekFirst)} - ${dateText(weekFirst + 6 * DAY_MS)}`;
 

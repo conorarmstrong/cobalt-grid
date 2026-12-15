@@ -427,7 +427,7 @@ export function safeViewLocale(locale: string | undefined): string | undefined {
 
 /** Weekday names with Sunday first. */
 export function viewWeekdayNames(locale: string | undefined): string[] {
-  const f = new Intl.DateTimeFormat(safeViewLocale(locale) ?? 'en-US', { weekday: 'short', timeZone: 'UTC' });
+  const f = new Intl.DateTimeFormat(safeViewLocale(locale) ?? 'en-GB', { weekday: 'short', timeZone: 'UTC' });
   // 4 January 2015 is a Sunday
   return Array.from({ length: 7 }, (_, i) => f.format(new Date(Date.UTC(2015, 0, 4 + i))));
 }

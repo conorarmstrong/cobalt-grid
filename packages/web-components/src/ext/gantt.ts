@@ -542,7 +542,7 @@ const part: ElementPart = {
       const shiftBy = (task: GanttTask<Record<string, unknown>>, deltaDays: number, say = false) => {
         if (!movable || deltaDays === 0) return;
         const { start, end } = ganttShiftDates(task, deltaDays, hoursMode, calendar);
-        if (say) sayLater(ganttAnnouncement('moved', task.title, start, end, safeViewLocale(locale) ?? 'en-US', t));
+        if (say) sayLater(ganttAnnouncement('moved', task.title, start, end, safeViewLocale(locale) ?? 'en-GB', t));
         focusId = task.id;
         notice = '';
         emit('cobalt-gantt-shift', { rowId: task.row.id, start, end });
@@ -552,7 +552,7 @@ const part: ElementPart = {
         if (!resizable) return;
         const dates = ganttResizeDates(task, edge, deltaDays, hoursMode, calendar);
         if (!dates) return;
-        if (say) sayLater(ganttAnnouncement('resized', task.title, dates.start, dates.end, safeViewLocale(locale) ?? 'en-US', t));
+        if (say) sayLater(ganttAnnouncement('resized', task.title, dates.start, dates.end, safeViewLocale(locale) ?? 'en-GB', t));
         focusId = task.id;
         notice = '';
         emit('cobalt-gantt-resize', { rowId: task.row.id, edge, ...dates });
