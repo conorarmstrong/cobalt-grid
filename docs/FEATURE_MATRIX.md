@@ -316,7 +316,7 @@ The survey of 11 December 2026 also read these grids. The count is how many of t
 8. A formula that names another sheet counts rows in that sheet's stored order. `INDIRECT` reads A1 text only. There are no R1C1 references.
 9. PDF export needs a TrueType font from you for text beyond Western European. It does not shape Devanagari or Thai.
 10. A few actions are pointer only: dragging to group, dragging rows, dragging the fill handle and double-clicking to autosize. Each has a menu or API route instead.
-11. About 8,517 unit tests and 1,284 Playwright tests pass. That shows the code does what the tests say. It does not replace years of use.
+11. About 8,919 unit tests and 1,530 Playwright tests pass. That shows the code does what the tests say. It does not replace years of use.
 
 ## When to pick something else
 

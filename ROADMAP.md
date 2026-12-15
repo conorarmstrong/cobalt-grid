@@ -13,7 +13,7 @@ To propose a change to this page, open an issue. See [CONTRIBUTING.md](CONTRIBUT
 | Area | State |
 | --- | --- |
 | Release | 2.4.0, on npm. 2.0.0 was the first release on npm, on 13 December 2026. |
-| Tests | About 8,517 unit and component tests in jsdom, run in three time zones in CI, 1,284 Playwright tests across three browsers, 121 protocol conformance checks and the reference servers' own tests. |
+| Tests | About 8,919 unit and component tests in jsdom, run in three time zones in CI, 1,530 Playwright tests across three browsers, 121 protocol conformance checks and the reference servers' own tests. |
 | CI | Lint, build, size budget, typecheck, coverage, benchmarks, package checks, and consumer smoke tests for Vite and Next.js. A release workflow runs on each tag. It builds and tests, and publishes to npm with provenance. |
 | Packages | Thirteen, ESM only: core, dom, react, web-components, vue, svelte, solid, preact, lit, angular, sync, codemod and mcp. The custom element also ships as one bundled file. |
 | Renderers | One shared renderer, `@cobalt-grid/dom`, draws the body and header of the React grid, the custom element and the wrappers. The element has nearly every React feature, including the Kanban, calendar and Gantt views, the developer tools and the theme designer. It still lacks a few, listed in [Not in the element](docs/API.md#not-in-the-element). |
@@ -21,7 +21,7 @@ To propose a change to this page, open an issue. See [CONTRIBUTING.md](CONTRIBUT
 | Benchmarks | An engine benchmark with a CI guard, and a comparison with AG Grid Community, MUI X and TanStack Table, run by hand with `npm run bench:vs`. |
 | Demo site | 23 demos. Pages deploys on push to `main`. |
 
-None of the finished work has had a human review yet.
+No person has reviewed the code yet. Native speakers have reviewed 31 of the 33 language packs.
 
 ## Phase 2: Prove it
 
@@ -29,7 +29,7 @@ Goal: the claims in the README are backed by tests that run in real browsers.
 
 | # | Item | Why | Done when |
 | --- | --- | --- | --- |
-| 2.2 | Manual screen reader pass | axe runs against every demo. Nobody has checked the grid with a real screen reader. The markup changed in 2.0.0, so the pass matters more. | One manual pass with VoiceOver and NVDA is written up in `docs/KEYBOARD.md`. |
+| 2.2 | Manual screen reader pass | axe scans 68 states of the React grid and the element in three browsers, but nobody has checked the grid with a real screen reader. The criteria in `docs/CONFORMANCE.md` that depend on what a reader says stay at Partially Supports until this is done. | One manual pass with VoiceOver and NVDA is written up in `docs/KEYBOARD.md`. |
 
 ## Phase 5: Grow adoption
 
@@ -57,6 +57,11 @@ Goal: tidy what the shared renderer and the element work left open.
 | # | Item | Why | Done when |
 | --- | --- | --- | --- |
 | 8.16 | Update the conformance report after the screen reader pass | A self-rated WCAG 2.2 AA report for the React grid and the element is published in `docs/CONFORMANCE.md`. Criteria that depend on what a reader says are rated Partially Supports, because there has been no screen reader pass. | After 2.2, the report's remarks give the real results and its ratings are raised where the pass supports it. |
+| 8.18 | Click routes for the last two drags | WCAG 2.5.7 asks for a route without dragging. Two remain: the order of a card within a Kanban lane, and extending a range by touch. See `docs/ACCESSIBILITY.md#pointer-alternatives-to-dragging`. | A Kanban card box can set the card's place in its lane, and a touch user can extend a range without the corner handles, in the React grid and the element. |
+| 8.19 | The side bar on a narrow screen | At 320 pixels wide, an open side bar leaves the rows about 1 pixel wide (WCAG 1.4.10). | On a narrow screen the side bar overlays the grid or shrinks, and `e2e/reflow-text.spec.ts` checks the rows stay usable. |
+| 8.20 | Element cell tooltips on focus | The element's cell tooltips use the browser's `title`, which shows on hover only (WCAG 1.4.13). React's `tooltips` already show on focus. | The element has a tooltip that shows for the active cell, closes on Escape and stays while the pointer is on it. |
+| 8.21 | Header titles under extra text spacing | With the WCAG 1.4.12 spacing overrides, some header titles that fitted are cut with an ellipsis. | Header titles wrap or the header grows, so no title is cut that fitted before. |
+| 8.22 | Charts from the element's chat | The element now draws charts, but its chat still assumes it has none, so the model is not offered `createChart`. In the React grid it is. | The element's chat can create a chart, as the React grid's does. |
 
 ## Not planned
 
