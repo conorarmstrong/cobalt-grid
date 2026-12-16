@@ -78,7 +78,8 @@ import { createTranslator, LAZY_LOCALE, type LocaleText, type Translate } from '
 import type { MenuController } from './menu.js';
 import type { Pager } from './pager.js';
 import type { ColumnExtras } from './column-extras.js';
-import { clampZoom, columnFilterChanges, createLazyEnterpriseHook, exportPart, formulasPart, groupSnapshot, type GroupSnapshot, groupToggles, inferPart, textPart, wheelZoom, ZOOM_MAX, ZOOM_MIN } from '@cobalt-grid/core/internal';
+import { clampZoom, createLazyEnterpriseHook, exportPart, formulasPart, inferPart, textPart, wheelZoom, ZOOM_MAX, ZOOM_MIN } from '@cobalt-grid/core/internal';
+import { columnFilterChanges, groupSnapshot, type GroupSnapshot, groupToggles } from '@cobalt-grid/core/internal/state-changes';
 import { copyHtml, copyText } from './selection-copy.js';
 import type { SelectionController } from './selection.js';
 import { isFormField, normalizeRect } from './selection-util.js';

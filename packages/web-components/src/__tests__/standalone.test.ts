@@ -25,6 +25,7 @@ describe('standalone build', () => {
         '@cobalt-grid/core/internal/filter-compound': path.resolve(path.dirname(core), 'internal/filter-compound.ts'),
         '@cobalt-grid/core/internal/filter-expression': path.resolve(path.dirname(core), 'internal/filter-expression.ts'),
         '@cobalt-grid/core/internal/column-rules': path.resolve(path.dirname(core), 'internal/column-rules.ts'),
+        '@cobalt-grid/core/internal/state-changes': path.resolve(path.dirname(core), 'internal/state-changes.ts'),
         '@cobalt-grid/core/internal/formula-edit': path.resolve(path.dirname(core), 'internal/formula-edit.ts'),
         '@cobalt-grid/core/internal': path.resolve(path.dirname(core), 'internal.ts'),
         '@cobalt-grid/core': core,

@@ -32,6 +32,7 @@ async function cold() {
   const { createRoot } = await import('react-dom/client');
   const lib = await import('../index');
   const parts = await import('../components/lazyParts');
+  const registry = await import('../components/partRegistry');
   // The live views and the key handling are what the tests click and type on
   await parts.domLivePart.load();
   await parts.domHeaderLivePart.load();
@@ -56,7 +57,7 @@ async function cold() {
     throw new Error(`Gave up waiting for ${what}`);
   };
   const act = (fn: () => void) => React.act(async () => fn());
-  return { React, lib, host, root, draw, until, act, api: () => apiRef.current! };
+  return { React, lib, host, root, draw, until, act, api: () => apiRef.current!, registry };
 }
 
 const q = <E extends HTMLElement = HTMLElement>(host: ParentNode, sel: string) => host.querySelector<E>(sel);
@@ -196,6 +197,8 @@ describe('controlled props', () => {
     const g = await cold();
     const cb = { onFiltersChange: vi.fn(), onQuickSearchChange: vi.fn(), onSelectedRowIdsChange: vi.fn(), onGroupingChange: vi.fn() };
     await g.draw({ filters: [], quickSearch: '', selectedRowIds: [], grouping: { columns: [] }, ...cb });
+    // A change made before the code for controlled state has arrived is told once it has, so the engine is used after that
+    await g.until(() => g.registry.controlledPart.get());
     const e = g.api().engine;
     await g.act(() => {
       e.setFilters([{ colKey: 'team', operator: 'equals', value: 'red' }]);
@@ -220,6 +223,7 @@ describe('controlled props', () => {
     const g = await cold();
     const onPaginationChange = vi.fn();
     await g.draw({ pagination: { enabled: true, pageSize: 5, pageIndex: 0 }, onPaginationChange });
+    await g.until(() => g.registry.controlledPart.get());
     await g.until(() => q(g.host, '.cg-pagination'));
     const next = qa(g.host, '.cg-pagination button').find((b) => /next/i.test(b.getAttribute('aria-label') ?? b.textContent ?? ''))!;
     await g.act(() => next.click());

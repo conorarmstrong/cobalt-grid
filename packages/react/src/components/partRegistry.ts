@@ -17,8 +17,14 @@ import { createLazyPart, type LazyPart } from '@cobalt-grid/core/internal';
 /** Notes, merged cells and conditional formats */
 export const sheetPart = createLazyPart('sheet', () => import('./grid/sheetPart.js'));
 
-/** The column events. The state that `onXChange` controls and the filter and group events stay in the first load: the first must put the grid back at once, and the second would bring a shared core file in with it. */
+/** The column events */
 export const columnEventsPart = createLazyPart('columnEvents', () => import('./grid/columnEventsPart.js'));
+
+/** What `onXChange` controls: sort, filters, search, grouping, pivot, pagination, column state, selection, expanded groups and cells. The first values are put in at the first paint by the first load. */
+export const controlledPart = createLazyPart('controlled', () => import('./grid/controlledPart.js'));
+
+/** The filter and group events: one column's filter changing, and a group opening or closing */
+export const filterGroupEventsPart = createLazyPart('filterGroupEvents', () => import('./grid/filterGroupEventsPart.js'));
 
 /** The cell flash and the panel of a detail grid */
 export const rowExtrasPart = createLazyPart('rowExtras', () => import('./grid/rowExtrasPart.js'));
@@ -26,6 +32,8 @@ export const rowExtrasPart = createLazyPart('rowExtras', () => import('./grid/ro
 export const PARTS = {
   sheet: sheetPart,
   columnEvents: columnEventsPart,
+  controlled: controlledPart,
+  filterGroupEvents: filterGroupEventsPart,
   rowExtras: rowExtrasPart,
 } satisfies Record<string, LazyPart<unknown>>;
 

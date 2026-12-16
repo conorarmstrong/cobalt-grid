@@ -26,6 +26,31 @@ const SAMPLE: Record<string, unknown> = {
   onColumnResized: () => undefined,
   onColumnPinned: () => undefined,
   onColumnVisibilityChanged: () => undefined,
+  sortModel: [{ colKey: 'a', direction: 'asc' }],
+  onSortModelChange: () => undefined,
+  filters: [{ colKey: 'a', operator: 'equals', value: 2 }],
+  onFiltersChange: () => undefined,
+  quickSearch: 'x',
+  onQuickSearchChange: () => undefined,
+  grouping: { columns: ['a'] },
+  onGroupingChange: () => undefined,
+  pivot: { enabled: false, rowColumns: ['a'] },
+  onPivotChange: () => undefined,
+  pagination: { enabled: true, pageSize: 5, pageIndex: 0 },
+  onPaginationChange: () => undefined,
+  columnState: { columnOrder: ['a'] },
+  onColumnStateChange: () => undefined,
+  selectedRowIds: [1],
+  onSelectedRowIdsChange: () => undefined,
+  expandedGroups: { x: true },
+  onExpandedGroupsChange: () => undefined,
+  activeCell: { rowId: 1, colKey: 'a' },
+  onActiveCellChange: () => undefined,
+  cellSelection: [{ start: { rowId: 1, colKey: 'a' }, end: { rowId: 1, colKey: 'a' } }],
+  onCellSelectionChange: () => undefined,
+  onColumnFilterChanged: () => undefined,
+  onGroupOpened: () => undefined,
+  onGroupClosed: () => undefined,
   detailGrid: { columns: [{ key: 'a', title: 'A' }], getRows: () => [] },
 };
 
@@ -43,7 +68,10 @@ async function cold() {
   cleanup.push(() => React.act(() => root.unmount()));
   const mount = (props: Record<string, unknown>) =>
     React.act(async () => root.render(<lib.CobaltGrid rows={[{ id: 1, a: 2 }]} columns={[{ key: 'a', title: 'A' }]} getRowId={(r: { id: number }) => r.id} {...props} />));
-  return { lib, registry, triggers, mount };
+  // Draws and returns before any part has arrived
+  const mountNow = (props: Record<string, unknown>) =>
+    React.act(() => root.render(<lib.CobaltGrid rows={[{ id: 1, a: 2 }]} columns={[{ key: 'a', title: 'A' }]} getRowId={(r: { id: number }) => r.id} {...props} />));
+  return { lib, registry, triggers, mount, mountNow };
 }
 
 async function cold2() {
@@ -80,6 +108,8 @@ describe('the registry and the triggers', () => {
         await run.mount({ [prop]: SAMPLE[prop] });
         await vi.waitFor(() => expect(run.registry.PARTS[name as keyof typeof run.registry.PARTS].status()).toBe('ready'), { timeout: 8000 });
         for (const [other, part] of Object.entries(run.registry.PARTS)) if (other !== name) expect(part.status(), `${prop} loaded ${other}`).toBe('idle');
+        // The grid is taken down before the next one starts, since the next resets the modules
+        cleanup.splice(0).forEach((fn) => fn());
       }
     }
   });
@@ -106,6 +136,38 @@ describe('the registry and the triggers', () => {
     const union = /export type GridPart = ([^;]*);/.exec(src)![1];
     for (const name of Object.keys(registry.PARTS)) expect(union).not.toContain(`'${name}'`);
     expect(Object.keys(triggers.PART_PROPS).length).toBeGreaterThan(0);
+  });
+
+  it('report a controlled change made before the controlled part loaded, and put the grid back, once it has', async () => {
+    const { React, registry, mountNow } = await cold2();
+    const onSortModelChange = vi.fn();
+    const apiRef = { current: null as { engine: { setSortModel: (m: unknown) => void; getState: () => { sortModel: unknown } } } | null };
+    mountNow({ sortModel: [], onSortModelChange, apiRef });
+    expect(registry.PARTS.controlled.status()).not.toBe('ready');
+    await React.act(async () => apiRef.current!.engine.setSortModel([{ colKey: 'a', direction: 'desc' }]));
+    await vi.waitFor(() => expect(onSortModelChange).toHaveBeenCalledTimes(1), { timeout: 8000 });
+    expect(onSortModelChange).toHaveBeenCalledWith([{ colKey: 'a', direction: 'desc' }]);
+    expect(apiRef.current!.engine.getState().sortModel).toEqual([]);
+  });
+
+  it('apply a controlled value at the first paint, before the controlled part loads', async () => {
+    const { registry, mountNow } = await cold2();
+    const apiRef = { current: null as { engine: { getState: () => { sortModel: unknown; selectedRowIds: Set<number> } } } | null };
+    mountNow({ sortModel: [{ colKey: 'a', direction: 'desc' }], selectedRowIds: [1], onSelectedRowIdsChange: () => undefined, apiRef });
+    expect(registry.PARTS.controlled.status()).not.toBe('ready');
+    expect(apiRef.current!.engine.getState().sortModel).toEqual([{ colKey: 'a', direction: 'desc' }]);
+    expect(Array.from(apiRef.current!.engine.getState().selectedRowIds)).toEqual([1]);
+  });
+
+  it('report a filter change made before the filterGroupEvents part loaded, once it has', async () => {
+    const { React, registry, mountNow } = await cold2();
+    const onColumnFilterChanged = vi.fn();
+    const apiRef = { current: null as { engine: { setFilters: (f: unknown) => void } } | null };
+    mountNow({ onColumnFilterChanged, apiRef });
+    expect(registry.PARTS.filterGroupEvents.status()).not.toBe('ready');
+    await React.act(async () => apiRef.current!.engine.setFilters([{ colKey: 'a', operator: 'equals', value: 2 }]));
+    await vi.waitFor(() => expect(onColumnFilterChanged).toHaveBeenCalledTimes(1), { timeout: 8000 });
+    expect(onColumnFilterChanged.mock.calls[0]![0].colKey).toBe('a');
   });
 
   it('report a column change made before the columnEvents part loaded, once it has', async () => {

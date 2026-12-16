@@ -49,7 +49,8 @@ import {
 import { useServerParts } from '../hooks/useServerParts.js';
 import { FORMULA_LOADING, useCobaltGrid, type PasteResult, type UseCobaltGridOptions, type UseCobaltGridResult } from '../hooks/useCobaltGrid.js';
 import { useIsomorphicLayoutEffect } from '../hooks/useIsomorphicLayoutEffect.js';
-import { useControlledGridState, type CobaltGridControlledProps } from '../hooks/useControlledGridState.js';
+import type { CobaltGridControlledProps } from '../hooks/useControlledGridState.js';
+import { useControlledPart } from '../hooks/useControlledPart.js';
 import { useColumnEventsPart } from '../hooks/useColumnEventsPart.js';
 import { useAutoRowHeight, type RowMeasurer } from '../hooks/useAutoRowHeight.js';
 import { useRowOptions } from '../hooks/useRowOptions.js';
@@ -146,7 +147,8 @@ import type { AlignedGrid, CobaltGridCardView } from './grid/viewModesPart.js';
 import { useGridEvents, type GridEventHandlers } from './grid/gridEvents.js';
 import { cellBox, cellIndexAt, type CellFrame, type CellLocation } from './grid/cellGeometry.js';
 import type { ColumnEventHandlers } from '../hooks/useColumnEvents.js';
-import { useFilterGroupEvents, type FilterGroupEventHandlers } from '../hooks/useFilterGroupEvents.js';
+import type { FilterGroupEventHandlers } from '../hooks/useFilterGroupEvents.js';
+import { useFilterGroupEventsPart } from '../hooks/useFilterGroupEventsPart.js';
 import { usePagerSize } from '../hooks/usePagerSize.js';
 import type { FlashCellRef, FlashOptions, FlashSlot } from './grid/cellFlash.js';
 import { rowExtrasPart } from './partRegistry.js';
@@ -1272,9 +1274,9 @@ function CobaltGridView<T = Record<string, unknown>>(props: CobaltGridProps<T>) 
     formulaSeen,
   } = hook;
 
-  useControlledGridState(engine, props);
+  useControlledPart(engine, props);
   const columnEvents = useColumnEventsPart(engine, props);
-  const filterGroupEvents = useFilterGroupEvents(engine, props);
+  const filterGroupEvents = useFilterGroupEventsPart(engine, props);
 
   const direction = useDirection(dirProp);
   const rtl = direction === 'rtl';
@@ -1625,18 +1627,9 @@ function CobaltGridView<T = Record<string, unknown>>(props: CobaltGridProps<T>) 
   useScrollAnchor(viewportRef, virtualizer, state, scaled, domView);
   // Grouping, tree, pivot or master-detail still loading its code: no rows to show yet, and a loading overlay
   const partsLoading = engine.isLoadingParts();
-  useScrollEvents<T>({
-    virtualizer,
-    layout,
-    top: virtualTop,
-    left: scroll.left,
-    bodyHeight: bodyViewHeight,
-    viewportWidth: viewport.width,
+  useScrollEvents({
     rowCount,
     loading: loading || (state.serverSide.enabled && state.serverSide.initialLoad) || partsLoading,
-    // The shared body keeps the scroll position in the view, so its frames report scrolling and the rows in view (`onDomFrame`)
-    onBodyScroll: undefined,
-    onViewportChanged: undefined,
     onFirstDataRendered,
   });
 

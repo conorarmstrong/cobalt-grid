@@ -6,7 +6,7 @@ export * from './enterprise-hook.js';
 export * from './internal/clipboard-text.js';
 export * from './internal/dev.js';
 export * from './internal/paste-rows.js';
-// `./internal/column-rules` is its own entry too, since it is only for the lazy parts
+// `./internal/column-rules` and `./internal/state-changes` are their own entries too, since they are only for the lazy parts
 export * from './internal/autosize.js';
 export * from './internal/column-locks.js';
 export * from './internal/column-flags.js';
@@ -19,7 +19,6 @@ export { roundTo } from './internal/round-half.js';
 export * from './internal/row-order.js';
 export * from './internal/scroll.js';
 export * from './internal/sort-rules.js';
-export * from './internal/state-changes.js';
 export * from './internal/zoom.js';
 export * from './internal/lazy-parts.js';
 export * from './controller/index.js';

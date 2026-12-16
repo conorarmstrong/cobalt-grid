@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { createEnterprisePipelineHook } from '../enterprise-engine.js';
 import { GridEngine } from '../grid-engine.js';
-import { columnFilterChanges, groupSnapshot, groupToggles } from '../internal.js';
+import { columnFilterChanges, groupSnapshot, groupToggles } from '../internal/state-changes.js';
 import type { ColumnFilter } from '../types.js';
 
 const columns = [
