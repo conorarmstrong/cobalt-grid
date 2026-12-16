@@ -1,12 +1,12 @@
 {
   "react grid, first load": {
-    "minified": 390250,
-    "gzip": 141560,
+    "minified": 388600,
+    "gzip": 141050,
     "maxLeak": 2000
   },
   "react grid + de, first load": {
-    "minified": 397140,
-    "gzip": 144430,
+    "minified": 395500,
+    "gzip": 143900,
     "maxLeak": 2000
   },
   "core alone, first load": {

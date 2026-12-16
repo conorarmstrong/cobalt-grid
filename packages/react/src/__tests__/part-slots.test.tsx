@@ -20,6 +20,12 @@ const SAMPLE: Record<string, unknown> = {
   enableCellNotes: true,
   enableMergeCells: true,
   enableConditionalFormatting: true,
+  onColumnsEdited: () => undefined,
+  onColumnRenamed: () => undefined,
+  onColumnMoved: () => undefined,
+  onColumnResized: () => undefined,
+  onColumnPinned: () => undefined,
+  onColumnVisibilityChanged: () => undefined,
 };
 
 // Each test starts with nothing loaded. `vitest.setup.ts` loads everything for the other files.
@@ -37,6 +43,12 @@ async function cold() {
   const mount = (props: Record<string, unknown>) =>
     React.act(async () => root.render(<lib.CobaltGrid rows={[{ id: 1, a: 2 }]} columns={[{ key: 'a', title: 'A' }]} getRowId={(r: { id: number }) => r.id} {...props} />));
   return { lib, registry, triggers, mount };
+}
+
+async function cold2() {
+  const c = await cold();
+  const React = await import('react');
+  return { ...c, React };
 }
 
 describe('the registry and the triggers', () => {
@@ -83,5 +95,18 @@ describe('the registry and the triggers', () => {
     const union = /export type GridPart = ([^;]*);/.exec(src)![1];
     for (const name of Object.keys(registry.PARTS)) expect(union).not.toContain(`'${name}'`);
     expect(Object.keys(triggers.PART_PROPS).length).toBeGreaterThan(0);
+  });
+
+  it('report a column change made before the columnEvents part loaded, once it has', async () => {
+    const { React, registry, lib, mount } = await cold2();
+    const onColumnMoved = vi.fn();
+    const apiRef = { current: null as { engine: { moveColumn: (a: string, b: string, p?: 'before' | 'after') => void } } | null };
+    await mount({ onColumnMoved, apiRef, columns: [{ key: 'a', title: 'A' }, { key: 'b', title: 'B' }] });
+    // The part is still loading, and the app moves a column through the engine
+    expect(registry.PARTS.columnEvents.status()).not.toBe('ready');
+    await React.act(async () => apiRef.current!.engine.moveColumn('a', 'b', 'after'));
+    await vi.waitFor(() => expect(onColumnMoved).toHaveBeenCalledTimes(1), { timeout: 8000 });
+    expect(onColumnMoved.mock.calls[0]![0].colKey).toBe('a');
+    void lib;
   });
 });
