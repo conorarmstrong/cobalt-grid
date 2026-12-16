@@ -9,6 +9,11 @@
     "gzip": 143750,
     "maxLeak": 2000
   },
+  "react lite, first load": {
+    "minified": 252100,
+    "gzip": 90450,
+    "maxLeak": 1600
+  },
   "core alone, first load": {
     "minified": 174100,
     "gzip": 60800,

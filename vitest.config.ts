@@ -61,6 +61,7 @@ export default defineConfig({
       '@cobalt-grid/react/parts': path.resolve(__dirname, 'packages/react/src/parts.ts'),
       '@cobalt-grid/react/devtools': path.resolve(__dirname, 'packages/react/src/devtools.ts'),
       '@cobalt-grid/react/theme': path.resolve(__dirname, 'packages/react/src/theme.ts'),
+      '@cobalt-grid/react/lite': path.resolve(__dirname, 'packages/react/src/lite.ts'),
       '@cobalt-grid/react/designer': path.resolve(__dirname, 'packages/react/src/designer.ts'),
       '@cobalt-grid/react': path.resolve(__dirname, 'packages/react/src/index.ts'),
       '@cobalt-grid/web-components': path.resolve(__dirname, 'packages/web-components/src/index.ts'),
