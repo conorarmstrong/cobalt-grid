@@ -33,7 +33,7 @@ Goal: test the grid with real screen readers, fix what the pass finds, and raise
 
 | # | Item | Why | Done when |
 | --- | --- | --- | --- |
-| 2.2 | Manual screen reader pass | axe scans 68 states of the React grid and the element in three browsers, but nobody has checked the grid with a real screen reader. The criteria in `docs/CONFORMANCE.md` that depend on what a reader says stay at Partially Supports until this is done. | One manual pass with VoiceOver and NVDA is written up in `docs/KEYBOARD.md`. |
+| 2.2 | Manual screen reader pass | axe scans 80 states of the React grid and the element in three browsers, but nobody has checked the grid with a real screen reader. The criteria in `docs/CONFORMANCE.md` that depend on what a reader says stay at Partially Supports until this is done. | One manual pass with VoiceOver and NVDA is written up in `docs/KEYBOARD.md`. |
 | 8.16 | Update the conformance report after the screen reader pass | A self-rated WCAG 2.2 AA report for the React grid and the element is published in `docs/CONFORMANCE.md`. Criteria that depend on what a reader says are rated Partially Supports, because there has been no screen reader pass. | After 2.2, the report's remarks give the real results and its ratings are raised where the pass supports it. |
 
 Done when the pass is written up, its faults are fixed or listed as known issues, and the report gives the real results.

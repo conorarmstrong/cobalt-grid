@@ -432,7 +432,7 @@ Cells below were checked against each vendor's official documentation on 16 Dece
 2. It has one maintainer and no support contract. Issues go to GitHub.
 3. The first load is large next to the small cores of TanStack Table and Tabulator. A page that uses `<CobaltGrid />` downloads 386 kB, or 140 kB gzipped. The custom element is 239 kB, or 85 kB gzipped. Formulas, export, menus and charts load when first used.
 4. The custom element has fewer features than the React component. It has no headless parts. The full list is [Not in the element](API.md#not-in-the-element). The Vue, Angular, Svelte, Solid, Preact and Lit packages sit on the element.
-5. The accessibility report is self-rated. axe-core scans 68 states of the React grid and the element in three browsers and finds no violations of the rules it knows, but nobody has used the grid with a screen reader yet and no independent body has checked it. See the [conformance report](CONFORMANCE.md).
+5. The accessibility report is self-rated. axe-core scans 80 states of the React grid and the element in three browsers and finds no violations of the rules it knows, but nobody has used the grid with a screen reader yet and no independent body has checked it. See the [conformance report](CONFORMANCE.md).
 6. The server-side row model is read-only until your data source takes edits. It pages by number or cursor only when the source asks for it.
 7. A formula that names another sheet counts rows in that sheet's stored order. `INDIRECT` reads A1 text only. There are no R1C1 references.
 8. PDF export needs a TrueType font from you for text beyond Western European. It does not shape Devanagari or Thai.

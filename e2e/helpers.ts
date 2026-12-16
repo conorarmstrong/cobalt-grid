@@ -16,6 +16,16 @@ export const DEMO_ROUTES = [
   'theme-builder',
   'workbook',
   'ai',
+  'server-edit',
+  'totals',
+  'wrap',
+  'rows',
+  'rtl',
+  'columns',
+  'editing',
+  'records',
+  'mail',
+  'touch',
 ] as const;
 
 /** Open a demo and wait for its first grid to paint a data row. */

@@ -6,7 +6,7 @@ The figures come from the code on the `integration/roadmap` branch. Re-run the c
 
 ## Short version
 
-- axe-core finds no violation of the WCAG 2.0, 2.1 and 2.2 A and AA rules it knows, in 68 scans of the React grid and the custom element, at rest and with menus, editors, panels and views open, in Chromium, Firefox and WebKit.
+- axe-core finds no violation of the WCAG 2.0, 2.1 and 2.2 A and AA rules it knows, in 80 scans of the React grid and the custom element, at rest and with menus, editors, panels and views open, in Chromium, Firefox and WebKit.
 - The built-in themes pass the text, status and focus ring contrast pairs listed below. The liquid glass theme is only partly measurable.
 - Every drag has a route of clicks, listed in [Pointer alternatives to dragging](#pointer-alternatives-to-dragging).
 - Unit tests check the ARIA roles and attributes the grid sets, and the live region messages.
