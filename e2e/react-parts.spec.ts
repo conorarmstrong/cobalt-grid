@@ -8,7 +8,7 @@ const DELAY_MS = 2000;
 
 // The file of every part, read from the places that declare them, so a new part is delayed with no change here.
 function partFiles(): string[] {
-  const sources = ['packages/react/src/components/lazyParts.ts', 'packages/core/src/internal/lazy-parts.ts', 'packages/core/src/lazy.ts'];
+  const sources = ['packages/react/src/components/lazyParts.ts', 'packages/react/src/components/partRegistry.ts', 'packages/core/src/internal/lazy-parts.ts', 'packages/core/src/lazy.ts'];
   const names = new Set<string>();
   for (const file of sources) {
     for (const match of readFileSync(file, 'utf8').matchAll(/import\('(?:\.\.?\/)+(?:[\w-]+\/)*([\w-]+)\.js'\)/g)) names.add(match[1]);
@@ -58,6 +58,7 @@ async function settled(page: Page, delay: Delay): Promise<void> {
 const RECORDER = `
   window.__boxes = [];
   window.__shifts = [];
+  window.__rowHeights = [];
   window.__paint = Infinity;
   const same = (a, b) => a && b && a.x === b.x && a.y === b.y && a.w === b.w && a.h === b.h;
   const tick = () => {
@@ -66,6 +67,11 @@ const RECORDER = `
       const r = el.getBoundingClientRect();
       const box = { x: r.x, y: r.y, w: r.width, h: r.height };
       if (!same(box, window.__boxes[window.__boxes.length - 1])) window.__boxes.push(box);
+    }
+    const row = document.querySelector('.cg-body .cg-row[data-ri="0"]');
+    if (row) {
+      const h = row.getBoundingClientRect().height;
+      if (h !== window.__rowHeights[window.__rowHeights.length - 1]) window.__rowHeights.push(h);
     }
     requestAnimationFrame(tick);
   };
@@ -82,6 +88,7 @@ const RECORDER = `
 
 interface Box { x: number; y: number; w: number; h: number }
 const boxes = (page: Page) => page.evaluate(() => (window as unknown as { __boxes: Box[] }).__boxes);
+const rowHeights = (page: Page) => page.evaluate(() => (window as unknown as { __rowHeights: number[] }).__rowHeights);
 const shiftTotal = (page: Page) =>
   page.evaluate(() => {
     const w = window as unknown as { __shifts: { value: number; at: number; recent: boolean }[]; __paint: number };
@@ -103,12 +110,17 @@ async function live(page: Page): Promise<void> {
 
 // Layout shifts today, by feature, in Chromium. A feature may shift no more than this: the number must only fall.
 // Every feature is 0 today unless a number is given.
-const SHIFT_LIMIT: Record<string, number> = {};
+// The wrapped first row is measured when the live body arrives, which is a shift of about 0.037 today.
+const SHIFT_LIMIT: Record<string, number> = { autoheight: 0.04 };
 
 // How many different boxes the viewport has had by the time every part is in. One means it never moved. The side bar
 // shows as a narrow strip first and takes its width when its part arrives, so the viewport narrows once. Today's value:
 // it may only fall.
 const BOX_LIMIT: Record<string, number> = { sidebar: 2 };
+
+// How many different heights the first row has had by the time every part is in. The number may only fall. Only the features named here are checked. Today the first row is drawn at the row height until the live body arrives,
+// and is measured when it does: that is two heights, and the grid's own box does not move because its height is fixed.
+const ROW_LIMIT: Record<string, number> = { autoheight: 2 };
 
 interface Feature {
   name: string;
@@ -204,6 +216,14 @@ const FEATURES: Feature[] = [
     },
   },
   {
+    name: 'autoheight',
+    works: async (page) => {
+      // The wrapped names are taller than the 30 px row height
+      const height = (await page.locator('.cg-body .cg-row[data-ri="0"]').boundingBox())!.height;
+      expect(height).toBeGreaterThan(30);
+    },
+  },
+  {
     name: 'formulabar',
     works: async (page) => {
       await expect(page.locator('.cg-formula-bar')).toBeVisible();
@@ -229,6 +249,10 @@ test.describe('React parts arrive late', () => {
       await feature.works(page);
       expect(seen.length).toBeGreaterThan(0);
       expect(seen.length, `the viewport box changed ${seen.length - 1} times: ${JSON.stringify(seen)}`).toBeLessThanOrEqual(BOX_LIMIT[feature.name] ?? 1);
+      if (ROW_LIMIT[feature.name] !== undefined) {
+        const heights = await rowHeights(page);
+        expect(heights.length, `the first row had heights ${JSON.stringify(heights)}`).toBeLessThanOrEqual(ROW_LIMIT[feature.name]);
+      }
       expect(shifts, 'layout shift after first paint').toBeLessThanOrEqual(SHIFT_LIMIT[feature.name] ?? 0);
     });
   }

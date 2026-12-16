@@ -17,7 +17,7 @@ import { createLazyPart, type LazyPart } from '@cobalt-grid/core/internal';
 /** Notes, merged cells and conditional formats */
 export const sheetPart = createLazyPart('sheet', () => import('./grid/sheetPart.js'));
 
-/** Automatic row height, the cell flash and the panel of a detail grid */
+/** The cell flash and the panel of a detail grid */
 export const rowExtrasPart = createLazyPart('rowExtras', () => import('./grid/rowExtrasPart.js'));
 
 export const PARTS = {

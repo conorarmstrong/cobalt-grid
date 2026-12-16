@@ -6,6 +6,6 @@ import type { CobaltGridProps } from './CobaltGrid.js';
 
 export const PART_PROPS = {
   sheet: ['mergedCells', 'conditionalFormats', 'colourScales', 'overlays', 'enableCellNotes', 'enableMergeCells', 'enableConditionalFormatting'],
-  // Automatic row height is also asked for by a column, and the flash by `flashCells`: the grid requests the part itself for those
+  // The flash is also asked for by `flashCells`: the grid requests the part itself for that
   rowExtras: ['detailGrid'],
 } as const satisfies Record<string, readonly (keyof CobaltGridProps)[]>;

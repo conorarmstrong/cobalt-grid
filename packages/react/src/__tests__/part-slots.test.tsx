@@ -72,18 +72,6 @@ describe('the registry and the triggers', () => {
     }
   });
 
-  it('load the row extras for a wrapping column, and for the grid autoHeight option with a wrapping column', async () => {
-    for (const props of [{ columns: [{ key: 'a', title: 'A', wrapText: true, autoHeight: true }] }, { autoHeight: true, columns: [{ key: 'a', title: 'A', wrapText: true }] }]) {
-      const run = await cold();
-      await run.mount(props);
-      await vi.waitFor(() => expect(run.registry.rowExtrasPart.status()).toBe('ready'), { timeout: 8000 });
-    }
-    const plain = await cold();
-    await plain.mount({ autoHeight: true });
-    await new Promise((r) => setTimeout(r, 50));
-    expect(plain.registry.rowExtrasPart.status()).toBe('idle');
-  });
-
   it('load the row extras when flashCells is called, and flash once they are in', async () => {
     const run = await cold();
     let api: { flashCells: (c: { rowId: number; colKey: string }[]) => void } | undefined;
