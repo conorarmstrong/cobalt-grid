@@ -72,7 +72,8 @@ const MessageCell: React.FC<{ conv: Conversation; now: number; actions: React.Mu
       <span className="mail-subject">{conv.subject}</span>
       <span className="mail-preview">{conv.preview}</span>
     </div>
-    <div className="mail-actions" role="group" aria-label="Message actions">
+    {/* A press on a button is not a press on the row, so it does not open the conversation */}
+    <div className="mail-actions" role="group" aria-label="Message actions" onMouseDown={(e) => e.stopPropagation()}>
       <button type="button" className="mail-act" data-mail-action="flag" aria-label={conv.flagged ? 'Remove flag' : 'Flag'} title="Flag" onClick={() => actions.current.toggleFlag(conv)}>
         <FlagIcon />
       </button>
@@ -89,19 +90,19 @@ const MessageCell: React.FC<{ conv: Conversation; now: number; actions: React.Mu
 const ThreadList: React.FC<{ conv: Conversation; now: number; openId: string | null; actions: React.MutableRefObject<Actions> }> = ({ conv, now, openId, actions }) => (
   <div className="mail-thread" role="list" aria-label={`Messages in ${conv.subject}`}>
     {conv.messages.map((m) => (
-      <button
-        key={m.id}
-        type="button"
-        role="listitem"
-        className={`mail-thread-item${m.read ? '' : ' mail-unread'}`}
-        aria-current={openId === m.id ? 'true' : undefined}
-        onClick={() => actions.current.openConversation(conv, m)}
-      >
-        <span className="mail-dot" aria-hidden="true" />
-        <span className="mail-sender">{m.from}</span>
-        <span className="mail-preview">{m.preview}</span>
-        <span className="mail-date">{formatListDate(m.ts, now)}</span>
-      </button>
+      <div key={m.id} role="listitem">
+        <button
+          type="button"
+          className={`mail-thread-item${m.read ? '' : ' mail-unread'}`}
+          aria-current={openId === m.id ? 'true' : undefined}
+          onClick={() => actions.current.openConversation(conv, m)}
+        >
+          <span className="mail-dot" aria-hidden="true" />
+          <span className="mail-sender">{m.from}</span>
+          <span className="mail-preview">{m.preview}</span>
+          <span className="mail-date">{formatListDate(m.ts, now)}</span>
+        </button>
+      </div>
     ))}
   </div>
 );
@@ -122,7 +123,7 @@ const ReadingPane: React.FC<{
   if (!conv || !msg) return <div className="mail-empty">Select a message to read it here.</div>;
   return (
     <article className="mail-read" aria-label="Message">
-      <h2>{msg.subject}</h2>
+      <h2>{conv.subject}</h2>
       <div className="mail-read-tools">
         <button type="button" className="mail-btn" onClick={() => actions.current.toggleRead(conv)}>
           {conv.unread > 0 ? 'Mark read' : 'Mark unread'}
@@ -186,11 +187,48 @@ export const MailDemo: React.FC = () => {
   const [query, setQuery] = useState('');
   const [sort, setSort] = useState<SortModelItem[]>([{ colKey: 'ts', direction: 'desc' }]);
   const [, setTick] = useState(0);
+  // On a phone the list, the reading pane and the folder drawer take the screen one at a time
+  const [view, setView] = useState<'list' | 'read'>('list');
+  const [drawerOpen, setDrawerOpen] = useState(false);
+  const menuBtn = useRef<HTMLButtonElement>(null);
+  const backBtn = useRef<HTMLButtonElement>(null);
+  const frame = useRef<HTMLDivElement>(null);
   const deferredQuery = useDeferredValue(query);
 
   const listApi = useRef<CobaltGridApi<Conversation> | null>(null);
   const folderApi = useRef<CobaltGridApi<FolderRow> | null>(null);
   const actions = useRef<Actions>(null as unknown as Actions);
+
+  /** A control that is hidden on a wide screen has no box, so this tells the layouts apart */
+  const shown = (el: HTMLElement | null): boolean => el !== null && el.offsetParent !== null;
+  const focusAfterDraw = (find: () => HTMLElement | null | undefined): void => {
+    requestAnimationFrame(() => find()?.focus());
+  };
+  const closeDrawer = useCallback((): void => {
+    setDrawerOpen((was) => {
+      if (was) focusAfterDraw(() => menuBtn.current);
+      return false;
+    });
+  }, []);
+  const openDrawer = (): void => {
+    setDrawerOpen(true);
+    focusAfterDraw(() => frame.current?.querySelector<HTMLElement>('.mail-folders .cg-viewport'));
+  };
+  const backToList = (): void => {
+    setView('list');
+    // The list was only hidden, so its scroll position and its active row are as they were
+    focusAfterDraw(() => frame.current?.querySelector<HTMLElement>('.mail-list .cg-viewport'));
+  };
+  const onFrameKeyDown = (e: React.KeyboardEvent): void => {
+    if (e.key !== 'Escape' || e.defaultPrevented) return;
+    if (drawerOpen && shown(menuBtn.current)) {
+      e.preventDefault();
+      closeDrawer();
+    } else if (view === 'read' && shown(backBtn.current)) {
+      e.preventDefault();
+      backToList();
+    }
+  };
 
   /** The folder rows are plain objects the grid owns. Counts and names go in through the engine. */
   const folderRows = useMemo(() => store.folders.map((f) => ({ ...f })), [store]);
@@ -207,6 +245,9 @@ export const MailDemo: React.FC = () => {
     openConversation(conv, msg) {
       const target = msg ?? conv.messages.find((m) => !m.read) ?? conv.messages[conv.messages.length - 1];
       setOpen({ convId: conv.id, msgId: target.id });
+      // On a phone the reading pane covers the list, and takes the focus. On a wide screen the list keeps it.
+      setView('read');
+      if (shown(backBtn.current)) focusAfterDraw(() => frame.current?.querySelector<HTMLElement>('.mail-reading'));
       if (!target.read) {
         syncFolders(store.setMessageRead(conv, target, true));
         listApi.current?.engine.refreshRows([conv.id]);
@@ -227,7 +268,10 @@ export const MailDemo: React.FC = () => {
       const inList = ids.filter((id) => store.getConversation(id)?.folderId === folderId);
       syncFolders(store.remove(ids));
       listApi.current?.engine.removeRows(inList);
-      if (open && ids.includes(open.convId)) setOpen(null);
+      if (open && ids.includes(open.convId)) {
+        setOpen(null);
+        setView('list');
+      }
       setTick((t) => t + 1);
     },
   };
@@ -335,13 +379,18 @@ export const MailDemo: React.FC = () => {
   const getFolderRowClass = useCallback((row: GridRow<FolderRow>): string | undefined =>
     [row.data.unread > 0 ? 'mail-unread' : '', row.id === folderId ? 'mail-active' : ''].filter(Boolean).join(' ') || undefined, [folderId]);
 
-  const pickFolder = useCallback((row: GridRow<FolderRow>) => { if (row.kind !== 'group') setFolderId(String(row.id)); }, []);
+  const pickFolder = useCallback((row: GridRow<FolderRow>) => {
+    if (row.kind === 'group') return;
+    setFolderId(String(row.id));
+    closeDrawer();
+  }, [closeDrawer]);
   const pickFolderOnEnter = useCallback(({ row, event }: CellKeyEventParams<FolderRow>) => {
     // Enter picks the folder, as a click does. F2 renames it.
     if (event.key !== 'Enter' || event.altKey || row.kind === 'group') return;
     event.preventDefault();
     setFolderId(String(row.id));
-  }, []);
+    closeDrawer();
+  }, [closeDrawer]);
   const onFolderRenamed = useCallback((changes: CellMutation[]) => {
     const renamed = changes.filter((c) => c.colKey === 'name');
     if (renamed.length > 0) setNames((n) => ({ ...n, ...Object.fromEntries(renamed.map((c) => [String(c.rowId), String(c.after)])) }));
@@ -411,8 +460,10 @@ export const MailDemo: React.FC = () => {
         </div>
       </div>
 
-      <div className="mail-frame">
-        <section className="mail-folders" aria-label="Folders">
+      {/* The Escape key is handled for the whole frame, since it comes from the pane that has the focus */}
+      <div ref={frame} className={`mail-frame${drawerOpen ? ' mail-drawer-open' : ''}${view === 'read' ? ' mail-show-read' : ''}`} onKeyDown={onFrameKeyDown}>
+        <div className="mail-scrim" aria-hidden="true" onClick={closeDrawer} />
+        <section className="mail-folders" id="mail-folders" aria-label="Folders">
           <div className="mail-pane-head">
             <h3>Folders</h3>
             <span className="mail-sub">Double click or F2 to rename, drag to nest</span>
@@ -452,7 +503,14 @@ export const MailDemo: React.FC = () => {
         <section className="mail-list" aria-label="Messages">
           <div className="mail-pane-head">
             <div style={{ display: 'flex', width: '100%', justifyContent: 'space-between', alignItems: 'baseline', gap: 8 }}>
-              <h3>{names[folderId]}</h3>
+              <div className="mail-title">
+                <button ref={menuBtn} type="button" className="mail-btn mail-menu" aria-label="Folders" aria-expanded={drawerOpen} aria-controls="mail-folders" onClick={drawerOpen ? closeDrawer : openDrawer}>
+                  <svg {...ICON}>
+                    <path d="M2.5 4h11M2.5 8h11M2.5 12h11" />
+                  </svg>
+                </button>
+                <h3>{names[folderId]}</h3>
+              </div>
               <span className="mail-sub">
                 {store.countIn(folderId).toLocaleString('en-GB')} conversations, {unreadHere.toLocaleString('en-GB')} unread
               </span>
@@ -536,6 +594,9 @@ export const MailDemo: React.FC = () => {
           <div className="mail-sr" role="status" aria-live="polite">
             {msg ? `Opened ${msg.subject}, from ${msg.from}` : ''}
           </div>
+          <button ref={backBtn} type="button" className="mail-btn mail-back" onClick={backToList}>
+            Back to {names[folderId]}
+          </button>
           <ReadingPane conv={conv} msg={msg} actions={actions} now={store.now} />
         </section>
       </div>

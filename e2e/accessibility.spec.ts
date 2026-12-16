@@ -447,3 +447,25 @@ test.describe('axe on the <cobalt-grid> element', () => {
     expect(found).toEqual([]);
   });
 });
+
+test.describe('axe on the mail demo on a phone', () => {
+  test.use({ viewport: { width: 390, height: 844 } });
+
+  test('the folder drawer is open', async ({ page }) => {
+    await page.goto('/#/mail');
+    await page.locator('.mail-list .cg-row[data-ri]').first().waitFor({ timeout: 90_000 });
+    await page.waitForLoadState('networkidle');
+    await page.getByRole('button', { name: 'Folders', exact: true }).click();
+    await expect(page.locator('.mail-folders')).toBeVisible();
+    expect(await scanOpen(page)).toEqual([]);
+  });
+
+  test('the reading pane is open', async ({ page }) => {
+    await page.goto('/#/mail');
+    await page.locator('.mail-list .cg-row[data-ri]').first().waitFor({ timeout: 90_000 });
+    await page.waitForLoadState('networkidle');
+    await page.locator('.mail-list .cg-row[data-ri] .mail-sender').first().click();
+    await expect(page.locator('.mail-reading h2')).toBeVisible();
+    expect(await scanOpen(page)).toEqual([]);
+  });
+});
