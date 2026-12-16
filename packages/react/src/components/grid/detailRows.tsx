@@ -1,5 +1,5 @@
 /* eslint-disable @typescript-eslint/no-explicit-any -- the detail rows are not typed like the master rows */
-import { lazy, Suspense, useRef } from 'react';
+import { useRef } from 'react';
 import { drawnScale } from '@cobalt-grid/core/internal';
 import type { GridEngine, GridRow, RowId } from '@cobalt-grid/core';
 import { useIsomorphicLayoutEffect } from '../../hooks/useIsomorphicLayoutEffect.js';
@@ -19,19 +19,6 @@ export interface DetailGridConfig {
   /** Other props of the detail grid, such as `rowHeight`, `theme` or `enableRowSelection`. `columns`, `rows` and `detailGrid` are set from this object. */
   gridProps?: Partial<CobaltGridProps<any>>;
 }
-
-const DetailGridLazy = lazy(() => import('./detailGrid.js').then((m) => ({ default: m.DetailGrid })));
-
-/**
- * The panel of a master row for a `detailGrid`. Its code loads with the first panel. The rows and the sort and
- * filters of the panel are kept by master row while the row stays open, so a panel that scrolls out of the window and
- * back does not fetch again. Closing the master row drops them.
- */
-export const detailGridPanel = (config: DetailGridConfig, row: GridRow<any>, grid: unknown, engine: GridEngine<any>) => (
-  <Suspense>
-    <DetailGridLazy config={config} row={row} grid={grid as never} engine={engine} />
-  </Suspense>
-);
 
 export interface CobaltGridDetailRowProps {
   /**

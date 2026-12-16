@@ -66,6 +66,8 @@ export interface UseAutoRowHeightOptions<T> {
   getBodyHeight: () => number;
   /** Called after the hook moves the scroll position to keep the visible rows still */
   onScrollTop: (top: number) => void;
+  /** The cache of measured heights. Pass one that outlives the hook to keep the heights when the hook is mounted again. By default the hook makes its own. */
+  cache?: RowHeightCache;
 }
 
 export interface AutoRowHeight {
@@ -91,7 +93,7 @@ export function useAutoRowHeight<T>(opts: UseAutoRowHeightOptions<T>): AutoRowHe
   );
   const enabled = autoColumns.length > 0;
 
-  const cacheRef = useRef<RowHeightCache | null>(null);
+  const cacheRef = useRef<RowHeightCache | null>(opts.cache ?? null);
   if (!cacheRef.current) cacheRef.current = new RowHeightCache();
   const cache = cacheRef.current;
 

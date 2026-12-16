@@ -92,6 +92,25 @@ describe('automatic row height', () => {
     expect(virt.getRowHeight(1)).toBe(100);
   });
 
+  it('keeps the measured heights when the column opts out and back in', () => {
+    const measure: RowMeasurer<Rec> = vi.fn((_el, ctx) => new Map([['note', ctx.rowIndex === 2 ? 90 : 30]]));
+    const cols = (auto: boolean) => [
+      { key: 'name', title: 'Name', width: 100 },
+      { key: 'note', title: 'Note', width: 120, wrapText: true, autoHeight: auto },
+    ];
+    const m = mount({ measureRow: measure, columns: cols(true) });
+    const root = live[live.length - 1]!.root;
+    const draw = (auto: boolean) =>
+      act(() =>
+        root.render(<CobaltGrid<Rec> rows={rows} getRowId={(d) => d.id as number} rowHeight={30} columns={cols(auto)} measureRow={measure} />)
+      );
+    draw(false);
+    expect(m.api().engine.getVirtualizer().getRowHeight(2)).toBe(30);
+    vi.mocked(measure).mockClear();
+    draw(true);
+    expect(m.api().engine.getVirtualizer().getRowHeight(2)).toBe(90);
+  });
+
   it('leaves the uniform path alone when no column opts in', () => {
     const measure = vi.fn(() => null);
     const m = mount({

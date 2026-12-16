@@ -12,6 +12,8 @@ import {
   isUnreadableEntry,
   validateCellValue,
   isRichType,
+  isAutoHeightColumn,
+  RowHeightCache,
   formatCellValue,
   getCellValue,
   parseClipboardMatrix,
@@ -50,7 +52,7 @@ import { useServerParts } from '../hooks/useServerParts.js';
 import { FORMULA_LOADING, useCobaltGrid, type PasteResult, type UseCobaltGridOptions, type UseCobaltGridResult } from '../hooks/useCobaltGrid.js';
 import { useIsomorphicLayoutEffect } from '../hooks/useIsomorphicLayoutEffect.js';
 import { useControlledGridState, type CobaltGridControlledProps } from '../hooks/useControlledGridState.js';
-import { useAutoRowHeight, type RowMeasurer } from '../hooks/useAutoRowHeight.js';
+import type { RowMeasurer } from '../hooks/useAutoRowHeight.js';
 import { useRowOptions } from '../hooks/useRowOptions.js';
 import { useDirection } from '../hooks/useDirection.js';
 import { gateProps, useFeatureColumns, type GridFeatures } from './grid/features.js';
@@ -123,13 +125,13 @@ import { createTranslator, type LocaleCode, type LocalePack, useLocaleText } fro
 import { themeClassFor, toAutoPair, usePrefersMoreContrast, useResolvedTheme, type CobaltGridThemeSetting } from './autoTheme.js';
 import { remapEditMove, writeClipboardText } from '@cobalt-grid/core/internal';
 import { canGroupColumn, widestCell, ZOOM_MAX, ZOOM_MIN, clampZoom, drawnScale, wheelZoom } from '@cobalt-grid/core/internal';
-import { useRemoteCursors, type RemoteCursor } from './grid/remoteCursors.js';
+import type { RemoteCursor } from './grid/remoteCursors.js';
 import type { GridOverlay } from './grid/overlayTypes.js';
 import { useRowDrag, useRowPart, type CobaltGridRowDragProps } from './grid/rowDrag.js';
 import { useValueState } from '../hooks/useValueState.js';
 import { densityRowHeight, useDensity, type CobaltGridDensityProps } from './grid/density.js';
 import type { ColumnHints } from './grid/columnFeatures.js';
-import { detailGridPanel, useDetailRows, type CobaltGridDetailRowProps } from './grid/detailRows.js';
+import { useDetailRows, type CobaltGridDetailRowProps } from './grid/detailRows.js';
 import { useRowOverscan } from './grid/rowOverscan.js';
 import { useRowPinning, type CobaltGridRowPinningProps } from './grid/rowPinning.js';
 import type { CobaltGridRowExtrasProps } from './grid/rowExtrasProps.js';
@@ -147,7 +149,9 @@ import { cellBox, cellIndexAt, type CellFrame, type CellLocation } from './grid/
 import { useColumnEvents, type ColumnEventHandlers } from '../hooks/useColumnEvents.js';
 import { useFilterGroupEvents, type FilterGroupEventHandlers } from '../hooks/useFilterGroupEvents.js';
 import { usePagerSize } from '../hooks/usePagerSize.js';
-import { useCellFlash, type FlashCellRef, type FlashOptions } from './grid/useCellFlash.js';
+import type { FlashCellRef, FlashOptions, FlashSlot } from './grid/cellFlash.js';
+import { rowExtrasPart } from './partRegistry.js';
+import type { RowExtrasSlot } from './grid/rowExtrasPart.js';
 import { FooterSlot } from './grid/FooterSlot.js';
 import type { ExtrasProps } from './grid/extras.js';
 import type { EmptyAreaMenu, GridPopupOptions, GridTitleBar, PopupRequest, PopupTarget, ShowPopupOptions } from './grid/extraTypes.js';
@@ -1276,7 +1280,6 @@ function CobaltGridView<T = Record<string, unknown>>(props: CobaltGridProps<T>) 
 
   const direction = useDirection(dirProp);
   const rtl = direction === 'rtl';
-  const remoteByRow = useRemoteCursors(remoteCursors);
   // The outline, labels and announcements are a part that loads when the grid is first given cursors
   const cursorsFromEmpty = useRef(!remoteCursors?.length);
   if (remoteCursors?.length) remoteCursorsPart.request();
@@ -1541,20 +1544,17 @@ function CobaltGridView<T = Record<string, unknown>>(props: CobaltGridProps<T>) 
   const bodyHeightRef = useRef(0);
   bodyHeightRef.current = bodyViewHeight;
   usePagerSize(engine, state, autoPageSize, bodyViewHeight, effectiveRowHeight);
-  const autoRowHeight = useAutoRowHeight<T>({
-    live: domView,
-    engine,
-    rows: state.visibleRows,
-    columns: layout.columns,
-    widths: layout.widths,
-    gridAutoHeight: gridOptions.autoHeight ?? false,
-    defaultRowHeight: effectiveRowHeight,
-    viewportRef,
-    measure: measureRow,
-    maxCanvas: maxCanvasHeight(zoom),
-    getBodyHeight: () => bodyHeightRef.current,
-    onScrollTop: (top) => setScroll((prev) => (prev.top === top ? prev : { ...prev, top })),
-  });
+  // Rows that wrap are measured by the row extras part, which gives its heights to the engine once it has loaded
+  const rowSlot = useRef<RowExtrasSlot | null>(null);
+  const [, bumpRows] = useReducer((n: number) => n + 1, 0);
+  rowSlot.current ??= { version: 0, bump: bumpRows };
+  const autoHeightGrid = gridOptions.autoHeight ?? false;
+  const autoRowsOn = layout.columns.some((c) => isAutoHeightColumn(c, autoHeightGrid));
+  if (autoRowsOn) {
+    rowExtrasPart.request();
+    rowSlot.current.cache ??= new RowHeightCache();
+  }
+  const autoRowHeight = { enabled: autoRowsOn, version: rowSlot.current.version };
   // A row with a caption is taller by the caption line. The function is read when rows are measured.
   const baseRowHeight = gridOptions.getRowHeight;
   const captionedHeight = useCallback((row: GridRow<T>) => (extras ? extras.captionedHeight(row, propsRef.current, baseRowHeight, effectiveRowHeight) : baseRowHeight?.(row)), [extras, baseRowHeight, effectiveRowHeight]);
@@ -1613,7 +1613,27 @@ function CobaltGridView<T = Record<string, unknown>>(props: CobaltGridProps<T>) 
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [virtualizer, virtualTop, bodyViewHeight, viewport.width, state.visibleRows, effectiveRowHeight, autoRowHeight.version, rowResize.version, rowGap, rowHeightFn, overscan]
   );
-  autoRowHeight.windowKeyRef.current = domView ? `dom-${domRows?.[0]}-${domRows?.[1]}-${rebase}` : `${rowRange.startIndex}-${rowRange.endIndex}-${rebase}`;
+  const AutoRowHeight = rowExtrasPart.get()?.AutoRowHeight;
+  const autoRowNode =
+    autoRowsOn && AutoRowHeight && rowSlot.current ? (
+      <AutoRowHeight<T>
+        slot={rowSlot.current}
+        cache={rowSlot.current.cache}
+        windowKey={domView ? `dom-${domRows?.[0]}-${domRows?.[1]}-${rebase}` : `${rowRange.startIndex}-${rowRange.endIndex}-${rebase}`}
+        live={domView}
+        engine={engine}
+        rows={state.visibleRows}
+        columns={layout.columns}
+        widths={layout.widths}
+        gridAutoHeight={autoHeightGrid}
+        defaultRowHeight={effectiveRowHeight}
+        viewportRef={viewportRef}
+        measure={measureRow}
+        maxCanvas={maxCanvasHeight(zoom)}
+        getBodyHeight={() => bodyHeightRef.current}
+        onScrollTop={(top) => setScroll((prev) => (prev.top === top ? prev : { ...prev, top }))}
+      />
+    ) : null;
   // The first rows stay under the header, in their own sticky block inside the body
   const frozen = extras?.frozenRows(props.frozenRows, rowCount, virtualizer as never, rowRange, rebase);
   const frozenCount = frozen?.count ?? 0;
@@ -2149,7 +2169,22 @@ function CobaltGridView<T = Record<string, unknown>>(props: CobaltGridProps<T>) 
     []
   );
 
-  const { flashRows, flashCells } = useCellFlash();
+  // The flash is kept here and set by the row extras part, which loads when `flashCells` is first called
+  const flashSlot = useRef<FlashSlot | null>(null);
+  flashSlot.current ??= { rows: new Map(), seq: 0, timers: new Set(), bump: bumpRows };
+  useEffect(() => {
+    const timers = flashSlot.current!.timers;
+    return () => {
+      for (const timer of timers) clearTimeout(timer);
+      timers.clear();
+    };
+  }, []);
+  const flashCells = useCallback((cells: FlashCellRef[], options?: FlashOptions) => {
+    const slot = flashSlot.current!;
+    const lib = rowExtrasPart.get();
+    if (lib) lib.flashCells(slot, cells, options);
+    else void rowExtrasPart.load().then((l) => l.flashCells(slot, cells, options), () => undefined);
+  }, []);
   const calcRef = useRef(calculated);
   calcRef.current = calculated;
   const contextRef = useRef(context);
@@ -2483,7 +2518,7 @@ function CobaltGridView<T = Record<string, unknown>>(props: CobaltGridProps<T>) 
   rowCtx.renderGroupRowFull = renderGroupRow;
   rowCtx.renderExpandIcon = renderExpandIcon;
   rowCtx.renderDetailRow =
-    hints?.detail ?? renderDetailRow ?? (detailGrid ? (row) => detailGridPanel(detailGrid, row, CobaltGrid, engine) : undefined);
+    hints?.detail ?? renderDetailRow ?? (detailGrid ? (row) => rowExtrasPart.get()?.detailGridPanel(detailGrid, row, CobaltGrid, engine) ?? null : undefined);
   rowCtx.renderLoadingCell = renderLoadingCell;
   rowCtx.context = context;
   rowCtx.treeEnabled = state.treeData.enabled;
@@ -2983,10 +3018,9 @@ function CobaltGridView<T = Record<string, unknown>>(props: CobaltGridProps<T>) 
     headerMeasured: autoHeaderHeight,
     partsLoading,
     spans: spanMap,
-    flash: flashRows,
+    flash: flashSlot.current.rows,
     sheet,
     find,
-    remote: remoteByRow,
     marks: toolMarks,
     touch: Boolean(touch),
     rowNums: rowNums?.at,
@@ -3469,6 +3503,7 @@ function CobaltGridView<T = Record<string, unknown>>(props: CobaltGridProps<T>) 
       {HeldBar && hook.heldEdits.count > 0 && <HeldBar held={hook.heldEdits} t={t} onSave={() => void hook.saveEdits()} onRevert={hook.revertEdits} />}
       {notice.text !== null && <Notice text={notice.text} action={notice.action} dismissLabel={t('noticeDismiss')} onDismiss={notice.dismiss} />}
       {tools && store && <tools.Overlays<T> store={store} state={state} api={api} bulkActions={bulkActions} focus={focusGrid} t={t} />}
+      {autoRowNode}
       {RemoteCursorAnnouncer && remoteCursors !== undefined && <RemoteCursorAnnouncer cursors={remoteCursors} t={t} fromEmpty={cursorsFromEmpty.current} />}
       {sheet.dialog && sheet.lib && (
         <sheet.lib.SheetDialogs

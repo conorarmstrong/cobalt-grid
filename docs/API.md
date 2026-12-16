@@ -1072,7 +1072,7 @@ type RowMeasurer<T> = (
 ) => Map<ColumnKey, number> | null;
 ```
 
-`RowMeasureContext<T>` is the second argument: `{ row: GridRow<T>; rowIndex: number; columns: ColumnDef<T>[] }`. `useAutoRowHeight(options)` takes `UseAutoRowHeightOptions<T>` and returns `AutoRowHeight`, `{ enabled, version, windowKeyRef }`. `version` changes whenever measured heights change. The component calls the hook for you.
+`RowMeasureContext<T>` is the second argument: `{ row: GridRow<T>; rowIndex: number; columns: ColumnDef<T>[] }`. `useAutoRowHeight(options)` takes `UseAutoRowHeightOptions<T>` and returns `AutoRowHeight`, `{ enabled, version, windowKeyRef }`. `version` changes whenever measured heights change. The component calls the hook for you. `UseAutoRowHeightOptions` also takes an optional `cache`, a `RowHeightCache` that outlives the hook. Pass one to keep the measured heights when the hook mounts again. Without it the hook makes its own.
 
 The core exports the pieces: `isAutoHeightColumn`, `isWrapColumn`, `RowHeightCache`, `rowValueSignature`, `virtualToScrollTop` and `scrollTopToVirtual`. The React package exports `useAutoRowHeight` and `measureRowFromDom`.
 
