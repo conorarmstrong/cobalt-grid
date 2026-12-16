@@ -4,6 +4,8 @@ All notable changes to Cobalt Grid are recorded here. The format follows [Keep a
 
 ## [Unreleased]
 
+## [2.6.0] - 2026-12-16
+
 ### Added
 
 - Core entry `@cobalt-grid/core/internal/state-changes`, for lazy parts.

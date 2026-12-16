@@ -1,6 +1,6 @@
 {
   "name": "@cobalt-grid/svelte",
-  "version": "2.5.0",
+  "version": "2.6.0",
   "description": "Svelte 5 wrapper for the <cobalt-grid> custom element: typed props, callback props for every event, bind:rows and snippets for cells.",
   "keywords": [
     "data-grid",
@@ -36,8 +36,8 @@
     "typecheck": "tsc -p tsconfig.json --noEmit"
   },
   "dependencies": {
-    "@cobalt-grid/core": "2.5.0",
-    "@cobalt-grid/web-components": "2.5.0"
+    "@cobalt-grid/core": "2.6.0",
+    "@cobalt-grid/web-components": "2.6.0"
   },
   "peerDependencies": {
     "svelte": "^5.0.0"
