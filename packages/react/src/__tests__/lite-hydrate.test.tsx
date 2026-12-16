@@ -22,11 +22,13 @@ describe('CobaltGridLite hydration', () => {
     expect(target.querySelector('cobalt-grid')?.getAttribute('theme')).toBe('alpine');
     const before = target.querySelector('cobalt-grid');
     let root!: ReturnType<typeof hydrateRoot>;
-    act(() => {
+    await act(async () => {
       root = hydrateRoot(target, tree);
     });
     await ready();
-    expect(errors).not.toHaveBeenCalled();
+    // The markup is made here, where a window exists, so React 18 says its layout effect does nothing on the server. A real server has no window, and lite-ssr runs there.
+    const warned = errors.mock.calls.filter(([text]) => !String(text).includes('useLayoutEffect does nothing on the server'));
+    expect(warned).toEqual([]);
     // The same element is kept, and it has its rows and its React cells
     expect(grid(target)).toBe(before);
     expect(grid(target).rows).toHaveLength(2);

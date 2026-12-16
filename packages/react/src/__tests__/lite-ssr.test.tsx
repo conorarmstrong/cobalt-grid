@@ -1,5 +1,5 @@
 // @vitest-environment node
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { renderToString } from 'react-dom/server';
 import { CobaltGridLite } from '@cobalt-grid/react/lite';
 
@@ -22,6 +22,13 @@ describe('CobaltGridLite on the server', () => {
     expect(html).toContain('id="g"');
     expect(html).not.toContain('<b>x</b>');
     expect(html).toMatch(/<\/cobalt-grid>$/);
+  });
+
+  it('warns about nothing, in React 18 too', () => {
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => {});
+    renderToString(<CobaltGridLite rows={[]} columns={[]} enableRowSelection />);
+    expect(errors).not.toHaveBeenCalled();
+    errors.mockRestore();
   });
 
   it('renders with no props, and leaves out props that are not attributes', () => {
