@@ -430,7 +430,7 @@ Cells below were checked against each vendor's official documentation on 16 Dece
 
 1. It is new. Version 2.0.0 reached npm in December 2026, and 2.5.0 is current. It is used in production, but nobody has run it for years at scale, so expect edge cases. Live data and workbooks are not yet confirmed in production use.
 2. It has one maintainer and no support contract. Issues go to GitHub.
-3. The first load is large next to the small cores of TanStack Table and Tabulator. A page that uses `<CobaltGrid />` downloads 386 kB, or 140 kB gzipped. The custom element is 239 kB, or 85 kB gzipped. Formulas, export, menus and charts load when first used.
+3. The first load is large next to the small cores of TanStack Table and Tabulator. A page that uses `<CobaltGrid />` downloads 383 kB, or 139 kB gzipped. The custom element is 239 kB, or 85 kB gzipped. `CobaltGridLite`, the element in a React component, is 250 kB, or 89 kB gzipped. Formulas, export, menus and charts load when first used.
 4. The custom element has fewer features than the React component. It has no headless parts. The full list is [Not in the element](API.md#not-in-the-element). The Vue, Angular, Svelte, Solid, Preact and Lit packages sit on the element.
 5. The accessibility report is self-rated. axe-core scans 80 states of the React grid and the element in three browsers and finds no violations of the rules it knows, but nobody has used the grid with a screen reader yet and no independent body has checked it. See the [conformance report](CONFORMANCE.md).
 6. The server-side row model is read-only until your data source takes edits. It pages by number or cursor only when the source asks for it.
