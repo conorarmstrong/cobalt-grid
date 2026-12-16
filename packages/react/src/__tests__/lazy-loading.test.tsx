@@ -655,12 +655,15 @@ describe('keys', () => {
   const keyColumns = [{ key: 'a', title: 'A', dataType: 'number' as const, editable: true }];
   async function setup(extra: Record<string, unknown> = {}) {
     const f = await fresh(true, false);
-    // Hold the part back until a key has been pressed
+    // Hold the part back until a key has been pressed. The mount also asks for it with `load`, for the announcer, which
+    // would otherwise let it arrive whenever the download ends. So the load calls made while the grid mounts never finish.
     vi.spyOn(f.parts.inputPart, 'request').mockImplementation(() => undefined);
+    const held = vi.spyOn(f.parts.inputPart, 'load').mockImplementation(() => new Promise(() => undefined));
     const api = { current: null as import('../index').CobaltGridApi | null };
     await f.React.act(async () =>
       f.root.render(<f.lib.CobaltGrid rows={keyRows} columns={keyColumns} getRowId={(d: { id: number }) => d.id} apiRef={api as never} {...extra} />)
     );
+    held.mockRestore();
     await f.React.act(async () => api.current!.engine.setActiveCell({ rowIndex: 0, colIndex: 0 }));
     return { ...f, api, extra };
   }

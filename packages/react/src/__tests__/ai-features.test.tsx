@@ -228,15 +228,18 @@ describe('voice input', () => {
 });
 
 describe('chat panel', () => {
+  // Each look runs in its own act, so what a lazy part or a promise has queued is drawn before the check
+  const until = (check: () => void) =>
+    vi.waitFor(async () => {
+      await act(async () => undefined);
+      check();
+    }, { timeout: 8000 });
   const openChat = async (onAsk: (...a: never[]) => unknown, extra: Partial<CobaltGridProps<Rec>> = {}) => {
     const g = await mount({ chat: { onAsk: onAsk as never }, ...extra });
-    await act(async () => {
-      await new Promise((r) => setTimeout(r, 20));
-    });
+    // The api arrives with the grid's first load, and the panel is a lazy part, so wait for its input and not for a fixed time
+    await until(() => expect(g.api()).not.toBeNull());
     act(() => g.api().openSideBar('chat'));
-    await act(async () => {
-      await new Promise((r) => setTimeout(r, 50));
-    });
+    await until(() => expect(g.container.querySelector('.cg-chat-input')).not.toBeNull());
     return g;
   };
   const ask = async (g: Awaited<ReturnType<typeof mount>>, text: string) => {
@@ -244,9 +247,8 @@ describe('chat panel', () => {
     await act(async () => {
       g.container.querySelector<HTMLButtonElement>('.cg-chat-form button[type="submit"]')!.click();
     });
-    await act(async () => {
-      await new Promise((r) => setTimeout(r, 10));
-    });
+    // The answer comes after the model's promise settles, which is when the thinking line goes
+    await until(() => expect(g.container.querySelector('.cg-chat-pending')).toBeNull());
   };
 
   it('runs the tool calls the model asks for, loops until it answers, and logs them', async () => {

@@ -40,8 +40,10 @@ describe('cellNotes', () => {
   const type = async (el: El, text: string) => {
     el.gridEngine.setActiveCell({ rowIndex: 0, colIndex: 1 });
     await settle();
-    el.shadowRoot!.querySelector(S.viewport)!.dispatchEvent(new KeyboardEvent('keydown', { key: 'F2', shiftKey: true, bubbles: true, cancelable: true, composed: true }));
     const area = await until(() => {
+      // The key does nothing until the part has loaded, which can take longer than the pause above, so it is pressed again until the editor shows
+      if (!el.shadowRoot!.querySelector('.cg-pop textarea'))
+        el.shadowRoot!.querySelector(S.viewport)!.dispatchEvent(new KeyboardEvent('keydown', { key: 'F2', shiftKey: true, bubbles: true, cancelable: true, composed: true }));
       const a = el.shadowRoot!.querySelector<HTMLTextAreaElement>('.cg-pop textarea');
       expect(a).not.toBeNull();
       return a!;
@@ -92,8 +94,10 @@ describe('undo in controlled mode', () => {
   const typeNote = async (el: El, text: string) => {
     el.gridEngine.setActiveCell({ rowIndex: 0, colIndex: 1 });
     await settle();
-    el.shadowRoot!.querySelector(S.viewport)!.dispatchEvent(new KeyboardEvent('keydown', { key: 'F2', shiftKey: true, bubbles: true, cancelable: true, composed: true }));
     const area = await until(() => {
+      // The key does nothing until the part has loaded, which can take longer than the pause above, so it is pressed again until the editor shows
+      if (!el.shadowRoot!.querySelector('.cg-pop textarea'))
+        el.shadowRoot!.querySelector(S.viewport)!.dispatchEvent(new KeyboardEvent('keydown', { key: 'F2', shiftKey: true, bubbles: true, cancelable: true, composed: true }));
       const a = el.shadowRoot!.querySelector<HTMLTextAreaElement>('.cg-pop textarea');
       expect(a).not.toBeNull();
       return a!;
