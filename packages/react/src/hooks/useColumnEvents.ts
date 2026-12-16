@@ -1,8 +1,8 @@
 'use client';
 
-import { useCallback, useEffect, useRef } from 'react';
 import type { ColumnKey, ColumnsEditedEvent, GridEngine, GridState, PinPosition } from '@cobalt-grid/core';
 import { columnsPart } from '../components/lazyParts.js';
+import type { Baseline } from './useColumnEventsPart.js';
 
 export interface ColumnMovedEvent {
   colKey: ColumnKey;
@@ -106,83 +106,72 @@ function movesBetween(from: ColumnKey[], to: ColumnKey[]): ColumnMovedEvent[] {
 
 /**
  * Tells the app when a column is moved, resized, pinned, hidden or shown, whatever caused it: the
- * user, a menu or the API. Nothing is sent for the state the grid starts with. Returns the two calls
- * the resize drag makes so `finished` can be reported.
+ * user, a menu or the API. Nothing is sent for the state the grid starts with. `resizing` is the column
+ * the resize drag is on, so `finished` can be reported. With `from`, the state the grid held when it
+ * should have started, a change since then is reported as soon as the events start.
  */
-export function useColumnEvents<T>(engine: GridEngine<T>, handlers: ColumnEventHandlers) {
-  const ref = useRef(handlers);
-  ref.current = handlers;
-  const resizing = useRef<ColumnKey | null>(null);
-
-  useEffect(() => {
-    let last = snapshot(engine.getState());
-    let edits = engine.getColumnEdits();
-    let titles = engine.getColumnTitles();
-    return engine.subscribe((s) => {
-      const h = ref.current;
-      const nowEdits = engine.getColumnEdits();
-      if (nowEdits !== edits) {
-        const was = edits;
-        edits = nowEdits;
-        // A change through the engine itself can come before the part that works out the events has loaded
-        const report = h.onColumnsEdited;
-        if (report) {
-          const emit = (m: { columnEditEvents: (a: typeof was, b: typeof nowEdits) => ColumnsEditedEvent[] }) => m.columnEditEvents(was, nowEdits).forEach((e) => report(e));
-          const loaded = columnsPart.get();
-          if (loaded) emit(loaded);
-          else void columnsPart.load().then(emit);
-        }
-      }
-      const prev = last;
-      const next = snapshot(s);
-      last = next;
-      // Only titles the user or `setColumnTitle` changed are renames, not a new title in the columns prop
-      const nowTitles = engine.getColumnTitles();
-      const was = titles;
-      titles = nowTitles;
-      // A new set of columns is a new grid, not a change the user made
-      if (prev.columns !== next.columns && !sameKeys(prev.order, next.order)) return;
-      if (was !== nowTitles && next.columns !== prev.columns && h.onColumnRenamed) {
-        for (const c of s.columns) {
-          if (was.get(c.key) === nowTitles.get(c.key)) continue;
-          const old = (prev.columns as GridState<T>['columns']).find((p) => p.key === c.key);
-          if (old && old.title !== c.title) h.onColumnRenamed({ colKey: c.key, title: c.title, previousTitle: old.title });
-        }
-      }
-      if (next.order !== prev.order && h.onColumnMoved) {
-        for (const move of movesBetween(prev.order, next.order)) h.onColumnMoved(move);
-      }
-      if (next.widths !== prev.widths && prev.columns === next.columns && h.onColumnResized) {
-        for (const key of Object.keys(next.widths)) {
-          if (next.widths[key] !== prev.widths[key]) {
-            h.onColumnResized({ colKey: key, width: next.widths[key], finished: resizing.current !== key });
+export function createColumnEvents<T>(engine: GridEngine<T>, ref: { current: ColumnEventHandlers }, resizing: { current: ColumnKey | null }, from?: Baseline<T>) {
+  return {
+    attach(): () => void {
+      let last = snapshot(from?.state ?? engine.getState());
+      let edits = from?.edits ?? engine.getColumnEdits();
+      let titles = from?.titles ?? engine.getColumnTitles();
+      const observe = (s: GridState<T>): void => {
+        const h = ref.current;
+        const nowEdits = engine.getColumnEdits();
+        if (nowEdits !== edits) {
+          const was = edits;
+          edits = nowEdits;
+          // A change through the engine itself can come before the part that works out the events has loaded
+          const report = h.onColumnsEdited;
+          if (report) {
+            const emit = (m: { columnEditEvents: (a: typeof was, b: typeof nowEdits) => ColumnsEditedEvent[] }) => m.columnEditEvents(was, nowEdits).forEach((e) => report(e));
+            const loaded = columnsPart.get();
+            if (loaded) emit(loaded);
+            else void columnsPart.load().then(emit);
           }
         }
-      }
-      if (next.pinnedRef !== prev.pinnedRef || next.columns !== prev.columns) {
-        if (h.onColumnPinned) {
-          for (const key of Object.keys(next.pins)) {
-            if (key in prev.pins && next.pins[key] !== prev.pins[key]) h.onColumnPinned({ colKey: key, pinned: next.pins[key] });
+        const prev = last;
+        const next = snapshot(s);
+        last = next;
+        // Only titles the user or `setColumnTitle` changed are renames, not a new title in the columns prop
+        const nowTitles = engine.getColumnTitles();
+        const was = titles;
+        titles = nowTitles;
+        // A new set of columns is a new grid, not a change the user made
+        if (prev.columns !== next.columns && !sameKeys(prev.order, next.order)) return;
+        if (was !== nowTitles && next.columns !== prev.columns && h.onColumnRenamed) {
+          for (const c of s.columns) {
+            if (was.get(c.key) === nowTitles.get(c.key)) continue;
+            const old = (prev.columns as GridState<T>['columns']).find((p) => p.key === c.key);
+            if (old && old.title !== c.title) h.onColumnRenamed({ colKey: c.key, title: c.title, previousTitle: old.title });
           }
         }
-      }
-      if (next.hidden !== prev.hidden && h.onColumnVisibilityChanged) {
-        for (const key of next.hidden) if (!prev.hidden.has(key)) h.onColumnVisibilityChanged({ colKey: key, visible: false });
-        for (const key of prev.hidden) if (!next.hidden.has(key)) h.onColumnVisibilityChanged({ colKey: key, visible: true });
-      }
-    });
-  }, [engine]);
-
-  const beginResize = useCallback((colKey: ColumnKey) => {
-    resizing.current = colKey;
-  }, []);
-  const endResize = useCallback(
-    (colKey: ColumnKey) => {
-      resizing.current = null;
-      const width = engine.getState().columnWidths[colKey];
-      if (width !== undefined) ref.current.onColumnResized?.({ colKey, width, finished: true });
+        if (next.order !== prev.order && h.onColumnMoved) {
+          for (const move of movesBetween(prev.order, next.order)) h.onColumnMoved(move);
+        }
+        if (next.widths !== prev.widths && prev.columns === next.columns && h.onColumnResized) {
+          for (const key of Object.keys(next.widths)) {
+            if (next.widths[key] !== prev.widths[key]) {
+              h.onColumnResized({ colKey: key, width: next.widths[key], finished: resizing.current !== key });
+            }
+          }
+        }
+        if (next.pinnedRef !== prev.pinnedRef || next.columns !== prev.columns) {
+          if (h.onColumnPinned) {
+            for (const key of Object.keys(next.pins)) {
+              if (key in prev.pins && next.pins[key] !== prev.pins[key]) h.onColumnPinned({ colKey: key, pinned: next.pins[key] });
+            }
+          }
+        }
+        if (next.hidden !== prev.hidden && h.onColumnVisibilityChanged) {
+          for (const key of next.hidden) if (!prev.hidden.has(key)) h.onColumnVisibilityChanged({ colKey: key, visible: false });
+          for (const key of prev.hidden) if (!next.hidden.has(key)) h.onColumnVisibilityChanged({ colKey: key, visible: true });
+        }
+      };
+      const off = engine.subscribe(observe);
+      if (from) observe(engine.getState());
+      return off;
     },
-    [engine]
-  );
-  return { beginResize, endResize };
+  };
 }

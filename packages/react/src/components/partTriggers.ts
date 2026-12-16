@@ -6,4 +6,5 @@ import type { CobaltGridProps } from './CobaltGrid.js';
 
 export const PART_PROPS = {
   sheet: ['mergedCells', 'conditionalFormats', 'colourScales', 'overlays', 'enableCellNotes', 'enableMergeCells', 'enableConditionalFormatting'],
+  columnEvents: ['onColumnsEdited', 'onColumnRenamed', 'onColumnMoved', 'onColumnResized', 'onColumnPinned', 'onColumnVisibilityChanged'],
 } as const satisfies Record<string, readonly (keyof CobaltGridProps)[]>;

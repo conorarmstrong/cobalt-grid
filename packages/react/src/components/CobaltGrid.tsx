@@ -50,6 +50,7 @@ import { useServerParts } from '../hooks/useServerParts.js';
 import { FORMULA_LOADING, useCobaltGrid, type PasteResult, type UseCobaltGridOptions, type UseCobaltGridResult } from '../hooks/useCobaltGrid.js';
 import { useIsomorphicLayoutEffect } from '../hooks/useIsomorphicLayoutEffect.js';
 import { useControlledGridState, type CobaltGridControlledProps } from '../hooks/useControlledGridState.js';
+import { useColumnEventsPart } from '../hooks/useColumnEventsPart.js';
 import { useAutoRowHeight, type RowMeasurer } from '../hooks/useAutoRowHeight.js';
 import { useRowOptions } from '../hooks/useRowOptions.js';
 import { useDirection } from '../hooks/useDirection.js';
@@ -144,7 +145,7 @@ import { AUTO_HEIGHT_MAX_ROWS, useAutoGridHeight } from './grid/autoGridHeight.j
 import type { AlignedGrid, CobaltGridCardView } from './grid/viewModesPart.js';
 import { useGridEvents, type GridEventHandlers } from './grid/gridEvents.js';
 import { cellBox, cellIndexAt, type CellFrame, type CellLocation } from './grid/cellGeometry.js';
-import { useColumnEvents, type ColumnEventHandlers } from '../hooks/useColumnEvents.js';
+import type { ColumnEventHandlers } from '../hooks/useColumnEvents.js';
 import { useFilterGroupEvents, type FilterGroupEventHandlers } from '../hooks/useFilterGroupEvents.js';
 import { usePagerSize } from '../hooks/usePagerSize.js';
 import { useCellFlash, type FlashCellRef, type FlashOptions } from './grid/useCellFlash.js';
@@ -1271,7 +1272,7 @@ function CobaltGridView<T = Record<string, unknown>>(props: CobaltGridProps<T>) 
   } = hook;
 
   useControlledGridState(engine, props);
-  const columnEvents = useColumnEvents(engine, props);
+  const columnEvents = useColumnEventsPart(engine, props);
   const filterGroupEvents = useFilterGroupEvents(engine, props);
 
   const direction = useDirection(dirProp);
