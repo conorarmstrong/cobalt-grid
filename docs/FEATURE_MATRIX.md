@@ -22,7 +22,7 @@ Related pages: [Migration guide](MIGRATION_GUIDE.md), [API reference](API.md), [
 | Paid | It needs a commercial licence or a paid edition. The cell names the edition when a page does. Handsontable, DevExtreme and Syncfusion sell the whole grid, so a feature they have reads Paid. Syncfusion also has a free community licence for small firms, listed below. |
 | Partial | Something close exists. The note says what is missing. |
 | No | The grid's own pages say it is not offered. |
-| Not checked | No page I read states it, or I did not read one. This is not evidence that the feature is missing. |
+| Not checked | No official page stated it, or none was read. This is not evidence that the feature is missing. |
 
 Details too long for a cell are listed under each table. Cobalt Grid marks come from this repository: [API](API.md), the [changelog](../CHANGELOG.md) and the source. Unless a note says otherwise, a Cobalt Grid feature is in the React component. The custom element has nearly all of them. See [Not in the element](API.md#not-in-the-element).
 

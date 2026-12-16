@@ -1,5 +1,4 @@
-| Supports | 14 | 9 | 23 |
-| Partially Supports | 6 | 8 | 14 |# Accessibility conformance report
+# Accessibility conformance report
 
 WCAG 2.2 edition, in the structure of the ITI VPAT 2.5.
 
@@ -20,10 +19,10 @@ For the facts behind this report, and the commands to repeat the checks, read [A
 
 | Rating | Level A | Level AA | Total |
 | --- | --- | --- | --- |
-| Supports | 10 | 7 | 17 |
-| Partially Supports | 10 | 10 | 20 |
+| Supports | 14 | 9 | 23 |
+| Partially Supports | 6 | 8 | 14 |
 | Does Not Support | 0 | 0 | 0 |
-| Not Applicable | 11 | 7 | 18 |
+| Not Applicable | 12 | 7 | 19 |
 
 The React grid and the custom element get the same count. They share the renderer and the theme tokens, so most remarks apply to both. Where they differ, the table says so.
 
