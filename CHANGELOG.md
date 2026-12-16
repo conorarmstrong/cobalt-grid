@@ -6,6 +6,7 @@ All notable changes to Cobalt Grid are recorded here. The format follows [Keep a
 
 ### Added
 
+- Mail demo: a phone layout. The folders open as a drawer, and a message opens full screen with a Back button.
 - `createLazyEnterpriseHook` is exported from core. It loads grouping, pivot and tree code when first needed.
 - `scripts/size.mjs` prints a leak table per lazy part and takes `--inputs <row>` to list a first load's bytes per file.
 - Default cues that are not colour for invalid, warning, pending, selected and flashing states, and a line under a filtered column's button, in the React grid and the element (WCAG 1.4.1). `stateMarks: false`, or `state-marks="false"` on the element, switches them off.
@@ -35,6 +36,7 @@ All notable changes to Cobalt Grid are recorded here. The format follows [Keep a
 
 ### Fixed
 
+- Mail demo: the row buttons (flag, mark read, delete) no longer also open the conversation, which left the unread counts wrong. The reading pane shows the conversation's subject, as the list does. The sender avatar has enough contrast.
 - A React server that had rendered one grid with `remoteCursors` wrote an empty live region into every later grid. A page that had not loaded that code then failed to hydrate, and React drew the grid again. The region is now drawn only when `remoteCursors` is set.
 - A React grid with `pageScroll` that loaded its parts after the first render lost the `cg-paged` class, so it scrolled inside itself instead of with the page. The page scroll now moves to the viewport node in the page.
 
