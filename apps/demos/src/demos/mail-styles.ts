@@ -62,15 +62,28 @@ export const MAIL_CSS = `
 .mail-from { display: flex; align-items: center; gap: 12px; margin-bottom: 14px; padding-bottom: 14px; border-bottom: 1px solid var(--mail-line); }
 .mail-avatar { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 38px; height: 38px; border-radius: 50%; font-size: 13px; font-weight: 700; color: #04201d; background: var(--mail-accent); }
 .mail-from strong { display: block; font-size: 13.5px; }
-.mail-from span { font-size: 12px; color: var(--mail-muted); }
+.mail-from span:not(.mail-avatar) { font-size: 12px; color: var(--mail-muted); }
 .mail-body p { margin: 0 0 12px; font-size: 13.5px; line-height: 1.6; color: #d6dadc; white-space: pre-line; }
 .mail-files { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 16px; }
 .mail-file { padding: 6px 10px; font-size: 12px; color: var(--mail-text); border: 1px solid #3a4148; border-radius: 6px; background: #1b1f23; }
 .mail-read-tools { display: flex; gap: 6px; flex-wrap: wrap; margin: 0 0 16px; }
+.mail-frame { position: relative; }
+.mail-title { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.mail-menu, .mail-back, .mail-scrim { display: none; }
 @media (max-width: 1100px) {
-  .mail-frame { flex-wrap: wrap; height: auto; }
-  .mail-folders { flex: 1 1 100%; height: 220px; border-right: 0; border-bottom: 1px solid var(--mail-line); }
-  .mail-list { flex: 1 1 100%; height: 520px; border-right: 0; border-bottom: 1px solid var(--mail-line); }
-  .mail-reading { flex: 1 1 100%; min-height: 320px; }
+  .mail-folders { position: absolute; z-index: 5; top: 0; bottom: 0; left: 0; width: 260px; background: var(--mail-bg); visibility: hidden; }
+  .mail-drawer-open .mail-folders { visibility: visible; box-shadow: 6px 0 24px rgba(0, 0, 0, 0.5); }
+  .mail-drawer-open .mail-scrim { display: block; position: absolute; z-index: 4; inset: 0; background: rgba(0, 0, 0, 0.5); }
+  .mail-menu { display: inline-flex; align-items: center; justify-content: center; width: 32px; padding: 0; }
+  .mail-menu svg { width: 16px; height: 16px; }
+  .mail-list { flex: 0 0 340px; }
+}
+@media (max-width: 760px) {
+  .mail-list { flex: 1 1 100%; border-right: 0; }
+  .mail-reading { position: absolute; z-index: 3; inset: 0; visibility: hidden; }
+  .mail-show-read .mail-reading { visibility: visible; }
+  .mail-show-read .mail-list { visibility: hidden; }
+  .mail-back { display: inline-flex; align-items: center; margin: 10px 12px 0; }
+  .mail-read { padding: 14px 16px 24px; }
 }
 `;
