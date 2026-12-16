@@ -11,8 +11,9 @@ Related pages: [Migration guide](MIGRATION_GUIDE.md), [API reference](API.md), [
 3. [The grids at a glance](#the-grids-at-a-glance)
 4. [Feature by feature](#feature-by-feature)
 5. [Other grids in the survey](#other-grids-in-the-survey)
-6. [Where Cobalt Grid is weaker](#where-cobalt-grid-is-weaker)
-7. [When to pick something else](#when-to-pick-something-else)
+6. [Sources for other grids' cells](#sources-for-other-grids-cells)
+7. [Where Cobalt Grid is weaker](#where-cobalt-grid-is-weaker)
+8. [When to pick something else](#when-to-pick-something-else)
 
 ## How to read this page
 
@@ -36,6 +37,7 @@ The Kendo column is KendoReact Data Grid. Its Paid cells are its Premium tier. K
 | AG Grid pages: pricing, Community versus Enterprise, per-feature pages | 10 and 14 December 2026 | AG Grid 37.0.0 editions. |
 | A survey of 12 grids and 321 items, behind roadmap Phase 7 | 11 December 2026 | Which grids have each feature, and which sell it. Versions: AG Grid 37.0.0, MUI X Data Grid 9.19.0, Ext JS 7.8 to 8.0, RevoGrid 4.34.0 and Pro, LyteNyte 2.2, Tabulator 6.7.1, Mantine React Table 2.0.0-beta.9, Simple Table 4.3.4, Glide Data Grid 6.0.4-alpha25, SVAR React DataGrid 2.7.9, TanStack Table 9.3.1, react-data-grid 7.0.0-beta.64. |
 | Official pages of Handsontable, Syncfusion, DevExtreme, Kendo, MUI X, TanStack Table and Tabulator | 14 December 2026 | Licences, prices where shown, frameworks and feature lists. URLs below. |
+| Vendor documentation pages for the cells listed under Sources for other grids' cells | 16 December 2026 | Filled or corrected cells for AG Grid, MUI X, Handsontable, Syncfusion, DevExtreme, Kendo, TanStack Table and Tabulator. |
 
 The survey lists only what rivals had and Cobalt Grid did not on 11 December 2026. Cobalt Grid built all 141 items left on that list by 1.7.0. The survey names a grid only where its documentation showed the feature, so a grid it does not name may still have it. A cell filled from the survey says Yes, or Paid where the survey marks a paid edition. It does not say which edition.
 
@@ -55,7 +57,7 @@ Known limits of this check:
 - The MUI X feature list lost its tick marks when fetched, so MUI X editions come from the licensing page, the per-feature pages and the survey. Where none states an edition, the cell says Paid with no edition or Not checked.
 - AG Grid's pages disagree on multi-column sorting. The licensing summary lists it under Enterprise. The sorting page documents it with no edition, and its examples import from `ag-grid-community`. The matrix marks it Yes.
 - DevExtreme sells subscription bundles, not feature tiers. A feature it has reads Paid with no edition. Syncfusion shows no tiers inside the grid licence, and has two React grids, the older `ej2-react-grids` and a newer pure React one. Some rows apply to the newer one only.
-- The Handsontable, Syncfusion and DevExtreme pages did not show some features, such as Handsontable row grouping and DevExtreme undo. The cell reads Not checked.
+- The Handsontable, Syncfusion and DevExtreme pages did not show some features, such as Syncfusion undo and DevExtreme undo. The cell reads Not checked.
 - The survey read Tabulator 6.7.1. The Tabulator site on 14 December 2026 showed 6.6.1. The TanStack site showed v9, and the survey read 9.3.1.
 - Nothing was run. A cell shows that a feature is offered, not how well it works.
 - Prices and licence terms change. The prices below are what the vendor's page showed on the date given. Check the vendor's page for current prices.
@@ -85,13 +87,13 @@ Each table has Cobalt Grid first. A Paid cell names the edition where a page doe
 
 | Feature | Cobalt Grid | AG Grid | MUI X | Handsontable | Syncfusion | DevExtreme | Kendo | TanStack Table | Tabulator |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| Row virtualisation | Yes | Yes | Not checked | Paid | Paid | Paid | Paid, Premium | Partial, logic only | Not checked |
-| Column virtualisation | Yes | Yes | Not checked | Not checked | Paid | Not checked | Yes | Partial, logic only | Not checked |
-| Batched live row updates | Yes | Yes | Yes | Not checked | Not checked | Not checked | Not checked | Not checked | Not checked |
-| Server-side row model | Yes | Paid, Enterprise | Paid | Partial | Paid | Paid | Paid, Premium | Not checked | Not checked |
-| Server-side tree data | Yes | Paid, Enterprise | Paid | Not checked | Not checked | Not checked | Not checked | Not checked | Not checked |
-| Server-side pivot | Yes | Paid, Enterprise | Paid | Not checked | Not checked | Not checked | Not checked | Not checked | Not checked |
-| Pages by number or cursor from a server | Yes | Paid, Enterprise | Yes | Not checked | Not checked | Not checked | Not checked | Partial, logic only | Not checked |
+| Row virtualisation | Yes | Yes | Paid, Pro | Paid | Paid | Paid | Paid, Premium | Yes, logic only | Yes |
+| Column virtualisation | Yes | Yes | Yes | Paid | Paid | Paid | Yes | Yes, logic only | Partial, experimental |
+| Batched live row updates | Yes | Yes | Paid, Pro | Not checked | Not checked | Paid | Not checked | Not checked | Not checked |
+| Server-side row model | Yes | Paid, Enterprise | Paid, Pro | Partial | Paid | Paid | Paid, Premium | Partial, logic only | Yes |
+| Server-side tree data | Yes | Paid, Enterprise | Paid, Pro | Not checked | Not checked | Not checked | Not checked | Partial, logic only | Not checked |
+| Server-side pivot | Yes | Paid, Enterprise | Paid, Premium | Not checked | Not checked | Paid | Not checked | No | Not checked |
+| Pages by number or cursor from a server | Yes | Paid, Enterprise | Yes | Not checked | Not checked | Paid | Paid, Premium | Yes, logic only | Partial, page numbers only |
 
 - Row virtualisation: Cobalt scrolls past one million rows client side. Tall grids use scroll scaling.
 - Batched live row updates: Cobalt batches thousands of updates in one pass and can flash changed cells.
@@ -105,11 +107,11 @@ Each table has Cobalt Grid first. A Paid cell names the edition where a page doe
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | Inline cell editing with typed editors | Yes | Yes | Yes | Paid | Paid | Paid | Partial | Not checked | Yes |
 | Whole-row editing | Yes | Yes | Yes | Not checked | Not checked | Paid | Paid, Premium | Not checked | Not checked |
-| Undo and redo | Yes | Yes | Paid | Paid | Not checked | Not checked | Not checked | Not checked | Not checked |
-| Validation that refuses bad values | Yes | Yes | Yes | Not checked | Not checked | Not checked | Not checked | Not checked | Not checked |
-| Fill handle | Yes | Paid, Enterprise | Not checked | Paid | Paid | Not checked | Not checked | Not checked | Not checked |
-| Range selection | Yes | Paid, Enterprise | Paid, Premium | Paid | Paid | Not checked | Not checked | Not checked | Not checked |
-| Copy and paste of ranges | Yes | Paid, Enterprise | Not checked | Paid | Paid | Not checked | Paid, Premium | Not checked | Yes |
+| Undo and redo | Yes | Yes | Paid, Premium | Paid | Not checked | Not checked | Not checked | Not checked | Yes |
+| Validation that refuses bad values | Yes | Yes | Yes | Paid | Not checked | Paid | Not checked | Not checked | Yes |
+| Fill handle | Yes | Paid, Enterprise | Paid, Premium | Paid | Paid | Not checked | Not checked | Not checked | Yes |
+| Range selection | Yes | Paid, Enterprise | Paid, Premium | Paid | Paid | Not checked | Not checked | Not checked | Yes |
+| Copy and paste of ranges | Yes | Paid, Enterprise | Paid, Premium | Paid | Paid | Not checked | Paid, Premium | Not checked | Yes |
 
 - Inline cell editing with typed editors, Kendo: Partial. In-cell is free, inline and custom editors are Premium.
 - Undo and redo: Cobalt undoes edits and rows added, removed or moved.
@@ -123,12 +125,12 @@ Each table has Cobalt Grid first. A Paid cell names the edition where a page doe
 
 | Feature | Cobalt Grid | AG Grid | MUI X | Handsontable | Syncfusion | DevExtreme | Kendo | TanStack Table | Tabulator |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| Column filters for text, numbers and dates | Yes | Yes | Yes | Paid | Paid | Paid | Paid | Partial, logic only | Not checked |
-| Several conditions per column, AND or OR | Yes | Yes | Paid, Pro | Not checked | Not checked | Not checked | Not checked | Not checked | Not checked |
-| Set filter, a checkbox list of values | Yes | Paid, Enterprise | Not checked | Not checked | Paid | Paid | Not checked | Not checked | Not checked |
+| Column filters for text, numbers and dates | Yes | Yes | Yes | Paid | Paid | Paid | Paid | Yes, logic only | Yes |
+| Several conditions per column, AND or OR | Yes | Yes | Paid, Pro | Not checked | Paid | Not checked | Not checked | Not checked | Partial, no per-column UI |
+| Set filter, a checkbox list of values | Yes | Paid, Enterprise | Not checked | Not checked | Paid | Paid | Not checked | Yes, logic only | Not checked |
 | Filter builder with nested groups | Yes | Paid, Enterprise | Not checked | Not checked | Paid | Not checked | Not checked | Not checked | Not checked |
-| Your own filter components | Yes | Yes | Yes | Not checked | Not checked | Not checked | Not checked | Partial, logic only | Yes |
-| Find with next and previous | Yes | Paid, Enterprise | Not checked | Not checked | Not checked | Not checked | Not checked | Not checked | Not checked |
+| Your own filter components | Yes | Yes | Yes | Not checked | Paid | Not checked | Not checked | Yes, logic only | Yes |
+| Find with next and previous | Yes | Paid, Enterprise | Not checked | No | Not checked | No | Not checked | Not checked | Not checked |
 
 - Column filters for text, numbers and dates: Cobalt has seventeen operators and floating filters.
 - Set filter, a checkbox list of values: Cobalt reads at most 5,000 distinct values and shows 400.
@@ -137,8 +139,8 @@ Each table has Cobalt Grid first. A Paid cell names the edition where a page doe
 
 | Feature | Cobalt Grid | AG Grid | MUI X | Handsontable | Syncfusion | DevExtreme | Kendo | TanStack Table | Tabulator |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| Multi-column sort | Yes | Yes | Not checked | Paid | Paid | Paid | Paid, Premium | Partial, logic only | Yes |
-| Your own sort cycle and start direction | Yes | Yes | Yes | Not checked | Not checked | Not checked | Not checked | Partial, logic only | Yes |
+| Multi-column sort | Yes | Yes | Paid, Pro | Paid | Paid | Paid | Paid, Premium | Yes, logic only | Yes |
+| Your own sort cycle and start direction | Yes | Yes | Yes | Not checked | Not checked | Not checked | Not checked | Yes, logic only | Yes |
 
 - Multi-column sort, AG Grid: Community, one AG page lists it as Enterprise.
 
@@ -146,11 +148,11 @@ Each table has Cobalt Grid first. A Paid cell names the edition where a page doe
 
 | Feature | Cobalt Grid | AG Grid | MUI X | Handsontable | Syncfusion | DevExtreme | Kendo | TanStack Table | Tabulator |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| Row grouping | Yes | Paid, Enterprise | Paid, Premium | Not checked | Paid | Paid | Paid, Premium | Partial, logic only | Yes |
-| Aggregation and totals | Yes | Paid, Enterprise | Paid, Premium | Paid | Paid | Paid | Paid, Premium | Partial, logic only | Yes |
-| Pivot | Yes | Paid, Enterprise | Paid, Premium | Not checked | Partial | Partial | Not checked | Not checked | Not checked |
-| Tree data | Yes | Paid, Enterprise | Paid, Pro | Paid | Partial | Partial | Not checked | Partial, logic only | Yes |
-| Master-detail rows | Yes | Paid, Enterprise | Paid, Pro | Not checked | Paid | Paid | Paid, Premium | Not checked | Not checked |
+| Row grouping | Yes | Paid, Enterprise | Paid, Premium | Partial, nested rows only | Paid | Paid | Paid, Premium | Yes, logic only | Yes |
+| Aggregation and totals | Yes | Paid, Enterprise | Paid, Premium | Paid | Paid | Paid | Paid, Premium | Yes, logic only | Yes |
+| Pivot | Yes | Paid, Enterprise | Paid, Premium | Not checked | Partial | Partial | Paid, Premium | No | Not checked |
+| Tree data | Yes | Paid, Enterprise | Paid, Pro | Paid | Partial | Partial | Paid, Premium | Yes, logic only | Yes |
+| Master-detail rows | Yes | Paid, Enterprise | Paid, Pro | Not checked | Paid | Paid | Paid, Premium | Yes, logic only | Not checked |
 | Side bar with tool panels | Yes | Paid, Enterprise | Paid | Not checked | Not checked | Not checked | Not checked | Not checked | Not checked |
 
 - Pivot, Syncfusion: Partial. Separate product.
@@ -165,12 +167,12 @@ Each table has Cobalt Grid first. A Paid cell names the edition where a page doe
 
 | Feature | Cobalt Grid | AG Grid | MUI X | Handsontable | Syncfusion | DevExtreme | Kendo | TanStack Table | Tabulator |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| CSV export | Yes | Yes | Yes | Paid | Paid | Paid | Yes | Not checked | Not checked |
-| Excel export | Yes | Paid, Enterprise | Paid, Premium | Paid | Paid | Paid | Paid, Premium | Not checked | Not checked |
-| Excel styles, merged cells, links and pictures | Yes | Paid, Enterprise | Paid | Not checked | Not checked | Not checked | Not checked | Not checked | Not checked |
-| PDF export | Yes | Paid, Enterprise | Not checked | Not checked | Paid | Paid | Paid, Premium | Not checked | Not checked |
-| Import of CSV and XLSX files | Yes | Not checked | Not checked | Paid | Not checked | Not checked | Not checked | Not checked | Not checked |
-| Print from the browser | Yes | Yes | Yes | Not checked | Not checked | Not checked | Not checked | Not checked | Yes |
+| CSV export | Yes | Yes | Yes | Paid | Paid | Paid | Yes | Not checked | Yes |
+| Excel export | Yes | Paid, Enterprise | Paid, Premium | Paid | Paid | Paid | Paid, Premium | Not checked | Yes, needs SheetJS |
+| Excel styles, merged cells, links and pictures | Yes | Paid, Enterprise | Paid | Partial, some styles only | Not checked | Not checked | Not checked | Not checked | Not checked |
+| PDF export | Yes | Paid, Enterprise | No | Not checked | Paid | Paid | Paid, Premium | Not checked | Yes, needs jsPDF |
+| Import of CSV and XLSX files | Yes | No | Not checked | Paid | Not checked | Not checked | Not checked | Not checked | Not checked |
+| Print from the browser | Yes | Yes | Yes | Not checked | Paid | Not checked | Not checked | Not checked | Yes |
 
 - Excel export, Handsontable: Paid. Needs the XLSX add-on.
 - PDF export, Cobalt Grid: Needs your TrueType font beyond Western European.
@@ -181,11 +183,11 @@ Each table has Cobalt Grid first. A Paid cell names the edition where a page doe
 
 | Feature | Cobalt Grid | AG Grid | MUI X | Handsontable | Syncfusion | DevExtreme | Kendo | TanStack Table | Tabulator |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| Formula engine | Yes, 206 functions | Paid, Enterprise | Paid | Paid | Paid | Not checked | Not checked | Not checked | Not checked |
-| Formula suggestions and coloured references | Yes | Paid, Enterprise | Paid | Not checked | Not checked | Not checked | Not checked | Not checked | Not checked |
-| Cell notes | Yes | Paid, Enterprise | Not checked | Not checked | Not checked | Not checked | Not checked | Not checked | Not checked |
-| Charts from a selection | Yes | Paid | Paid | Not checked | Partial | Not checked | Paid, Premium | Not checked | Not checked |
-| Sparklines in cells | Yes | Paid, Enterprise | Not checked | Not checked | Partial | Not checked | Not checked | Not checked | Not checked |
+| Formula engine | Yes, 206 functions | Paid, Enterprise | Paid, Premium | Paid | Paid | Not checked | Paid, Premium | Not checked | No |
+| Formula suggestions and coloured references | Yes | Paid, Enterprise | Paid | Paid | Not checked | Not checked | Not checked | Not checked | No |
+| Cell notes | Yes | Paid, Enterprise | Not checked | Paid | Not checked | Not checked | Not checked | Not checked | Not checked |
+| Charts from a selection | Yes | Paid | Paid, Premium | Not checked | Partial | Not checked | Paid, Premium | Not checked | Not checked |
+| Sparklines in cells | Yes | Paid, Enterprise | Not checked | Not checked | Partial | Not checked | Not checked | Not checked | No |
 
 - Formula engine, Handsontable: Paid. HyperFormula, about 400 functions, licensed separately.
 - Formula engine, Syncfusion: Paid. Function count not stated.
@@ -201,7 +203,7 @@ Each table has Cobalt Grid first. A Paid cell names the edition where a page doe
 
 | Feature | Cobalt Grid | AG Grid | MUI X | Handsontable | Syncfusion | DevExtreme | Kendo | TanStack Table | Tabulator |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| Live updates pushed to every browser | Yes | Not checked | Not checked | Not checked | Partial | Not checked | Partial | Not checked | Not checked |
+| Live updates pushed to every browser | Yes | No | Not checked | Not checked | Partial | Not checked | Partial | Not checked | Not checked |
 
 - Live updates pushed to every browser, Cobalt Grid: New, not yet confirmed in production use.
 - Live updates pushed to every browser, Syncfusion: Partial. WebSocket or SignalR.
@@ -212,11 +214,11 @@ Each table has Cobalt Grid first. A Paid cell names the edition where a page doe
 
 | Feature | Cobalt Grid | AG Grid | MUI X | Handsontable | Syncfusion | DevExtreme | Kendo | TanStack Table | Tabulator |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| Themes and CSS variables | Yes, seven themes | Yes | Not checked | Paid | Partial | Partial | Partial | Partial | Not checked |
-| Light and dark pair | Yes | Not checked | Not checked | Paid | Paid | Paid | Not checked | Not checked | Not checked |
-| Strict content security policy | Yes | Yes | Yes | Not checked | Not checked | Not checked | Not checked | Not checked | Not checked |
-| Context and column menus | Yes | Paid, Enterprise | Not checked | Paid | Paid | Paid | Paid, Premium | Not checked | Not checked |
-| Column pinning | Yes | Yes | Not checked | Paid | Paid | Paid | Paid, Premium | Partial, logic only | Not checked |
+| Themes and CSS variables | Yes, seven themes | Yes | Not checked | Paid | Partial | Partial | Partial | No | Not checked |
+| Light and dark pair | Yes | Yes | Not checked | Paid | Paid | Paid | Not checked | Not checked | Yes |
+| Strict content security policy | Yes | Yes | Yes | Partial, needs unsafe-inline | Partial, needs unsafe-inline | Partial, no full guarantee | Not checked | Not checked | Not checked |
+| Context and column menus | Yes | Paid, Enterprise | Not checked | Paid | Paid | Paid | Paid, Premium | Not checked | Yes |
+| Column pinning | Yes | Yes | Paid, Pro | Paid | Paid | Paid | Paid, Premium | Yes, logic only | Yes |
 
 - Themes and CSS variables, Handsontable: Paid. CSS variables and a Theme Builder.
 - Themes and CSS variables, Syncfusion: Partial. Themes and Theme Studio, CSS variables not stated.
@@ -228,11 +230,11 @@ Each table has Cobalt Grid first. A Paid cell names the edition where a page doe
 
 | Feature | Cobalt Grid | AG Grid | MUI X | Handsontable | Syncfusion | DevExtreme | Kendo | TanStack Table | Tabulator |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| Published accessibility statement | Yes, self-rated WCAG 2.2 AA report | Yes | Partial | Paid | Paid | Paid | Yes | Not checked | Not checked |
-| Changeable keyboard shortcuts | Yes | Yes | Yes | Not checked | Not checked | Not checked | Not checked | Not checked | Yes |
-| Right-to-left layout | Yes | Yes | Not checked | Paid | Paid | Paid | Yes | Not checked | Not checked |
+| Published accessibility statement | Yes, self-rated WCAG 2.2 AA report | Yes | Partial | Paid | Paid | Paid | Yes | Not checked | No |
+| Changeable keyboard shortcuts | Yes | Yes | Yes | Partial, developer only | Partial, code only | Not checked | Not checked | Not checked | Yes |
+| Right-to-left layout | Yes | Yes | Yes | Paid | Paid | Paid | Yes | Not checked | Yes |
 | Touch and pen support | Yes | Yes | Yes | Not checked | Not checked | Not checked | Not checked | Not checked | Not checked |
-| Languages shipped | Yes, 33 packs, all reviewed by native speakers | Yes | Yes | Yes | Yes | Not checked | Yes | Not checked | Yes |
+| Languages shipped | Yes, 33 packs, all reviewed by native speakers | Yes | Yes | Yes | Yes | Not checked | Yes | Not checked | No, English only built in |
 
 - Published accessibility statement, Cobalt Grid: Yes. A self-rated WCAG 2.2 AA report in [CONFORMANCE.md](CONFORMANCE.md). No screen reader pass yet and no independent audit.
 - Published accessibility statement, AG Grid: VPAT and WCAG 2.2 AA report.
@@ -252,10 +254,10 @@ Each table has Cobalt Grid first. A Paid cell names the edition where a page doe
 
 | Feature | Cobalt Grid | AG Grid | MUI X | Handsontable | Syncfusion | DevExtreme | Kendo | TanStack Table | Tabulator |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| React | Yes | Yes | Yes | Yes | Yes | Yes | Yes | Yes | Yes |
-| Angular | Yes | Yes | No, React only | Yes | Yes | Yes | Not checked | Yes | Yes |
-| Vue | Yes | Yes | No, React only | Yes | Yes | Yes | Not checked | Yes | Yes |
-| Svelte | Yes | Partial | No, React only | No | No | No | Not checked | Yes | Not checked |
+| React | Yes | Yes | Yes | Yes | Yes | Yes | Yes | Yes | Partial, community wrapper |
+| Angular | Yes | Yes | No, React only | Yes | Yes | Yes | Yes, separate library | Yes | Partial, no official wrapper |
+| Vue | Yes | Yes | No, React only | Yes | Yes | Yes | Yes, separate library | Yes | Partial, no official wrapper |
+| Svelte | Yes | Partial | No, React only | No | No | No | Not checked | Yes | Partial, no official wrapper |
 | Solid | Yes | Partial | No, React only | No | No | No | Not checked | Yes | Not checked |
 | Plain JavaScript or a custom element | Yes | Yes | No, React only | Yes | Yes | Yes, jQuery | Partial | Yes | Yes |
 
@@ -281,9 +283,9 @@ Each table has Cobalt Grid first. A Paid cell names the edition where a page doe
 
 | Feature | Cobalt Grid | AG Grid | MUI X | Handsontable | Syncfusion | DevExtreme | Kendo | TanStack Table | Tabulator |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| MCP server for coding assistants | Yes | Yes | Not checked | Not checked | Partial | Not checked | Not checked | Not checked | Not checked |
+| MCP server for coding assistants | Yes | Yes | Not checked | Not checked | Partial | Not checked | Paid, Premium | Not checked | Not checked |
 | Chat or prompt panel with your model | Yes | Paid, Enterprise | Paid, Premium | Not checked | Paid | Paid | Paid, Premium | Not checked | Not checked |
-| Filters written in plain language | Yes | Not checked | Paid | Not checked | Paid | Not checked | Not checked | Not checked | Not checked |
+| Filters written in plain language | Yes | Paid, Enterprise | Paid, Premium | Not checked | Paid | Not checked | Not checked | Not checked | Not checked |
 
 - MCP server for coding assistants, Syncfusion: Partial. WebMCP support in Volume 3.
 - Chat or prompt panel with your model: Cobalt edits from an assistant go through a proposal and approval step.
@@ -303,6 +305,126 @@ The survey of 11 December 2026 also read these grids. The count is how many of t
 | Glide Data Grid | 6.0.4-alpha25 | 39 | Not checked |
 | SVAR React DataGrid | 2.7.9 | 37 | Not checked |
 | react-data-grid | 7.0.0-beta.64 | 20 | Not checked |
+
+## Sources for other grids' cells
+
+Cells below were checked against each vendor's official documentation on 16 December 2026. Each line gives the grid, the feature, the value and the page that supports it. Cells not listed come from the earlier checks above.
+
+**AG Grid**
+
+- AG Grid, Import of CSV and XLSX files: No. [link](https://www.ag-grid.com/javascript-data-grid/excel-import/)
+- AG Grid, Live updates pushed to every browser: No. [link](https://www.ag-grid.com/javascript-data-grid/client-side-model/)
+- AG Grid, Light and dark pair: Yes. [link](https://www.ag-grid.com/javascript-data-grid/theming-colors/)
+- AG Grid, Filters written in plain language: Paid. [link](https://www.ag-grid.com/javascript-data-grid/ai-toolkit/)
+
+**MUI X**
+
+- MUI X, Row virtualisation: Paid. [link](https://mui.com/x/react-data-grid/virtualization/)
+- MUI X, Column virtualisation: Yes. [link](https://mui.com/x/react-data-grid/virtualization/)
+- MUI X, Batched live row updates: Paid. [link](https://mui.com/x/react-data-grid/row-updates/)
+- MUI X, Server-side row model: Paid. [link](https://mui.com/x/react-data-grid/server-side-data/lazy-loading/)
+- MUI X, Server-side tree data: Paid. [link](https://mui.com/x/react-data-grid/server-side-data/tree-data/)
+- MUI X, Server-side pivot: Paid. [link](https://mui.com/x/react-data-grid/server-side-data/pivoting/)
+- MUI X, Undo and redo: Paid. [link](https://mui.com/x/react-data-grid/undo-redo/)
+- MUI X, Fill handle: Paid. [link](https://mui.com/x/react-data-grid/clipboard/#drag-to-fill)
+- MUI X, Copy and paste of ranges: Paid. [link](https://mui.com/x/react-data-grid/clipboard/)
+- MUI X, Multi-column sort: Paid. [link](https://mui.com/x/react-data-grid/sorting/#multi-sorting)
+- MUI X, PDF export: No. [link](https://mui.com/x/react-data-grid/export/)
+- MUI X, Formula engine: Paid. [link](https://mui.com/x/react-data-grid/formulas/)
+- MUI X, Charts from a selection: Paid. [link](https://mui.com/x/react-data-grid/charts-integration/)
+- MUI X, Column pinning: Paid. [link](https://mui.com/x/react-data-grid/column-pinning/)
+- MUI X, Right-to-left layout: Yes. [link](https://mui.com/x/react-data-grid/localization/#rtl-support)
+- MUI X, Filters written in plain language: Paid. [link](https://mui.com/x/react-data-grid/ai-assistant/)
+
+**Handsontable**
+
+- Handsontable, Column virtualisation: Paid. [link](https://handsontable.com/docs/javascript-data-grid/column-virtualization/)
+- Handsontable, Validation that refuses bad values: Paid. [link](https://handsontable.com/docs/javascript-data-grid/cell-validator/)
+- Handsontable, Find with next and previous: No. [link](https://handsontable.com/docs/javascript-data-grid/searching-values/)
+- Handsontable, Row grouping: Partial. [link](https://handsontable.com/docs/javascript-data-grid/row-parent-child/)
+- Handsontable, Excel styles, merged cells, links and pictures: Partial. [link](https://handsontable.com/docs/javascript-data-grid/export-to-excel/)
+- Handsontable, Formula suggestions and coloured references: Paid. [link](https://handsontable.com/docs/javascript-data-grid/formula-builder/)
+- Handsontable, Cell notes: Paid. [link](https://handsontable.com/docs/javascript-data-grid/comments/)
+- Handsontable, Strict content security policy: Partial. [link](https://handsontable.com/docs/javascript-data-grid/security/)
+- Handsontable, Changeable keyboard shortcuts: Partial. [link](https://handsontable.com/docs/javascript-data-grid/keyboard-shortcuts/)
+
+**Syncfusion**
+
+- Syncfusion, Several conditions per column, AND or OR: Paid. [link](https://help.syncfusion.com/grid-sdk/react/data-grid/filtering/filtering)
+- Syncfusion, Your own filter components: Paid. [link](https://help.syncfusion.com/grid-sdk/react/data-grid/filtering/filtering)
+- Syncfusion, Print from the browser: Paid. [link](https://help.syncfusion.com/grid-sdk/react/data-grid/print)
+- Syncfusion, Strict content security policy: Partial. [link](https://ej2.syncfusion.com/react/documentation/troubleshoot/content-security-policy)
+- Syncfusion, Changeable keyboard shortcuts: Partial. [link](https://help.syncfusion.com/grid-sdk/react/data-grid/accessibility)
+
+**DevExtreme**
+
+- DevExtreme, Column virtualisation: Paid. [link](https://js.devexpress.com/jQuery/Documentation/ApiReference/UI_Components/dxDataGrid/Configuration/scrolling/)
+- DevExtreme, Batched live row updates: Paid. [link](https://js.devexpress.com/jQuery/Documentation/Guide/Data_Binding/Data_Layer/)
+- DevExtreme, Server-side pivot: Paid. [link](https://js.devexpress.com/jQuery/Documentation/Guide/UI_Components/PivotGrid/Data_Binding/)
+- DevExtreme, Pages by number or cursor from a server: Paid. [link](https://js.devexpress.com/jQuery/Documentation/Guide/UI_Components/DataGrid/Data_Binding/Custom_Sources/)
+- DevExtreme, Validation that refuses bad values: Paid. [link](https://js.devexpress.com/jQuery/Documentation/Guide/UI_Components/DataGrid/Editing/)
+- DevExtreme, Find with next and previous: No. [link](https://js.devexpress.com/jQuery/Documentation/ApiReference/UI_Components/dxDataGrid/Configuration/searchPanel/)
+- DevExtreme, Strict content security policy: Partial. [link](https://js.devexpress.com/jQuery/Documentation/Guide/Common/Security_Considerations/)
+
+**Kendo**
+
+- Kendo, Pages by number or cursor from a server: Paid. [link](https://www.telerik.com/kendo-react-ui/components/getting-started/free-vs-premium)
+- Kendo, Pivot: Paid. [link](https://www.telerik.com/kendo-react-ui/components/getting-started/free-vs-premium)
+- Kendo, Tree data: Paid. [link](https://www.telerik.com/kendo-react-ui/components/getting-started/free-vs-premium)
+- Kendo, Formula engine: Paid. [link](https://www.telerik.com/kendo-react-ui/components/spreadsheet/)
+- Kendo, Angular: Yes. [link](https://www.telerik.com/kendo-angular-ui/components/grid/)
+- Kendo, Vue: Yes. [link](https://www.telerik.com/kendo-vue-ui/components/grid/)
+- Kendo, MCP server for coding assistants: Paid. [link](https://www.telerik.com/kendo-react-ui/components/ai-tools)
+
+**TanStack Table**
+
+- TanStack Table, Row virtualisation: Yes. [link](https://tanstack.com/table/v8/docs/guide/virtualization)
+- TanStack Table, Column virtualisation: Yes. [link](https://tanstack.com/table/v8/docs/guide/virtualization)
+- TanStack Table, Server-side row model: Partial. [link](https://tanstack.com/table/v8/docs/guide/virtualization)
+- TanStack Table, Server-side tree data: Partial. [link](https://tanstack.com/table/v8/docs/guide/expanding)
+- TanStack Table, Server-side pivot: No. [link](https://tanstack.com/table/v8/docs/guide/grouping)
+- TanStack Table, Pages by number or cursor from a server: Yes. [link](https://tanstack.com/table/v8/docs/guide/pagination)
+- TanStack Table, Column filters for text, numbers and dates: Yes. [link](https://tanstack.com/table/v8/docs/guide/column-filtering)
+- TanStack Table, Set filter, a checkbox list of values: Yes. [link](https://tanstack.com/table/v8/docs/guide/column-faceting)
+- TanStack Table, Your own filter components: Yes. [link](https://tanstack.com/table/v8/docs/guide/column-filtering)
+- TanStack Table, Multi-column sort: Yes. [link](https://tanstack.com/table/v8/docs/guide/sorting)
+- TanStack Table, Your own sort cycle and start direction: Yes. [link](https://tanstack.com/table/v8/docs/guide/sorting)
+- TanStack Table, Row grouping: Yes. [link](https://tanstack.com/table/v8/docs/guide/grouping)
+- TanStack Table, Aggregation and totals: Yes. [link](https://tanstack.com/table/v8/docs/guide/grouping)
+- TanStack Table, Pivot: No. [link](https://tanstack.com/table/v8/docs/guide/grouping)
+- TanStack Table, Tree data: Yes. [link](https://tanstack.com/table/v8/docs/guide/expanding)
+- TanStack Table, Master-detail rows: Yes. [link](https://tanstack.com/table/v8/docs/guide/expanding)
+- TanStack Table, Themes and CSS variables: No. [link](https://tanstack.com/table/v8/docs/introduction)
+- TanStack Table, Column pinning: Yes. [link](https://tanstack.com/table/v8/docs/guide/column-pinning)
+
+**Tabulator**
+
+- Tabulator, Row virtualisation: Yes. [link](https://tabulator.info/docs/6.x/virtual-dom)
+- Tabulator, Column virtualisation: Partial. [link](https://tabulator.info/docs/6.x/layout)
+- Tabulator, Server-side row model: Yes. [link](https://tabulator.info/docs/6.x/data)
+- Tabulator, Pages by number or cursor from a server: Partial. [link](https://tabulator.info/docs/6.x/page)
+- Tabulator, Undo and redo: Yes. [link](https://tabulator.info/docs/6.x/history)
+- Tabulator, Validation that refuses bad values: Yes. [link](https://tabulator.info/docs/6.x/validate)
+- Tabulator, Fill handle: Yes. [link](https://tabulator.info/docs/6.x/range)
+- Tabulator, Range selection: Yes. [link](https://tabulator.info/docs/6.x/range)
+- Tabulator, Column filters for text, numbers and dates: Yes. [link](https://tabulator.info/docs/6.x/filter)
+- Tabulator, Several conditions per column, AND or OR: Partial. [link](https://tabulator.info/docs/6.x/filter)
+- Tabulator, CSV export: Yes. [link](https://tabulator.info/docs/6.x/download)
+- Tabulator, Excel export: Yes. [link](https://tabulator.info/docs/6.x/download)
+- Tabulator, PDF export: Yes. [link](https://tabulator.info/docs/6.x/download)
+- Tabulator, Formula engine: No. [link](https://tabulator.info/docs/6.x/spreadsheet)
+- Tabulator, Formula suggestions and coloured references: No. [link](https://tabulator.info/docs/6.x/spreadsheet)
+- Tabulator, Sparklines in cells: No. [link](https://tabulator.info/docs/6.x/format)
+- Tabulator, Light and dark pair: Yes. [link](https://tabulator.info/docs/6.x/theme)
+- Tabulator, Context and column menus: Yes. [link](https://tabulator.info/docs/6.x/menu)
+- Tabulator, Column pinning: Yes. [link](https://tabulator.info/docs/6.x/columns)
+- Tabulator, Published accessibility statement: No. [link](https://tabulator.info/docs/6.x/accessibility)
+- Tabulator, Right-to-left layout: Yes. [link](https://tabulator.info/docs/6.x/layout)
+- Tabulator, Languages shipped: No. [link](https://tabulator.info/docs/6.x/localize)
+- Tabulator, React: Partial. [link](https://tabulator.info/docs/6.x/frameworks)
+- Tabulator, Angular: Partial. [link](https://tabulator.info/docs/6.x/frameworks)
+- Tabulator, Vue: Partial. [link](https://tabulator.info/docs/6.x/frameworks)
+- Tabulator, Svelte: Partial. [link](https://tabulator.info/docs/6.x/frameworks)
 
 ## Where Cobalt Grid is weaker
 
