@@ -26,6 +26,7 @@ const SAMPLE: Record<string, unknown> = {
   onColumnResized: () => undefined,
   onColumnPinned: () => undefined,
   onColumnVisibilityChanged: () => undefined,
+  detailGrid: { columns: [{ key: 'a', title: 'A' }], getRows: () => [] },
 };
 
 // Each test starts with nothing loaded. `vitest.setup.ts` loads everything for the other files.
@@ -81,6 +82,16 @@ describe('the registry and the triggers', () => {
         for (const [other, part] of Object.entries(run.registry.PARTS)) if (other !== name) expect(part.status(), `${prop} loaded ${other}`).toBe('idle');
       }
     }
+  });
+
+  it('load the row extras when flashCells is called, and flash once they are in', async () => {
+    const run = await cold();
+    let api: { flashCells: (c: { rowId: number; colKey: string }[]) => void } | undefined;
+    await run.mount({ apiRef: { current: null }, onGridReady: (a: never) => (api = a) });
+    expect(run.registry.rowExtrasPart.status()).toBe('idle');
+    await (await import('react')).act(async () => api!.flashCells([{ rowId: 1, colKey: 'a' }]));
+    await vi.waitFor(() => expect(document.querySelector('.cg-flash')).not.toBeNull(), { timeout: 8000 });
+    expect(run.registry.rowExtrasPart.status()).toBe('ready');
   });
 
   it('are loaded by preload() with no names', async () => {

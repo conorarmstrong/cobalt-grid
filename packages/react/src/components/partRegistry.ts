@@ -20,9 +20,13 @@ export const sheetPart = createLazyPart('sheet', () => import('./grid/sheetPart.
 /** The column events. The state that `onXChange` controls and the filter and group events stay in the first load: the first must put the grid back at once, and the second would bring a shared core file in with it. */
 export const columnEventsPart = createLazyPart('columnEvents', () => import('./grid/columnEventsPart.js'));
 
+/** The cell flash and the panel of a detail grid */
+export const rowExtrasPart = createLazyPart('rowExtras', () => import('./grid/rowExtrasPart.js'));
+
 export const PARTS = {
   sheet: sheetPart,
   columnEvents: columnEventsPart,
+  rowExtras: rowExtrasPart,
 } satisfies Record<string, LazyPart<unknown>>;
 
 export type PartName = keyof typeof PARTS;

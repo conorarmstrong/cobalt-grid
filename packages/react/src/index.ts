@@ -127,7 +127,7 @@ export type {
 export type { TooltipOptions, TooltipParams } from './components/grid/tooltips.js';
 export type { PersistStateOptions, StateStorage } from './hooks/usePersistedState.js';
 export type { IconOverride, IconOverrides } from './components/grid/icons.js';
-export type { FlashCellRef, FlashOptions } from './components/grid/useCellFlash.js';
+export type { FlashCellRef, FlashOptions } from './components/grid/cellFlash.js';
 export type {
   AddCalculatedColumnResult,
   CalculatedColumnProblem,

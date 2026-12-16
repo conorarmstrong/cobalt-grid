@@ -21,6 +21,7 @@ All notable changes to Cobalt Grid are recorded here. The format follows [Keep a
 
 ### Changed
 
+- In React, the column events (`onColumnMoved`, `onColumnResized` and the others), the cell flash and the detail grid panel load as lazy parts. A plain React grid downloads about 3 kB less at first.
 - In React, merged cells, conditional formats, colour scales, overlays and the sheet dialogs load as a lazy part. A plain React grid downloads about 1.8 kB less at first.
 - Core used alone downloads less at first: 170,695 bytes minified, down from 186,475. The server-side row model and filter checks no longer load with the pipeline hook. Every export is unchanged.
 - The Gantt and calendar views use British English (`en-GB`) for dates and times when no `locale` is set, in React and the element. Before, they used US English. For example a date reads "8 December 2026" and a time reads "9:00", not "December 8, 2026" and "9:00 AM". Set `locale` to keep the old format.

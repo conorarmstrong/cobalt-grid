@@ -81,7 +81,6 @@ export interface DomPlanInput<T> {
   flash: ReadonlyMap<unknown, unknown>;
   sheet: { notes: unknown[]; formats: unknown[] };
   find: { highlight?: unknown };
-  remote: ReadonlyMap<unknown, unknown>;
   marks?: readonly SelectionMark[];
   touch: boolean;
   /** The number of each row, with the row numbers column on */
