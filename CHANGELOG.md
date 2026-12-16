@@ -43,6 +43,13 @@ All notable changes to Cobalt Grid are recorded here. The format follows [Keep a
 - Mail demo: the row buttons (flag, mark read, delete) no longer also open the conversation, which left the unread counts wrong. The reading pane shows the conversation's subject, as the list does. The sender avatar has enough contrast.
 - A React server that had rendered one grid with `remoteCursors` wrote an empty live region into every later grid. A page that had not loaded that code then failed to hydrate, and React drew the grid again. The region is now drawn only when `remoteCursors` is set.
 - A React grid with `pageScroll` that loaded its parts after the first render lost the `cg-paged` class, so it scrolled inside itself instead of with the page. The page scroll now moves to the viewport node in the page.
+- `resumeLiveUpdates` applies every held update even if one throws, then throws the first error. Before, the rest were lost.
+- Held queued transactions apply at once on resume, so they keep their order with held external updates.
+- React: taking the live updates button away while paused now resumes, as the element already did.
+- Element: a pause made through the API is no longer undone after `live-updates-control` is removed.
+- `CobaltGridLite stateMarks={false}` now switches the default state cues off.
+- React: column event callbacks follow a new `engine` passed after the part has loaded.
+- Element: opening or closing a group or tree node announces what the toggle did, not a guess.
 
 ## [2.5.0] - 2026-12-15
 

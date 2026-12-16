@@ -2696,7 +2696,20 @@ export class GridEngine<T = Record<string, unknown>> {
   public resumeLiveUpdates(): number {
     const held = this.#liveHold ?? [];
     this.#liveHold = null;
-    this.batch(() => held.forEach((run) => run()));
+    // Each held update runs even if one before it throws. A replayed queued transaction is applied at once, so
+    // updates keep the order they came in. The first error is thrown after all have run.
+    let failed: { error: unknown } | undefined;
+    this.batch(() => {
+      for (const run of held) {
+        try {
+          run();
+          if (this.#txQueue && this.#txQueue.size > 0) this.#txQueue.flush();
+        } catch (error) {
+          failed ??= { error };
+        }
+      }
+    });
+    if (failed) throw failed.error;
     return held.length;
   }
 

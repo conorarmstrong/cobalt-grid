@@ -158,7 +158,8 @@ const ATTRS: readonly AttrSpec[] = [
   ['alwaysShowScrollbars', 'always-show-scrollbars', 'flag'],
   ['scrollAxisLock', 'scroll-axis-lock', 'flag'],
   ['hideFocusOutline', 'hide-focus-outline', 'flag'],
-  ['stateMarks', 'state-marks', 'flag'],
+  // A value, not a flag: false must reach the element as state-marks="false" to switch the default cues off
+  ['stateMarks', 'state-marks', 'value'],
   ['trackDataMutations', 'track-data-mutations', 'flag'],
   ['resizablePinnedAreas', 'resizable-pinned-areas', 'flag'],
   ['pivotPanel', 'pivot-panel', 'flag'],

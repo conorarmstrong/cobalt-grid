@@ -12,6 +12,28 @@ const make = () =>
 const nOf = (e: GridEngine<Rec>, id: string) => (e.getRowById(id)!.data as Rec).n;
 
 describe('pausing live updates', () => {
+  it('keeps arrival order between a held queued transaction and a held external update', async () => {
+    const e = make();
+    e.queueTransaction({ update: [{ a: 'y', n: 3 }] });
+    await new Promise((r) => setTimeout(r, 30));
+    e.pauseLiveUpdates();
+    void e.queueTransaction({ update: [{ a: 'x', n: 10 }] });
+    e.applyExternalUpdate('x', { n: 11 });
+    e.resumeLiveUpdates();
+    await new Promise((r) => setTimeout(r, 30));
+    expect(nOf(e, 'x')).toBe(11);
+  });
+
+  it('applies every held update when one throws, then throws the first error', () => {
+    const e = new GridEngine<Rec>({ columns: [{ key: 'a', title: 'A' }], rows: [{ a: 'x' }], getRowId: (r) => r.a as string, strictRowKeys: true } as never);
+    e.pauseLiveUpdates();
+    e.applyTransaction({ add: [{ a: 'x' }], live: true });
+    e.applyTransaction({ add: [{ a: 'z' }], live: true });
+    expect(() => e.resumeLiveUpdates()).toThrow();
+    expect(e.getRowById('z')).toBeDefined();
+    expect(e.getLiveUpdates()).toEqual({ paused: false, held: 0 });
+  });
+
   it('holds queued transactions, counts them, and applies them in order on resume', async () => {
     const e = make();
     e.pauseLiveUpdates();

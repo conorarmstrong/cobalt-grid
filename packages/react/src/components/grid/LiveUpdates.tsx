@@ -18,7 +18,11 @@ export function LiveUpdatesButton({ engine, t, say }: LiveUpdatesButtonProps) {
   // The engine raises no event for a held update, so the count is read twice a second
   useEffect(() => {
     const timer = setInterval(redraw, POLL_MS);
-    return () => clearInterval(timer);
+    return () => {
+      clearInterval(timer);
+      // With the button gone, what it held is applied so the grid is not left paused with no way to resume
+      if (engine.getLiveUpdates().paused) engine.resumeLiveUpdates();
+    };
   }, [engine]);
   const { paused, held: waiting } = engine.getLiveUpdates();
   const label = paused ? t('liveUpdatesResume') : t('liveUpdatesPause');

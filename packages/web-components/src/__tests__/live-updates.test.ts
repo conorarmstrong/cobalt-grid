@@ -39,6 +39,17 @@ it('applies what was held when the attribute goes, so the grid is not left pause
   expect(el.engine!.getRowById(1)!.data.n).toBe(8);
 });
 
+it('keeps a pause made through the API after the attribute has gone', async () => {
+  const el = mount('<cobalt-grid live-updates-control></cobalt-grid>');
+  el.columns = [{ key: 'n', title: 'N', dataType: 'number' }];
+  el.rows = [{ id: 1, n: 1 }];
+  await buttonDrawn(el);
+  el.removeAttribute('live-updates-control');
+  el.engine!.pauseLiveUpdates();
+  await new Promise((r) => setTimeout(r, 600));
+  expect(el.engine!.getLiveUpdates().paused).toBe(true);
+});
+
 it('pauses, counts what waits, resumes in order and announces both', async () => {
   const el = mount('<cobalt-grid live-updates-control></cobalt-grid>');
   el.columns = [{ key: 'n', title: 'N', dataType: 'number' }];

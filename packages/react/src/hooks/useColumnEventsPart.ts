@@ -26,10 +26,12 @@ export function useColumnEventsPart<T>(engine: GridEngine<T>, props: ColumnEvent
   handlers.current = props;
   const resizing = useRef<ColumnKey | null>(null);
   const from = useRef<Baseline<T> | null>(null);
-  const events = useRef<ColumnEvents | null>(null);
+  const events = useRef<{ engine: GridEngine<T>; events: ColumnEvents } | null>(null);
   const part = columnEventsPart.get();
-  if (part && !events.current) events.current = part.createEvents(engine, handlers, resizing, from.current ?? undefined);
-  const loaded = events.current;
+  // A new engine gets its own events, so the callbacks follow the grid's current engine
+  if (part && events.current?.engine !== engine)
+    events.current = { engine, events: part.createEvents(engine, handlers, resizing, from.current ?? undefined) };
+  const loaded = events.current?.events;
   const wanted = PART_PROPS.columnEvents.some((k) => !!props[k]);
   useEffect(() => {
     if (loaded) return loaded.attach();

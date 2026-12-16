@@ -1834,13 +1834,22 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
   /** Opens or closes a group, a tree node or a detail row. The view calls it for the marks it draws. */
   readonly #toggle = (row: GridRow<T>): void => {
     const s = this.#engine.getState();
-    let opens = !(row.isExpanded ?? true);
+    let opens: boolean;
     if (s.masterDetail.enabled && row.kind === 'data' && !row.hasChildren) {
       opens = !s.expandedMasterRows.has(row.id);
       this.#engine.toggleMasterRowExpanded(row.id);
-    } else if (s.treeData.enabled) this.#engine.toggleTreeNodeExpanded(String(row.groupKey ?? row.id));
-    else if (row.groupKey) this.#engine.toggleGroupExpanded(row.groupKey);
-    else this.#engine.toggleTreeNodeExpanded(String(row.id));
+    } else {
+      // What the toggle did is read from the state after it, since a row's starting state depends on its kind and the grid's settings
+      const fallback = !(row.isExpanded ?? true);
+      if (row.groupKey && !s.treeData.enabled) {
+        this.#engine.toggleGroupExpanded(row.groupKey);
+        opens = this.#engine.getState().grouping.expandedGroups[row.groupKey] ?? fallback;
+      } else {
+        const key = s.treeData.enabled ? String(row.groupKey ?? row.id) : String(row.id);
+        this.#engine.toggleTreeNodeExpanded(key);
+        opens = this.#engine.getState().treeData.expandedIds?.[key] ?? fallback;
+      }
+    }
     this.#announcing((a) => a.expanded(row, opens));
   };
 

@@ -38,6 +38,18 @@ describe('live updates control', () => {
     expect(host.querySelector('.cg-toolbar')).not.toBeNull();
   });
 
+  it('applies what was held when the control is taken away, so the grid is not left paused', async () => {
+    const engine = new GridEngine<Rec>({ columns: cols, rows: [{ id: 1, n: 1 }], getRowId: (r) => r.id });
+    mount(<CobaltGrid engine={engine} columns={cols} liveUpdatesControl />);
+    await waitForPart();
+    act(() => live()!.click());
+    engine.applyTransaction({ update: [{ id: 1, n: 8 }], live: true });
+    act(() => root!.render(<CobaltGrid engine={engine} columns={cols} />));
+    expect(live()).toBeUndefined();
+    expect(engine.getLiveUpdates().paused).toBe(false);
+    expect(engine.getRowById(1)!.data.n).toBe(8);
+  });
+
   it('pauses, counts what waits, resumes in order and announces both', async () => {
     const engine = new GridEngine<Rec>({ columns: cols, rows: [{ id: 1, n: 1 }], getRowId: (r) => r.id });
     mount(<CobaltGrid engine={engine} columns={cols} liveUpdatesControl />);

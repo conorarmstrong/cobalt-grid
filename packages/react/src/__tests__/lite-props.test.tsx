@@ -159,4 +159,16 @@ describe('CobaltGridLite props', () => {
     expect(() => handle.undo()).toThrow(/not mounted/);
     expect(handle.element).toBeNull();
   });
+
+  it('sends stateMarks as true, "false" or nothing, so false switches the default cues off', async () => {
+    const off = mount(<CobaltGridLite columns={columns} rows={rows} stateMarks={false} />);
+    const on = mount(<CobaltGridLite columns={columns} rows={rows} stateMarks />);
+    const unset = mount(<CobaltGridLite columns={columns} rows={rows} />);
+    await ready();
+    expect(grid(off.target).getAttribute('state-marks')).toBe('false');
+    expect(grid(on.target).getAttribute('state-marks')).toBe('true');
+    expect(grid(unset.target).hasAttribute('state-marks')).toBe(false);
+    off.unmount();
+    on.unmount();
+  });
 });

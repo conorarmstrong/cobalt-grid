@@ -19,11 +19,14 @@ const part: ElementPart = {
     const count = document.createElement('span');
     count.dataset.cgLiveWaiting = '';
     slot.append(button, count);
+    let wasOn = cx.el.hasAttribute('live-updates-control');
     const draw = () => {
-      // With the attribute gone the button goes, and what it held is applied so the grid is not left paused with no way to resume
+      // When the attribute is removed the button goes, and what it held is applied so the grid is not left paused with no
+      // way to resume. Only that change resumes, so a pause made through the API later is kept.
       const on = cx.el.hasAttribute('live-updates-control');
       slot.style.display = on ? 'contents' : 'none';
-      if (!on) engine.resumeLiveUpdates();
+      if (wasOn && !on) engine.resumeLiveUpdates();
+      wasOn = on;
       const { paused, held } = engine.getLiveUpdates();
       button.textContent = paused ? t('liveUpdatesResume') : t('liveUpdatesPause');
       button.dataset.paused = String(paused);
