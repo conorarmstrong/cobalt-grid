@@ -7,6 +7,12 @@ import type { CobaltGridProps } from './CobaltGrid.js';
 export const PART_PROPS = {
   sheet: ['mergedCells', 'conditionalFormats', 'colourScales', 'overlays', 'enableCellNotes', 'enableMergeCells', 'enableConditionalFormatting'],
   columnEvents: ['onColumnsEdited', 'onColumnRenamed', 'onColumnMoved', 'onColumnResized', 'onColumnPinned', 'onColumnVisibilityChanged'],
+  controlled: [
+    'sortModel', 'onSortModelChange', 'filters', 'onFiltersChange', 'quickSearch', 'onQuickSearchChange', 'grouping', 'onGroupingChange', 'pivot', 'onPivotChange',
+    'pagination', 'onPaginationChange', 'columnState', 'onColumnStateChange', 'selectedRowIds', 'onSelectedRowIdsChange', 'expandedGroups', 'onExpandedGroupsChange',
+    'activeCell', 'onActiveCellChange', 'cellSelection', 'onCellSelectionChange',
+  ],
+  filterGroupEvents: ['onColumnFilterChanged', 'onGroupOpened', 'onGroupClosed'],
   // The flash is also asked for by `flashCells`: the grid requests the part itself for that
   rowExtras: ['detailGrid'],
 } as const satisfies Record<string, readonly (keyof CobaltGridProps)[]>;

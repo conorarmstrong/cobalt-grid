@@ -1,5 +1,4 @@
 import { useEffect, useRef } from 'react';
-import type { GridVirtualizer } from '@cobalt-grid/core';
 import type { ColumnLayout } from './layout.js';
 
 /** Where the sheet is scrolled to, in pixels of the sheet. In a scaled grid of very many rows this is not the scroll bar's own position. */
@@ -31,14 +30,8 @@ export interface ScrollEventHandlers {
   onFirstDataRendered?: (params: { rowCount: number }) => void;
 }
 
-interface Options<T> extends ScrollEventHandlers {
-  virtualizer: GridVirtualizer<T>;
-  layout: ColumnLayout<T>;
-  /** The scroll position in sheet pixels, as the grid has drawn it */
-  top: number;
-  left: number;
-  bodyHeight: number;
-  viewportWidth: number;
+interface Options {
+  onFirstDataRendered?: ScrollEventHandlers['onFirstDataRendered'];
   rowCount: number;
   /** Server-side rows that are still loading do not count as data */
   loading: boolean;
@@ -69,46 +62,12 @@ export function visibleColumnRange<T>(layout: ColumnLayout<T>, left: number, vie
 }
 
 /**
- * Tells the app about scrolling, the rows in view and the first draw. It works from the position the
- * grid has already drawn, so it adds no listener and no work per frame beyond one comparison.
+ * Tells the app when rows were drawn for the first time. Scrolling and the rows in view are reported by the shared body, from its frames
+ * (`domScrollEvents` in `DomBody`), so this hook does not look at them.
  */
-export function useScrollEvents<T>(o: Options<T>) {
+export function useScrollEvents(o: Options) {
   const ref = useRef(o);
   ref.current = o;
-  const active = Boolean(o.onBodyScroll || o.onViewportChanged);
-
-  const lastPos = useRef<ScrollPosition | null>(null);
-  useEffect(() => {
-    const cur = ref.current;
-    const prev = lastPos.current;
-    lastPos.current = { top: cur.top, left: cur.left };
-    if (!prev || !cur.onBodyScroll) return;
-    if (prev.top === cur.top && prev.left === cur.left) return;
-    cur.onBodyScroll({
-      top: cur.top,
-      left: cur.left,
-      direction: {
-        vertical: cur.top === prev.top ? null : cur.top > prev.top ? 'down' : 'up',
-        horizontal: cur.left === prev.left ? null : cur.left > prev.left ? 'end' : 'start',
-      },
-    });
-  }, [o.top, o.left]);
-
-  const lastView = useRef('');
-  useEffect(() => {
-    if (!active) return;
-    const cur = ref.current;
-    if (!cur.onViewportChanged || cur.rowCount === 0) return;
-    const body = Math.max(1, cur.bodyHeight);
-    const firstRow = cur.virtualizer.getRowIndexAtOffset(cur.top);
-    const lastRow = Math.max(firstRow, cur.virtualizer.getRowIndexAtOffset(cur.top + body - 1));
-    const [firstColumn, lastColumn] = visibleColumnRange(cur.layout, cur.left, cur.viewportWidth);
-    const key = `${firstRow}:${lastRow}:${firstColumn}:${lastColumn}`;
-    if (key === lastView.current) return;
-    lastView.current = key;
-    cur.onViewportChanged({ firstRow, lastRow, firstColumn, lastColumn });
-  });
-
   const drawn = useRef(false);
   useEffect(() => {
     if (drawn.current || o.rowCount === 0 || o.loading) return;

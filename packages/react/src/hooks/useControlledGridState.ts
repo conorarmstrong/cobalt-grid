@@ -372,24 +372,43 @@ function sameDeps(a: readonly unknown[] | undefined, b: readonly unknown[]): boo
   return true;
 }
 
+/** What the grid held when its controlled state should have started, so the part can report what changed while it loaded */
+export interface ControlledBaseline<T> {
+  /** A copy of the engine state, taken after the first values were applied */
+  state: GridState<T>;
+  /** The props of that render */
+  props: ControlledProps<T>;
+}
+
+/** The controlled state of one grid. `update` runs while drawing, `layout` after every draw before paint and `attach` once. */
+export interface Controlled<T> {
+  update: (props: ControlledProps<T>) => void;
+  layout: () => void;
+  /** Starts reporting. Returns the stop. */
+  attach: () => () => void;
+}
+
 /**
  * Makes grid state controllable. A controlled slice follows its prop and, when the user
  * or the engine API asks for a change, reports it through the callback and puts the
  * engine back to the prop. An uncontrolled slice keeps its own value and still reports.
  * A new but equal prop (compared by value) does nothing to the engine.
+ * With `from`, the grid drew and was changed before this started: the first `layout` applies the props that moved since, and `attach`
+ * reports the net change of each slice since `from`.
  */
-export function useControlledGridState<T>(engine: GridEngine<T>, props: ControlledProps<T>): void {
-  const propsRef = useRef(props);
-  propsRef.current = props;
-  const slices = buildSlices(props, () => propsRef.current);
-  const slicesRef = useRef(slices);
-  slicesRef.current = slices;
-  const trackRef = useRef<Track | null>(null);
+export function createControlled<T>(engine: GridEngine<T>, from?: ControlledBaseline<T>): Controlled<T> {
+  let props = (from?.props ?? {}) as ControlledProps<T>; // replaced by `update` before first use
+  const latest = () => props;
+  let slices = buildSlices(props, latest);
+  let track: Track | null = null;
+  let pending: Array<{ i: number; value: unknown }> = [];
+  // The first `layout` of a grid that started late puts every controlled slice back, whether or not its prop moved: the grid may not hold it
+  let late = false;
 
   const getTrack = (): Track => {
-    if (!trackRef.current) {
-      const state = engine.getState();
-      trackRef.current = {
+    if (!track) {
+      const state = from?.state ?? engine.getState();
+      track = {
         last: slices.map((s) => s.read(state)),
         deps: slices.map((s) => s.deps(state)),
         writtenTarget: [],
@@ -398,13 +417,29 @@ export function useControlledGridState<T>(engine: GridEngine<T>, props: Controll
         valueSeen: [],
         busy: false,
       };
+      if (from) {
+        late = true;
+        // The props of the first draw were applied then
+        buildSlices(from.props, latest).forEach((s, i) => {
+          if (isControlled(s)) track!.propSeen[i] = s.prop;
+          else track!.valueSeen[i] = s.prop;
+        });
+        // What the grid holds now against what it held then
+        const now = engine.getState();
+        slices.forEach((s, i) => {
+          const d = s.deps(now);
+          if (sameDeps(track!.deps[i], d)) return;
+          const value = s.read(now);
+          if (!s.equal(value, track!.last[i]) && !s.reported?.(value, track!.last[i])) pending.push({ i, value });
+        });
+      }
     }
-    return trackRef.current;
+    return track;
   };
 
   /** Write every controlled slice that has drifted from its prop. Returns whether anything was written. */
   const reconcile = (track: Track): void => {
-    const current = slicesRef.current;
+    const current = slices;
     for (let pass = 0; pass < 2; pass++) {
       const written: number[] = [];
       engine.batch(() => {
@@ -428,7 +463,7 @@ export function useControlledGridState<T>(engine: GridEngine<T>, props: Controll
 
   const refresh = (track: Track): void => {
     const state = engine.getState();
-    slicesRef.current.forEach((s, i) => {
+    slices.forEach((s, i) => {
       const d = s.deps(state);
       if (sameDeps(track.deps[i], d)) return;
       track.deps[i] = d;
@@ -436,74 +471,97 @@ export function useControlledGridState<T>(engine: GridEngine<T>, props: Controll
     });
   };
 
-  // Apply prop changes before paint
-  useIsomorphicLayoutEffect(() => {
-    const track = getTrack();
-    const current = slicesRef.current;
-    let changed = false;
-    const apply: Array<{ s: Slice<T>; target: unknown }> = [];
-    current.forEach((s, i) => {
-      if (isControlled(s)) {
-        if (track.propSeen[i] === s.prop) return;
-        track.propSeen[i] = s.prop;
-        changed = true;
-        return;
-      }
-      // A value with no callback: applied on mount, and again when it changes by value
-      const prev = track.valueSeen[i];
-      track.valueSeen[i] = s.prop;
-      if (s.prop === undefined || prev === s.prop) return;
-      const cur = s.read(engine.getState());
-      const target = s.complete(s.prop, cur);
-      const before = prev === undefined ? cur : s.complete(prev, cur);
-      if (s.equal(target, before)) return;
-      apply.push({ s, target });
-    });
-    if (!changed && apply.length === 0) return;
-    track.busy = true;
-    try {
-      if (apply.length > 0) {
-        engine.batch(() => {
-          for (const a of apply) a.s.write(engine, a.target);
-        });
-      }
-      reconcile(track);
-      refresh(track);
-    } finally {
-      track.busy = false;
-    }
-    // Runs after every render by design. It returns early unless a prop changed.
-  });
-
-  // Report engine changes, and undo them for controlled slices
-  useEffect(() => {
-    return engine.subscribe((state) => {
+  return {
+    update(next) {
+      props = next;
+      slices = buildSlices(props, latest);
+    },
+    // Apply prop changes before paint
+    layout() {
       const track = getTrack();
-      if (track.busy) return;
-      const current = slicesRef.current;
-      const changes: Array<{ s: Slice<T>; value: unknown }> = [];
-      let drifted = false;
+      const current = slices;
+      let changed = late;
+      late = false;
+      const apply: Array<{ s: Slice<T>; target: unknown }> = [];
       current.forEach((s, i) => {
-        const d = s.deps(state);
-        if (sameDeps(track.deps[i], d)) return;
-        track.deps[i] = d;
-        if (isControlled(s)) drifted = true;
-        const value = s.read(state);
-        const before = track.last[i];
-        const moved = !s.equal(value, before) && !s.reported?.(value, before);
-        track.last[i] = value;
-        if (moved && s.onChange) changes.push({ s, value });
+        if (isControlled(s)) {
+          if (track.propSeen[i] === s.prop) return;
+          track.propSeen[i] = s.prop;
+          changed = true;
+          return;
+        }
+        // A value with no callback: applied on mount, and again when it changes by value
+        const prev = track.valueSeen[i];
+        track.valueSeen[i] = s.prop;
+        if (s.prop === undefined || prev === s.prop) return;
+        const cur = s.read(engine.getState());
+        const target = s.complete(s.prop, cur);
+        const before = prev === undefined ? cur : s.complete(prev, cur);
+        if (s.equal(target, before)) return;
+        apply.push({ s, target });
       });
-      if (changes.length === 0 && !drifted) return;
+      if (!changed && apply.length === 0) return;
       track.busy = true;
       try {
+        if (apply.length > 0) {
+          engine.batch(() => {
+            for (const a of apply) a.s.write(engine, a.target);
+          });
+        }
         reconcile(track);
         refresh(track);
       } finally {
         track.busy = false;
       }
-      for (const { s, value } of changes) s.onChange?.(s.out(value));
-    });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [engine]);
+      // Runs after every render by design. It returns early unless a prop changed.
+    },
+    // Report engine changes, and undo them for controlled slices
+    attach() {
+      const off = engine.subscribe((state) => {
+        const track = getTrack();
+        if (track.busy) return;
+        const current = slices;
+        const changes: Array<{ s: Slice<T>; value: unknown }> = [];
+        let drifted = false;
+        current.forEach((s, i) => {
+          const d = s.deps(state);
+          if (sameDeps(track.deps[i], d)) return;
+          track.deps[i] = d;
+          if (isControlled(s)) drifted = true;
+          const value = s.read(state);
+          const before = track.last[i];
+          const moved = !s.equal(value, before) && !s.reported?.(value, before);
+          track.last[i] = value;
+          if (moved && s.onChange) changes.push({ s, value });
+        });
+        if (changes.length === 0 && !drifted) return;
+        track.busy = true;
+        try {
+          reconcile(track);
+          refresh(track);
+        } finally {
+          track.busy = false;
+        }
+        for (const { s, value } of changes) s.onChange?.(s.out(value));
+      });
+      // The changes made before this started are told once, after the grid has been put back
+      const late = pending;
+      pending = [];
+      for (const { i, value } of late) slices[i]?.onChange?.(slices[i].out(value));
+      return off;
+    },
+  };
+}
+
+/**
+ * Makes grid state controllable. The grid itself loads this code as a part, so a grid that controls nothing never downloads it.
+ * Call it for your own engine.
+ */
+export function useControlledGridState<T>(engine: GridEngine<T>, props: ControlledProps<T>): void {
+  const ref = useRef<{ engine: GridEngine<T>; controlled: Controlled<T> } | null>(null);
+  if (ref.current?.engine !== engine) ref.current = { engine, controlled: createControlled(engine) };
+  const { controlled } = ref.current;
+  controlled.update(props);
+  useIsomorphicLayoutEffect(() => controlled.layout());
+  useEffect(() => controlled.attach(), [controlled]);
 }

@@ -88,6 +88,10 @@
     "./internal/column-rules": {
       "types": "./dist/internal/column-rules.d.ts",
       "import": "./dist/internal/column-rules.js"
+    },
+    "./internal/state-changes": {
+      "types": "./dist/internal/state-changes.d.ts",
+      "import": "./dist/internal/state-changes.js"
     }
   },
   "files": [

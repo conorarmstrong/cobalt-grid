@@ -1,8 +1,7 @@
 'use client';
 
-import { useEffect, useRef } from 'react';
-import { columnFilterChanges, groupSnapshot, groupToggles } from '@cobalt-grid/core/internal';
-import type { ColumnFilter, ColumnKey, GridEngine } from '@cobalt-grid/core';
+import { columnFilterChanges, groupSnapshot, groupToggles } from '@cobalt-grid/core/internal/state-changes';
+import type { ColumnFilter, ColumnKey, GridEngine, GridState } from '@cobalt-grid/core';
 
 /** A filter box opened or closed */
 export interface FilterMenuEvent {
@@ -35,30 +34,29 @@ export interface FilterGroupEventHandlers {
 
 /**
  * Tells the app when one column's filter changes and when a group opens or closes, whatever caused
- * it: the user, a menu or the API. Nothing is sent for the state the grid starts with.
+ * it: the user, a menu or the API. Nothing is sent for the state the grid starts with. Returns the stop.
+ * With `from`, the grid held that state when the events should have started, and what changed since is told at once.
  */
-export function useFilterGroupEvents<T>(engine: GridEngine<T>, handlers: FilterGroupEventHandlers) {
-  const ref = useRef(handlers);
-  ref.current = handlers;
-  useEffect(() => {
-    // The engine changes its state in place, so what is compared is kept apart
-    // Group snapshots walk every row on show, so they are only taken while a group handler is set
-    const wantsGroups = () => !!(ref.current.onGroupOpened || ref.current.onGroupClosed);
-    let filters = engine.getState().filters;
-    let groups = wantsGroups() ? groupSnapshot(engine.getState()) : null;
-    return engine.subscribe((s) => {
-      const h = ref.current;
-      const prevFilters = filters;
-      const prevGroups = groups;
-      filters = s.filters;
-      groups = wantsGroups() ? groupSnapshot(s) : null;
-      if (h.onColumnFilterChanged) {
-        for (const change of columnFilterChanges(prevFilters, filters)) h.onColumnFilterChanged(change);
-      }
-      if (prevGroups && groups) {
-        for (const { groupKey, level, open } of groupToggles(prevGroups, groups)) (open ? h.onGroupOpened : h.onGroupClosed)?.({ groupKey, level });
-      }
-    });
-  }, [engine]);
-  return ref;
+export function createFilterGroupEvents<T>(engine: GridEngine<T>, handlers: { current: FilterGroupEventHandlers }, from?: GridState<T>): () => void {
+  // The engine changes its state in place, so what is compared is kept apart
+  // Group snapshots walk every row on show, so they are only taken while a group handler is set
+  const wantsGroups = () => !!(handlers.current.onGroupOpened || handlers.current.onGroupClosed);
+  const start = from ?? engine.getState();
+  let filters = start.filters;
+  let groups = wantsGroups() ? groupSnapshot(start) : null;
+  const check = (s: GridState<T>) => {
+    const h = handlers.current;
+    const prevFilters = filters;
+    const prevGroups = groups;
+    filters = s.filters;
+    groups = wantsGroups() ? groupSnapshot(s) : null;
+    if (h.onColumnFilterChanged) {
+      for (const change of columnFilterChanges(prevFilters, filters)) h.onColumnFilterChanged(change);
+    }
+    if (prevGroups && groups) {
+      for (const { groupKey, level, open } of groupToggles(prevGroups, groups)) (open ? h.onGroupOpened : h.onGroupClosed)?.({ groupKey, level });
+    }
+  };
+  if (from) check(engine.getState());
+  return engine.subscribe(check);
 }
