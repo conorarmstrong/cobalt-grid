@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef } from 'react';
 import type { ColumnKey, GridEngine, GridState } from '@cobalt-grid/core';
 import { columnEventsPart } from '../components/partRegistry.js';
+import { PART_PROPS } from '../components/partTriggers.js';
 import type { ColumnEvents } from '../components/grid/columnEventsPart.js';
 import type { ColumnEventHandlers } from './useColumnEvents.js';
 
@@ -29,12 +30,13 @@ export function useColumnEventsPart<T>(engine: GridEngine<T>, props: ColumnEvent
   const part = columnEventsPart.get();
   if (part && !events.current) events.current = part.createEvents(engine, handlers, resizing, from.current ?? undefined);
   const loaded = events.current;
+  const wanted = PART_PROPS.columnEvents.some((k) => !!props[k]);
   useEffect(() => {
     if (loaded) return loaded.attach();
     // The engine sets fields of its state in place and copies the state when it tells the app, so what is kept is a copy
-    if (columnEventsPart.status() !== 'idle' && !from.current) from.current = { state: { ...engine.getState() }, edits: engine.getColumnEdits(), titles: engine.getColumnTitles() };
+    if (wanted && !from.current) from.current = { state: { ...engine.getState() }, edits: engine.getColumnEdits(), titles: engine.getColumnTitles() };
     return undefined;
-  }, [engine, loaded]);
+  }, [engine, loaded, wanted]);
 
   const beginResize = useCallback((colKey: ColumnKey) => {
     resizing.current = colKey;
