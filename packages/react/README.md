@@ -29,5 +29,6 @@ Exports:
 - `useCobaltGrid`: the hook underneath it, for building your own renderer on the engine.
 - `IntegratedChart`, `Sparkline`: standalone SVG charts.
 - `KanbanView`, `GanttView`, `CalendarView`: other views over the same rows.
+- `CobaltGridLite` from `@cobalt-grid/react/lite`: the `<cobalt-grid>` element in a React component, for a first load under 100 kB gzipped. See [The light React component](../../docs/API.md#the-light-react-component).
 
 Themes are CSS variables. See [Theming](../../docs/THEMING.md). MIT licensed.

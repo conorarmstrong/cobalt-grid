@@ -30,7 +30,7 @@ Cobalt Grid is one headless core with packages built on it:
 | --- | --- |
 | [`@cobalt-grid/core`](packages/core) | The engine: sorting, filtering, grouping, pivoting, tree data, formulas, virtualisation, undo history, server-side row model, and CSV, XLSX and PDF input and output. Plain TypeScript with no runtime dependencies. |
 | [`@cobalt-grid/dom`](packages/dom) | The DOM layer that React and the custom element share: the view that draws the header and rows, gestures, editors, selection tools, view modes, column layout, class names and the base stylesheet. It has no framework. |
-| [`@cobalt-grid/react`](packages/react) | `<CobaltGrid />` for React 18 and 19, the `useCobaltGrid` hook, seven themes, charts, sparklines, and Kanban, Gantt and calendar views. |
+| [`@cobalt-grid/react`](packages/react) | `<CobaltGrid />` for React 18 and 19, the `useCobaltGrid` hook, seven themes, charts, sparklines, and Kanban, Gantt and calendar views. `@cobalt-grid/react/lite` has `CobaltGridLite`, a light React component over the custom element for a smaller first download. See [The light React component](docs/API.md#the-light-react-component). |
 | [`@cobalt-grid/web-components`](packages/web-components) | A `<cobalt-grid>` custom element for Vue, Angular, Svelte, Solid, Preact, Lit, HTMX, Dash and plain HTML, with or without a bundler. It draws with the same renderer as the React grid and has nearly all of its features. See [Not in the element](docs/API.md#not-in-the-element). |
 | [`@cobalt-grid/sync`](packages/sync) | Keeps a grid in step with a server and with other browsers over HTTP polling, SSE or WebSocket. Implements the [live data protocol](docs/PROTOCOL.md). |
 | [`@cobalt-grid/vue`](packages/vue) | A typed Vue 3 component over the custom element. |
@@ -216,7 +216,7 @@ Measured with `npm run size`. Each figure is one minified ES module.
 | `@cobalt-grid/react`, with core, React external | 1,370 kB | 471 kB |
 | `@cobalt-grid/web-components`, with core | 1,251 kB | 425 kB |
 
-These are the whole packages. A page downloads less to begin with: 386 kB, or 140 kB gzipped, for an app that uses `<CobaltGrid />`, and 239 kB, or 85 kB gzipped, for `<cobalt-grid>`. Formulas, Excel and PDF export, menus and charts [load when first used](docs/GETTING_STARTED.md#loading-on-demand). The React stylesheet is 91 kB, or 15 kB gzipped.
+These are the whole packages. A page downloads less to begin with: 386 kB, or 140 kB gzipped, for an app that uses `<CobaltGrid />`, and 239 kB, or 85 kB gzipped, for `<cobalt-grid>`. `CobaltGridLite` from `@cobalt-grid/react/lite` is the element in a React component: 250 kB, or 89 kB gzipped. Formulas, Excel and PDF export, menus and charts [load when first used](docs/GETTING_STARTED.md#loading-on-demand). The React stylesheet is 91 kB, or 15 kB gzipped.
 
 ## How it compares on licensing
 

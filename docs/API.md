@@ -33,6 +33,7 @@ Related pages: [Getting started](GETTING_STARTED.md), [Architecture](ARCHITECTUR
 25. [Supporting core types](#supporting-core-types)
 26. [The sync package](#the-sync-package)
 27. [Framework packages](#framework-packages)
+28. [The light React component](#the-light-react-component)
 
 ## Packages and imports
 
@@ -45,6 +46,7 @@ Related pages: [Getting started](GETTING_STARTED.md), [Architecture](ARCHITECTUR
 | `@cobalt-grid/react/ui` | `ui.ts` | `Menu`, `Dialog`, `Tree`, `GridTheme` and `tidyEntries`, the grid's own menu, dialog and tree for your app. See [Menu, dialog and tree parts](#menu-dialog-and-tree-parts). Not loaded by the main entry. |
 | `@cobalt-grid/react/devtools` | `devtools.ts` | `CobaltGridDevtools`, a panel for development. See [Developer tools](#developer-tools). Not loaded by the main entry. |
 | `@cobalt-grid/react/theme` | `theme.ts` | `createTheme`, `iconSet`, the token names and types, and the DTCG and Tokens Studio export and import. See [Themes in code](#themes-in-code). Not loaded by the main entry. |
+| `@cobalt-grid/react/lite` | `lite.ts` | `CobaltGridLite`, a light React component over `<cobalt-grid>`. See [The light React component](#the-light-react-component). Not loaded by the main entry, and the main entry is not loaded by it. |
 | `@cobalt-grid/react/designer` | `designer.ts` | `ThemeDesigner`, a visual designer for themes and grids. See [Theme designer](#theme-designer). Not loaded by the main entry. |
 | `@cobalt-grid/react/styles.css` | CSS | Required. All grid styling and the `--cg-*` variables. |
 | `@cobalt-grid/web-components` | `index.ts` | `CobaltGridElement`, `defineCobaltGridElement`, `WebComponentTheme`, `LocaleText`. Importing the package registers `<cobalt-grid>`. |
@@ -6727,3 +6729,81 @@ Cells and detail rows drawn by Svelte, Solid and Preact are mounted in their own
 | `JsonRpcRequest`, `JsonRpcResponse` | The message shapes `handleMessage` takes and returns. |
 | `PROTOCOL_VERSIONS` | The protocol versions the server speaks, newest first. |
 | `SERVER_INFO` | The `name` and `version` sent in the reply to `initialize`. |
+
+## The light React component
+
+`CobaltGridLite` is `<cobalt-grid>` in a React component. A page that uses it downloads about 89 kB gzipped to begin with, where `<CobaltGrid />` is about 139 kB. Import it from `@cobalt-grid/react/lite`. The main entry does not import the element, and this entry does not import the React grid.
+
+```tsx
+import { useRef } from 'react';
+import { CobaltGridLite, type CobaltGridLiteColumn, type CobaltGridLiteHandle } from '@cobalt-grid/react/lite';
+
+const columns: CobaltGridLiteColumn[] = [
+  { key: 'name', title: 'Name', flex: 1 },
+  { key: 'qty', title: 'Qty', dataType: 'number' },
+  // A cell drawn with React. Hooks and the context of your app work in it.
+  { key: 'status', title: 'Status', cellRenderer: ({ value }) => <StatusPill status={String(value)} /> },
+];
+
+export function Stock({ rows }: { rows: Row[] }) {
+  const grid = useRef<CobaltGridLiteHandle>(null);
+  return (
+    <CobaltGridLite
+      ref={grid}
+      theme="alpine"
+      height={420}
+      rows={rows}
+      columns={columns}
+      showFloatingFilters
+      enableRowSelection
+      onCellValueChanged={(changes) => save(changes)}
+      renderDetailRow={(row) => <RowNotes id={row.id} />}
+    />
+  );
+}
+```
+
+Choose it when the first download matters more than the extras of `<CobaltGrid />`. It has the element's features: see [The custom element](#the-custom-element). It has none of the React grid's extras. What it lacks is what the element lacks, listed in [Not in the element](#not-in-the-element):
+
+- The headless parts (`@cobalt-grid/react/parts`) and the standalone `PivotPanel`, `PivotRecordsDialog` and `PivotTreeMap`. Use `gridEngine` for your own layout.
+- Plugins.
+- Working hours in the Gantt view (`calendar.workHours`).
+- `columnGroupShow`.
+- The pending and rejected marks of `@cobalt-grid/sync` on cells and rows.
+- Server-rendered grid content. It renders the host element on the server and the grid draws in the browser, so a crawler or a page with scripts off sees no rows.
+- Cells and headers as React nodes in every place. Only `cellRenderer` and `renderDetailRow` draw React. A header, a floating filter or a footer is drawn with the element's DOM functions.
+- Hooks such as `useCobaltGrid`, and the `apiRef` and `onGridReady` of `<CobaltGrid />`. A ref gives the element's methods and `gridEngine`.
+
+The props use the names of `<CobaltGrid />` wherever the element has the feature, so moving between them is a rename. Where `<CobaltGrid />` names a switch `enableX` or `showX`, so does this component, and it sets the element's attribute: `showFormulaBar` sets `formula-bar`, `showFloatingFilters` sets `floating-filters`, `showGroupPanel` sets `group-panel`, `enableContextMenu` sets `context-menu`, `enableRowSelection` sets `row-selection`, `enableZoom` sets `zoom-control`, `enableFillHandle={false}` sets `no-fill-handle`, and `enableCharts`, `enableFind` and `enablePivotSwitch` set the attribute of the same name. A prop the element has under its own name keeps it: `editable`, `exportMenu`, `undoButtons`, `pullToRefresh`, `columnEvents`, `pivotPanel`, `pivotTreeMap`, `pivotDrillDown`, `enableCellNotes`, `enableMergeCells` and the other attributes of the element in camel case. The parts of the element are props too, with the names of `<CobaltGrid />`: `conditionalFormats`, `titleBar`, `popups`, `tooltips`, `overlays`, `groupHeaders`, `sideBar`, `cardView`, `alignedGrids` and the rest of `PartProps`.
+
+| Prop | Type | Description |
+| --- | --- | --- |
+| `rows`, `columns` | `Array<Data \| GridRow>`, `CobaltGridLiteColumn[]` | Set on the element when they change. A column with `cellRenderer` has its cells drawn by React. |
+| `engine` | `GridEngine` | An engine you made. The grid shows it and never destroys it. `rows` and `columns` are ignored while it is given. |
+| `theme`, `locale`, `currency`, `dir`, `rowHeight`, `zoom`, `quickSearch`, `src`, `nonce`, `tabBehavior`, `columnResizeMode` | as the element's attributes | Written to the attribute. Only a changed value is written, so a `zoom` the user set with the mouse wheel stays until the prop changes. |
+| `height` | `number \| string` | A number is pixels. A string is a CSS length. |
+| `pagination`, `pageSize` | `boolean \| { pageSize?: number }`, `number` | `pagination` pages the rows. `{ pageSize }` sets `pageSize` as well. |
+| `className`, `style` | as on any element | Go to the element. `id`, `title`, `data-*` and `aria-*` go to it too. |
+| `localeText` | `Partial<LocaleText>` | The element's text object. It does not take a pack or a language code. |
+| `renderDetailRow` | `(row: GridRow) => ReactNode` | Draws the panel of an expanded master-detail row with React. It turns master-detail on. |
+| `masterDetail`, `serverSide`, `rowOptions`, `autoMergeColumns`, `fileImport`, `swipeActions`, `contextMenuItems`, `columnDragImage`, `onRefresh`, `onBeforeExport`, `onAfterExport` | as the element's properties | Set on the element. |
+| `onCellValueChanged` | `(changes, source) => void` | From `cobalt-cells-changed`. |
+| `onRowClicked`, `onRowDoubleClicked` | `(row: GridRow, rowIndex: number) => void` | From `cobalt-row-click` and `cobalt-row-dblclick`. |
+| `onRowsChanged`, `onZoomChange`, `onPasteResult`, `onPinnedAreaChange`, `onPivotDrillDown`, `onImport`, `onColumnDragOutside` | one argument | From the element's event of the same job. The argument is the detail of the event. |
+| `onCellNotesChange`, `onCellMergesChange`, `onChartModelsChange` | as in the wrappers | With `cellNotes`, `cellMerges` or `chartModels`, the value is controlled. See [Controlled notes, merges and charts](#controlled-notes-merges-and-charts). |
+| One prop per event, `on` plus the event name in camel case | `(detail) => void` | A callback for every event of the element, named as in [Framework packages](#framework-packages): the event `cobalt-sort-change` calls `onCobaltSortChange`. |
+
+Types:
+
+| Name | Description |
+| --- | --- |
+| `CobaltGridLite` | The component. It takes a `ref`. |
+| `CobaltGridLiteProps` | The type of its props. |
+| `CobaltGridLiteColumn` | An element column with `cellRenderer?: (params: CellRendererParams) => ReactNode`. |
+| `CobaltGridLiteHandle` | What the ref gives: `element`, `gridEngine` (null before the element has loaded), `selectedRowIds`, `setQuickSearch`, `exportCSV`, `exportJSON`, `exportXLSX`, `exportPDF`, `undo`, `redo`, `loadFromUrl`, `hydrateFromHtmlTable` and the other methods of the element. A method called before the element has mounted throws. |
+
+How it draws:
+
+- Each cell with a `cellRenderer` is drawn into the element's cell with a portal, one per mounted cell. A cell keeps its component and its state while the element recycles it for other rows during a scroll. Hooks and context from your app work in it, since the portal sits where `CobaltGridLite` sits in your tree.
+- The element is loaded with a dynamic import when the component mounts in a browser, so importing the component on a server never touches `window`. Props that are not attributes are set once the element is ready. The server renders `<cobalt-grid>` with the attributes the props give, and the client renders the same markup, so it hydrates with no warning.
+- It works with React 18 and 19. Properties are set through the ref and attributes are set by the component, so no version needs custom element support in React.

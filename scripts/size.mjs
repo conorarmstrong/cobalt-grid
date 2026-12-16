@@ -25,6 +25,8 @@ const packages = {
   'core alone, first load': { code: "export { GridEngine, createEnterprisePipelineHook } from './packages/core/src/index.ts';", firstLoad: true },
   // The same page with the hook that loads its code when grouping, tree data, pivot or master-detail is switched on
   'core alone, lazy hook': { code: "export { GridEngine, createLazyEnterpriseHook } from './packages/core/src/index.ts';", firstLoad: true },
+  // The light React component with the element it draws: the static graph of the element's first load, plus the component
+  'react lite, first load': { code: "export { CobaltGridLite } from './packages/react/src/lite.ts'; import './packages/web-components/src/index.ts';", firstLoad: true },
   'element, first load': { entry: 'packages/web-components/src/index.ts', firstLoad: true },
   core: { entry: 'packages/core/src/index.ts' },
   react: { entry: 'packages/react/src/index.ts' },
