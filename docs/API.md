@@ -6732,7 +6732,7 @@ Cells and detail rows drawn by Svelte, Solid and Preact are mounted in their own
 
 ## The light React component
 
-`CobaltGridLite` is `<cobalt-grid>` in a React component. A page that uses it downloads about 89 kB gzipped to begin with, where `<CobaltGrid />` is about 139 kB. Import it from `@cobalt-grid/react/lite`. The main entry does not import the element, and this entry does not import the React grid.
+`CobaltGridLite` is `<cobalt-grid>` in a React component. A page that uses it downloads about 89 kB gzipped to begin with, where `<CobaltGrid />` is about 137 kB. Import it from `@cobalt-grid/react/lite`. The main entry does not import the element, and this entry does not import the React grid.
 
 ```tsx
 import { useRef } from 'react';

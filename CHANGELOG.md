@@ -6,6 +6,7 @@ All notable changes to Cobalt Grid are recorded here. The format follows [Keep a
 
 ### Added
 
+- Core entry `@cobalt-grid/core/internal/state-changes`, for lazy parts.
 - `CobaltGridLite` from `@cobalt-grid/react/lite`: the custom element in a React component, with a first load of about 89 kB gzipped against 139 kB for `<CobaltGrid />`. Its props use the names of `<CobaltGrid />`. Cells and detail panels can be React components, with hooks and context. It renders the host element on the server.
 - Mail demo: a phone layout. The folders open as a drawer, and a message opens full screen with a Back button.
 - `createLazyEnterpriseHook` is exported from core. It loads grouping, pivot and tree code when first needed.
@@ -23,6 +24,7 @@ All notable changes to Cobalt Grid are recorded here. The format follows [Keep a
 
 ### Changed
 
+- In React, controlled state and the filter and group events load as parts. A controlled grid still applies its first values before the first paint. A change made before the part loads is put back to the props and reported once, when it arrives. With the earlier parts, a plain React grid now downloads 137 kB gzipped at first, down from 140 kB.
 - `@cobalt-grid/react` depends on `@cobalt-grid/web-components`. Only the `lite` entry loads it.
 - In React, the column events (`onColumnMoved`, `onColumnResized` and the others), the cell flash and the detail grid panel load as lazy parts. A plain React grid downloads about 3 kB less at first.
 - In React, merged cells, conditional formats, colour scales, overlays and the sheet dialogs load as a lazy part. A plain React grid downloads about 1.8 kB less at first.

@@ -216,7 +216,7 @@ Measured with `npm run size`. Each figure is one minified ES module.
 | `@cobalt-grid/react`, with core, React external | 1,370 kB | 471 kB |
 | `@cobalt-grid/web-components`, with core | 1,251 kB | 425 kB |
 
-These are the whole packages. A page downloads less to begin with: 383 kB, or 139 kB gzipped, for an app that uses `<CobaltGrid />`, and 239 kB, or 85 kB gzipped, for `<cobalt-grid>`. `CobaltGridLite` from `@cobalt-grid/react/lite` is the element in a React component: 250 kB, or 89 kB gzipped. Formulas, Excel and PDF export, menus and charts [load when first used](docs/GETTING_STARTED.md#loading-on-demand). The React stylesheet is 91 kB, or 15 kB gzipped.
+These are the whole packages. A page downloads less to begin with: 378 kB, or 137 kB gzipped, for an app that uses `<CobaltGrid />`, and 239 kB, or 85 kB gzipped, for `<cobalt-grid>`. `CobaltGridLite` from `@cobalt-grid/react/lite` is the element in a React component: 250 kB, or 89 kB gzipped. Formulas, Excel and PDF export, menus and charts [load when first used](docs/GETTING_STARTED.md#loading-on-demand). The React stylesheet is 91 kB, or 15 kB gzipped.
 
 ## How it compares on licensing
 
