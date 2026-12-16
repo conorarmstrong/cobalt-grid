@@ -230,7 +230,7 @@ test.describe('axe on the open states of the React demos', () => {
   test('the item box over the calendar', async ({ page }) => {
     await page.goto('/#/multiview');
     await page.getByRole('button', { name: 'Calendar', exact: true }).click();
-    await page.getByRole('button', { name: 'Add item on December 30, 2026' }).click();
+    await page.getByRole('button', { name: 'Add item on 30 December 2026' }).click();
     await expect(page.getByRole('dialog')).toBeVisible();
     expect(await scanOpen(page)).toEqual([]);
   });

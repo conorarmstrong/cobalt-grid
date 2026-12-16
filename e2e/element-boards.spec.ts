@@ -257,11 +257,11 @@ test.describe('element calendar', () => {
     await page.locator('cobalt-grid [data-view-mode="week"]').click();
     await expect(page.locator('cobalt-grid [data-time-grid="week"]')).toBeVisible();
     // The week opens on today when today is in the month shown, so only its shape is known
-    await expect(title).toHaveText(/^\w+ \d+, 2026 - \w+ \d+, 20\d\d$/);
+    await expect(title).toHaveText(/^\d+ \w+ 2026 - \d+ \w+ 20\d\d$/);
     await page.locator('cobalt-grid [data-view-mode="day"]').click();
     await expect(page.locator('cobalt-grid [data-time-grid="day"]')).toBeVisible();
     const today = (await title.textContent())!;
-    await expect(title).toHaveText(/^\w+ \d+, 2026$/);
+    await expect(title).toHaveText(/^\d+ \w+ 2026$/);
     await page.getByRole('button', { name: /Next/ }).click();
     await expect(title).not.toHaveText(today);
     await page.getByRole('button', { name: /Prev/ }).click();

@@ -20,7 +20,7 @@ test.describe('editing in the calendar, Kanban and Gantt views', () => {
     await dialog(page).getByRole('button', { name: 'Save' }).click();
     await expect(day(page, '2026-12-16').getByText('Runbooks')).toBeVisible();
 
-    await page.getByRole('button', { name: 'Add item on December 30, 2026' }).click();
+    await page.getByRole('button', { name: 'Add item on 30 December 2026' }).click();
     await dialog(page).getByLabel('Title').fill('Party');
     await page.keyboard.press('Enter');
     await expect(day(page, '2026-12-30').getByText('Party')).toBeVisible();
@@ -52,7 +52,7 @@ test.describe('editing in the calendar, Kanban and Gantt views', () => {
       expect(r.violations.map((v) => `${v.id}: ${v.nodes[0]?.html}`)).toEqual([]);
     };
     await check();
-    await page.getByRole('button', { name: 'Add item on December 30, 2026' }).click();
+    await page.getByRole('button', { name: 'Add item on 30 December 2026' }).click();
     await check();
   });
 });
