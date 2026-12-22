@@ -95,7 +95,6 @@ edits.forEach(([colKey, value], i) => steps.push([`edit ${colKey} = ${String(val
 const page = make('page');
 const others = ['clone', 'patch', 'chunk', 'columnar'].map(make);
 const differ = Object.fromEntries(others.map((o) => [o.variant, []]));
-let offPage = 0;
 for (const [label, step] of steps) {
   step(page.engine);
   const want = snapshot(page.engine);

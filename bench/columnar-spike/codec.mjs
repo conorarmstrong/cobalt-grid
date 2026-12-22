@@ -24,13 +24,13 @@ function encodeColumn(n, get, transfer) {
   for (let i = 0; i < n; i++) {
     const v = get(i);
     if (v === ABSENT_VALUE) tags[i] = ABSENT;
-    else if (typeof v === 'number') (tags[i] = NUM), (nums[i] = v), numbers++;
-    else if (typeof v === 'string') (tags[i] = STR), strs.push(v), strings++, (wellFormed &&= v.isWellFormed());
+    else if (typeof v === 'number') { tags[i] = NUM; nums[i] = v; numbers++; }
+    else if (typeof v === 'string') { tags[i] = STR; strs.push(v); strings++; wellFormed &&= v.isWellFormed(); }
     else if (v === null) tags[i] = NUL;
     else if (v === undefined) tags[i] = UNDEF;
     else if (typeof v === 'boolean') tags[i] = v ? TRUE : FALSE;
-    else if (v instanceof Date) (tags[i] = DATE), (nums[i] = v.getTime()), dates++;
-    else (tags[i] = OTHER), others.push(v);
+    else if (v instanceof Date) { tags[i] = DATE; nums[i] = v.getTime(); dates++; }
+    else { tags[i] = OTHER; others.push(v); }
   }
   if (numbers === n || dates === n) {
     transfer.push(nums.buffer);
