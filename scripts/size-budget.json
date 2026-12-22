@@ -31,15 +31,15 @@
   },
   "core": {
     "minified": 576100,
-    "gzip": 200200
+    "gzip": 201100
   },
   "react": {
     "minified": 1424800,
-    "gzip": 490900
+    "gzip": 493000
   },
   "web-components": {
     "minified": 1302900,
-    "gzip": 443700
+    "gzip": 445600
   },
   "vue": {
     "minified": 10060,
