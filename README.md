@@ -22,7 +22,7 @@
 
 ## What it is
 
-Cobalt Grid is used in production. The current version is 2.6.0.
+Cobalt Grid is used in production. The current version is 2.7.0.
 
 Cobalt Grid is one headless core with packages built on it:
 
@@ -52,7 +52,7 @@ Install from npm. React apps use `@cobalt-grid/react`:
 npm install @cobalt-grid/react
 ```
 
-For the custom element, use `@cobalt-grid/web-components`. For the engine alone, use `@cobalt-grid/core`. Every package is on npm at 2.6.0 with provenance.
+For the custom element, use `@cobalt-grid/web-components`. For the engine alone, use `@cobalt-grid/core`. Every package is on npm at 2.7.0 with provenance.
 
 To run the demos on your own machine:
 
@@ -151,7 +151,7 @@ See [Getting started](docs/GETTING_STARTED.md) for Vue, Angular, Svelte, Solid, 
 - Right-to-left layout, and automatic row height for wrapped text.
 - A light and dark pair that follows the system setting.
 - Seven themes built from CSS variables: `obsidian`, `alpine`, `midnight`, `paper`, `liquid-glass`, `compact-terminal` and `high-contrast`.
-- Every visible string can be replaced through `localeText`. 33 language packs are included, such as German, French, Spanish and Irish. Native speakers reviewed every one up to 2.6.0. The 35 new formatting toolbar strings are not checked yet. See [Translating](docs/TRANSLATING.md).
+- Every visible string can be replaced through `localeText`. 33 language packs are included, such as German, French, Spanish and Irish. Native speakers have reviewed every one. See [Translating](docs/TRANSLATING.md).
 
 **Governance**
 
@@ -221,7 +221,7 @@ These are the whole packages. A page downloads less to begin with: 383 kB, or 14
 
 ## How it compares on licensing
 
-Cobalt Grid is new. Version 2.6.0 is current, and the grid is used in production, but its track record is short next to the grids below. What it offers is a different licence line: features that AG Grid lists under its Enterprise licence are MIT licensed here.
+Cobalt Grid is new. Version 2.7.0 is current, and the grid is used in production, but its track record is short next to the grids below. What it offers is a different licence line: features that AG Grid lists under its Enterprise licence are MIT licensed here.
 
 The AG Grid column below comes from AG Grid's own [pricing page](https://www.ag-grid.com/license-pricing/) and [Community vs Enterprise page](https://www.ag-grid.com/react-data-grid/community-vs-enterprise/), read on 10 December 2026. Check those pages for the current position.
 

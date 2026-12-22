@@ -12,7 +12,7 @@ To propose a change to this page, open an issue. See [CONTRIBUTING.md](CONTRIBUT
 
 | Area | State |
 | --- | --- |
-| Release | 2.6.0, on npm. 2.0.0 was the first release on npm, on 13 December 2026. |
+| Release | 2.7.0, on npm. 2.0.0 was the first release on npm, on 13 December 2026. |
 | Tests | About 8,955 unit and component tests in jsdom, run in three time zones in CI, 1,599 Playwright tests across three browsers, 121 protocol conformance checks and the reference servers' own tests. |
 | CI | Lint, build, size budget, typecheck, coverage, benchmarks, package checks, and consumer smoke tests for Vite and Next.js. A release workflow runs on each tag. It builds and tests, and publishes to npm with provenance. |
 | Packages | Thirteen, ESM only: core, dom, react, web-components, vue, svelte, solid, preact, lit, angular, sync, codemod and mcp. The custom element also ships as one bundled file. |
@@ -21,7 +21,7 @@ To propose a change to this page, open an issue. See [CONTRIBUTING.md](CONTRIBUT
 | Benchmarks | An engine benchmark with a CI guard, and a comparison with AG Grid Community, MUI X and TanStack Table, run by hand with `npm run bench:vs`. |
 | Demo site | 24 demos. Pages deploys on push to `main`. |
 
-No person has reviewed the code yet. Native speakers reviewed all 33 language packs up to 2.6.0. The 35 new formatting toolbar strings are not checked yet.
+No person has reviewed the code yet. Native speakers have reviewed all 33 language packs.
 
 ## Sprints
 

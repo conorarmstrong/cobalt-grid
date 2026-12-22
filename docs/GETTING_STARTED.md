@@ -26,7 +26,7 @@ This guide takes you from an empty page to a grid with editing, filtering, group
 
 ## Install
 
-Every package is on npm at 2.6.0. Install the one you need:
+Every package is on npm at 2.7.0. Install the one you need:
 
 ```bash
 npm install @cobalt-grid/react        # React 18 or 19

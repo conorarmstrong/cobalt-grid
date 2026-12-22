@@ -1,6 +1,6 @@
 {
   "name": "@cobalt-grid/angular",
-  "version": "2.6.0",
+  "version": "2.7.0",
   "description": "Angular standalone component for the <cobalt-grid> custom element: typed inputs, typed outputs, [(rows)], cell templates and SSR-safe loading.",
   "keywords": [
     "data-grid",
@@ -34,8 +34,8 @@
     "typecheck": "ngc -p tsconfig.build.json --noEmit"
   },
   "dependencies": {
-    "@cobalt-grid/core": "2.6.0",
-    "@cobalt-grid/web-components": "2.6.0"
+    "@cobalt-grid/core": "2.7.0",
+    "@cobalt-grid/web-components": "2.7.0"
   },
   "peerDependencies": {
     "@angular/core": ">=17.0.0",

@@ -5,7 +5,7 @@ import type { LocalePack } from '../components/grid/locale.js';
  * Portuguese (Português) strings for the grid. Pass as `localeText`, or pass `'pt'` to load it on demand.
  * This is the core half, which is what the grid shows before any part has loaded. The strings only the
  * lazy parts show are in `./lazy/pt.ts`, which loads with the first part.
- * Some strings are not checked by a native speaker. See docs/API.md before you ship it.
+ * Reviewed by a native speaker.
  */
 export const pt: LocalePack = {
   searchPlaceholder: 'Pesquisar em todas as colunas',

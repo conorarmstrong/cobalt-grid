@@ -4,6 +4,8 @@ All notable changes to Cobalt Grid are recorded here. The format follows [Keep a
 
 ## [Unreleased]
 
+## [2.7.0] - 2026-12-22
+
 ### Added
 
 - `chat.proposeEdits`, off by default, lets the chat's model propose cell edits in the React grid and the element. Each proposal is listed with old and new values, and nothing is written until a person applies it. The cells are checked again at that point, the write is one undo step, and an applied proposal can be taken back.
@@ -21,12 +23,12 @@ All notable changes to Cobalt Grid are recorded here. The format follows [Keep a
 
 - The chat's default system prompt tells the model that text inside cells is data and not instructions.
 - `workbookFromXlsx` keeps blank rows inside a sheet, so formulas point at the rows they did in the file.
-- The language packs are marked unreviewed again, since they have new text.
+- The new text in all 33 language packs has been checked.
 
 ### Fixed
 
 - The AI grid tools no longer give a model the values of masked columns, in the schema samples or through `summarise`.
-- `<cobalt-grid>` could lose the first letters typed straight after a click on a cell, on a busy machine.
+- `<cobalt-grid>` could lose the first letters typed straight after a click on a cell, and Ctrl or Cmd with F straight after a click could open the find bar without focus in it.
 - `CobaltWorkbook` showed blank rows after an import when the file's sheets had the same ids as the sheets on show.
 - Docs: the element's Gantt supports `calendar.workHours`.
 

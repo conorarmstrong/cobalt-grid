@@ -1,4 +1,5 @@
 import { afterEach, expect, it, vi } from 'vitest';
+import { GridEngine } from '@cobalt-grid/core';
 import { defineCobaltGridElement, type CobaltGridElement } from '../index';
 
 defineCobaltGridElement();
@@ -37,4 +38,10 @@ it('without the setting a collapsed group keeps its first column', async () => {
   const el = await mount(COLS.map(({ columnGroupShow: _s, ...c }) => c) as typeof COLS, ['a', 'n', 'detail', 'sum']);
   band(el).click();
   await vi.waitFor(() => expect(shown(el)).toEqual(['a', 'n']), WAIT);
+});
+
+it('starts the columns again when the engine is replaced', async () => {
+  const el = await mount(COLS, ['a', 'n', 'detail']);
+  el.engine = new GridEngine({ columns: COLS, rows: [{ id: 1 }] }) as never;
+  await vi.waitFor(() => expect(shown(el)).toEqual(['a', 'n', 'detail']), WAIT);
 });

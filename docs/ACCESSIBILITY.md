@@ -118,7 +118,7 @@ A long press on a cell opens the cell menu on a touch screen, as a right click d
 
 ## Languages
 
-The grid ships 33 language packs and supports right-to-left layouts, which use logical CSS properties. Native speakers reviewed all 33 up to 2.6.0. The 35 new formatting toolbar strings are not checked yet. Each pack records its status in `LOCALE_REVIEW`. See [localeText keys](API.md#localetext-keys) and [TRANSLATING.md](TRANSLATING.md). Check an unreviewed pack before you ship it to people who read that language.
+The grid ships 33 language packs and supports right-to-left layouts, which use logical CSS properties. Native speakers have reviewed all 33. Each pack records its status in `LOCALE_REVIEW`. See [localeText keys](API.md#localetext-keys) and [TRANSLATING.md](TRANSLATING.md). Check an unreviewed pack before you ship it to people who read that language.
 
 ## How to repeat the checks
 

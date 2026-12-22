@@ -84,7 +84,8 @@ export function cellFormatCss(format: CellFormat, onScreen = false): Record<stri
   if (format.italic) css.fontStyle = 'italic';
   if (format.underline || format.strikethrough) css.textDecoration = [format.underline && 'underline', format.strikethrough && 'line-through'].filter(Boolean).join(' ');
   if (format.fontSize) css.fontSize = `${format.fontSize}pt`;
-  if (format.fontFamily) css.fontFamily = format.fontFamily;
+  // A name from a file must not end the declaration when this is written out as text
+  if (format.fontFamily) css.fontFamily = format.fontFamily.replace(/[;:(){}\\]/g, '');
   if (format.align) css.textAlign = format.align;
   if (format.verticalAlign) css.verticalAlign = format.verticalAlign;
   if (format.wrap) css.whiteSpace = 'normal';

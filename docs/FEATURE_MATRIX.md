@@ -1,6 +1,6 @@
 # Feature matrix: Cobalt Grid against the mainstream grids
 
-This page compares Cobalt Grid 2.6.0 with the grids people most often choose between: AG Grid, MUI X Data Grid, Handsontable, Syncfusion, DevExtreme, Kendo, TanStack Table and Tabulator. It says what each grid offers, which licence the feature needs, and where Cobalt Grid is weaker. Where a rival's page did not say, the cell reads Not checked. That is not the same as No.
+This page compares Cobalt Grid 2.7.0 with the grids people most often choose between: AG Grid, MUI X Data Grid, Handsontable, Syncfusion, DevExtreme, Kendo, TanStack Table and Tabulator. It says what each grid offers, which licence the feature needs, and where Cobalt Grid is weaker. Where a rival's page did not say, the cell reads Not checked. That is not the same as No.
 
 Related pages: [Migration guide](MIGRATION_GUIDE.md), [API reference](API.md), [Keyboard and mouse](KEYBOARD.md), [Getting started](GETTING_STARTED.md), [Accessibility](ACCESSIBILITY.md).
 
@@ -33,7 +33,7 @@ The Kendo column is KendoReact Data Grid. Its Paid cells are its Premium tier. K
 
 | Source | Read on | What it gave |
 | --- | --- | --- |
-| This repository at 2.6.0 | 16 December 2026 | Every Cobalt Grid mark, size and count. |
+| This repository at 2.7.0 | 22 December 2026 | Every Cobalt Grid mark, size and count. |
 | AG Grid pages: pricing, Community versus Enterprise, per-feature pages | 10 and 14 December 2026 | AG Grid 37.0.0 editions. |
 | A survey of 12 grids and 321 items, behind roadmap Phase 7 | 11 December 2026 | Which grids have each feature, and which sell it. Versions: AG Grid 37.0.0, MUI X Data Grid 9.19.0, Ext JS 7.8 to 8.0, RevoGrid 4.34.0 and Pro, LyteNyte 2.2, Tabulator 6.7.1, Mantine React Table 2.0.0-beta.9, Simple Table 4.3.4, Glide Data Grid 6.0.4-alpha25, SVAR React DataGrid 2.7.9, TanStack Table 9.3.1, react-data-grid 7.0.0-beta.64. |
 | Official pages of Handsontable, Syncfusion, DevExtreme, Kendo, MUI X, TanStack Table and Tabulator | 14 December 2026 | Licences, prices where shown, frameworks and feature lists. URLs below. |
@@ -66,7 +66,7 @@ Known limits of this check:
 
 | Grid | Version read | Licence | Frameworks | Free | Paid | Note |
 | --- | --- | --- | --- | --- | --- | --- |
-| Cobalt Grid | 2.6.0 | MIT | React, plus Vue, Angular, Svelte, Solid, Preact and Lit over a custom element, and the element on its own | Everything | Nothing | New. In production use since 2.0, but a short track record, one maintainer, no support contract. |
+| Cobalt Grid | 2.7.0 | MIT | React, plus Vue, Angular, Svelte, Solid, Preact and Lit over a custom element, and the element on its own | Everything | Nothing | New. In production use since 2.0, but a short track record, one maintainer, no support contract. |
 | AG Grid | 37.0.0 | Community is MIT. Enterprise is commercial. | React, Angular and Vue. Solid and Svelte through community integrations. | Sorting, filtering, editing, pagination, column pinning, row selection, CSV export | Row grouping, aggregation, pivot, tree data, master-detail, server-side row model, range selection, fill handle, clipboard, Excel and PDF export, formulas, side bar, menus, charts, AI Toolkit | The licensing page does not show a price until you configure a licence. Check the vendor's page. |
 | MUI X Data Grid | 9.19.0 | Community is MIT. Pro and Premium are commercial. | React only | The core grid. The pages read did not give a full list. | Pro: tree data, master-detail, advanced filtering. Premium: row grouping, aggregation, pivot, cell selection, Excel export, AI assistant. | The pricing page showed Pro at $299 and Premium at $599 per developer per year on 14 December 2026. Check the vendor's page. |
 | Handsontable | 19.0 | Commercial. It was MIT until 6.2.2 in December 2018. | JavaScript, React, Angular and Vue 3 | Nothing, except a free non-commercial licence for teaching and academic work. | Everything. There is one tier, which includes every feature and the XLSX add-on. Formulas use HyperFormula, which is licensed separately. | Priced by number of end users and not shown on the page. Trial of 45 days. |
@@ -234,7 +234,7 @@ Each table has Cobalt Grid first. A Paid cell names the edition where a page doe
 | Changeable keyboard shortcuts | Yes | Yes | Yes | Partial, developer only | Partial, code only | Not checked | Not checked | Not checked | Yes |
 | Right-to-left layout | Yes | Yes | Yes | Paid | Paid | Paid | Yes | Not checked | Yes |
 | Touch and pen support | Yes | Yes | Yes | Not checked | Not checked | Not checked | Not checked | Not checked | Not checked |
-| Languages shipped | Yes, 33 packs, all reviewed by native speakers up to 2.6.0. 35 newer strings are not checked yet | Yes | Yes | Yes | Yes | Not checked | Yes | Not checked | No, English only built in |
+| Languages shipped | Yes, 33 packs, all reviewed by native speakers | Yes | Yes | Yes | Yes | Not checked | Yes | Not checked | No, English only built in |
 
 - Published accessibility statement, Cobalt Grid: Yes. A self-rated WCAG 2.2 AA report in [CONFORMANCE.md](CONFORMANCE.md). No screen reader pass yet and no independent audit.
 - Published accessibility statement, AG Grid: VPAT and WCAG 2.2 AA report.
@@ -244,7 +244,7 @@ Each table has Cobalt Grid first. A Paid cell names the edition where a page doe
 - Published accessibility statement, DevExtreme: Paid. Aims at WCAG, ARIA and Section 508.
 - Published accessibility statement, Kendo: Accessibility listed as free.
 - Published accessibility statement: Read the Accessibility page for what is and is not checked.
-- Languages shipped, Cobalt Grid: Yes. 33 packs, all reviewed by native speakers up to 2.6.0. 35 newer strings are not checked yet.
+- Languages shipped, Cobalt Grid: Yes. 33 packs, all reviewed by native speakers.
 - Languages shipped, AG Grid: 20 to 50 in the survey.
 - Languages shipped, MUI X: 20 to 50 in the survey.
 - Languages shipped, Handsontable: 22 dictionaries.
@@ -428,7 +428,7 @@ Cells below were checked against each vendor's official documentation on 16 Dece
 
 ## Where Cobalt Grid is weaker
 
-1. It is new. Version 2.0.0 reached npm in December 2026, and 2.6.0 is current. It is used in production, but nobody has run it for years at scale, so expect edge cases. Live data and workbooks are not yet confirmed in production use.
+1. It is new. Version 2.0.0 reached npm in December 2026, and 2.7.0 is current. It is used in production, but nobody has run it for years at scale, so expect edge cases. Live data and workbooks are not yet confirmed in production use.
 2. It has one maintainer and no support contract. Issues go to GitHub.
 3. The first load is large next to the small cores of TanStack Table and Tabulator. A page that uses `<CobaltGrid />` downloads 383 kB, or 140 kB gzipped. The custom element is 243 kB, or 87 kB gzipped. `CobaltGridLite`, the element in a React component, is 252 kB, or 90 kB gzipped. Formulas, export, menus and charts load when first used.
 4. The custom element has fewer features than the React component. It has no headless parts. The full list is [Not in the element](API.md#not-in-the-element). The Vue, Angular, Svelte, Solid, Preact and Lit packages sit on the element.

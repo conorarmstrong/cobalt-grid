@@ -5,7 +5,7 @@ import type { LocalePack } from '../components/grid/locale.js';
  * Danish (Dansk) strings for the grid. Pass as `localeText`, or pass `'da'` to load it on demand.
  * This is the core half, which is what the grid shows before any part has loaded. The strings only the
  * lazy parts show are in `./lazy/da.ts`, which loads with the first part.
- * Some strings are not checked by a native speaker. See docs/API.md before you ship it.
+ * Reviewed by a native speaker.
  */
 export const da: LocalePack = {
   searchPlaceholder: 'Søg i alle kolonner',

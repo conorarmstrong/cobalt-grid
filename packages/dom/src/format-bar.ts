@@ -36,7 +36,8 @@ const ICONS = {
   clear: 'M3 13h10M5.5 10.5 2.8 7.8l5-5 5.4 5.4-2.3 2.3zM5.3 5.3l5.4 5.4',
 } as const;
 
-const LINE: CellBorder = { style: 'thin', color: '#000000' };
+// No colour, so the line is drawn in the text colour and shows in a dark theme too
+const LINE: CellBorder = { style: 'thin' };
 const SIDES = ['borderTop', 'borderRight', 'borderBottom', 'borderLeft'] as const;
 
 export function createFormatBar<T>({ engine, lib, t, canEdit, announce }: FormatBarOptions<T>): FormatBar {

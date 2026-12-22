@@ -784,6 +784,8 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
     // Formulas bound to the old engine's rows are dropped
     this.#sheet = new FormulaSheet<T>();
     this.#engine = this.#ctx.engine = to;
+    this.#showColumns = null;
+    this.#showSeen.clear();
     this.#appliedFormat = '|';
     this.#appliedReadOnly = false;
     this.#appliedQs = null;
@@ -1674,9 +1676,11 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
       // A press in the header is not on a cell: it has no focus to give back, and no click to send
       if (t && !(e.target instanceof Element && e.target.closest('.cg-header'))) {
         this.#watchPress(e);
+        const had = this.shadowRoot?.activeElement;
         setTimeout(() => {
-          // Not when an editor, or a box in the header that renames a column, has taken focus since the press
-          if (!this.#isEditing() && !this.shadowRoot?.activeElement?.matches('.cg-header-rename')) this.#focusGrid();
+          // Not when an editor, the find bar or another box has taken focus since the press
+          const now = this.shadowRoot?.activeElement;
+          if (!now || now === had) this.#focusGrid();
         }, 0);
       }
     };

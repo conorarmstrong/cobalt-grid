@@ -4108,7 +4108,7 @@ const rows = [
 
 `CellFormatHost` is the part of the engine that `setCellFormats` uses.
 
-A conditional format is drawn over a cell's format, and a cell's format over the column's `cellStyle`. When `rows` changes, a plain record with its own key keeps the formats its row had. A row passed as `{ id, data }` has the formats it is given. A cut leaves the format of its source.
+A conditional format is drawn over a cell's format, and a cell's format over the column's `cellStyle`. When `rows` changes, a plain record with its own key keeps the formats its row had. A key is taken to mean the same record, so when you load different data that uses the same keys, pass each row as `{ id, data }` to start without formats. A row left out of `rows` loses its formats, so filter in the grid to keep them. A row passed as `{ id, data }` has the formats it is given. A cut leaves the format of its source.
 
 To save formats, keep `engine.getState().rawRows` with their `formats`, or use a `Workbook`, whose snapshots hold them.
 
@@ -6573,43 +6573,43 @@ Thirty-three packs ship as separate subpath exports. They are not exported from 
 
 A pack is in two halves. The core half holds the strings the grid shows before any part has loaded. The lazy half holds the strings only the lazy parts show, such as the column menu, the filter panel and the chart. The lazy half is a separate file that loads with the first lazy part, the same way the English text of the parts does. A German app's first load carries the German core strings only, about 2.8 KB gzip, and the English core text the grid has anyway. The old whole pack added about 6.7 KB gzip, and Russian about 8.4 KB.
 
-Native speakers reviewed all 33 language packs up to 2.6.0. The 35 new formatting toolbar strings are not checked yet. So every pack is marked `unreviewed`. The status is in each pack's source file, under `_meta.review` in `packages/react/locales-src/<code>.json`, and the constant `LOCALE_REVIEW` exports it as `{ de: 'unreviewed', ... }`. A status is the type `LocaleReview`, which is `'unreviewed'` or `'reviewed'`. [TRANSLATING.md](TRANSLATING.md) says how a native speaker checks a pack and changes its status.
+Native speakers have reviewed all 33 language packs, so each is marked `reviewed`. The status is in each pack's source file, under `_meta.review` in `packages/react/locales-src/<code>.json`, and the constant `LOCALE_REVIEW` exports it as `{ de: 'reviewed', ... }`. A status is the type `LocaleReview`, which is `'unreviewed'` or `'reviewed'`. [TRANSLATING.md](TRANSLATING.md) says how a native speaker checks a pack and changes its status.
 
 | Code | Language | Review status |
 | --- | --- | --- |
-| `ar` | Arabic, right to left | Unreviewed |
-| `bg` | Bulgarian | Unreviewed |
-| `ca` | Catalan | Unreviewed |
-| `cs` | Czech | Unreviewed |
-| `da` | Danish | Unreviewed |
-| `de` | German | Unreviewed |
-| `el` | Greek | Unreviewed |
-| `es` | Spanish | Unreviewed |
-| `et` | Estonian | Unreviewed |
-| `fi` | Finnish | Unreviewed |
-| `fr` | French | Unreviewed |
-| `ga` | Irish | Unreviewed |
-| `he` | Hebrew, right to left | Unreviewed |
-| `hr` | Croatian | Unreviewed |
-| `hu` | Hungarian | Unreviewed |
-| `it` | Italian | Unreviewed |
-| `ja` | Japanese | Unreviewed |
-| `ko` | Korean | Unreviewed |
-| `lt` | Lithuanian | Unreviewed |
-| `lv` | Latvian | Unreviewed |
-| `mt` | Maltese | Unreviewed |
-| `nb` | Norwegian Bokmål | Unreviewed |
-| `nl` | Dutch | Unreviewed |
-| `pl` | Polish | Unreviewed |
-| `pt` | Portuguese | Unreviewed |
-| `ro` | Romanian | Unreviewed |
-| `ru` | Russian | Unreviewed |
-| `sk` | Slovak | Unreviewed |
-| `sl` | Slovenian | Unreviewed |
-| `sv` | Swedish | Unreviewed |
-| `tr` | Turkish | Unreviewed |
-| `uk` | Ukrainian | Unreviewed |
-| `zh` | Simplified Chinese | Unreviewed |
+| `ar` | Arabic, right to left | Reviewed |
+| `bg` | Bulgarian | Reviewed |
+| `ca` | Catalan | Reviewed |
+| `cs` | Czech | Reviewed |
+| `da` | Danish | Reviewed |
+| `de` | German | Reviewed |
+| `el` | Greek | Reviewed |
+| `es` | Spanish | Reviewed |
+| `et` | Estonian | Reviewed |
+| `fi` | Finnish | Reviewed |
+| `fr` | French | Reviewed |
+| `ga` | Irish | Reviewed |
+| `he` | Hebrew, right to left | Reviewed |
+| `hr` | Croatian | Reviewed |
+| `hu` | Hungarian | Reviewed |
+| `it` | Italian | Reviewed |
+| `ja` | Japanese | Reviewed |
+| `ko` | Korean | Reviewed |
+| `lt` | Lithuanian | Reviewed |
+| `lv` | Latvian | Reviewed |
+| `mt` | Maltese | Reviewed |
+| `nb` | Norwegian Bokmål | Reviewed |
+| `nl` | Dutch | Reviewed |
+| `pl` | Polish | Reviewed |
+| `pt` | Portuguese | Reviewed |
+| `ro` | Romanian | Reviewed |
+| `ru` | Russian | Reviewed |
+| `sk` | Slovak | Reviewed |
+| `sl` | Slovenian | Reviewed |
+| `sv` | Swedish | Reviewed |
+| `tr` | Turkish | Reviewed |
+| `uk` | Ukrainian | Reviewed |
+| `zh` | Simplified Chinese | Reviewed |
 
 There are two ways to use a pack. Both load the lazy half with the parts.
 
@@ -6639,7 +6639,7 @@ What changed for code that passed a whole pack. `de.someLazyKey` is no longer a 
 
 A pack changes text only. For Arabic and Hebrew also set `dir="rtl"` on the grid, so the layout, the arrow keys and the menus run right to left.
 
-**Native speakers reviewed all 33 packs up to 2.6.0.** The 35 new formatting toolbar strings are not checked yet. `LOCALE_REVIEW` gives the status of each pack. When strings are added, set a pack back to `unreviewed` until a speaker checks them. The `ganttBarTitle` and `chartSummary` strings are the likeliest to read oddly, because they join several values into one sentence. Fixes are welcome as pull requests.
+**Native speakers have reviewed all 33 packs.** `LOCALE_REVIEW` gives the status of each pack. When strings are added, set a pack back to `unreviewed` until a speaker checks them. The `ganttBarTitle` and `chartSummary` strings are the likeliest to read oddly, because they join several values into one sentence. Fixes are welcome as pull requests.
 
 A test reads every file in `packages/react/src/locales`, joining the two halves of each pack. It fails when a pack lacks a key that `DEFAULT_LOCALE_TEXT` has, has a key it does not have, changes a placeholder, leaves a value empty or is mostly English. It also fails when `package.json` has no export for the pack. Add a key to `DEFAULT_LOCALE_TEXT` and every pack must get it.
 

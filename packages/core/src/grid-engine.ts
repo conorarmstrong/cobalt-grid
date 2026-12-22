@@ -2543,12 +2543,12 @@ export class GridEngine<T = Record<string, unknown>> {
 
   /** A plain record that comes back under its own key keeps the formats of its cells, as an app that holds its rows passes them again after each edit */
   #keepFormats(items: Array<T | GridRow<T>>, rows: GridRow<T>[]): void {
-    const wrapped = new Set<unknown>(items.filter((i) => isGridRow<T>(i)).map((i) => (i as GridRow<T>).data));
+    const wrapped = new Set<unknown>(items.filter((i) => isGridRow<T>(i)).map((i) => untrackData((i as GridRow<T>).data)));
     const old = new Map(this.#state.rawRows.filter((r) => r.formats).map((r) => [r.id, r.formats]));
     if (old.size === 0) return;
     for (const r of rows) {
       const own = this.#getRowId !== undefined || (r.data as { id?: unknown }).id != null;
-      if (own && !r.formats && !wrapped.has(r.data) && old.has(r.id)) r.formats = old.get(r.id);
+      if (own && !r.formats && !wrapped.has(untrackData(r.data)) && old.has(r.id)) r.formats = old.get(r.id);
     }
   }
 

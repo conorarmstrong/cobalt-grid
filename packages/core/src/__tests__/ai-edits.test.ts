@@ -80,6 +80,18 @@ describe('proposeEdits', () => {
     expect(run({ colKey: 'name', fn: 'count' }).ok).toBe(true);
   });
 
+  it('does not say whether a guess at a masked value was right', () => {
+    const g = make();
+    g.engine.setColumns(cols.map((c) => (c.key === 'name' ? { ...c, dataType: 'masked' } : c)));
+    const guess = (value: string) => {
+      const { ok, message } = g.propose({ edits: [{ rowId: '1', colKey: 'name', value }] });
+      return { ok, message };
+    };
+    const right = String(g.read('1', 'name'));
+    expect(right).toMatch(/^Deal/);
+    expect(guess(right)).toEqual(guess('Wrong'));
+  });
+
   it('writes nothing until it is approved, then writes once and logs both steps', () => {
     const g = make();
     const before = snapshot(g.engine);

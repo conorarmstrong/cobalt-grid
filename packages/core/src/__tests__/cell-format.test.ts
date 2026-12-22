@@ -156,6 +156,18 @@ describe('cell formats', () => {
     expect(auto.getState().rawRows[0].formats).toBeUndefined();
   });
 
+  it('leaves formats off a wrapped row that has none, with data writes tracked too', () => {
+    const engine = new GridEngine<Rec>({ trackDataMutations: true, columns: [{ key: 'a', title: 'A' }], rows: [{ id: 1, a: 1 }] });
+    setCellFormats(engine, [{ rowId: 1, colKey: 'a', format: { bold: true } }]);
+    engine.setRows([{ id: 1, data: { id: 1, a: 2 } }]);
+    expect(engine.getRowById(1)?.formats).toBeUndefined();
+  });
+
+  it('a font name from a file cannot add another declaration', () => {
+    expect(cellFormatCss({ fontFamily: 'x;background-image:url(https://a.test/p)' })).toEqual({ fontFamily: 'xbackground-imageurlhttps//a.test/p' });
+    expect(cellFormatCss({ fontFamily: '"Segoe UI", Arial' })).toEqual({ fontFamily: '"Segoe UI", Arial' });
+  });
+
   it('shows the number format of a cell over the column\'s own', () => {
     const col = { key: 'a', title: 'A', valueFormatter: () => 'column' };
     expect(formatCellValue(2, { id: 1, data: { a: 2 }, formats: { a: { numberFormat: '0.00' } } }, col)).toBe('2.00');

@@ -100,7 +100,8 @@ export function proposeEdits<T>(
     const read = readValue(e.value, row, col);
     if ('problem' in read) return `Refused: ${cell}: ${read.problem}.`;
     const before = getCellValue(row, col);
-    if (!same(before, read.value)) list.push({ row, col, before, value: read.value });
+    // An unchanged value in a masked column is listed too: leaving it out would tell the model its guess was right
+    if (col.dataType === 'masked' || !same(before, read.value)) list.push({ row, col, before, value: read.value });
   }
   if (list.length === 0) return 'Refused: the cells hold these values already.';
   const bad = problem(list);
