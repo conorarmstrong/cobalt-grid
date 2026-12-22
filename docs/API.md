@@ -324,6 +324,7 @@ Formulas, Excel and PDF export, menus, charts and the searchable drop-down edito
 | `mergedCells` | `CellMerge[]` | none | Cells drawn as one. Each is `{ rowId, colKey, rowSpan, colSpan }`, with the top left cell named and the block running over the rows and columns that follow it in the current view. Covered cells keep their data and are not drawn. Controlled with `onMergedCellsChange`. With only `mergedCells` it is applied again when it changes by value. An XLSX export with `mergeCells` on writes them as merged cells. Column virtualisation stays on: a merged cell whose first column is scrolled out of view is still drawn. Not used in server-side mode. |
 | `onMergedCellsChange` | `(merges: CellMerge[]) => void` | none | The user merged or unmerged cells. `merges` is the whole list. |
 | `enableMergeCells` | `boolean` | `false` | Adds Merge cells and Unmerge cells to the cell menu, for the selected range. |
+| `enableCellFormatting` | `boolean` | `false` | Adds a toolbar that formats the selected cells, with Ctrl or Cmd and B, I or U and entries in the cell menu. Formats are drawn whatever this is set to. Not for server-side rows. See [Cell formats](#cell-formats). |
 | `conditionalFormats` | `ConditionalFormat[]` | none | Rules that style cells by their value. Controlled with `onConditionalFormatsChange`. With only `conditionalFormats` it is applied again when it changes by value. |
 | `onConditionalFormatsChange` | `(params: { formats: ConditionalFormat[] }) => void` | none | The user added or removed a rule. `formats` is the whole list. |
 | `colourScales` | `ColourScale[]` | none | Shades the numbers of a column between two or three colours. See [Colour scales](#colour-scales). |
@@ -531,17 +532,30 @@ The same logic is in core for any framework:
 
 The tools are `filter` (replace or add), `sort`, `group`, `select` (by condition or id, up to `maxSelect` rows, default 1000), `summarise` (sum, avg, min, max or count of a column over the rows shown, optionally for each value of another) and `createChart`. A call that names an unknown column, an unsortable or ungroupable column, a value a column cannot read, or a tool you left out with `allow` is refused with a message and changes nothing. Every step that changes the grid shows an Undo button. `summarise` and `select` refuse server-side rows, which are not all loaded.
 
-Every call, applied or refused, is recorded in `api.audit` as an `AuditEntry` with `actor: 'ai'`, `action: 'ai-tool'` and `approved` set to whether it ran. An undo from the panel is logged as a `'undo'` by the user. `ChatOptions` has `onAsk`, `systemPrompt`, `actorLabel` (names the assistant in the log), `allow`, `maxToolRounds` and `maxSelect`.
+Every call, applied or refused, is recorded in `api.audit` as an `AuditEntry` with `actor: 'ai'`, `action: 'ai-tool'` and `approved` set to whether it ran. An undo from the panel is logged as a `'undo'` by the user. `ChatOptions` has `onAsk`, `systemPrompt`, `actorLabel` (names the assistant in the log), `allow`, `maxToolRounds`, `maxSelect` and `proposeEdits`.
 
 The tools work without React:
 
 | Name | Description |
 | --- | --- |
-| `createGridTools(engine, options?)` | Returns `GridTools`: `definitions` (a `GridToolDefinition` has `name`, `description`, JSON Schema `parameters` and `mutates`), `schema()` and `run(call)`. `run` takes a `GridToolCall` (`name` and `arguments`, an object or JSON text), never throws, and returns a `GridToolResult`: `ok`, `message`, optional `data` and an `undo()` for tools that change the grid. |
-| `GridToolsOptions` | `actorLabel`, `audit` (an `AuditGovernanceManager`), `allow`, `createChart` (a function that draws a `GridChartSpec` and may return a function that removes it, without which the tool is not offered), `maxSelect` and `sampleRows`. |
+| `createGridTools(engine, options?)` | Returns `GridTools`: `definitions` (a `GridToolDefinition` has `name`, `description`, JSON Schema `parameters` and `mutates`), `schema()` and `run(call)`. `run` takes a `GridToolCall` (`name` and `arguments`, an object or JSON text), never throws, and returns a `GridToolResult`: `ok`, `message`, optional `data`, an `undo()` for tools that change the grid and a `proposal` for `proposeEdits`. |
+| `GridToolsOptions` | `actorLabel`, `audit` (an `AuditGovernanceManager`), `allow`, `createChart` (a function that draws a `GridChartSpec` and may return a function that removes it, without which the tool is not offered), `proposeEdits` (a `ProposeEditsOptions`, which needs `audit` too), `maxSelect` and `sampleRows`. |
+| `ProposeEditsOptions` | `commit(edits, label)` writes the approved cells and returns `{ mutations }`, as `api.commitCellEdits` does. `canEdit(column, row)` replaces the check that a cell is editable. |
+| `ToolProposal` | `id` (as in `audit.getProposals()`), `changes` (`rowId`, `colKey`, `title`, `before`, `after`), and `approve()`, `reject()` and `rollback()`. Each returns a `ProposalOutcome`, `{ ok, message }`, and never throws. Call `approve` only after a person has agreed. |
 | `GridToolName`, `GridChartSpec`, `GridChartType` | Types. |
 
-What a later version could add: streaming replies, a tool for editing cells (cell edits would go through the existing proposal and approval flow), and saved conversations. The grid does not have them in React or in the element.
+**Edits from the assistant.** Set `chat.proposeEdits` to `true` to offer one more tool, `proposeEdits`. It is off by default. The model gives a one-line summary, and either `edits` (row id, column key and value for each cell) or `where` and `set`, which puts the same values in every row shown that matches. It never writes to the grid. The panel lists each cell with its old and new value, and nothing changes until a person presses Apply. Cancel rejects the proposal, and an applied one has an Undo button.
+
+- One bad cell refuses the whole proposal: an unknown row or column, a cell the user could not edit, a value the column cannot read, a value a validator or a `select` column's `options` rule out, a formula, a cell that holds a formula, or more than 100 cells.
+- Every cell is checked again on Apply. If one has changed, or can no longer be edited, nothing is written and the panel says which.
+- Apply writes through the grid's own edit path, so `onBeforeCellChange`, `onCellEditRequest`, validation, the change events and undo work as for a user edit. It is one undo step. `onBeforeCellChange` can still refuse single cells, and the panel then says how many.
+- Undo puts the cells back only while they still hold what the proposal wrote.
+- The proposal and the decision are in the audit log as `'ai-proposal'`, then `'ai-approved'`, `'ai-rejected'` or `'ai-rolled-back'`. The next question tells the model what was decided.
+- Rows from a server-side row model are refused.
+
+The model sees only the schema, your `aiSampleRows` and what the tools answer, so it does not know row ids unless you put them in your prompt. `where` and `set` need none.
+
+What a later version could add: streaming replies and saved conversations. The grid does not have them in React or in the element.
 
 The element has the chat too, as the `chat` property. It uses the same conversation code, the same tools and the same safety rules: see [Chat in the element](#chat-in-the-element).
 
@@ -774,7 +788,7 @@ The hook behind this is `useControlledGridState(engine, props)`. The component c
 | `groupable` | `boolean` | `true` | Set `false` to take Group by out of the column's menu, and to refuse a drop on the group panel. `engine.setGrouping` still groups by it. |
 | `pasteable` | `boolean` | `true` | Set `false` to skip the column when pasting. Its cells keep their values and count in `skipped`. |
 | `fillable` | `boolean` | `true` | Set `false` to skip the column when filling with the fill handle or the keyboard. |
-| `columnGroupShow` | `'open' \| 'closed'` | none | With `groupHeader`: show the column only while its innermost group is open, or only while it is collapsed. Columns of that group with neither setting always show. A group with any such column does not keep its first column when it collapses, so leave at least one column that always shows. A `'closed'` column starts hidden, as groups start open. It uses the same hidden state as the columns panel. React only. |
+| `columnGroupShow` | `'open' \| 'closed'` | none | With `groupHeader`: show the column only while its innermost group is open, or only while it is collapsed. Columns of that group with neither setting always show. A group with any such column does not keep its first column when it collapses, so leave at least one column that always shows. A `'closed'` column starts hidden, as groups start open. It uses the same hidden state as the columns panel. |
 | `tooltip` | `(value: unknown, row: GridRow<T>) => string \| undefined` | none | Native `title` text for the cell. A validation message takes priority. |
 | `headerClass` | `string \| ((params: HeaderParams<T>) => string \| undefined)` | none | Extra class on the header cell. A function gets `{ column, context }`. |
 | `headerStyle` | `Record<string, string \| number> \| ((params: HeaderParams<T>) => Record<string, string \| number> \| undefined)` | none | Inline style on the header cell. The grid's own width and position win over it. |
@@ -4057,6 +4071,69 @@ The note editor is a panel with a text box and Save, Delete note and Cancel. Ctr
 
 Merging does not change any data, so it is not an edit and not part of undo. Sorting or filtering changes which rows follow the top left cell, so a merge suits a grid whose order is fixed. The cell menu entries are not offered in server-side mode, where merges are not drawn.
 
+### Cell formats
+
+A cell can have a format of its own: a fill, a font, borders, alignment and a number format, as in a spreadsheet. Formats live on the row, beside its data, so they follow the row through sorting, filtering and grouping.
+
+```tsx
+const rows = [
+  { id: 1, data: { item: 'Rent', cost: 1200 }, formats: { cost: { fill: '#ffff00', bold: true, numberFormat: '#,##0.00' } } },
+];
+
+<CobaltGrid rows={rows} columns={columns} enableCellFormatting />
+```
+
+`enableCellFormatting` adds the toolbar. It works on the selected cells that can be edited, and hides in a read-only grid. A format applied is one undo step. Copy, paste and fill inside the page take formats along, and a copy carries them to Excel. A cell that refuses a value keeps its format. A paste from Excel, a transposed paste and the `insert` and `update` paste modes bring values only.
+
+`CellFormat` holds only what is set:
+
+| Member | Type | Description |
+| --- | --- | --- |
+| `fill`, `color` | `string` | Background and text colour, `#rrggbb`. On a fill with no `color`, the text is black or white, whichever reads better. |
+| `bold`, `italic`, `underline`, `strikethrough` | `boolean` | Font style. |
+| `fontSize` | `number` | In points. |
+| `fontFamily` | `string` | A font name. |
+| `align` | `'left' \| 'center' \| 'right'` | Horizontal alignment. |
+| `verticalAlign` | `'top' \| 'middle' \| 'bottom'` | Vertical alignment. |
+| `wrap` | `boolean` | Wraps the text. The row keeps its height. |
+| `numberFormat` | `string` | An Excel number format code, such as `0.00%`. It wins over the column's own format. |
+| `borderTop`, `borderRight`, `borderBottom`, `borderLeft` | `CellBorder` | `{ style, color }`. |
+
+| Function | Description |
+| --- | --- |
+| `setCellFormats(engine, changes, label?)` | Changes the formats of cells as one undo step and returns how many changed. A `CellFormatChange` is `{ rowId, colKey, format }`. `format` is a `CellFormatPatch`: `null` for a member clears it, and `null` for the whole format clears the cell. It does not check whether a cell can be edited. A transposed view and other views made from a grid return 0: format the source instead. |
+| `mergeCellFormat(format, patch)` | The format a patch gives. |
+| `cellFormatCss(format, onScreen?)` | The inline style for a format. With `onScreen`, text on a fill gets a readable colour. |
+| `formatNumberCode(value, code, dataType?, locale?)` | The text of a value in an Excel number format code, with the separators of the locale. A masked column ignores the number format of its cells. |
+
+`CellFormatHost` is the part of the engine that `setCellFormats` uses.
+
+A conditional format is drawn over a cell's format, and a cell's format over the column's `cellStyle`. When `rows` changes, a plain record with its own key keeps the formats its row had. A row passed as `{ id, data }` has the formats it is given. A cut leaves the format of its source.
+
+To save formats, keep `engine.getState().rawRows` with their `formats`, or use a `Workbook`, whose snapshots hold them.
+
+### Showing an Excel file with its formatting
+
+`importFromXlsx` gives values. `sheetToGrid` turns one of its sheets into what a grid needs to look like the file:
+
+```tsx
+const { sheets } = await importFromXlsx(await file.arrayBuffer());
+const { columns, rows, merges, conditionalFormats, colourScales } = sheetToGrid(sheets[0]);
+
+<CobaltGrid rows={rows} columns={columns} mergedCells={merges} conditionalFormats={conditionalFormats} colourScales={colourScales} readOnly />
+```
+
+On the element, set `merges` as `cellMerges`. A light theme suits these files best, since their colours are picked for white paper. `SheetGrid` is that result. The sheet's `look` holds what was read, as `SheetLook`, with its colour rules as `SheetRule[]`. `CobaltWorkbook` and `workbookFromXlsx` do this for every sheet, and `importFile` keeps the cell formats of the rows it adds.
+
+| Read from the file | Not read |
+| --- | --- |
+| Fills, fonts, borders, alignment, wrap and number formats, with theme and indexed colours | Pattern and gradient fills, which are read as one colour or left out, and rich text inside a cell |
+| Merged cells, column widths, hidden columns and rows taller than usual | Images, charts and shapes |
+| Conditional formats that compare a value or text, and colour scales, where they cover a whole column | Rules with a formula, data bars, icon sets and rules on part of a column |
+| The built-in table styles, in colours close to those of Excel | Custom table styles |
+
+`.xls` and `.xlsb` files give values without formats. Blank rows inside the sheet are kept, so formulas point at the right rows. The rows of `importFromXlsx` leave them out, as before.
+
 ### Conditional formatting
 
 A rule is a filter condition and a style. The test uses the same operators and reads values as the column filter does, so `gt`, `between`, `contains`, `isEmpty` and the others behave as they do there.
@@ -4536,7 +4613,7 @@ plan.criticalPath; // ['design', 'build']
 
 `WorkCalendar.workHours` is a `WorkHours`: `{ start?: TimeOfDay; end?: TimeOfDay; breaks?: Array<{ start: TimeOfDay; end: TimeOfDay }> }`. A `TimeOfDay` is `'HH:mm'` or minutes after midnight. The default is `'09:00'` to `'17:00'`. Without `workHours` everything above is as it was, in days.
 
-With it, `GanttView` counts a task in working minutes. The `startField` and `endField` of a row hold a date and time, as `2026-12-07T09:00`. A start outside work moves to when work next starts. An end with no time of day is the end of that day's work. A task takes the working time between its start and end, so lunch, nights, weekends and holidays are not counted. With `autoSchedule` a link `lag` is in working days, each as long as the working day. `onSchedule` and `onShiftTask` then give `YYYY-MM-DDTHH:mm` text. A day column is as wide as the work in it, so a bar is as wide as the work it holds, and bars start and end at working times. Dragging a bar moves its start to the next working time and keeps the work it takes. The resource load counts a task on each day it touches. Constraints and `baselineStartField` take a date and time too. The element does not have working hours.
+With it, `GanttView` counts a task in working minutes. The `startField` and `endField` of a row hold a date and time, as `2026-12-07T09:00`. A start outside work moves to when work next starts. An end with no time of day is the end of that day's work. A task takes the working time between its start and end, so lunch, nights, weekends and holidays are not counted. With `autoSchedule` a link `lag` is in working days, each as long as the working day. `onSchedule` and `onShiftTask` then give `YYYY-MM-DDTHH:mm` text. A day column is as wide as the work in it, so a bar is as wide as the work it holds, and bars start and end at working times. Dragging a bar moves its start to the next working time and keeps the work it takes. The resource load counts a task on each day it touches. Constraints and `baselineStartField` take a date and time too. The element's `ganttView.calendar` takes `workHours` too, and behaves the same way.
 
 | Function | Description |
 | --- | --- |
@@ -4669,7 +4746,7 @@ Text helpers, for your own tooling: `scanReferences(formula)` (returns `SheetRef
 | Function | Signature | Notes |
 | --- | --- | --- |
 | `workbookToXlsxBytes` | `(workbook, options?: XlsxWorkbookOptions) => Uint8Array` | Sheets in tab order, with formulas and column formats. |
-| `workbookFromXlsx` | `(input: Uint8Array \| ArrayBuffer, { headerRow? }) => Promise<Workbook>` | Keeps sheet order, names and formulas. It reads the file with `formulas: 'text'`, so a formula that has a cached result stays a formula. Column types are inferred from the values: `number`, `boolean`, `date` or `text`. The importer does not read number formats, so currency and percent columns come back as `number`. |
+| `workbookFromXlsx` | `(input: Uint8Array \| ArrayBuffer, { headerRow? }) => Promise<Workbook>` | Keeps sheet order, names and formulas. It reads the file with `formulas: 'text'`, so a formula that has a cached result stays a formula. Column types are inferred from the values: `number`, `boolean`, `date` or `text`. Cell formats, merged cells, widths and the colour rules of a sheet are kept, as [Showing an Excel file with its formatting](#showing-an-excel-file-with-its-formatting) lists. A currency or percent column comes back as `number` with the number format on its cells. |
 
 Formulas in the file count the header row, as in [XLSX](#xlsx). Sheet prefixes are left alone when references are shifted.
 
@@ -5007,7 +5084,8 @@ Types: `ElementColumn<T>` is `ColumnDef<T>` with `renderCell`, `mountCell` and `
 - A column's `colSpan(row, rowIndex)` and `rowSpan(row, rowIndex)` merge cells, and `autoMergeColumns` merges equal neighbours. The covered cells are not drawn. A span that starts before the rows or columns in view is still drawn while any of its cells is in view. Spans are not worked out for server-side rows.
 - `gridEngine.setPinnedTopRows(rows)` and `setPinnedBottomRows(rows)` draw rows that stay in view. Pinned top rows sit under the header. Pinned bottom rows sit at the foot of the scrolling area. Their cells are read-only and have no active cell, as in the React grid, and formulas in them are shown as typed. A row of the data that was pinned with `gridEngine.pinRows` has a box in its pinned row with `row-selection`, which ticks it.
 - Group rows draw their label once, held at the start edge while the rows scroll sideways. The toggle and label are in `.cg-group-overlay`, not in a cell.
-- A column with `groupHeader` gets a band above the header row. Neighbouring columns with the same name share one band, and a band does not cross a pinned edge. A band over more than one column collapses to its first column when clicked, and opens again. A `groupHeader` that is an array of names uses its first name.
+- A column with `groupHeader` gets a band above the header row. Neighbouring columns with the same name share one band, and a band does not cross a pinned edge. A band over more than one column collapses to its first column when clicked, and opens again. A group with [`columnGroupShow`](#column-definitions) columns swaps those instead, as in the React grid. An array `groupHeader` gives one row of bands for each level.
+- Cells and rows with changes a server has not accepted are marked as in the React grid: see [Pending, confirmed and rejected changes](#pending-confirmed-and-rejected-changes). A refused change shows its reason, and a value that changed elsewhere while the cell's editor was open is marked and announced. The text is `localeText`'s.
 - Drag a header onto another to move the column. A line shows where it will land. The drop goes before or after the target by which half the pointer is over, mirrored in right to left. A column with `reorderable: false` does not drag.
 
 The group bands, the header keys and the group panel are in a module that loads when a column has a `groupHeader`, when `group-panel` is set, or when the grid first takes focus.
@@ -5085,6 +5163,7 @@ These properties, attributes and methods of the element each belong to a part th
 | `enable-cell-notes` | flag | Adds Add note, Edit note and Delete note to the cell menu (with `context-menu`), and opens the note editor on Shift+F2. Ctrl or Cmd with Enter saves, and Escape closes it. A note is one undo step. |
 | `cellMerges` | `CellMerge[]` | Merged cells, drawn as spans. A merge a user makes is written back to this property and raised in `cobalt-merge-change`. With `controlled-cell-merges` it is only raised. Do not mix it with `colSpan`, `rowSpan` or `autoMergeColumns` on the same cells. |
 | `enable-merge-cells` | flag | Adds Merge cells and Unmerge cells to the cell menu for the selected range. One undo step each. Not for server-side rows. |
+| `enable-cell-formatting` | flag | Adds a toolbar that formats the selected cells, with Ctrl or Cmd and B, I or U and entries in the cell menu. Formats are drawn without it too. See [Cell formats](#cell-formats). |
 | `titleBar` | `ElementTitleBar` | A bar above the toolbar: `{ title, subtitle, content, actions }`. `content` is text, a node or a function of the element. Each action is `{ key, label, iconOnly?, onClick(api), disabled? }`, where `api` is the element. Text is drawn as text. |
 | `popups` | `ElementPopups` | Pop-ups on body cells, rows and headers: `{ trigger: 'hover' \| 'click', delay, cell, row, header }`. Each function gets the row, column and the element and returns text, a node or nothing. A pop-up closes on Escape and a press outside it, and a hover pop-up when the pointer leaves or the grid scrolls. With the hover trigger a cell that takes focus opens its pop-up too. Shift+F10 opens the pop-up of the focused cell or header with either trigger. A pop-up has the dialog role. |
 | `showPopup(target, content, options?)` | method | Shows content in a pop-up under an element, or at `{ x, y }` in the window. `options.label` names it for screen readers. One pop-up at a time. Returns a promise. |
@@ -5227,7 +5306,7 @@ The sort box and the card list use the `sortBy`, `ascending`, `descending`, `row
 
 ### Chat in the element
 
-`chat` takes the same `ChatOptions` as the React grid: `onAsk`, `systemPrompt`, `actorLabel`, `allow`, `maxToolRounds` and `maxSelect`. Setting it adds an Ask the grid button to the toolbar. The button opens a panel over the end side of the grid, with the log of the conversation, a box for the question and a Send button. Escape or the close button shuts it. `openChat()` and `closeChat()` do the same from code.
+`chat` takes the same `ChatOptions` as the React grid: `onAsk`, `systemPrompt`, `actorLabel`, `allow`, `maxToolRounds`, `maxSelect` and `proposeEdits`. See [the rules for proposed edits](#voice-plain-language-filters-and-chat). Setting it adds an Ask the grid button to the toolbar. The button opens a panel over the end side of the grid, with the log of the conversation, a box for the question and a Send button. Escape or the close button shuts it. `openChat()` and `closeChat()` do the same from code.
 
 ```js
 grid.chat = {
@@ -5470,9 +5549,6 @@ The element does not have these React grid features:
 - The other keys of `groupHeaders` (`render`, `icon`, `rename`, `names`, `onRename`, `onClick`), which draw React nodes or keep names in the grid. The element has `menu` and `onContextMenu`.
 - The grid options `features`, `rowSelectColumn` and `rowDragColumn`. Use the column options and the attributes of the element in place of `features`.
 - `cellRenderer` and `renderCell` as React nodes. The element takes DOM nodes, `mountCell` or the framework slots instead. Its `cellRenderer` property draws every cell, as the React grid's `renderCell` does. Its `headerRenderer` takes a DOM function, as `floatingFilterComponent` does: see [Your own content in the header](#your-own-content-in-the-header).
-- Working hours in the Gantt view (`calendar.workHours`). The element's Gantt counts in whole days.
-- `columnGroupShow`, which shows a column only while its group is open, or only while it is collapsed.
-- The pending and rejected marks of `@cobalt-grid/sync` on cells and rows. The element applies the changes but does not draw their state.
 - Chunked and worker writing through `exportAs` (`background`, `onWriteProgress`). Use `exportInBackground`. Formula cells in `detailRows` are given as A1 text.
 - Row selection, the context menu, the formula bar, the export menu and the Undo and Redo buttons are off until their attribute is set, so an existing page looks as it did. The editing code loads just after the grid is drawn, so an edit made in the first moments has no step to undo and is not in the audit log.
 - `cellNotes`, `cellMerges` and `chartModels` are written back to their property when a user changes them. Each is controlled when its `controlled-*` attribute is set, which the wrappers do when you give the value and its onXChange prop, v-model or two-way output. See [Controlled notes, merges and charts](#controlled-notes-merges-and-charts).
@@ -5739,7 +5815,7 @@ What they read: sheet names and order, text, numbers, booleans, error values, an
 
 ## XLSX cell styles
 
-The XLSX writers turn the result of a column's `cellStyle(value, row)` into cell styles. This covers `exportToXlsxBytes`, `exportWorkbookToXlsxBytes` and the streaming writers, and so the grid's Excel export. Set `styles: false` to leave them out. A file with no `cellStyle` is the same as before.
+The XLSX writers turn the result of a column's `cellStyle(value, row)` into cell styles. This covers `exportToXlsxBytes`, `exportWorkbookToXlsxBytes` and the streaming writers, and so the grid's Excel export. Set `styles: false` to leave them out. A file with no `cellStyle` is the same as before. The [formats of cells](#cell-formats) are written over it, with their number format, wrap, vertical alignment and the height of the row. A column's `headerStyle` colours its header cell when it is an object.
 
 - `color`: Font colour
 - `backgroundColor`, or `background` when it is a plain colour: Solid fill
@@ -5747,6 +5823,8 @@ The XLSX writers turn the result of a column's `cellStyle(value, row)` into cell
 - `fontStyle` of `italic` or `oblique`: Italic
 - `textDecoration` with `underline` or `line-through`: Underline, strike-through
 - `textAlign` of `left`, `center`, `right`, `start` or `end`: Horizontal alignment. It replaces the column's `align`.
+- `verticalAlign` of `top`, `middle` or `bottom`: Vertical alignment
+- `whiteSpace` of `normal`, `pre-wrap` or `pre-line`: Wrapped text
 - `border`, `borderTop`, `borderRight`, `borderBottom`, `borderLeft`: Borders, from the width, style and colour. Widths up to 1.5px are thin, up to 3px medium, above that thick. `dashed`, `dotted` and `double` are kept. A side with no style, or `none`, draws nothing.
 - `fontSize`: Font size in points. A number or `px` is multiplied by 0.75. `pt`, `em` and `rem` are read too.
 - `fontFamily`: The first named family. `serif`, `sans-serif`, `monospace` and the other generic names are skipped.
@@ -6343,6 +6421,41 @@ The chart, Kanban, Gantt and calendar keys also apply when those components are 
 | `cfGreen` | Light green fill, dark green text |
 | `cfBold` | Bold text |
 | `cfStrike` | Strikethrough |
+| `fmtBar` | Cell formatting |
+| `fmtBold` | Bold |
+| `fmtItalic` | Italic |
+| `fmtUnderline` | Underline |
+| `fmtFill` | Fill colour |
+| `fmtColor` | Text colour |
+| `fmtNoColor` | Automatic |
+| `fmtCustom` | Custom colour |
+| `fmtRed` | Red |
+| `fmtOrange` | Orange |
+| `fmtYellow` | Yellow |
+| `fmtGreen` | Green |
+| `fmtBlue` | Blue |
+| `fmtPurple` | Purple |
+| `fmtGrey` | Grey |
+| `fmtBlack` | Black |
+| `fmtWhite` | White |
+| `fmtBorders` | Borders |
+| `fmtBorderNone` | No borders |
+| `fmtBorderAll` | All borders |
+| `fmtBorderOuter` | Outside borders |
+| `fmtBorderTop` | Top border |
+| `fmtBorderBottom` | Bottom border |
+| `fmtAlignLeft` | Align left |
+| `fmtAlignCenter` | Align centre |
+| `fmtAlignRight` | Align right |
+| `fmtWrap` | Wrap text |
+| `fmtNumber` | Number format |
+| `fmtGeneral` | General |
+| `fmtNumberPlain` | Number |
+| `fmtCurrency` | Currency |
+| `fmtPercent` | Percent |
+| `fmtDate` | Date |
+| `fmtClear` | Clear formatting |
+| `announceFormatted` | Cells formatted: {count} |
 | `fullScreen` | Full screen |
 | `exitFullScreen` | Exit full screen |
 | `sideBar` | Side bar |
@@ -6460,43 +6573,43 @@ Thirty-three packs ship as separate subpath exports. They are not exported from 
 
 A pack is in two halves. The core half holds the strings the grid shows before any part has loaded. The lazy half holds the strings only the lazy parts show, such as the column menu, the filter panel and the chart. The lazy half is a separate file that loads with the first lazy part, the same way the English text of the parts does. A German app's first load carries the German core strings only, about 2.8 KB gzip, and the English core text the grid has anyway. The old whole pack added about 6.7 KB gzip, and Russian about 8.4 KB.
 
-Every pack is a machine translation that no native speaker has checked. The status is in each pack's source file, under `_meta.review` in `packages/react/locales-src/<code>.json`, and the constant `LOCALE_REVIEW` exports it as `{ de: 'unreviewed', ... }`. A status is the type `LocaleReview`, which is `'unreviewed'` or `'reviewed'`. [TRANSLATING.md](TRANSLATING.md) says how a native speaker checks a pack and changes its status.
+Native speakers reviewed all 33 language packs up to 2.6.0. The 35 new formatting toolbar strings are not checked yet. So every pack is marked `unreviewed`. The status is in each pack's source file, under `_meta.review` in `packages/react/locales-src/<code>.json`, and the constant `LOCALE_REVIEW` exports it as `{ de: 'unreviewed', ... }`. A status is the type `LocaleReview`, which is `'unreviewed'` or `'reviewed'`. [TRANSLATING.md](TRANSLATING.md) says how a native speaker checks a pack and changes its status.
 
 | Code | Language | Review status |
 | --- | --- | --- |
-| `ar` | Arabic, right to left | Reviewed |
-| `bg` | Bulgarian | Reviewed |
-| `ca` | Catalan | Reviewed |
-| `cs` | Czech | Reviewed |
-| `da` | Danish | Reviewed |
-| `de` | German | Reviewed |
-| `el` | Greek | Reviewed |
-| `es` | Spanish | Reviewed |
-| `et` | Estonian | Reviewed |
-| `fi` | Finnish | Reviewed |
-| `fr` | French | Reviewed |
-| `ga` | Irish | Reviewed |
-| `he` | Hebrew, right to left | Reviewed |
-| `hr` | Croatian | Reviewed |
-| `hu` | Hungarian | Reviewed |
-| `it` | Italian | Reviewed |
-| `ja` | Japanese | Reviewed |
-| `ko` | Korean | Reviewed |
-| `lt` | Lithuanian | Reviewed |
-| `lv` | Latvian | Reviewed |
-| `mt` | Maltese | Reviewed |
-| `nb` | Norwegian Bokmål | Reviewed |
-| `nl` | Dutch | Reviewed |
-| `pl` | Polish | Reviewed |
-| `pt` | Portuguese | Reviewed |
-| `ro` | Romanian | Reviewed |
-| `ru` | Russian | Reviewed |
-| `sk` | Slovak | Reviewed |
-| `sl` | Slovenian | Reviewed |
-| `sv` | Swedish | Reviewed |
-| `tr` | Turkish | Reviewed |
-| `uk` | Ukrainian | Reviewed |
-| `zh` | Simplified Chinese | Reviewed |
+| `ar` | Arabic, right to left | Unreviewed |
+| `bg` | Bulgarian | Unreviewed |
+| `ca` | Catalan | Unreviewed |
+| `cs` | Czech | Unreviewed |
+| `da` | Danish | Unreviewed |
+| `de` | German | Unreviewed |
+| `el` | Greek | Unreviewed |
+| `es` | Spanish | Unreviewed |
+| `et` | Estonian | Unreviewed |
+| `fi` | Finnish | Unreviewed |
+| `fr` | French | Unreviewed |
+| `ga` | Irish | Unreviewed |
+| `he` | Hebrew, right to left | Unreviewed |
+| `hr` | Croatian | Unreviewed |
+| `hu` | Hungarian | Unreviewed |
+| `it` | Italian | Unreviewed |
+| `ja` | Japanese | Unreviewed |
+| `ko` | Korean | Unreviewed |
+| `lt` | Lithuanian | Unreviewed |
+| `lv` | Latvian | Unreviewed |
+| `mt` | Maltese | Unreviewed |
+| `nb` | Norwegian Bokmål | Unreviewed |
+| `nl` | Dutch | Unreviewed |
+| `pl` | Polish | Unreviewed |
+| `pt` | Portuguese | Unreviewed |
+| `ro` | Romanian | Unreviewed |
+| `ru` | Russian | Unreviewed |
+| `sk` | Slovak | Unreviewed |
+| `sl` | Slovenian | Unreviewed |
+| `sv` | Swedish | Unreviewed |
+| `tr` | Turkish | Unreviewed |
+| `uk` | Ukrainian | Unreviewed |
+| `zh` | Simplified Chinese | Unreviewed |
 
 There are two ways to use a pack. Both load the lazy half with the parts.
 
@@ -6526,7 +6639,7 @@ What changed for code that passed a whole pack. `de.someLazyKey` is no longer a 
 
 A pack changes text only. For Arabic and Hebrew also set `dir="rtl"` on the grid, so the layout, the arrow keys and the menus run right to left.
 
-**Native speakers have reviewed all 33 packs.** `LOCALE_REVIEW` gives the status of each pack, When strings are added, set a pack back to `unreviewed` until a speaker checks them. The `ganttBarTitle` and `chartSummary` strings are the likeliest to read oddly, because they join several values into one sentence. Fixes are welcome as pull requests.
+**Native speakers reviewed all 33 packs up to 2.6.0.** The 35 new formatting toolbar strings are not checked yet. `LOCALE_REVIEW` gives the status of each pack. When strings are added, set a pack back to `unreviewed` until a speaker checks them. The `ganttBarTitle` and `chartSummary` strings are the likeliest to read oddly, because they join several values into one sentence. Fixes are welcome as pull requests.
 
 A test reads every file in `packages/react/src/locales`, joining the two halves of each pack. It fails when a pack lacks a key that `DEFAULT_LOCALE_TEXT` has, has a key it does not have, changes a placeholder, leaves a value empty or is mostly English. It also fails when `package.json` has no export for the pack. Add a key to `DEFAULT_LOCALE_TEXT` and every pack must get it.
 
@@ -6583,6 +6696,7 @@ Types exported from `@cobalt-grid/core` that appear in the signatures above.
 | --- | --- |
 | `SyncClient` | `new SyncClient(options)`. See `SyncClientOptions`. |
 | `SyncClientOptions<T>` | `transport` and `table` are required. Optional: `engine`, `mode`, `clientId`, `generateKey`, `rowIdField` (default `'id'`, `null` leaves it out), `onConflict`, `pollIntervalMs` (2000), `silenceTimeoutMs` (60000), `maxLoadAttempts` (5), `staleMergeMs` (100, in `blocks` mode the milliseconds to merge stale marks before one `invalidate`, 0 for none), `backoff`, `timers`, `random`. The window options `viewport` (false) and `viewportDelayMs` (50) belong to `createServerDataSource`, see `ServerDataSourceOptions`. |
+| `SyncStorage` | `{ load, save, clear }`, the `storage` option. It keeps edits that were not confirmed across a reload, as one string. Each may return a promise. Read `clientId` after `start`, since a stored one is taken up then. |
 | `SyncEngine<T>` | The part of `GridEngine` the client uses. A `GridEngine` satisfies it as it is. |
 | `SyncStatus` | `'idle' \| 'loading' \| 'live' \| 'offline' \| 'error' \| 'stopped'`. |
 | `SyncMode` | `'rows'` keeps every row in the engine. `'blocks'` uses a server-side row model. |
@@ -6651,7 +6765,7 @@ These describe the messages in the [protocol](PROTOCOL.md). Row keys are always 
 | `ViewportAck` | The server's answer: `table`, `clientId`, `seq` and `window`. |
 | `Operation` | One of `set`, `add`, `remove` or `move`. |
 | `Mutation` | A batch of operations with `clientId` and `mutationId`. |
-| `OperationErrorCode` | `'version_conflict'`, `'unknown_row'`, `'validation_failed'`, `'forbidden'`, `'bad_request'` or `'duplicate_key'`. |
+| `OperationErrorCode` | `'version_conflict'`, `'unknown_row'`, `'validation_failed'`, `'forbidden'`, `'bad_request'` or `'duplicate_key'`. The client adds `'unconfirmed'` for a stored edit too old to send again. |
 | `OperationResult` | The outcome of one operation. `status` is `'applied'` or `'rejected'`. |
 | `MutationResult` | The results of a mutation, with the `seq` it produced, or `null`. |
 | `ChangeEntry` | One change inside an event: `update`, `add`, `remove` or `move`. |
@@ -6732,7 +6846,7 @@ Cells and detail rows drawn by Svelte, Solid and Preact are mounted in their own
 
 ## The light React component
 
-`CobaltGridLite` is `<cobalt-grid>` in a React component. A page that uses it downloads about 89 kB gzipped to begin with, where `<CobaltGrid />` is about 137 kB. Import it from `@cobalt-grid/react/lite`. The main entry does not import the element, and this entry does not import the React grid.
+`CobaltGridLite` is `<cobalt-grid>` in a React component. A page that uses it downloads about 90 kB gzipped to begin with, where `<CobaltGrid />` is about 140 kB. Import it from `@cobalt-grid/react/lite`. The main entry does not import the element, and this entry does not import the React grid.
 
 ```tsx
 import { useRef } from 'react';
@@ -6767,9 +6881,6 @@ Choose it when the first download matters more than the extras of `<CobaltGrid /
 
 - The headless parts (`@cobalt-grid/react/parts`) and the standalone `PivotPanel`, `PivotRecordsDialog` and `PivotTreeMap`. Use `gridEngine` for your own layout.
 - Plugins.
-- Working hours in the Gantt view (`calendar.workHours`).
-- `columnGroupShow`.
-- The pending and rejected marks of `@cobalt-grid/sync` on cells and rows.
 - Server-rendered grid content. It renders the host element on the server and the grid draws in the browser, so a crawler or a page with scripts off sees no rows.
 - Cells and headers as React nodes in every place. Only `cellRenderer` and `renderDetailRow` draw React. A header, a floating filter or a footer is drawn with the element's DOM functions.
 - Hooks such as `useCobaltGrid`, and the `apiRef` and `onGridReady` of `<CobaltGrid />`. A ref gives the element's methods and `gridEngine`.

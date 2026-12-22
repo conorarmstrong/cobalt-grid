@@ -19,9 +19,9 @@ To propose a change to this page, open an issue. See [CONTRIBUTING.md](CONTRIBUT
 | Renderers | One shared renderer, `@cobalt-grid/dom`, draws the body and header of the React grid, the custom element and the wrappers. The element has nearly every React feature, including the Kanban, calendar and Gantt views, the developer tools and the theme designer. It still lacks a few, listed in [Not in the element](docs/API.md#not-in-the-element). |
 | Live data | Protocol version 1, the `@cobalt-grid/sync` client, and Node and PHP reference servers. New and not yet confirmed in production use. |
 | Benchmarks | An engine benchmark with a CI guard, and a comparison with AG Grid Community, MUI X and TanStack Table, run by hand with `npm run bench:vs`. |
-| Demo site | 23 demos. Pages deploys on push to `main`. |
+| Demo site | 24 demos. Pages deploys on push to `main`. |
 
-No person has reviewed the code yet. Native speakers have reviewed all 33 language packs.
+No person has reviewed the code yet. Native speakers reviewed all 33 language packs up to 2.6.0. The 35 new formatting toolbar strings are not checked yet.
 
 ## Sprints
 
@@ -43,8 +43,6 @@ Done when the pass is written up, its faults are fixed or listed as known issues
 | # | Item | Why | Done when |
 | --- | --- | --- | --- |
 | 9.7 | Re-run the push filtering load test on a quiet machine | The 9.4 run was made with a load average far above the core count, so its ratios are indicative only. They favour broadcast, which stays the default. | `npm run load` in `examples/server-node` is run with a load average under 4, and the table in decision 6.7 is replaced with its numbers. If viewport wins, the client default is changed. |
-| 9.6 | Shrink what core alone loads first | A page that uses `GridEngine` from core alone loads about 16 kB of code that only the lazy parts use. The React and element first loads keep that under 2 kB. The new size row holds it at today's level with a cap of 16.4 kB. | The core-alone lazy-leak cap in `scripts/size-budget.json` is 2,000 bytes or less and CI passes. |
-| 9.5 | Keep the edit queue across a reload (6.6) | A reload loses edits that were not yet sent. | The sync client takes a storage hook, replayed edits go through the usual conflict rules, and a test reloads a client with unsent and in-flight edits and every client converges with the server. |
 
 ## Not planned
 

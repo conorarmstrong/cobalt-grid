@@ -41,7 +41,7 @@ import type { EnterpriseLabels } from './enterprise-rows.js';
 import type { ServerSideRowModel } from './server-model.js';
 import type { ServerHost } from './server-engine.js';
 import { querySignature } from './server-total.js';
-import { columnEditsPart, enterprisePart, inferPart, pipelinePart, queuePart } from './internal/lazy-parts.js';
+import { cellFormatsPart, columnEditsPart, enterprisePart, formulasPart, inferPart, pipelinePart, queuePart } from './internal/lazy-parts.js';
 
 import type { ServerFetchOptions, ServerFetchResult } from './server-export.js';
 import { PIVOT_GROUP_PREFIX } from './pivot-prefix.js';
@@ -477,6 +477,7 @@ export class GridEngine<T = Record<string, unknown>> {
       visibleColumns: [],
       columnOrder,
       columnWidths,
+      hasCellFormats: this.#formatted,
       hiddenColumns,
       hiddenRowIds: options.hiddenRowIds ? new Set(options.hiddenRowIds) : new Set<RowId>(),
       pinnedColumns,
@@ -811,7 +812,25 @@ export class GridEngine<T = Record<string, unknown>> {
     existing?: Map<RowId, number>
   ): GridRow<T>[] {
     const rows = this.#normalizeRowsPlain(items, kindOverride, indexOffset, treeConfig, existing);
+    if (this.#sawFormats && !this.#formatted) this.#useFormats();
     return this.#trackData ? rows.map((r) => this.#tracked(r)) : rows;
+  }
+
+  /** A row given in the `GridRow` form had cell formats. Noted as rows are read, since a second pass over them would show in the load time. */
+  #sawFormats = false;
+  #formatted = false;
+
+  /** A row has cell formats. Number format codes are read by the formula code, so it is loaded, and the rows are drawn again with it. */
+  #useFormats(): void {
+    this.#formatted = true;
+    // The constructor makes the state after its rows, and reads the flag there
+    if (this.#state) this.#state.hasCellFormats = true;
+    cellFormatsPart.request();
+    if (formulasPart.get()) return;
+    formulasPart.load().then(
+      () => this.refreshRows([...this.#state.rawRows, ...this.#state.pinnedTopRows, ...this.#state.pinnedBottomRows].filter((r) => r.formats).map((r) => r.id)),
+      () => undefined
+    );
   }
 
   #tracked(row: GridRow<T>): GridRow<T> {
@@ -857,6 +876,7 @@ export class GridEngine<T = Record<string, unknown>> {
         let row: GridRow<T>;
         if (isGridRow<T>(item)) {
           if (strict && isMissingKey(item.id)) throw this.#missingKeyError(index);
+          if (item.formats) this.#sawFormats = true;
           row = { ...item, parentId: item.parentId !== undefined ? item.parentId : parentId };
         } else {
           const record = item as Record<string, unknown>;
@@ -900,6 +920,7 @@ export class GridEngine<T = Record<string, unknown>> {
       const index = i + indexOffset;
       if (isGridRow<T>(item)) {
         if (strict && isMissingKey(item.id)) throw this.#missingKeyError(index);
+        if (item.formats) this.#sawFormats = true;
         return kindOverride ? { ...item, kind: kindOverride } : { ...item };
       }
       const record = item as Record<string, unknown>;
@@ -1308,7 +1329,6 @@ export class GridEngine<T = Record<string, unknown>> {
     if (!entry) return null;
     if (entry.mutations.length === 0 && !entry.rowChanges?.length && !entry.action) return entry;
     try {
-      entry.action?.redo();
       if (entry.rowChanges?.length) {
         this.#applyHistoryRowChanges(entry.rowChanges, true, 'redo');
       }
@@ -1317,9 +1337,10 @@ export class GridEngine<T = Record<string, unknown>> {
           entry.mutations.map((m) => ({ rowId: m.rowId, colKey: m.colKey, value: m.after }))
         );
         entry.stamp = this.trackExternalChanges(entry.mutations);
-      } else if (entry.action) {
-        this.#emit();
       }
+      // Last, since the formats of a paste go on rows it added
+      entry.action?.redo();
+      if (entry.action && entry.mutations.length === 0) this.#emit();
     } catch (err) {
       this.#history.cancelRedo(entry);
       throw err;
@@ -2498,6 +2519,7 @@ export class GridEngine<T = Record<string, unknown>> {
   public setRows(rows: Array<T | GridRow<T>>): void {
     const normalized = this.#normalizeRows(rows);
     this.#assertUniqueKeys(normalized);
+    if (this.#formatted) this.#keepFormats(rows, normalized);
     const keep = new Set<RowId>();
     for (const r of normalized) keep.add(r.id);
     this.#held = null;
@@ -2517,6 +2539,17 @@ export class GridEngine<T = Record<string, unknown>> {
     this.#searchCache = new WeakMap();
     this.#touchData();
     this.recompute(true, colsUpdated ? 'all' : 'rows');
+  }
+
+  /** A plain record that comes back under its own key keeps the formats of its cells, as an app that holds its rows passes them again after each edit */
+  #keepFormats(items: Array<T | GridRow<T>>, rows: GridRow<T>[]): void {
+    const wrapped = new Set<unknown>(items.filter((i) => isGridRow<T>(i)).map((i) => (i as GridRow<T>).data));
+    const old = new Map(this.#state.rawRows.filter((r) => r.formats).map((r) => [r.id, r.formats]));
+    if (old.size === 0) return;
+    for (const r of rows) {
+      const own = this.#getRowId !== undefined || (r.data as { id?: unknown }).id != null;
+      if (own && !r.formats && !wrapped.has(r.data) && old.has(r.id)) r.formats = old.get(r.id);
+    }
   }
 
   public addRow(row: T | GridRow<T>, index?: number, source = 'api'): GridRow<T> {
@@ -2781,6 +2814,10 @@ export class GridEngine<T = Record<string, unknown>> {
         ? this.#normalizeRows(tx.add, undefined, this.#autoRowIndex, undefined, this.#getRowIndexMap())
         : [];
     const nextAuto = addRows.length > 0 ? this.#nextAutoIndex : this.#autoRowIndex;
+    if (tx.formats && tx.formats.size > 0) {
+      for (const r of addRows) r.formats = tx.formats.get(untrackData(r.data)) ?? r.formats;
+      if (!this.#formatted) this.#useFormats();
+    }
     const updateRows = tx.update && tx.update.length > 0 ? this.#normalizeRows(tx.update) : [];
     const addCount = addRows.length;
 
@@ -2833,7 +2870,7 @@ export class GridEngine<T = Record<string, unknown>> {
         ensureCopy();
         const current = next[idx];
         const data = tx.merge ? ({ ...current.data, ...u.data } as T) : u.data;
-        const merged: GridRow<T> = { ...current, data };
+        const merged: GridRow<T> = u.formats ? { ...current, data, formats: u.formats } : { ...current, data };
         next[idx] = merged;
         result.updated.push(merged);
       }

@@ -1,5 +1,5 @@
 import type { CellAddress, CellRange, ColumnDef, GridRow, GridState } from '@cobalt-grid/core';
-import { enterprisePart, textPart } from '@cobalt-grid/core/internal';
+import { cellFormatsPart, enterprisePart, textPart } from '@cobalt-grid/core/internal';
 import type { CobaltGridApi, CobaltGridProps, ContextMenuParams, ExportFormat } from '../CobaltGrid.js';
 import type { UseCobaltGridResult } from '../../hooks/useCobaltGrid.js';
 import { chooseExport, type ExportOptions } from './exportSelection.js';
@@ -231,6 +231,22 @@ export function contextItems<T>(host: PopupHost<T>, rowIndex: number, colIndex: 
     { key: 'exportCsv', label: `${t('export')} ${t('exportCsv')}`, onSelect: () => host.exportAs('csv') }
   );
   items.push(...host.sheetItems(rowIndex, colIndex));
+  const formats = props.enableCellFormatting && !s.readOnly && !s.serverSide.enabled ? cellFormatsPart.get() : undefined;
+  if (formats) {
+    const toggle = (key: 'bold' | 'italic' | 'underline' | 'strikethrough' | 'wrap', label: string, shortcut?: string): MenuEntry => ({ key: `format-${key}`, label, shortcut, onSelect: () => void formats.toggleFormat(engine, key) });
+    items.push({ kind: 'separator', key: 'separatorFormat' }, {
+      key: 'cellFormat',
+      label: t('fmtBar'),
+      items: [
+        toggle('bold', t('fmtBold'), k('B')),
+        toggle('italic', t('fmtItalic'), k('I')),
+        toggle('underline', t('fmtUnderline'), k('U')),
+        toggle('strikethrough', t('cfStrike')),
+        toggle('wrap', t('fmtWrap')),
+        { key: 'format-clear', label: t('fmtClear'), onSelect: () => void formats.formatSelection(engine, null) },
+      ],
+    });
+  }
   const params = (): ContextMenuParams<T> => ({ row: s.visibleRows[rowIndex], column: s.visibleColumns[colIndex], rowIndex, colIndex, api });
   if (contextMenuItems) return contextMenuItems(params(), items);
   return items;

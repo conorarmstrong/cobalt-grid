@@ -1,0 +1,154 @@
+
+/* The formatting toolbar */
+.cg-fmt-bar {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+  padding: 4px 10px;
+  color: var(--cg-text);
+  background: var(--cg-surface);
+  border-bottom: 1px solid var(--cg-border);
+}
+
+.cg-fmt-bar[hidden] {
+  display: none;
+}
+
+.cg-fmt-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.cg-fmt-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  color: inherit;
+  font: inherit;
+  background: none;
+  border: 1px solid transparent;
+  border-radius: var(--cg-radius-sm);
+  cursor: pointer;
+}
+
+.cg-fmt-btn:hover {
+  background: var(--cg-surface-hover);
+}
+
+.cg-fmt-btn[aria-pressed='true'] {
+  background: var(--cg-accent-soft);
+  border-color: var(--cg-accent);
+}
+
+.cg-fmt-btn:focus-visible,
+.cg-fmt-select:focus-visible,
+.cg-fmt-swatch:focus-visible,
+.cg-fmt-none:focus-visible,
+.cg-fmt-custom:focus-visible {
+  outline: 2px solid var(--cg-accent);
+  outline-offset: 1px;
+}
+
+.cg-fmt-letter {
+  position: relative;
+  font-size: 14px;
+  line-height: 18px;
+}
+
+.cg-fmt-b {
+  font-weight: 700;
+}
+
+.cg-fmt-i {
+  font-family: Georgia, serif;
+  font-style: italic;
+}
+
+.cg-fmt-u {
+  text-decoration: underline;
+}
+
+.cg-fmt-s {
+  text-decoration: line-through;
+}
+
+.cg-fmt-a {
+  font-weight: 600;
+}
+
+.cg-fmt-ink {
+  position: absolute;
+  inset-inline: -2px;
+  bottom: -3px;
+  height: 3px;
+  border-radius: 1px;
+}
+
+.cg-fmt-select {
+  height: 28px;
+  max-width: 130px;
+  padding: 0 4px;
+  color: var(--cg-text);
+  font: inherit;
+  font-size: 12px;
+  background: var(--cg-bg);
+  border: 1px solid var(--cg-border);
+  border-radius: var(--cg-radius-sm);
+}
+
+.cg-fmt-colour {
+  position: relative;
+  display: inline-flex;
+}
+
+.cg-fmt-pop {
+  position: absolute;
+  inset-block-start: calc(100% + 4px);
+  inset-inline-start: 0;
+  z-index: 40;
+  display: grid;
+  grid-template-columns: repeat(5, 24px);
+  gap: 6px;
+  padding: 8px;
+  background: var(--cg-surface-elevated);
+  border: 1px solid var(--cg-border-strong);
+  border-radius: var(--cg-radius-sm);
+  box-shadow: var(--cg-shadow);
+}
+
+.cg-fmt-swatch {
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 1px solid var(--cg-border-strong);
+  border-radius: 4px;
+  cursor: pointer;
+}
+
+.cg-fmt-custom {
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  background: none;
+  border: 0;
+  cursor: pointer;
+}
+
+.cg-fmt-none {
+  grid-column: 1 / -1;
+  grid-row: 3;
+  height: 26px;
+  color: inherit;
+  font: inherit;
+  font-size: 12px;
+  background: none;
+  border: 1px solid var(--cg-border);
+  border-radius: 4px;
+  cursor: pointer;
+}

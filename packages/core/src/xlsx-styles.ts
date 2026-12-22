@@ -22,6 +22,8 @@ export interface XlsxCellStyle {
   size: number | null;
   name: string | null;
   align: 'left' | 'center' | 'right' | null;
+  valign?: 'top' | 'center' | 'bottom';
+  wrap?: boolean;
   left: XlsxBorderSide | null;
   right: XlsxBorderSide | null;
   top: XlsxBorderSide | null;
@@ -234,6 +236,15 @@ export function parseCellStyle(css: Record<string, string | number> | null | und
           a === 'left' || a === 'start' ? 'left' : a === 'right' || a === 'end' ? 'right' : a === 'center' ? 'center' : null;
         break;
       }
+      case 'verticalalign': {
+        const v = String(value).trim().toLowerCase();
+        if (v === 'top' || v === 'bottom') s.valign = v;
+        else if (v === 'middle') s.valign = 'center';
+        break;
+      }
+      case 'whitespace':
+        s.wrap = /^(normal|pre-wrap|pre-line|break-spaces)$/i.test(String(value).trim()) || undefined;
+        break;
       case 'fontsize':
         s.size = points(value);
         break;
@@ -280,6 +291,8 @@ export function parseCellStyle(css: Record<string, string | number> | null | und
     sideSig(s.right),
     sideSig(s.top),
     sideSig(s.bottom),
+    s.valign ?? '',
+    s.wrap ? 'w' : '',
   ].join('|');
   // Nothing readable: every part is empty
   return /^\|+$/.test(s.sig) ? null : s;

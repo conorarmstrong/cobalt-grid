@@ -136,7 +136,8 @@ See [Getting started](docs/GETTING_STARTED.md) for Vue, Angular, Svelte, Solid, 
 **Input and output**
 
 - XLSX export with typed cells, number formats, frozen headers, autofilter, formulas and multiple sheets.
-- XLSX and CSV import in the browser, and streaming XLSX export for very large sheets.
+- Cell formatting: fill, fonts, borders, alignment and number formats, from a toolbar or from code, with undo, copy and paste.
+- XLSX import with its colours, fonts, borders, number formats, merged cells and widths, and CSV import, in the browser, and streaming XLSX export for very large sheets.
 - PDF, CSV, TSV, JSON, JSON Lines, Arrow, Parquet, Markdown and HTML export. PDF has margins, orientation, wrapped text, headers, footers, a cover page, colours, links, pictures and watermarks. Large exports can run in a Web Worker with progress.
 - None of this needs a third-party library.
 
@@ -150,7 +151,7 @@ See [Getting started](docs/GETTING_STARTED.md) for Vue, Angular, Svelte, Solid, 
 - Right-to-left layout, and automatic row height for wrapped text.
 - A light and dark pair that follows the system setting.
 - Seven themes built from CSS variables: `obsidian`, `alpine`, `midnight`, `paper`, `liquid-glass`, `compact-terminal` and `high-contrast`.
-- Every visible string can be replaced through `localeText`. 33 language packs are included, such as German, French, Spanish and Irish. Native speakers have reviewed every one. See [Translating](docs/TRANSLATING.md).
+- Every visible string can be replaced through `localeText`. 33 language packs are included, such as German, French, Spanish and Irish. Native speakers reviewed every one up to 2.6.0. The 35 new formatting toolbar strings are not checked yet. See [Translating](docs/TRANSLATING.md).
 
 **Governance**
 
@@ -212,11 +213,11 @@ Measured with `npm run size`. Each figure is one minified ES module.
 
 | Package | Minified | Gzipped |
 | --- | ---: | ---: |
-| `@cobalt-grid/core` | 545 kB | 189 kB |
-| `@cobalt-grid/react`, with core, React external | 1,370 kB | 471 kB |
-| `@cobalt-grid/web-components`, with core | 1,251 kB | 425 kB |
+| `@cobalt-grid/core` | 575 kB | 200 kB |
+| `@cobalt-grid/react`, with core, React external | 1,422 kB | 490 kB |
+| `@cobalt-grid/web-components`, with core | 1,300 kB | 443 kB |
 
-These are the whole packages. A page downloads less to begin with: 378 kB, or 137 kB gzipped, for an app that uses `<CobaltGrid />`, and 239 kB, or 85 kB gzipped, for `<cobalt-grid>`. `CobaltGridLite` from `@cobalt-grid/react/lite` is the element in a React component: 250 kB, or 89 kB gzipped. Formulas, Excel and PDF export, menus and charts [load when first used](docs/GETTING_STARTED.md#loading-on-demand). The React stylesheet is 91 kB, or 15 kB gzipped.
+These are the whole packages. A page downloads less to begin with: 383 kB, or 140 kB gzipped, for an app that uses `<CobaltGrid />`, and 243 kB, or 87 kB gzipped, for `<cobalt-grid>`. `CobaltGridLite` from `@cobalt-grid/react/lite` is the element in a React component: 252 kB, or 90 kB gzipped. Formulas, Excel and PDF export, menus and charts [load when first used](docs/GETTING_STARTED.md#loading-on-demand). The React stylesheet is 91 kB, or 15 kB gzipped.
 
 ## How it compares on licensing
 

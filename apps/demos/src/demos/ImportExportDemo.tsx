@@ -8,9 +8,11 @@ import {
   exportWorkbookToXlsxBytes,
   importFromCSV,
   importFromXlsx,
+  sheetToGrid,
   type CellDataType,
   type ColumnDef,
   type GridRow,
+  type SheetGrid,
   type XlsxSheet,
 } from '@cobalt-grid/core';
 import { buildCustomerList, buildOrderBook, buildPriceList } from './sample-data';
@@ -23,12 +25,16 @@ interface Dataset {
   columns: Array<ColumnDef<Rec>>;
   rows: Array<GridRow<Rec>>;
   isSample: boolean;
+  /** Merged cells and colour rules of an Excel sheet */
+  tools?: Pick<SheetGrid, 'merges' | 'conditionalFormats' | 'colourScales'>;
 }
 
 interface ParsedSheet {
   name: string;
   headers: string[];
   records: Rec[];
+  /** An Excel sheet with its colours, number formats, widths and merges */
+  grid?: SheetGrid;
 }
 
 interface Workbook {
@@ -122,6 +128,10 @@ function inferColumn(header: string, values: unknown[]): ColumnDef<Rec> {
 }
 
 function datasetFromSheet(fileName: string, sheet: ParsedSheet): Dataset {
+  if (sheet.grid) {
+    const { columns, rows, ...tools } = sheet.grid;
+    return { name: fileName, sheetName: sheet.name, columns, rows, tools, isSample: false };
+  }
   const records = sheet.records.map((r) => {
     const out: Rec = {};
     for (const h of sheet.headers) out[h] = normaliseValue(r[h]);
@@ -291,7 +301,7 @@ export const ImportExportDemo: React.FC = () => {
       // snippet:start
       if (lower.endsWith('.xlsx')) {
         const result = await importFromXlsx(await file.arrayBuffer());
-        sheets = result.sheets.map((s) => ({ name: s.name, headers: s.headers, records: s.rows }));
+        sheets = result.sheets.map((s) => ({ name: s.name, headers: s.headers, records: s.rows, grid: sheetToGrid(s) }));
       } else if (/\.(csv|tsv|txt)$/.test(lower)) {
         const text = await file.text();
         const parsed = importFromCSV(text, { delimiter: 'auto', inferTypes: true });
@@ -646,6 +656,10 @@ export const ImportExportDemo: React.FC = () => {
         theme="obsidian"
         rows={dataset.rows}
         columns={dataset.columns}
+        mergedCells={dataset.tools?.merges}
+        conditionalFormats={dataset.tools?.conditionalFormats}
+        colourScales={dataset.tools?.colourScales}
+        enableCellFormatting
         showToolbar={!dataset.isSample}
         enableCharts={false}
         onGridReady={onGridReady}
@@ -655,6 +669,7 @@ export const ImportExportDemo: React.FC = () => {
       <ul style={{ margin: '14px 0 0', paddingLeft: 18, color: MUTED, fontSize: 12.5, lineHeight: 1.7 }}>
         <li>Download sample.xlsx, drop it back in and use the sheet tabs to move between Orders, Customers and Price list.</li>
         <li>Edit any cell, then export. Dates, numbers, percentages and booleans keep their Excel types, with a frozen header and filters on.</li>
+        <li>An Excel file keeps its cell colours, fonts, borders, number formats, merged cells and column widths. The toolbar changes them, and an Excel export writes them back.</li>
         <li>CSV export prefixes cells that start with =, +, - or @ so Excel cannot run them as formulas.</li>
       </ul>
     </div>

@@ -5,7 +5,7 @@ import type { LocalePack } from '../components/grid/locale.js';
  * Simplified Chinese (简体中文) strings for the grid. Pass as `localeText`, or pass `'zh'` to load it on demand.
  * This is the core half, which is what the grid shows before any part has loaded. The strings only the
  * lazy parts show are in `./lazy/zh.ts`, which loads with the first part.
- * Reviewed by a native speaker.
+ * Some strings are not checked by a native speaker. See docs/API.md before you ship it.
  */
 export const zh: LocalePack = {
   searchPlaceholder: '在所有列中搜索',

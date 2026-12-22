@@ -101,6 +101,19 @@
   text-decoration: underline wavy var(--cg-danger);
 }
 
+.cg-chat-changes {
+  flex: 1 1 100%;
+  margin: 0;
+  padding-inline-start: 16px;
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+
+.cg-chat-changes ins {
+  font-weight: 600;
+  text-decoration: none;
+}
+
 .cg-chat-form {
   display: flex;
   gap: 6px;

@@ -574,6 +574,7 @@ export const CobaltGrid = defineComponent({
     enableCellNotes: Boolean,
     /** Offers Merge cells and Unmerge cells in the cell menu. */
     enableMergeCells: Boolean,
+    enableCellFormatting: Boolean,
     /** Adds a Chart button to the toolbar and Chart selection to the cell menu. */
     enableCharts: Boolean,
     /** Adds a Pivot button to the toolbar. */
@@ -787,7 +788,7 @@ export const CobaltGrid = defineComponent({
       for (const name of ['theme', 'height', 'quickSearch', 'pageSize', 'src', 'rowHeight', 'locale', 'currency', 'dir', 'nonce', 'tabBehavior', 'columnResizeMode'] as const) {
         if (props[name] !== undefined) attrs[kebab(name)] = props[name];
       }
-      for (const name of ['pagination', 'editable', 'zoomControl', 'rowSelection', 'contextMenu', 'formulaBar', 'exportMenu', 'undoButtons', 'noFillHandle', 'groupPanel', 'floatingFilters', 'hideHeader', 'pullToRefresh', 'enableCellNotes', 'enableMergeCells', 'alwaysShowScrollbars', 'scrollAxisLock', 'hideFocusOutline', 'stateMarks', 'undoColumnChanges', 'highlightHoveredColumn', 'autoHeight', 'userColumns', 'columnEvents', 'readOnly', 'rowResize', 'enableCharts', 'enablePivotSwitch', 'pivotPanel', 'pivotTreeMap', 'pivotDrillDown', 'pageScroll', 'trackDataMutations', 'resizablePinnedAreas', 'enableFind'] as const) {
+      for (const name of ['pagination', 'editable', 'zoomControl', 'rowSelection', 'contextMenu', 'formulaBar', 'exportMenu', 'undoButtons', 'noFillHandle', 'groupPanel', 'floatingFilters', 'hideHeader', 'pullToRefresh', 'enableCellNotes', 'enableMergeCells', 'enableCellFormatting', 'alwaysShowScrollbars', 'scrollAxisLock', 'hideFocusOutline', 'stateMarks', 'undoColumnChanges', 'highlightHoveredColumn', 'autoHeight', 'userColumns', 'columnEvents', 'readOnly', 'rowResize', 'enableCharts', 'enablePivotSwitch', 'pivotPanel', 'pivotTreeMap', 'pivotDrillDown', 'pageScroll', 'trackDataMutations', 'resizablePinnedAreas', 'enableFind'] as const) {
         if (props[name]) attrs[kebab(name)] = '';
       }
       // A value with `v-model:name` (an `update:name` listener) is controlled: the element proposes a change and the parent applies it.

@@ -2,7 +2,8 @@ import { coercePastedValue, isUnreadableEntry } from '../spreadsheet-coerce.js';
 import { validateCellValue } from '../spreadsheet-engine.js';
 import type { ColumnDef, GridRow, GridState, RowTransaction, RowTransactionResult } from '../types.js';
 import { importFromCSV, type ImportWarning } from '../text-io.js';
-import { importFromXlsx } from '../io-engine.js';
+import { importFromXlsx, type XlsxImportSheet } from '../io-engine.js';
+import type { CellFormat } from '../cell-format.js';
 import { setFieldValue } from '../field-path.js';
 
 // Reads a file into a grid's rows. Shared by the React grid and the element, and loaded on the first import.
@@ -137,7 +138,10 @@ async function readFile<T>(file: Blob, options: GridImportOptions<T>, fileName: 
   const pick = options.sheet ?? 0;
   const sheet = format === 'xlsx' ? workbook.sheets[0] : workbook.sheets.find((s, i) => (typeof pick === 'number' ? i === pick : normal(s.name) === normal(pick))) ?? workbook.sheets[0];
   if (!sheet) throw new Error('The file has no sheet to read');
-  return { headers: sheet.headers, records: sheet.rows, warnings: workbook.warnings, sheet: sheet.name };
+  const look = (sheet as Partial<XlsxImportSheet>).look;
+  // The records leave blank rows out, so each is matched to its row in the file
+  const lines = look ? (sheet as XlsxImportSheet).matrix.flatMap((r, i) => (i >= (sheet as XlsxImportSheet).firstDataRow && r.some((v) => v !== null) ? [i] : [])) : [];
+  return { headers: sheet.headers, records: sheet.rows, warnings: workbook.warnings, sheet: sheet.name, formatAt: look && ((record: number, col: number) => look.at(lines[record], col)) };
 }
 
 /** Reads the file, changes and checks its records, and adds them to the grid in one undo step. */
@@ -166,6 +170,7 @@ export async function importFileInto<T>(host: { current: ImportHost<T> }, file: 
   for (const h of unmatched) if (options.headerRow !== false) warnings.push({ message: `Column "${h}" is not in the grid and was left out` });
   const invalid = options.invalid ?? 'skip';
   const rows: T[] = [];
+  const formats = new Map<T, Record<string, CellFormat>>();
   let skipped = 0;
   let refused = false;
   read.records.forEach((record, index) => {
@@ -232,6 +237,15 @@ export async function importFileInto<T>(host: { current: ImportHost<T> }, file: 
       }
     }
     rows.push(data);
+    const formatAt = 'formatAt' in read ? read.formatAt : undefined;
+    if (formatAt) {
+      const own: Record<string, CellFormat> = {};
+      target.forEach((col, i) => {
+        const f = col && formatAt(index, i);
+        if (f) own[col.key] = f;
+      });
+      if (Object.keys(own).length > 0) formats.set(data, own);
+    }
   });
   const result: GridImportResult<T> = { fileName, sheet: read.sheet, imported: 0, skipped, warnings, rows, cancelled: false };
   if ((refused && invalid === 'cancel') || options.onBeforeImport?.({ fileName, rows, skipped, warnings }) === false) {
@@ -248,7 +262,7 @@ export async function importFileInto<T>(host: { current: ImportHost<T> }, file: 
     return result;
   }
   const remove = options.mode === 'replace' ? s.rawRows.map((r) => r.id) : undefined;
-  engine.applyTransaction({ add: rows, remove, upsert: true, source: 'import' });
+  engine.applyTransaction({ add: rows, remove, upsert: true, formats, source: 'import' });
   result.imported = rows.length;
   props.onImport?.(result);
   return result;

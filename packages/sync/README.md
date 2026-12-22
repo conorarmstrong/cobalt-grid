@@ -124,7 +124,48 @@ const off = client.subscribe((e) => {
 | `invalidate` | Rows held by a server-side row model are out of date. |
 | `error` | A failure that needs attention, such as `unauthorized`. After that, fix credentials and call `resume()`. |
 
-When `status` is `offline`, edits are still accepted. The client keeps the queue and resends it, with the same mutation ids, when the connection comes back. The queue is held in memory only. It is kept and resent while the page stays open, and it is lost on reload. Editing offline for long periods, with merging, is not supported.
+When `status` is `offline`, edits are still accepted. The client keeps the queue and resends it, with the same mutation ids, when the connection comes back. By default the queue is held in memory only and a reload loses it. Pass `storage` to keep it, as below. Editing offline for long periods, with merging, is not supported.
+
+## Keeping edits across a reload
+
+Pass a `storage` hook and the client saves its queue, the mutation in flight, its client id and its next mutation id. `start` restores them. There is no storage library: the hook is three functions, each may return a promise, and the data is an opaque string.
+
+```ts
+const key = `orders-queue:${userId}`;
+const client = new SyncClient({
+  table: 'orders',
+  engine,
+  transport,
+  storage: {
+    load: () => localStorage.getItem(key),
+    save: (data) => localStorage.setItem(key, data),
+    clear: () => localStorage.removeItem(key),
+  },
+});
+client.subscribe(onSyncEvent); // before start, which reports what it could not restore
+await client.start();
+```
+
+Use one key for each table and signed-in user, and clear it at logout. The stored string holds cell values. A mutation is not sent until `save` has settled, so a hook that never settles stops sending.
+
+**Ids.** The client takes the stored client id, even over a `clientId` option, so read `client.clientId` after `start`, for example when making a `PresenceClient`. Mutation ids and temporary keys carry an instance mark, such as `7.3b0e...` and `tmp:2.3b0e...`, so two instances never share one. Restored edits are queued once `start` has read them: `flush` and `pendingCount` do not know of them before.
+
+**A restored edit never replaces a newer value on its own.** This holds under `last-write-wins` too.
+
+| Stored | What happens after the reload |
+| --- | --- |
+| A cell edit not yet sent | Sent with `baseVersion` 0, so the server takes it only when the cell still holds what the user saw. Otherwise it is reported as `rejected` with `version_conflict`, and not sent again. |
+| An add, and later edits to the added row | Sent as they were. |
+| A remove or move with a version check | Sent. A changed row rejects it. |
+| A remove or move without one, made behind other pending changes to the row | Not sent. Reported as `rejected` with `version_conflict`. |
+| The mutation in flight | Sent again with the same client id, mutation id and operations. The server applies it once. A conflict is reported and not resent. |
+| The mutation in flight, first sent more than 23 hours ago | Not sent, because the server keeps results for only 24. Each operation is reported as `rejected` with `unconfirmed`: the server may or may not have it. |
+
+With `conflictPolicy: 'ask'` or `onConflict`, a restored conflict goes to your function, as any other does. An answer still waiting at a reload is lost.
+
+**Two tabs on one key.** The newest client owns the key. It restores what the older one had stored, so both may send those edits. A second copy of a cell edit or remove is rejected, but a row added under a temporary key can be added twice. The older client finds out at its next save. It raises an `error` event, takes a new client id, stops saving and carries on in memory. The hook has no lock, so for one writer at a time, hold a Web Lock in your app and only start the client in the tab that has it.
+
+**Failures.** If `load` throws at start, the client leaves storage untouched and works in memory. If a later `load` or `save` throws, it raises `error`, calls `clear` so no stale copy is left, and tries again at the next change. Data that cannot be read, or was written by another format version, raises `error` and is replaced. Data for another table is left alone. No failure drops an edit held in memory.
 
 ## Transports
 
@@ -222,6 +263,6 @@ For grouped blocks, each group in a response is a `WireGroup`: `{ key, count, ag
 
 ## Tests
 
-Run `npm test` from the repository root. `src/__tests__/reference-server.ts` is an in-memory server that follows the protocol. The server retires removed keys and has a fixture reset that raises `seq` by 1. `convergence.test.ts` drives several clients against it with random edits, row adds, removes and moves, some made on the engine and some through the client, dropped, duplicated and delayed messages, link outages, expired history and fixture resets, then checks every client matches the server. The generator is seeded. A failure names the seed and reproduces on every run. Set `SYNC_SEEDS` and `SYNC_STEPS` to run more, and `SYNC_TRACE=1` for a log of each failing run.
+Run `npm test` from the repository root. `src/__tests__/reference-server.ts` is an in-memory server that follows the protocol. The server retires removed keys and has a fixture reset that raises `seq` by 1. `convergence.test.ts` drives several clients against it with random edits, row adds, removes and moves, some made on the engine and some through the client, dropped, duplicated and delayed messages, link outages, expired history and fixture resets, then checks every client matches the server. The generator is seeded. A failure names the seed and reproduces on every run. Set `SYNC_SEEDS` and `SYNC_STEPS` to run more, and `SYNC_TRACE=1` for a log of each failing run. Some runs also reload clients over stored queues. `examples/server-node` has a longer soak against that server: `npm run soak`.
 
 MIT licensed.

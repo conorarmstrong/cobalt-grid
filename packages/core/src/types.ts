@@ -6,6 +6,7 @@
 
 import type { PendingChangesState } from './pending-changes.js';
 import type { ColumnEdits } from './internal/column-edits.js';
+import type { CellFormat } from './cell-format.js';
 
 export type RowId = string | number;
 export type ColumnKey = string;
@@ -577,6 +578,8 @@ export interface GridRow<T = Record<string, unknown>> {
   height?: number;
   /** Formula map for cells in this row: colKey -> raw formula string (e.g. '=SUM(B1:B5)') */
   formulas?: Record<ColumnKey, string>;
+  /** How cells of this row look: colKey -> format. Set by hand, by `setCellFormats` or by an Excel import. */
+  formats?: Record<ColumnKey, CellFormat>;
 }
 
 export interface SortModelItem {
@@ -1489,6 +1492,8 @@ export interface GridState<T = Record<string, unknown>> {
   visibleColumns: ColumnDef<T>[];
   columnOrder: ColumnKey[];
   columnWidths: Record<ColumnKey, number>;
+  /** True once a row with `formats` has been in the grid */
+  hasCellFormats?: boolean;
   hiddenColumns: Set<ColumnKey>;
   /** Row ids hidden without touching filters. */
   hiddenRowIds: Set<RowId>;
@@ -1576,6 +1581,8 @@ export interface RowTransaction<T = Record<string, unknown>> {
    * returns an empty result. Default false.
    */
   live?: boolean;
+  /** Cell formats for rows of `add`, by their data object. An Excel import passes them. */
+  formats?: ReadonlyMap<T, Record<ColumnKey, CellFormat>>;
 }
 
 export interface RowTransactionResult<T = Record<string, unknown>> {
@@ -1868,7 +1875,7 @@ export function createGridRowsFromRecords<T extends Record<string, unknown>>(
 const GRID_ROW_KEY_TABLE: Record<keyof GridRow, true> = {
   id: true, data: true, kind: true, depth: true, groupKey: true, groupField: true, groupValue: true,
   groupChildCount: true, treePath: true, parentId: true, hasChildren: true, isExpanded: true,
-  masterRowId: true, height: true, formulas: true, total: true, loadingChildren: true, childrenError: true,
+  masterRowId: true, height: true, formulas: true, formats: true, total: true, loadingChildren: true, childrenError: true,
 };
 const GRID_ROW_KEYS: ReadonlySet<string> = new Set(Object.keys(GRID_ROW_KEY_TABLE));
 

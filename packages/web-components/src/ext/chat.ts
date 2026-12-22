@@ -1,5 +1,5 @@
 import { createGridTools, type AuditGovernanceManager, type GridChartSpec } from '@cobalt-grid/core';
-import { askChat, chatStoreOf, undoChat, type ChatEntry, type ChatOptions } from '@cobalt-grid/core/internal/lazy';
+import { askChat, chatStoreOf, decideChat, undoChat, type ChatEntry, type ChatOptions } from '@cobalt-grid/core/internal/lazy';
 import '../locale-late.js';
 import { editingPart } from '../parts.js';
 import type { ElementPart } from './host.js';
@@ -22,6 +22,8 @@ const CSS = `
 .cg-chat-error{border-color:var(--cg-danger);color:var(--cg-danger)}
 .cg-chat-who{font-size:11px;color:var(--cg-text-muted)}
 .cg-chat-msg .btn{align-self:flex-start;margin-top:4px}
+.cg-chat-changes{margin:4px 0 0;padding-inline-start:16px;overflow-wrap:anywhere}
+.cg-chat-changes ins{font-weight:600;text-decoration:none}
 .cg-chat-pending{color:var(--cg-text-muted)}
 .cg-chat-form{display:flex;gap:6px;padding:8px 12px;border-top:1px solid var(--cg-border)}
 .cg-chat-input{flex:1;min-width:0;background:var(--cg-bg);border:1px solid var(--cg-border);border-radius:var(--cg-radius-sm);padding:5px 8px}
@@ -86,6 +88,30 @@ const part: ElementPart = {
         undo.addEventListener('click', () => undoChat(store, e, audit()));
         row.append(undo);
       }
+      if (e.proposal) {
+        const list = el('ul', 'cg-chat-changes');
+        const cellText = (value: unknown) => (value === null || value === undefined || value === '' ? t('announceEmptyValue') : String(value));
+        for (const c of e.proposal.changes) {
+          const item = el('li', undefined, `${String(c.rowId)}, ${c.title}: `);
+          item.append(el('del', undefined, cellText(c.before)), ' ', el('ins', undefined, cellText(c.after)));
+          list.append(item);
+        }
+        row.append(list);
+        const decide = (label: string, step: 'approve' | 'reject' | 'rollback') => {
+          const b = el('button', 'btn', label);
+          b.type = 'button';
+          // The log is drawn again and the button goes, so focus moves to the question box and is not lost
+          b.addEventListener('click', () => {
+            decideChat(store, e, step);
+            input?.focus();
+          });
+          row.append(b);
+        };
+        if (!e.decision) {
+          decide(t('chartApply'), 'approve');
+          decide(t('chartCancel'), 'reject');
+        } else if (e.decision === 'approved') decide(t('chatUndo'), 'rollback');
+      }
       return row;
     };
 
@@ -126,6 +152,9 @@ const part: ElementPart = {
           maxSelect: options.maxSelect,
           sampleRows: cx.prop<number>('aiSampleRows'),
           createChart: cx.el.hasAttribute('enable-charts') ? makeChart : undefined,
+          proposeEdits: options.proposeEdits
+            ? { commit: (edits, label) => cx.edit()?.commitMany(edits, label, 'api') ?? { mutations: [] }, canEdit: (col, row) => cx.ctx.isEditable(col, row) }
+            : undefined,
         });
         await askChat(store, text, { chat: () => chat() ?? options, tools, errorText: (message) => t('chatError', { message }) });
       } finally {

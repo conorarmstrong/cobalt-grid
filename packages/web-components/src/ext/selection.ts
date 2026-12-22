@@ -119,7 +119,7 @@ const part: ElementPart<Data> = {
           matrix = new Array(Math.min(rect.r1 - rect.r0 + 1, MAX_FILL)).fill(line);
         }
         store.paste(
-          { pasteMatrixAt: (r, c, m, o) => edit.pasteMatrix(r, c, m, o), state: () => cx.engine.getState(), pasteKey: cx.prop<string>('pasteKey'), preview, report: (result) => edit.report(result) },
+          { pasteMatrixAt: (r, c, m, o) => (mode && mode !== 'overwrite' ? edit.pasteMatrix(r, c, m, o) : edit.pasteCopied(text, r, c, m, o, json !== null)), state: () => cx.engine.getState(), pasteKey: cx.prop<string>('pasteKey'), preview, report: (result) => edit.report(result) },
           rect,
           matrix,
           { mode, skipBlanks: blanks }

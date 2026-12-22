@@ -1,14 +1,21 @@
-import { computeAutoMergeSpans, resolveCellSpans, type CellSpanInfo, type GridState } from '@cobalt-grid/core';
+import { computeAutoMergeSpans, resolveCellSpans, type CellSpanInfo, type GridState, type PendingChangesState } from '@cobalt-grid/core';
+import { changeMarks } from '@cobalt-grid/core/internal';
+import type { ViewOptions } from '@cobalt-grid/dom/internal';
 import './locale-late.js';
 import { cellButtons, cellDecor, cellWidgets, flash, richContent, spans, wrapText } from '@cobalt-grid/dom/models';
 import { CELL_FEATURES_CSS as DOM_CELL_CSS } from '@cobalt-grid/dom/feature-css';
 
 // The cell features of the shared view, for the grids that have a rich cell type, a sparkline, link, button, actions or markdown cell, cell
 // decoration, spans, wrapped text or a flash. A part, so a plain grid never downloads them. The element has no find, remote cursors or
-// row styling to draw. The copy and read-more buttons draw when the grid gives the view their actions.
+// row styling to draw. The marks of changes a server has not accepted are here too. The copy and read-more buttons draw when the grid gives the view their actions.
 export const cellFeatures = [richContent, cellWidgets, spans, cellDecor, wrapText, flash, cellButtons];
 /** The rules of the cell features, and the one that keeps a chart in a cell from shrinking */
 export const CELL_FEATURES_CSS = `${DOM_CELL_CSS}.cg-cell svg{flex:none}`;
+
+/** The `change` option of the view: the pending marks, a refusal and a change made elsewhere */
+export function changeSource<T>(pending: () => PendingChangesState, t: (key: 'undoDropped') => string): NonNullable<ViewOptions<T>['change']> {
+  return (row, col) => changeMarks(pending(), row.id, col?.key, t);
+}
 
 /** Works out merged and spanned cells, and keeps the answer until the rows, columns or merge list change. */
 export class SpanCache<T extends Record<string, unknown>> {

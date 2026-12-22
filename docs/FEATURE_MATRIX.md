@@ -234,7 +234,7 @@ Each table has Cobalt Grid first. A Paid cell names the edition where a page doe
 | Changeable keyboard shortcuts | Yes | Yes | Yes | Partial, developer only | Partial, code only | Not checked | Not checked | Not checked | Yes |
 | Right-to-left layout | Yes | Yes | Yes | Paid | Paid | Paid | Yes | Not checked | Yes |
 | Touch and pen support | Yes | Yes | Yes | Not checked | Not checked | Not checked | Not checked | Not checked | Not checked |
-| Languages shipped | Yes, 33 packs, all reviewed by native speakers | Yes | Yes | Yes | Yes | Not checked | Yes | Not checked | No, English only built in |
+| Languages shipped | Yes, 33 packs, all reviewed by native speakers up to 2.6.0. 35 newer strings are not checked yet | Yes | Yes | Yes | Yes | Not checked | Yes | Not checked | No, English only built in |
 
 - Published accessibility statement, Cobalt Grid: Yes. A self-rated WCAG 2.2 AA report in [CONFORMANCE.md](CONFORMANCE.md). No screen reader pass yet and no independent audit.
 - Published accessibility statement, AG Grid: VPAT and WCAG 2.2 AA report.
@@ -244,7 +244,7 @@ Each table has Cobalt Grid first. A Paid cell names the edition where a page doe
 - Published accessibility statement, DevExtreme: Paid. Aims at WCAG, ARIA and Section 508.
 - Published accessibility statement, Kendo: Accessibility listed as free.
 - Published accessibility statement: Read the Accessibility page for what is and is not checked.
-- Languages shipped, Cobalt Grid: Yes. 33 packs, all reviewed by native speakers.
+- Languages shipped, Cobalt Grid: Yes. 33 packs, all reviewed by native speakers up to 2.6.0. 35 newer strings are not checked yet.
 - Languages shipped, AG Grid: 20 to 50 in the survey.
 - Languages shipped, MUI X: 20 to 50 in the survey.
 - Languages shipped, Handsontable: 22 dictionaries.
@@ -430,7 +430,7 @@ Cells below were checked against each vendor's official documentation on 16 Dece
 
 1. It is new. Version 2.0.0 reached npm in December 2026, and 2.6.0 is current. It is used in production, but nobody has run it for years at scale, so expect edge cases. Live data and workbooks are not yet confirmed in production use.
 2. It has one maintainer and no support contract. Issues go to GitHub.
-3. The first load is large next to the small cores of TanStack Table and Tabulator. A page that uses `<CobaltGrid />` downloads 378 kB, or 137 kB gzipped. The custom element is 239 kB, or 85 kB gzipped. `CobaltGridLite`, the element in a React component, is 250 kB, or 89 kB gzipped. Formulas, export, menus and charts load when first used.
+3. The first load is large next to the small cores of TanStack Table and Tabulator. A page that uses `<CobaltGrid />` downloads 383 kB, or 140 kB gzipped. The custom element is 243 kB, or 87 kB gzipped. `CobaltGridLite`, the element in a React component, is 252 kB, or 90 kB gzipped. Formulas, export, menus and charts load when first used.
 4. The custom element has fewer features than the React component. It has no headless parts. The full list is [Not in the element](API.md#not-in-the-element). The Vue, Angular, Svelte, Solid, Preact and Lit packages sit on the element.
 5. The accessibility report is self-rated. axe-core scans 80 states of the React grid and the element in three browsers and finds no violations of the rules it knows, but nobody has used the grid with a screen reader yet and no independent body has checked it. See the [conformance report](CONFORMANCE.md).
 6. The server-side row model is read-only until your data source takes edits. It pages by number or cursor only when the source asks for it.

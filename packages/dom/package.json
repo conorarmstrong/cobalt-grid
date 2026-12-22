@@ -149,6 +149,10 @@
       "types": "./dist/theme/index.d.ts",
       "import": "./dist/theme/index.js"
     },
+    "./format-bar": {
+      "types": "./dist/format-bar.d.ts",
+      "import": "./dist/format-bar.js"
+    },
     "./selection-tools": {
       "types": "./dist/selection-tools.d.ts",
       "import": "./dist/selection-tools.js"

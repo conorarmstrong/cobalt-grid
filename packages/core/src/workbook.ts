@@ -11,7 +11,10 @@ import { colIndexToLetter } from './formula-engine.js';
 import { StableFormulaSheet } from './stable-refs.js';
 import { findCrossSheetCycles, syncSheet } from './workbook-cycles.js';
 import { referencedSheetNames, rewriteSheetReferences, sheetNameKey } from './workbook-references.js';
-import type { CellDataType, ColumnDef, GridRow, GridState } from './types.js';
+import type { ColourScale } from './colour-scale.js';
+import type { CellMerge, ConditionalFormat } from './sheet-tools.js';
+import { sheetToGrid } from './xlsx-sheet-grid.js';
+import type { ColumnDef, GridRow, GridState } from './types.js';
 
 type Rec = Record<string, unknown>;
 
@@ -45,6 +48,10 @@ export interface WorkbookSheet {
   readonly frozenRows: number;
   /** Columns kept in view while scrolling. Stored with the sheet, not applied by the engine. */
   readonly frozenColumns: number;
+  /** Cells merged by hand. Stored with the sheet, not applied by the engine, as the two below are. */
+  readonly merges: readonly CellMerge[];
+  readonly conditionalFormats: readonly ConditionalFormat[];
+  readonly colourScales: readonly ColourScale[];
 }
 
 export interface WorkbookSheetInit {
@@ -54,6 +61,9 @@ export interface WorkbookSheetInit {
   rows?: Array<Rec | GridRow<Rec>>;
   frozenRows?: number;
   frozenColumns?: number;
+  merges?: readonly CellMerge[];
+  conditionalFormats?: readonly ConditionalFormat[];
+  colourScales?: readonly ColourScale[];
 }
 
 export interface WorkbookOptions {
@@ -82,6 +92,9 @@ export interface WorkbookSnapshot {
     rows: Array<GridRow<Rec>>;
     frozenRows: number;
     frozenColumns: number;
+    merges?: CellMerge[];
+    conditionalFormats?: ConditionalFormat[];
+    colourScales?: ColourScale[];
   }>;
 }
 
@@ -130,6 +143,7 @@ function stripFunctions(col: ColumnDef<Rec>): Record<string, unknown> {
 function cloneRow(row: GridRow<Rec>): GridRow<Rec> {
   const copy: GridRow<Rec> = { ...row, data: { ...row.data } };
   if (row.formulas) copy.formulas = { ...row.formulas };
+  if (row.formats) copy.formats = { ...row.formats };
   return copy;
 }
 
@@ -266,6 +280,9 @@ export class Workbook {
         rows: this.rowsAsText(src).map(cloneRow),
         frozenRows: src.frozenRows,
         frozenColumns: src.frozenColumns,
+        merges: src.merges,
+        conditionalFormats: src.conditionalFormats,
+        colourScales: src.colourScales,
       },
       this.#list
     );
@@ -310,6 +327,13 @@ export class Workbook {
     this.#emit({ type: 'update', sheetId: id });
   }
 
+  /** Sets the merged cells, conditional formats or colour scales stored with a sheet */
+  setSheetTools(id: string, tools: Partial<Pick<WorkbookSheet, 'merges' | 'conditionalFormats' | 'colourScales'>>): void {
+    this.#requireIndex(id);
+    this.#list = this.#list.map((s) => (s.id === id ? { ...s, ...tools } : s));
+    this.#emit({ type: 'update', sheetId: id });
+  }
+
   // ==================== CROSS-SHEET ====================
 
   /**
@@ -346,6 +370,9 @@ export class Workbook {
         rows: this.rowsAsText(s).map(cloneRow),
         frozenRows: s.frozenRows,
         frozenColumns: s.frozenColumns,
+        ...(s.merges.length > 0 ? { merges: s.merges.map((m) => ({ ...m })) } : {}),
+        ...(s.conditionalFormats.length > 0 ? { conditionalFormats: s.conditionalFormats.map((f) => ({ ...f })) } : {}),
+        ...(s.colourScales.length > 0 ? { colourScales: s.colourScales.map((c) => ({ ...c })) } : {}),
       })),
     };
   }
@@ -369,6 +396,9 @@ export class Workbook {
         rows: s.rows.map(cloneRow),
         frozenRows: s.frozenRows,
         frozenColumns: s.frozenColumns,
+        merges: s.merges,
+        conditionalFormats: s.conditionalFormats,
+        colourScales: s.colourScales,
       })),
       activeSheetId: snapshot.activeSheetId,
     });
@@ -460,6 +490,9 @@ export class Workbook {
       formulas,
       frozenRows: Math.max(0, Math.floor(init.frozenRows ?? 0)),
       frozenColumns: Math.max(0, Math.floor(init.frozenColumns ?? 0)),
+      merges: init.merges ?? [],
+      conditionalFormats: init.conditionalFormats ?? [],
+      colourScales: init.colourScales ?? [],
     };
   }
 
@@ -619,29 +652,10 @@ export class Workbook {
 
 // ==================== XLSX ====================
 
-function isIsoDate(v: unknown): boolean {
-  if (v instanceof Date) return !Number.isNaN(v.getTime());
-  return typeof v === 'string' && /^\d{4}-\d{2}-\d{2}(?:[T ]\d{2}:\d{2}(?::\d{2})?)?$/.test(v);
-}
-
-function inferType(values: unknown[]): CellDataType {
-  let kind: CellDataType | null = null;
-  for (const v of values) {
-    if (v === null || v === undefined || v === '') continue;
-    if (typeof v === 'string' && v.startsWith('=')) continue;
-    const k: CellDataType =
-      typeof v === 'number' ? 'number' : typeof v === 'boolean' ? 'boolean' : isIsoDate(v) ? 'date' : 'text';
-    if (kind === null) kind = k;
-    else if (kind !== k) return 'text';
-  }
-  return kind ?? 'text';
-}
-
 /**
  * Reads an `.xlsx` file into a workbook. Sheet order and names are kept. Formulas stay
  * formulas. Column types are inferred from the values: number, boolean, date or text.
- * The file does not tell the importer about currency or percent formats, so those columns
- * come back as `number`. Rows frozen under the header by a frozen pane become `frozenRows`, and columns frozen at the left become `frozenColumns`.
+ * Colours, fonts, borders, number formats, merged cells and sizes come in as the file has them (see `sheetToGrid`). Rows frozen under the header by a frozen pane become `frozenRows`, and columns frozen at the left become `frozenColumns`.
  */
 export async function workbookFromXlsx(
   input: Uint8Array | ArrayBuffer,
@@ -652,13 +666,7 @@ export async function workbookFromXlsx(
   return new Workbook({
     sheets: sheets.map((s) => ({
       name: s.name,
-      columns: s.headers.map((h) => ({
-        key: h,
-        title: h,
-        dataType: inferType(s.rows.map((r) => r[h])),
-        editable: true,
-      })),
-      rows: s.rows,
+      ...sheetToGrid(s),
       frozenRows: s.frozenRows,
       frozenColumns: s.frozenColumns,
     })),
@@ -672,7 +680,7 @@ export function workbookToXlsxBytes(
 ): Uint8Array {
   const sheets: XlsxSheet<Rec>[] = workbook.sheets.map((s) => {
     // A1 text in data order, never the bound form a sheet keeps
-    return { name: s.name, rows: workbook.rowsAsText(s), columns: s.engine.getState().columns, formulas: options.formulas, freezeRows: s.frozenRows, freezeColumns: s.frozenColumns };
+    return { name: s.name, rows: workbook.rowsAsText(s), columns: s.engine.getState().columns, formulas: options.formulas, freezeRows: s.frozenRows, freezeColumns: s.frozenColumns, merges: s.merges };
   });
   return exportWorkbookToXlsxBytes(sheets, options);
 }

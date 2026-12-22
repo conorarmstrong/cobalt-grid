@@ -20,7 +20,6 @@ import {
   resolveCellSpans,
   toISODate,
   validationCellKey,
-  changeKey,
   type AddColumnOptions,
   type AutoSizeOptions,
   type DuplicateColumnOptions,
@@ -63,7 +62,7 @@ import { useInferredColumns } from '../hooks/useInferredColumns.js';
 import { useCalculatedColumns, type AddCalculatedColumnResult } from '../hooks/useCalculatedColumns.js';
 import type { ChartModel, ChartType } from './IntegratedChart.js';
 import { useChartModels, type ChartModelsChange } from '../hooks/useChartModels.js';
-import { aiPart, chartPart, exportRunPart, importRunPart, fillPart, inputPart, findPart, remoteCursorsPart, extrasPart, livePart, menusPart, panelsPart, selectionToolsPart, touchPart, expressionPart, columnsPart, viewModesPart } from './lazyParts.js';
+import { aiPart, chartPart, exportRunPart, importRunPart, fillPart, inputPart, findPart, remoteCursorsPart, extrasPart, formatBarPart, livePart, menusPart, panelsPart, selectionToolsPart, touchPart, expressionPart, columnsPart, viewModesPart } from './lazyParts.js';
 import { FilterPills } from './FilterPanels.js';
 import type { BulkAction, BulkActionName, PasteMode, PasteSpecial, RangeHighlight } from './grid/selectionExtras.js';
 import type { SelectionStore } from './grid/selectionTools.js';
@@ -91,7 +90,7 @@ import { COLUMN_DRAG_MIME, type HeaderContext } from './grid/Header.js';
 import { internalFlags } from './grid/internalFlags.js';
 import type { GridView, ViewOptions, ViewportSnapshot } from '@cobalt-grid/dom/internal';
 import { useHeaderFocus } from './grid/headerFocus.js';
-import { escapeHtml, formulaBarText, formulasPart, inferPart as coreInferPart, textPart } from '@cobalt-grid/core/internal';
+import { cellFormatsPart, escapeHtml, formulaBarText, formulasPart, inferPart as coreInferPart, textPart } from '@cobalt-grid/core/internal';
 import { useSheetTools, type SheetToolProps } from '../hooks/useSheetTools.js';
 import { usePartSlots } from '../hooks/usePartSlots.js';
 import { FormulaRefsHost, LazyFormulaPreview, createFormulaDraft, type FormulaAssistContext, type FormulaPointHost } from './grid/formulaPoint.js';
@@ -124,6 +123,7 @@ import { canSpreadGroup } from './grid/editOptions.js';
 import { createTranslator, type LocaleCode, type LocalePack, useLocaleText } from './grid/locale.js';
 import { themeClassFor, toAutoPair, usePrefersMoreContrast, useResolvedTheme, type CobaltGridThemeSetting } from './autoTheme.js';
 import { remapEditMove, writeClipboardText } from '@cobalt-grid/core/internal';
+import { changeMarks } from '@cobalt-grid/core/internal';
 import { canGroupColumn, widestCell, ZOOM_MAX, ZOOM_MIN, clampZoom, drawnScale, wheelZoom } from '@cobalt-grid/core/internal';
 import type { RemoteCursor } from './grid/remoteCursors.js';
 import type { GridOverlay } from './grid/overlayTypes.js';
@@ -172,6 +172,7 @@ import { useAnnounceChanges } from './grid/announceChanges.js';
 import { useScrollEvents, type ScrollEventHandlers, type ScrollPosition } from './grid/scrollEvents.js';
 import { cols as domColsOf, DomViewport, plan as planDomBody, scrollEvents as domScrollEvents, type DomMemo } from './grid/DomBody.js';
 import { DomHeader } from './grid/DomHeader.js';
+import type { FormatBarProps } from './grid/FormatBar.js';
 import type { LiveUpdatesButtonProps } from './grid/LiveUpdates.js';
 import { Toolbar, defaultToolbarItems, DEFAULT_STATUS_BAR_ITEMS, type StatusBarItem, type StatusBarKey } from './grid/Toolbar.js';
 import { useFullScreen } from './grid/fullScreen.js';
@@ -1018,6 +1019,14 @@ const loadStatus = (): LazyStatus => 'idle';
 const LazyAi = lazy<React.ComponentType<AiLayerProps<unknown>>>(() =>
   aiPart.load().then(
     (m) => ({ default: m.AiLayer as React.ComponentType<AiLayerProps<unknown>> }),
+    () => ({ default: () => null })
+  )
+);
+
+/** The formatting toolbar. A failed load draws nothing. */
+const LazyFormatBar = lazy<React.ComponentType<FormatBarProps>>(() =>
+  formatBarPart.load().then(
+    (m) => ({ default: m.FormatBarView }),
     () => ({ default: () => null })
   )
 );
@@ -1909,8 +1918,10 @@ function CobaltGridView<T = Record<string, unknown>>(props: CobaltGridProps<T>) 
             (sourceCol ? cellCopyText(v, sourceCol) : undefined) ??
             (v === null || v === undefined ? '' : v instanceof Date ? (toISODate(v) ?? '') : String(v));
           // Tells Excel that this is text, so a cell that only looks like a formula does not run
-          const asText = typeof v === 'string' && /^[=+\-@]/.test(v) ? ' style="mso-number-format:\'\\@\'"' : '';
-          html += `<td${asText}>${escapeHtml(text)}</td>`;
+          const asText = typeof v === 'string' && /^[=+\-@]/.test(v) ? 'mso-number-format:\'\\@\'' : '';
+          const format = sourceCol && sourceRow?.formats?.[sourceCol.key];
+          const style = [format && cellFormatsPart.get()?.clipStyle(format), asText].filter(Boolean).join(';');
+          html += `<td${style ? ` style="${style}"` : ''}>${escapeHtml(text)}</td>`;
         }
         html += '</tr>';
       }
@@ -1933,7 +1944,8 @@ function CobaltGridView<T = Record<string, unknown>>(props: CobaltGridProps<T>) 
       const target = at ? { start: at, end: at } : s.selectionRanges[s.selectionRanges.length - 1];
       if (!text || !target || s.readOnly) return;
       const rect = normalizeRect(target);
-      let matrix = (clipboardJson && jsonToMatrix(text, s.visibleColumns, rect.c0)) || parseClipboardMatrix(text);
+      const json = clipboardJson ? jsonToMatrix(text, s.visibleColumns, rect.c0) : null;
+      let matrix = json ?? parseClipboardMatrix(text);
       const before = propsRef.current.onBeforePaste?.({ text, rows: matrix, rowIndex: rect.r0, colIndex: rect.c0 });
       if (before === false) return;
       if (Array.isArray(before)) matrix = before;
@@ -1952,11 +1964,17 @@ function CobaltGridView<T = Record<string, unknown>>(props: CobaltGridProps<T>) 
       const given: PasteSpecial = typeof special === 'string' ? { mode: special } : (special ?? {});
       const mode = given.mode ?? toolsRef.current.pasteMode;
       const skipBlanks = given.skipBlanks ?? toolsRef.current.pasteSkipBlanks;
+      // The formats of a copy go where its values went. A paste that moves cells about takes the values alone.
+      const placed = (!mode || mode === 'overwrite') && !given.transpose;
+      const write: typeof pasteMatrixAt = (r, c, m, options) => {
+        const top = engine.getHistory().peekUndo();
+        return pasteMatrixAt(r, c, m, { ...options, onWritten: (cells) => placed && cellFormatsPart.get()?.pasted(engine, text, cells, top, json !== null) });
+      };
       // A mode, a transpose, skipped blanks or a preview is the selection tools' work
-      if ((mode && mode !== 'overwrite') || given.transpose || skipBlanks || preview) load((st) => st.paste({ pasteMatrixAt, state: () => stateRef.current, pasteKey, preview: !!preview, report }, rect, matrix, { mode, transpose: given.transpose, skipBlanks }));
-      else report(pasteMatrixAt(rect.r0, rect.c0, matrix));
+      if ((mode && mode !== 'overwrite') || given.transpose || skipBlanks || preview) load((st) => st.paste({ pasteMatrixAt: write, state: () => stateRef.current, pasteKey, preview: !!preview, report }, rect, matrix, { mode, transpose: given.transpose, skipBlanks }));
+      else report(write(rect.r0, rect.c0, matrix));
     },
-    [clipboardJson, onPasteResult, pasteMatrixAt, showNotice, t]
+    [clipboardJson, engine, onPasteResult, pasteMatrixAt, showNotice, t]
   );
 
   // ---------- Autosize ----------
@@ -2352,8 +2370,6 @@ function CobaltGridView<T = Record<string, unknown>>(props: CobaltGridProps<T>) 
     (r: { code?: string; message: string }) => (r.code === 'undo_dropped' ? t('undoDropped') : r.message),
     [t]
   );
-  const localiseRejection = <R extends { code?: string; message: string }>(r: R | undefined): R | undefined =>
-    r && r.code === 'undo_dropped' ? { ...r, message: rejectionText(r) } : r;
   const lastRejectionSeq = useRef(state.pendingChanges.rejectionSeq);
   useEffect(() => {
     const pc = state.pendingChanges;
@@ -2475,15 +2491,9 @@ function CobaltGridView<T = Record<string, unknown>>(props: CobaltGridProps<T>) 
   rowCtx.getEditValue = getRawFormulaOrValue;
   rowCtx.getValidation = (row, col) => state.validationErrors[validationCellKey(row.id, col.key)];
   rowCtx.getChange = (row, col) => {
-    const pc = state.pendingChanges;
-    if (!col) return { pending: String(row.id) in pc.rows, rejection: localiseRejection(pc.rejections[changeKey(row.id)]) };
-    const key = changeKey(row.id, col.key);
-    return {
-      pending: key in pc.cells,
-      rejection: localiseRejection(pc.rejections[key]),
-      elsewhere: key in pc.elsewhere,
-      held: key in pc.cells && hook.isEditHeld(row.id, col.key),
-    };
+    const marks = changeMarks(state.pendingChanges, row.id, col?.key, t);
+    if (col && marks.pending) marks.held = hook.isEditHeld(row.id, col.key);
+    return marks;
   };
   rowCtx.maxColSpan = maxColSpan;
   rowCtx.getSpan = spanMap ? (r, c) => spanMap.get(`${r}:${c}`) : () => undefined;
@@ -2738,7 +2748,10 @@ function CobaltGridView<T = Record<string, unknown>>(props: CobaltGridProps<T>) 
 
   /** Fills, after `previewChanges` has shown what would change and the user has agreed. `revert` runs if they decline. */
   const runFill = (source: CellRange, target: CellRange, revert?: () => void, copy?: boolean) => {
-    const go = () => reportFill(applySmartFill(source, target, undefined, copy));
+    const go = () => {
+      const top = engine.getHistory().peekUndo();
+      reportFill(applySmartFill(source, target, undefined, copy, (cells, was) => cellFormatsPart.get()?.filled(engine, was, source, cells, top)));
+    };
     if (previewChanges) withTools((st) => st.fill(true, (preview) => applySmartFill(source, target, preview, copy), go, revert));
     else go();
   };
@@ -2867,6 +2880,7 @@ function CobaltGridView<T = Record<string, unknown>>(props: CobaltGridProps<T>) 
     const hook = kind === 'copy' ? props.onBeforeCopy : props.onBeforeCut;
     if (hook?.({ text, range }) === false) return null;
     if (copyOutline) toolsStore.current?.copy(range);
+    cellFormatsPart.get()?.copied(stateRef.current, range, text, withHeaders);
     return text;
   };
   /** Copies the selected rows on show. False when none is on show, `onBeforeCopy` stopped it or the browser refused. */
@@ -2904,7 +2918,10 @@ function CobaltGridView<T = Record<string, unknown>>(props: CobaltGridProps<T>) 
   });
 
   // The key handling is a part that loads when the grid mounts. A key pressed before it has arrived is replayed once it has.
-  const keyContext = (): KeyContext<T> => ({ props, shortcuts, headerNav, focusCellControls, stateRef, focusGrid, isFormField, hasCellTextSelection, clipboardKeys, find, redo, undo, rowResize, enableRowDrag, rowDrag, gridId, setPopover, rtl, enableColumnMenu, enableContextMenu, sheet, engine, selectCell, domView, virtualizer, rowRange, bodyViewHeight, effectiveRowHeight, rowGap, navigateToNextCell, api, columnSelectApi, selectsRows, rowNumbersApi, openReader, startEditing, rowCtx, deleteCells, toolsStore, commitCellEdit, whenFillLoaded, runFill, rootRef });
+  const sayFormatted = (count: number) => {
+    if (count > 0) setAnnouncement(t('announceFormatted', { count }));
+  };
+  const keyContext = (): KeyContext<T> => ({ sayFormatted, props, shortcuts, headerNav, focusCellControls, stateRef, focusGrid, isFormField, hasCellTextSelection, clipboardKeys, find, redo, undo, rowResize, enableRowDrag, rowDrag, gridId, setPopover, rtl, enableColumnMenu, enableContextMenu, sheet, engine, selectCell, domView, virtualizer, rowRange, bodyViewHeight, effectiveRowHeight, rowGap, navigateToNextCell, api, columnSelectApi, selectsRows, rowNumbersApi, openReader, startEditing, rowCtx, deleteCells, toolsStore, commitCellEdit, whenFillLoaded, runFill, rootRef });
   // The part replays a key with the grid as it is when the part arrives, not as it was at the keydown
   const keyContextRef = useRef(keyContext);
   keyContextRef.current = keyContext;
@@ -3261,6 +3278,12 @@ function CobaltGridView<T = Record<string, unknown>>(props: CobaltGridProps<T>) 
           extras={toolbarExtras}
         />
       ))}
+
+      {props.enableCellFormatting && (
+        <Suspense fallback={null}>
+          <LazyFormatBar engine={engine as unknown as FormatBarProps['engine']} t={t} say={setAnnouncement} />
+        </Suspense>
+      )}
 
       {(props.enableVoiceInput || props.naturalLanguageFilter || props.renderFocusOutline) && (
         <Suspense fallback={null}>

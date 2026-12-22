@@ -11,6 +11,7 @@ import { EngineAdapter, type SyncEngine } from './engine-adapter.js';
 import { TransportError } from './errors.js';
 import { wireFilters } from './filters.js';
 import { PROTOCOL_VERSION } from './protocol.js';
+import { decodeState, encodeState, type StoredOp, type StoredState, type SyncStorage } from './storage.js';
 import type {
   BlockResponse,
   ChangeEntry,
@@ -119,6 +120,12 @@ export interface SyncClientOptions<T = Record<string, unknown>> {
    * stream of adds then costs one refetch per window, not one per batch. 0 raises it at once. Default 100.
    */
   staleMergeMs?: number;
+  /**
+   * Keep unsent edits across a reload. `start` restores them, and the client takes the stored
+   * client id, so read `clientId` after `start`. A restored edit never replaces a newer value:
+   * it is reported as `rejected`, whatever `conflictPolicy` says. Default: kept in memory only.
+   */
+  storage?: SyncStorage;
   backoff?: BackoffOptions;
   timers?: Timers;
   random?: () => number;
@@ -135,6 +142,12 @@ interface MirrorRow {
 interface Inflight {
   mutationId: string;
   ops: Operation[];
+  /** When it was first sent, in milliseconds since 1970. */
+  sentAt: number;
+  /** Fixed at the first send, so every resend carries the same id. */
+  clientId?: string;
+  /** Waiting for storage, which must hold the mutation before the server can. */
+  saving?: boolean;
 }
 
 export interface ServerDataSourceOptions {
@@ -170,6 +183,9 @@ const MAX_HELD_EVENTS = 1000;
 /** Removed keys a client remembers locally. */
 const MAX_RETIRED_KEYS = 10_000;
 
+/** A server keeps mutation results for 24 hours. A stored mutation near that age is not resent. */
+const MAX_REPLAY_AGE_MS = 23 * 3600 * 1000;
+
 function validTotal(n: unknown): n is number {
   return typeof n === 'number' && Number.isSafeInteger(n) && n >= 0;
 }
@@ -192,7 +208,7 @@ function copyFields(target: Record<string, unknown>, fields: Record<string, unkn
 export class SyncClient<T = Record<string, unknown>> {
   /** Tells Vue never to wrap the client in a Proxy, which its private fields do not survive. */
   readonly __v_skip = true;
-  readonly clientId: string;
+  #clientId: string;
   readonly table: string;
   readonly mode: SyncMode;
 
@@ -276,6 +292,17 @@ export class SyncClient<T = Record<string, unknown>> {
   #maxOps = Infinity;
   #idleWaiters: Array<{ resolve: () => void; reject: (err: Error) => void }> = [];
 
+  // Storage. Null when there is none, or once another client has taken it over.
+  #storage: SyncStorage | null;
+  readonly #owner = randomId();
+  #restored = false;
+  /** What `load` gave at restore, which this client may overwrite. */
+  #loaded: string | null = null;
+  #saved: Promise<void> = Promise.resolve();
+  #saveQueued = false;
+  /** Operations that came out of storage. They are never resent after a conflict on their own. */
+  readonly #restoredOps = new WeakSet<Operation>();
+
   // Inbound.
   #followGen = 0;
   #session: { sub: PushSubscription } | null = null;
@@ -295,7 +322,8 @@ export class SyncClient<T = Record<string, unknown>> {
       throw new Error('SyncClient in rows mode needs an engine');
     }
     this.#adapter = options.engine ? new EngineAdapter<T>(options.engine) : null;
-    this.clientId = options.clientId ?? randomId();
+    this.#clientId = options.clientId ?? randomId();
+    this.#storage = options.storage ?? null;
     this.#makeKey = options.generateKey ?? randomId;
     this.#idField = options.rowIdField === undefined ? 'id' : options.rowIdField;
     this.#onConflict = options.onConflict;
@@ -315,6 +343,10 @@ export class SyncClient<T = Record<string, unknown>> {
   }
 
   // ==================== PUBLIC STATE ====================
+
+  get clientId(): string {
+    return this.#clientId;
+  }
 
   get lastAppliedSeq(): number {
     return this.#lastSeq;
@@ -355,6 +387,11 @@ export class SyncClient<T = Record<string, unknown>> {
     if (this.#running) return;
     this.#running = true;
     this.#paused = false;
+    if (this.#storage && !this.#restored) {
+      const gen = this.#loadGen;
+      await this.#restore(gen);
+      if (gen !== this.#loadGen) return;
+    }
     if (this.mode === 'rows' && this.#info) this.#reportRowsAddedWhileStopped();
     if (this.mode === 'rows' && !this.#unlisten) {
       this.#unlisten =this.#adapter!.onLocalRowChanges((e) => this.#onEngineRows(e));
@@ -368,6 +405,9 @@ export class SyncClient<T = Record<string, unknown>> {
       throw err;
     }
     if (!this.#running) return;
+    for (const op of this.#allOps()) {
+      if (this.#restoredOps.has(op)) this.#adapter?.markPending(op.key, op.op === 'set' ? op.column : undefined);
+    }
     this.#startFollowing();
     this.#kick();
   }
@@ -504,11 +544,17 @@ export class SyncClient<T = Record<string, unknown>> {
       key = options.key;
       if (this.retired.has(key)) throw new Error(`The key ${key} was removed and cannot be used again`);
     } else if (temporary) {
-      key = `tmp:${this.#nextTempKey++}`;
+      key = this.#tempKey();
     } else {
       key = this.#freshKey();
     }
     return this.#enqueueAdd(key, values, options.afterKey, temporary, true);
+  }
+
+  /** A second tab restores the same count, so with storage each instance marks its own keys. */
+  #tempKey(): string {
+    const n = this.#nextTempKey++;
+    return this.#storage ? `tmp:${n}.${this.#owner}` : `tmp:${n}`;
   }
 
   #freshKey(): string {
@@ -572,7 +618,7 @@ export class SyncClient<T = Record<string, unknown>> {
       let temporary = key.startsWith('tmp:');
       if (mode === 'server' && !temporary) {
         temporary = true;
-        const tmp = `tmp:${this.#nextTempKey++}`;
+        const tmp = this.#tempKey();
         this.#adapter!.replaceKey(key, tmp, this.#idField);
         key = tmp;
       }
@@ -607,6 +653,7 @@ export class SyncClient<T = Record<string, unknown>> {
       this.#queue = this.#queue.filter((o) => o.key !== key);
       this.rows.delete(key);
       if (this.mode === 'rows') this.#adapter!.remove(key);
+      void this.#save();
       this.#resolveIdle();
       return true;
     }
@@ -894,6 +941,7 @@ export class SyncClient<T = Record<string, unknown>> {
   }
 
   #pump(): void {
+    void this.#save();
     if (!this.#running || this.#paused || !this.#info) return;
     if (this.#inflight) return;
     if (this.#queue.length === 0) {
@@ -902,17 +950,33 @@ export class SyncClient<T = Record<string, unknown>> {
     }
     const n = Math.max(1, Math.min(this.#queue.length, this.#maxOps));
     const ops = this.#queue.splice(0, n);
-    this.#inflight = { mutationId: String(this.#nextMutationId++), ops };
-    this.#send();
+    // Stored ids can be stale, or shared with a second tab, so each instance marks its own
+    const count = this.#nextMutationId++;
+    const mutationId = this.#storage ? `${count}.${this.#owner}` : String(count);
+    const inflight: Inflight = { mutationId, ops, sentAt: Date.now() };
+    this.#inflight = inflight;
+    if (!this.#storage) {
+      this.#send();
+      return;
+    }
+    inflight.saving = true;
+    void this.#save().then(() => {
+      inflight.saving = false;
+      if (this.#inflight === inflight && this.#running) this.#send();
+    });
   }
 
   #send(): void {
     const inflight = this.#inflight;
-    if (!inflight || this.#paused) return;
+    if (!inflight || inflight.saving || this.#paused) return;
+    if (this.#storage && Date.now() - inflight.sentAt > MAX_REPLAY_AGE_MS) {
+      this.#giveUp(inflight);
+      return;
+    }
     const mutation: Mutation = {
       type: 'mutation',
       table: this.table,
-      clientId: this.clientId,
+      clientId: (inflight.clientId ??= this.clientId),
       mutationId: inflight.mutationId,
       operations: inflight.ops,
     };
@@ -931,6 +995,168 @@ export class SyncClient<T = Record<string, unknown>> {
         this.#onSendError(inflight, toError(err));
       }
     );
+  }
+
+  // ==================== STORAGE ====================
+
+  /** Take the stored queue. Called once, before the first load. */
+  async #restore(gen: number): Promise<void> {
+    let data: string | null;
+    try {
+      data = (await this.#storage!.load()) ?? null;
+    } catch (err) {
+      // Leave what is stored unread and untouched, for the next reload
+      this.#emit({ type: 'error', error: toError(err) });
+      this.#storage = null;
+      return;
+    }
+    if (gen !== this.#loadGen || this.#restored) return;
+    this.#restored = true;
+    this.#loaded = data;
+    if (data !== null) {
+      const state = decodeState(data);
+      if (!state) this.#emit({ type: 'error', error: new Error('The stored queue could not be read and is replaced') });
+      else if (state.table !== this.table) this.#detach(`The stored queue belongs to table ${state.table}`);
+      else this.#adopt(state);
+    }
+    void this.#save();
+  }
+
+  /**
+   * Put a stored queue ahead of anything queued since. The rows may have changed a lot since
+   * it was written, so a restored edit must pass the server's check on what the user saw:
+   * - a `set` goes with `baseVersion` 0, which leaves only `before` to decide;
+   * - a `remove` or `move` with no version check is reported and not sent;
+   * - the mutation in flight goes again unchanged, or not at all when it is too old to replay.
+   */
+  #adopt(state: StoredState): void {
+    this.#clientId = state.clientId;
+    this.#nextMutationId = Math.max(this.#nextMutationId, state.nextMutationId);
+    const revive = ({ undo, ...op }: StoredOp): Operation => {
+      this.#restoredOps.add(op);
+      if (undo) this.#undoOps.add(op);
+      return op;
+    };
+    const sent = state.inflight;
+    const expired = sent !== null && Date.now() - sent.sentAt > MAX_REPLAY_AGE_MS;
+    const inflight = sent && !expired ? { ...sent, ops: sent.ops.map(revive) } : null;
+    const stored = state.queue.map(revive);
+    const added = new Set<string>();
+    for (const op of [...(inflight?.ops ?? []), ...stored]) if (op.op === 'add') added.add(op.key);
+    const unchecked: Operation[] = [];
+    const queue = stored.filter((op) => {
+      // A row this queue adds is our own, so its later operations stay as they were
+      if (added.has(op.key) || op.op === 'add') return true;
+      if (op.op === 'set') op.baseVersion = 0;
+      else if (op.baseVersion === undefined) {
+        unchecked.push(op);
+        return false;
+      }
+      return true;
+    });
+    this.#inflight = inflight;
+    this.#queue = [...queue, ...this.#queue];
+    // Stand in for the rows until the load, which keeps these marks
+    for (const op of this.#allOps()) {
+      if (op.op === 'add') {
+        this.rows.set(op.key, { version: 1, values: { ...op.values }, pendingAdd: true, pendingRemove: false });
+      } else if (op.op === 'remove') {
+        const row = this.rows.get(op.key) ?? { version: 0, values: {}, pendingAdd: false, pendingRemove: true };
+        row.pendingRemove = true;
+        this.rows.set(op.key, row);
+        this.retire(op.key);
+      }
+    }
+    if (expired) this.#reportUnconfirmed(sent.ops);
+    for (const operation of unchecked) {
+      this.#emit({
+        type: 'rejected',
+        operation,
+        error: { code: 'version_conflict', message: `Row ${operation.key} may have changed, so the stored ${operation.op} was not sent` },
+      });
+    }
+  }
+
+  #reportUnconfirmed(ops: Operation[]): void {
+    for (const operation of ops) {
+      this.#emit({
+        type: 'rejected',
+        operation,
+        error: { code: 'unconfirmed', message: 'Sent too long ago to send again. The server may or may not have it' },
+      });
+    }
+  }
+
+  /** The mutation in flight is too old to replay. Drop it and read what the server has. */
+  #giveUp(inflight: Inflight): void {
+    this.#inflight = null;
+    for (const op of inflight.ops) {
+      const row = this.rows.get(op.key);
+      if (row && op.op === 'remove') row.pendingRemove = false;
+      this.#adapter?.reject(op.key, { code: 'unconfirmed', message: 'Not confirmed' }, op.op === 'set' ? op.column : undefined);
+    }
+    this.#reportUnconfirmed(inflight.ops);
+    void this.#resync({ type: 'reset', table: this.table, reason: 'expired', seq: this.#lastSeq });
+    this.#pump();
+  }
+
+  /** Save the state as it is when the write runs. Writes run one at a time. */
+  #save(): Promise<void> {
+    if (!this.#storage || !this.#restored) return Promise.resolve();
+    if (!this.#saveQueued) {
+      this.#saveQueued = true;
+      this.#saved = this.#saved.then(() => {
+        this.#saveQueued = false;
+        return this.#write();
+      });
+    }
+    return this.#saved;
+  }
+
+  async #write(): Promise<void> {
+    const storage = this.#storage;
+    if (!storage) return;
+    try {
+      const data = (await storage.load()) ?? null;
+      const owner = data === null || data === this.#loaded ? null : (decodeState(data)?.owner ?? null);
+      if (owner !== null && owner !== this.#owner) {
+        this.#detach('Another client is using the stored queue');
+        return;
+      }
+      await storage.save(this.#snapshot());
+      this.#loaded = null;
+    } catch (err) {
+      this.#emit({ type: 'error', error: toError(err) });
+      // An old copy could send edits the server already has, which is worse than none
+      try {
+        await storage.clear();
+      } catch {
+        // Already reported
+      }
+    }
+  }
+
+  #snapshot(): string {
+    const store = (op: Operation): StoredOp => (this.#undoOps.has(op) ? { ...op, undo: true } : op);
+    const f = this.#inflight;
+    return encodeState({
+      table: this.table,
+      owner: this.#owner,
+      clientId: this.clientId,
+      nextMutationId: this.#nextMutationId,
+      inflight: f && { mutationId: f.mutationId, clientId: f.clientId ?? this.clientId, sentAt: f.sentAt, ops: f.ops.map(store) },
+      queue: this.#queue.map(store),
+    });
+  }
+
+  /**
+   * Stop using storage. The edits in memory are still sent, under a new client id, so this
+   * client and the one that took over do not take each other's changes for their own.
+   */
+  #detach(message: string): void {
+    this.#storage = null;
+    this.#clientId = randomId();
+    this.#emit({ type: 'error', error: new Error(`${message}. This client no longer saves its edits`) });
   }
 
   #onSendError(inflight: Inflight, err: Error): void {
@@ -1149,7 +1375,9 @@ export class SyncClient<T = Record<string, unknown>> {
         if (!row) break;
         // Edits queued behind this one assumed it would work. Re-base them on what is confirmed.
         for (const q of this.#queue) {
-          if (q.op === 'set' && q.key === key && q.column === op.column) q.before = row.values[op.column] ?? null;
+          if (q.op !== 'set' || q.key !== key || q.column !== op.column) continue;
+          // A restored edit is re-based only when nobody else has changed the cell
+          if (!this.#restoredOps.has(q) || sameValue(row.values[op.column], op.before)) q.before = row.values[op.column] ?? null;
         }
         if (error.code === 'version_conflict' && r.current && !this.#undoOps.has(op)) {
           if (this.#onConflict) {
@@ -1161,7 +1389,7 @@ export class SyncClient<T = Record<string, unknown>> {
               current: r.current,
             });
             if (choice === 'overwrite') this.#resend(key, op.column, op.value, true);
-          } else {
+          } else if (!this.#restoredOps.has(op) || this.#conflictPolicy === 'ask') {
             this.#decide(
               { key, column: op.column, mine: op.value, theirs: row.values[op.column] ?? null, base: op.before },
               true
@@ -1171,7 +1399,7 @@ export class SyncClient<T = Record<string, unknown>> {
         break;
       }
       case 'add':
-        if (row) {
+        if (row?.pendingAdd) {
           this.rows.delete(key);
           if (this.mode === 'rows') this.#adapter!.remove(key);
           this.#queue = this.#queue.filter((q) => q.key !== key);
@@ -1453,7 +1681,7 @@ export class SyncClient<T = Record<string, unknown>> {
   // ==================== INBOUND: APPLYING ====================
 
   #applyEvent(ev: ChangeEvent): void {
-    const own = ev.clientId === this.clientId;
+    const own = ev.clientId === this.clientId || ev.clientId === this.#inflight?.clientId;
     const touched = new Set<string>();
     // An add or move anchored on an unknown row that a later entry adds waits for that row. Later entries
     // for a key that is waiting queue behind it, so they never run before the row is placed.
@@ -1892,6 +2120,8 @@ export class SyncClient<T = Record<string, unknown>> {
 
   /** Give a temporary key its real name everywhere we hold it. */
   #replaceKey(tempKey: string, key: string): void {
+    // An add still queued was never sent from here: a second tab sent its copy. Ours stays apart.
+    if (this.#queue.some((op) => op.op === 'add' && op.key === tempKey)) return;
     this.#tempMap.set(tempKey, key);
     const row = this.rows.get(tempKey);
     // A reload can read the real row before the result for its add arrives. Keep that one.

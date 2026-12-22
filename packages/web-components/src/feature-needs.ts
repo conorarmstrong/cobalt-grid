@@ -12,9 +12,11 @@ export function rowsNeeded<T>(s: GridState<T>): boolean {
   return s.grouping.columns.length > 0 || s.pivot.enabled || s.treeData.enabled || s.masterDetail.enabled || s.serverSide.enabled || Boolean(s.totals.groupTotals) || Boolean(s.totals.grandTotal);
 }
 
-/** The grid has a rich or code cell type, cell decoration, spans, wrapped text or a flash */
+/** The grid has a rich or code cell type, cell decoration, spans, wrapped text, a flash or change marks */
 export function cellsNeeded<T>(s: GridState<T>, merged: boolean): boolean {
-  if (merged) return true;
+  if (merged || s.hasCellFormats) return true;
+  const p = s.pendingChanges;
+  if ([p.cells, p.rows, p.rejections, p.elsewhere].some((m) => Object.keys(m).length > 0)) return true;
   for (const col of s.visibleColumns) {
     const c = col as ElementColumn<T>;
     if (c.colSpan || c.rowSpan || c.cellClass || c.cellStyle || c.tooltip || c.flashOnChange || c.copyButton || c.longText || isWrapColumn(c) || (c.dataType && RICH.has(c.dataType))) return true;

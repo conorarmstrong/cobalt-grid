@@ -292,6 +292,28 @@ describe('chat panel', () => {
     expect(g.container.querySelector('[role="alert"]')!.textContent).toContain('offline');
   });
 
+  it('shows proposed edits, writes them only when they are applied, and takes them back as one step', async () => {
+    const proposal = { name: 'proposeEdits', arguments: { summary: 'Raise n1', edits: [{ rowId: 1, colKey: 'qty', value: 500 }] } };
+    const onAsk = vi.fn().mockResolvedValueOnce({ toolCalls: [proposal] }).mockResolvedValueOnce({ content: 'ok' });
+    const changed = vi.fn();
+    const g = await openChat(onAsk, { chat: { onAsk: onAsk as never, proposeEdits: true }, onCellValueChanged: changed, columns: COLUMNS.map((c) => ({ ...c, editable: true })) });
+    const qty = () => (g.api().engine.getRowById(1)!.data as unknown as { qty: number }).qty;
+    const before = qty();
+    await ask(g, 'raise n1');
+    expect(onAsk.mock.calls[0]![1].map((t: { name: string }) => t.name)).toContain('proposeEdits');
+    const list = g.container.querySelector('.cg-chat-changes')!;
+    expect([list.querySelector('del')!.textContent, list.querySelector('ins')!.textContent]).toEqual([String(before), '500']);
+    expect(qty()).toBe(before);
+    const press = (label: string) => act(() => [...g.container.querySelectorAll<HTMLButtonElement>('.cg-chat-msg button')].find((b) => b.textContent === label)!.click());
+    press('Apply');
+    expect(qty()).toBe(500);
+    expect(changed).toHaveBeenCalledTimes(1);
+    expect(document.activeElement).toBe(g.container.querySelector('.cg-chat-input'));
+    press('Undo');
+    expect(qty()).toBe(before);
+    expect(g.api().audit.getProposals()[0]!.status).toBe('rolled-back');
+  });
+
   it('stops after maxToolRounds', async () => {
     const onAsk = vi.fn().mockResolvedValue({ toolCalls: [{ name: 'group', arguments: { columns: [] } }] });
     const g = await openChat(onAsk, { chat: { onAsk: onAsk as never, maxToolRounds: 2 } });

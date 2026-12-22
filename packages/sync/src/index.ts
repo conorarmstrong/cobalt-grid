@@ -20,4 +20,5 @@ export type {
   SyncMode,
   SyncStatus,
 } from './client.js';
+export type { SyncStorage } from './storage.js';
 export type { SyncEngine } from './engine-adapter.js';

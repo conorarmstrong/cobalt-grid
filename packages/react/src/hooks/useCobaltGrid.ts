@@ -127,6 +127,16 @@ export interface PasteOptions {
   preview?: (changes: PreviewChange[]) => void;
   /** A blank pasted cell leaves the cell under it as it is, instead of clearing it */
   skipBlanks?: boolean;
+  /** Called with the cells that took what was pasted, `r` and `c` being their place in it */
+  onWritten?: (cells: WrittenCell[]) => void;
+}
+
+/** A cell a paste or fill wrote */
+interface WrittenCell {
+  rowId: RowId;
+  colKey: string;
+  r: number;
+  c: number;
 }
 
 const previewOf = <T>(e: PendingCellEdit<T> & { rowIndex: number; colIndex: number }): PreviewChange => ({
@@ -231,7 +241,7 @@ export interface UseCobaltGridResult<T = Record<string, unknown>> {
    */
   applyEdits: (changes: { rowId: RowId; colKey: ColumnKey; value: unknown }[], options?: ApplyEditsOptions) => CellEditsResult;
   /** Fills a range. The result counts cells left out by `onBeforeCellChange` or `invalidEdits` as `skipped`. */
-  applySmartFill: (sourceRange: CellRange, targetRange: CellRange, preview?: (changes: PreviewChange[]) => void, copy?: boolean) => PasteResult;
+  applySmartFill: (sourceRange: CellRange, targetRange: CellRange, preview?: (changes: PreviewChange[]) => void, copy?: boolean, onWritten?: (cells: WrittenCell[], was: GridState<T>) => void) => PasteResult;
   /**
    * Reads a rectangular range of cell values from the visible rows and columns as a 2D array.
    * Evaluates formulas by default; pass `{ raw: true }` for stored/formula text or
@@ -938,8 +948,9 @@ export function useCobaltGrid<T = Record<string, unknown>>(
   }, [commitCellEdits, flowRevert]);
 
   const fillNow = useCallback(
-    (computeSmartFill: NonNullable<ReturnType<typeof fillPart.get>>['computeSmartFill'], sourceRange: CellRange, targetRange: CellRange, preview?: (changes: PreviewChange[]) => void, copy?: boolean): PasteResult => {
+    (computeSmartFill: NonNullable<ReturnType<typeof fillPart.get>>['computeSmartFill'], sourceRange: CellRange, targetRange: CellRange, preview?: (changes: PreviewChange[]) => void, copy?: boolean, onWritten?: (cells: WrittenCell[], was: GridState<T>) => void): PasteResult => {
       const s = engine.getState();
+      const written: WrittenCell[] = [];
       const operation = fillOperationRef.current;
       // Copy mode repeats the source cells without a series. A formula is left to the built-in fill, which shifts its references.
       const copyRule: FillRule | undefined = copy
@@ -976,7 +987,10 @@ export function useCobaltGrid<T = Record<string, unknown>>(
         if (!row || !col || row.kind === 'group' || row.kind === 'detail') continue;
         if (col.fillable === false || !isEditable(col, row, s)) continue;
         const before = row.formulas?.[col.key] ?? getCellValue(row, col);
-        if (before === bindEntry(item.value, col)) continue;
+        if (before === bindEntry(item.value, col)) {
+          written.push({ rowId: row.id, colKey: col.key, r: item.rowIndex, c: item.colIndex });
+          continue;
+        }
         pending.push({ row, col, before, value: item.value, rowIndex: item.rowIndex, colIndex: item.colIndex });
       }
       if (preview) {
@@ -995,8 +1009,10 @@ export function useCobaltGrid<T = Record<string, unknown>>(
       engine.updateCells(updates);
       trackUnreadable(mutations, 'after');
 
+      if (mutations.length > 0) recordHistory('Smart Fill', mutations);
+      // Before anyone is told, so the undo step on top is this one. What was sent to the app is its own to format.
+      if (!gated.requested) onWritten?.([...written, ...gated.accepted.map((e) => ({ rowId: e.row.id, colKey: e.col.key, r: e.rowIndex, c: e.colIndex }))], s);
       if (mutations.length > 0) {
-        recordHistory('Smart Fill', mutations);
         audit.record({
           actor: 'user',
           action: 'fill',
@@ -1014,10 +1030,10 @@ export function useCobaltGrid<T = Record<string, unknown>>(
   // The smart fill is a part that loads on its own. Called before it has arrived, this waits for it
   // and then fills once, and returns nothing applied. The grid's own fills wait for the part first.
   const applySmartFill = useCallback(
-    (sourceRange: CellRange, targetRange: CellRange, preview?: (changes: PreviewChange[]) => void, copy?: boolean): PasteResult => {
+    (sourceRange: CellRange, targetRange: CellRange, preview?: (changes: PreviewChange[]) => void, copy?: boolean, onWritten?: (cells: WrittenCell[], was: GridState<T>) => void): PasteResult => {
       const part = fillPart.get();
-      if (part) return fillNow(part.computeSmartFill, sourceRange, targetRange, preview, copy);
-      fillPart.load().then((p) => fillNow(p.computeSmartFill, sourceRange, targetRange, preview, copy), () => undefined);
+      if (part) return fillNow(part.computeSmartFill, sourceRange, targetRange, preview, copy, onWritten);
+      fillPart.load().then((p) => fillNow(p.computeSmartFill, sourceRange, targetRange, preview, copy, onWritten), () => undefined);
       return { applied: 0, skipped: 0, unparsed: 0 };
     },
     [fillNow]
@@ -1090,7 +1106,8 @@ export function useCobaltGrid<T = Record<string, unknown>>(
       const mutations: CellMutation[] = [];
       const updates: CellUpdate[] = [];
       /** `draft` is the place of a row the paste adds */
-      const pending: (PendingCellEdit<T> & { draft?: number; rowIndex: number; colIndex: number })[] = [];
+      const pending: (PendingCellEdit<T> & { draft?: number; rowIndex: number; colIndex: number; r: number })[] = [];
+      const written: WrittenCell[] = [];
       const result: PasteResult = { applied: 0, skipped: 0, unparsed: 0 };
       const process = processPasteRef.current;
       const { rowIndexes, preview } = paste;
@@ -1133,11 +1150,12 @@ export function useCobaltGrid<T = Record<string, unknown>>(
           const before = draft === undefined ? (target.formulas?.[col.key] ?? getCellValue(target, col)) : undefined;
           const coerced = bindEntry(typed, col);
           if (draft === undefined && before === coerced) {
+            written.push({ rowId: target.id, colKey: col.key, r: dr, c: dc });
             result.applied++;
             if (isUnreadableEntry(coerced, col)) result.unparsed++;
             return;
           }
-          pending.push({ row: target, col, before, value: typed, draft, rowIndex: at, colIndex: startColIndex + dc });
+          pending.push({ row: target, col, before, value: typed, draft, rowIndex: at, colIndex: startColIndex + dc, r: dr });
         });
       });
       if (preview) {
@@ -1198,6 +1216,12 @@ export function useCobaltGrid<T = Record<string, unknown>>(
           summary: `Pasted ${mutations.length} cells`,
           changes: mutations,
         });
+      }
+      // Before anyone is told, so the undo step on top is this one. What was sent to the app is its own to format.
+      if (paste.onWritten && !gated.requested) {
+        const keys = [...filled].sort((x, y) => x - y);
+        for (const e of gated.accepted) written.push({ rowId: e.draft === undefined ? e.row.id : addedIds[keys.indexOf(e.draft)], colKey: e.col.key, r: e.r, c: e.colIndex - startColIndex });
+        paste.onWritten(written);
       }
       if (mutations.length > 0 || addedIds.length > 0) runValidation([...mutations.map((m) => m.rowId), ...addedIds]);
       if (mutations.length > 0) notifyChanged(mutations, 'paste');
@@ -1479,6 +1503,12 @@ export function useCobaltGrid<T = Record<string, unknown>>(
     reportDropped(entry.dropped?.filter((m) => !refused.has(m)));
     if (entry.mutations.length === 0 && !entry.rowChanges && !entry.action) return;
     try {
+      if (entry.rowChanges) applyRowChanges(entry.rowChanges, true, 'redo');
+      engine.updateCells(
+        entry.mutations.map((m) => ({ rowId: m.rowId, colKey: m.colKey, value: m.after }))
+      );
+      entry.stamp = engine.trackExternalChanges(entry.mutations);
+      // Last, since the formats of a paste go on rows it added
       if (entry.action) {
         inHistoryAction.current = true;
         try {
@@ -1487,11 +1517,6 @@ export function useCobaltGrid<T = Record<string, unknown>>(
           inHistoryAction.current = false;
         }
       }
-      if (entry.rowChanges) applyRowChanges(entry.rowChanges, true, 'redo');
-      engine.updateCells(
-        entry.mutations.map((m) => ({ rowId: m.rowId, colKey: m.colKey, value: m.after }))
-      );
-      entry.stamp = engine.trackExternalChanges(entry.mutations);
     } catch (err) {
       history.cancelRedo(entry);
       throw err;

@@ -32,5 +32,5 @@ The docs are Markdown files in the repository. The @cobalt-grid/mcp package serv
 - [Migrating from 1.x to 2.0](https://github.com/conorarmstrong/cobalt-grid/blob/main/docs/MIGRATING-2.md): 2.0.0 draws the React grid, the custom element and the framework wrappers with one renderer, @cobalt-grid/dom.
 - [Screen reader pass](https://github.com/conorarmstrong/cobalt-grid/blob/main/docs/SCREEN_READER_PASS.md): A script for one person to test Cobalt Grid with real screen readers in about two hours.
 - [Support policy](https://github.com/conorarmstrong/cobalt-grid/blob/main/docs/SUPPORT.md): Supported versions of React, Node, browsers, TypeScript and Vue, and how long a major version gets fixes.
-- [Translating and reviewing a language pack](https://github.com/conorarmstrong/cobalt-grid/blob/main/docs/TRANSLATING.md): Cobalt Grid ships 33 language packs, and native speakers have reviewed all of them.
+- [Translating and reviewing a language pack](https://github.com/conorarmstrong/cobalt-grid/blob/main/docs/TRANSLATING.md): Cobalt Grid ships 33 language packs.
 - [Working with Cobalt Grid](https://github.com/conorarmstrong/cobalt-grid/blob/main/skills/cobalt-grid/SKILL.md): Rules for coding assistants: look up names in the API reference before writing them.

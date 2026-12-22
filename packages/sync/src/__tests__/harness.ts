@@ -136,6 +136,22 @@ function asTransportError(e: unknown): Error {
   return e as Error;
 }
 
+/** Storage in memory. `data` is what a reload finds. */
+export function memoryStorage(data: string | null = null) {
+  return {
+    data,
+    load(): string | null {
+      return this.data;
+    },
+    save(next: string): void {
+      this.data = next;
+    },
+    clear(): void {
+      this.data = null;
+    },
+  };
+}
+
 export interface Harness {
   sim: Sim;
   server: ReferenceServer;
@@ -156,10 +172,12 @@ export function makeHarness(
     server?: ReferenceServerOptions;
     client?: Partial<SyncClientOptions>;
     push?: boolean;
+    /** Join another harness's server and clock, as a second tab or a reloaded page does. */
+    share?: Pick<Harness, 'sim' | 'server'>;
   } = {}
 ): Harness {
-  const sim = new Sim();
-  const server = new ReferenceServer({ rows: 5, ...options.server });
+  const sim = options.share?.sim ?? new Sim();
+  const server = options.share?.server ?? new ReferenceServer({ rows: 5, ...options.server });
   const transport = new FakeTransport(server);
   if (options.push) transport.enablePush();
   const engine = new GridEngine({ columns: COLUMNS, rows: [], strictRowKeys: true });

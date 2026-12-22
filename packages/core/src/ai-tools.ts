@@ -1,4 +1,5 @@
 import { generateAISchema, type AIGridSchema } from './ai-and-formatting.js';
+import { proposeEdits, type ProposeEditsOptions, type ToolProposal } from './ai-edits.js';
 import type { AuditGovernanceManager } from './audit-governance.js';
 import { computeAggregation } from './aggregation.js';
 import { getCellValue } from './data-pipeline.js';
@@ -348,7 +349,9 @@ export async function applyNaturalLanguageFilter<T>(
 
 // ==================== TOOLS FOR A CHAT THAT DRIVES THE GRID ====================
 
-export type GridToolName = 'filter' | 'sort' | 'group' | 'select' | 'summarise' | 'createChart';
+export type { ProposalOutcome, ProposeEditsOptions, ToolProposal } from './ai-edits.js';
+
+export type GridToolName = 'filter' | 'sort' | 'group' | 'select' | 'summarise' | 'createChart' | 'proposeEdits';
 
 /** A tool described for a model: pass `name`, `description` and `parameters` to its tool-calling API as they are. */
 export interface GridToolDefinition {
@@ -375,6 +378,8 @@ export interface GridToolResult {
   data?: unknown;
   /** Puts the grid back as it was before the call. Absent for read-only tools and refusals. */
   undo?: () => void;
+  /** Edits from `proposeEdits`. Nothing is written until your code calls `approve`, once a person has agreed. */
+  proposal?: ToolProposal;
 }
 
 export type GridChartType = 'bar' | 'line' | 'area' | 'pie' | 'scatter';
@@ -388,7 +393,7 @@ export interface GridChartSpec {
   aggregation?: 'none' | 'sum' | 'avg' | 'count' | 'min' | 'max';
 }
 
-export interface GridToolsOptions {
+export interface GridToolsOptions<T = Record<string, unknown>> {
   /** Names the actor in the audit log. Default `'chat assistant'`. */
   actorLabel?: string;
   /** Every call, applied or refused, is recorded here as an `'ai-tool'` entry */
@@ -397,6 +402,8 @@ export interface GridToolsOptions {
   allow?: GridToolName[];
   /** Draws a chart. Without it the `createChart` tool is not offered. Return a function that removes it, for undo. */
   createChart?: (spec: GridChartSpec) => (() => void) | void;
+  /** Lets the model propose cell edits for a person to approve. Needs `audit`. Without both the `proposeEdits` tool is not offered. */
+  proposeEdits?: ProposeEditsOptions<T>;
   /** The most rows `select` may select. Default 1000. */
   maxSelect?: number;
   /** How many rows of sample values the schema holds. Default 5. */
@@ -436,12 +443,12 @@ const filterSchema = {
 const isData = <T>(r: GridRow<T>) => !r.kind || r.kind === 'data';
 
 /**
- * The tools for a chat that drives the grid: `filter`, `sort`, `group`, `select`, `summarise` and `createChart`.
+ * The tools for a chat that drives the grid: `filter`, `sort`, `group`, `select`, `summarise`, `createChart` and `proposeEdits`.
  * Every call is checked against the grid's columns before anything is applied, a refusal changes nothing, and each
  * call that changes the grid returns an `undo`. With `audit`, every call is logged. No model is called here: your
  * code sends `definitions` to its model and passes each tool call it gets back to `run`.
  */
-export function createGridTools<T>(engine: GridEngine<T>, options: GridToolsOptions = {}): GridTools {
+export function createGridTools<T>(engine: GridEngine<T>, options: GridToolsOptions<T> = {}): GridTools {
   const label = options.actorLabel ?? 'chat assistant';
   const maxSelect = Math.max(1, options.maxSelect ?? 1000);
   const columns = () => engine.getState().columns;
@@ -514,9 +521,28 @@ export function createGridTools<T>(engine: GridEngine<T>, options: GridToolsOpti
       },
       mutates: true,
     },
+    {
+      name: 'proposeEdits',
+      description:
+        'Propose new cell values for a person to approve. Changes nothing by itself. Give "edits" to name cells, or "where" and "set" to put the same values in every row that matches. At most 100 cells, and no formulas.',
+      parameters: {
+        type: 'object',
+        properties: {
+          summary: { type: 'string', description: 'One short sentence that says what changes and why' },
+          edits: {
+            type: 'array',
+            items: { type: 'object', properties: { rowId: {}, colKey: { type: 'string' }, value: {} }, required: ['rowId', 'colKey', 'value'] },
+          },
+          where: filterSchema,
+          set: { type: 'array', items: { type: 'object', properties: { colKey: { type: 'string' }, value: {} }, required: ['colKey', 'value'] } },
+        },
+        required: ['summary'],
+      },
+      mutates: false,
+    },
   ];
   const allowed = new Set<string>(options.allow ?? all.map((d) => d.name));
-  const definitions = all.filter((d) => allowed.has(d.name) && (d.name !== 'createChart' || options.createChart));
+  const definitions = all.filter((d) => allowed.has(d.name) && (d.name !== 'createChart' || options.createChart) && (d.name !== 'proposeEdits' || (options.proposeEdits && options.audit)));
 
   const shown = (): GridRow<T>[] => {
     const s = engine.getState();
@@ -597,6 +623,8 @@ export function createGridTools<T>(engine: GridEngine<T>, options: GridToolsOpti
       if (typeof fn !== 'string' || !(SUMMARY_FNS as readonly string[]).includes(fn)) return 'Refused: fn must be sum, avg, min, max or count.';
       const by = args.groupBy === undefined ? undefined : colOf(args.groupBy);
       if (args.groupBy !== undefined && !by) return `Refused: unknown column "${String(args.groupBy)}".`;
+      // The values of a masked column are not for a model, so it can only be counted
+      if ((col.dataType === 'masked' && fn !== 'count') || by?.dataType === 'masked') return `Refused: the values of "${by?.dataType === 'masked' ? by.key : col.key}" are hidden.`;
       const rows = shown();
       const calc = (list: GridRow<T>[]) => computeAggregation(fn as AggregationFnName, list.map((r) => getCellValue(r, col)), list);
       if (!by) {
@@ -645,6 +673,28 @@ export function createGridTools<T>(engine: GridEngine<T>, options: GridToolsOpti
       }
       const remove = make(spec);
       return { name: 'createChart', ok: true, undo: remove ? () => remove() : undefined, message: `Drew a ${type} chart${spec.title ? ` titled "${spec.title}"` : ''}.` };
+    },
+    proposeEdits(args) {
+      if (!options.proposeEdits || !options.audit) return 'Refused: edits are not available.';
+      if (engine.isServerSide()) return 'Refused: rows from a server are not all loaded, so edits cannot be proposed here.';
+      const { summary, edits, where, set } = args;
+      if (typeof summary !== 'string' || summary.trim() === '' || summary.length > 200) return 'Refused: the summary must be text of up to 200 characters.';
+      if ((edits === undefined) === (where === undefined)) return 'Refused: give "edits", or "where" with "set".';
+      const list = edits ?? set;
+      if (!Array.isArray(list) || list.length === 0 || !list.every((e) => isPlain(e) && 'value' in e)) return `Refused: "${edits === undefined ? 'set' : 'edits'}" must be a list of changes, each with a value.`;
+      let cells = list as { rowId: unknown; colKey: unknown; value: unknown }[];
+      if (where !== undefined) {
+        const checked = validateFilterModel(where, columns());
+        if (checked.rejected.length > 0) return `Refused: ${checked.rejected.map((r) => r.reason).join('; ')}.`;
+        if (checked.filters.length === 0) return 'Refused: "where" must hold a condition.';
+        const hits = applyFilters(shown(), columns(), checked.filters, null, '');
+        if (hits.length === 0) return 'Refused: no rows match.';
+        cells = hits.flatMap((row) => cells.map((c) => ({ rowId: row.id, colKey: c.colKey, value: c.value })));
+      }
+      const proposal = proposeEdits(engine, options.audit, options.proposeEdits, label, summary.trim(), cells);
+      if (typeof proposal === 'string') return proposal;
+      const n = proposal.changes.length;
+      return { name: 'proposeEdits', ok: true, proposal, message: `Proposed ${n} change${n === 1 ? '' : 's'}: ${summary.trim()}. Waiting for a person to approve.` };
     },
   };
 

@@ -11,6 +11,8 @@ import type { ColumnDef, GridRow } from './types.js';
 import type { CellSpanInfo } from './cell-spans.js';
 import { applyCellMergesToIndex, resolveCellSpanIndex } from './internal/span-index.js';
 import { cellNoteKey, noteMap, type CellMerge, type CellNote } from './sheet-tools.js';
+import { cellFormatCss } from './cell-format.js';
+import { elements, readFormats, readSheetLook, type SheetLook } from './xlsx-read-styles.js';
 import { groupBands, groupDepth } from './column-groups.js';
 import { isLiteralColumn, type ExportExtraCell } from './export-shaping.js';
 import { ZipStreamWriter, crc32Update } from './zip-writer.js';
@@ -529,10 +531,21 @@ function borderSide(tag: string, side: XlsxBorderSide | null): string {
   return `<${tag} style="${side.style}"><color ${side.color ? `rgb="${side.color}"` : 'auto="1"'}/></${tag}>`;
 }
 
+interface Xf {
+  numFmtId: number;
+  font: number;
+  fill: number;
+  border: number;
+  align?: string;
+  valign?: string;
+  wrap?: boolean;
+  unlocked?: boolean;
+}
+
 class StyleRegistry {
   #customFmts = new Map<string, number>();
   #xfIndex = new Map<string, number>();
-  #xfs: Array<{ numFmtId: number; font: number; fill: number; border: number; align?: string; unlocked?: boolean }> =
+  #xfs: Xf[] =
     [{ numFmtId: 0, font: 0, fill: 0, border: 0 }];
   #fonts = [BASE_FONT, BOLD_FONT];
   #fills = [NO_FILL, GRAY_FILL, HEADER_FILL];
@@ -591,7 +604,7 @@ class StyleRegistry {
         numFmtId = cid;
       }
     }
-    const entry = {
+    const entry: Xf = {
       numFmtId,
       font: key.bold || key.header ? 1 : 0,
       fill: key.header ? 2 : 0,
@@ -603,7 +616,7 @@ class StyleRegistry {
       entry.font = this.#slot(
         this.#fonts,
         this.#fontIndex,
-        `<font>${key.bold || css.bold ? '<b/>' : ''}${css.italic ? '<i/>' : ''}${css.strike ? '<strike/>' : ''}` +
+        `<font>${key.bold || key.header || css.bold ? '<b/>' : ''}${css.italic ? '<i/>' : ''}${css.strike ? '<strike/>' : ''}` +
           `${css.underline ? '<u/>' : ''}<sz val="${css.size ?? 11}"/>${css.color ? `<color rgb="${css.color}"/>` : ''}` +
           `<name val="${xmlAttr(css.name ?? 'Calibri')}"/>${css.name ? '' : '<family val="2"/>'}</font>`
       );
@@ -623,8 +636,10 @@ class StyleRegistry {
         );
       }
       if (css.align) entry.align = css.align;
+      entry.valign = css.valign;
+      entry.wrap = css.wrap;
     }
-    if (numFmtId === 0 && entry.font === 0 && entry.fill === 0 && entry.border === 0 && !entry.align && !entry.unlocked) {
+    if (numFmtId === 0 && entry.font === 0 && entry.fill === 0 && entry.border === 0 && !entry.align && !entry.valign && !entry.wrap && !entry.unlocked) {
       this.#xfIndex.set(id, 0);
       return 0;
     }
@@ -639,14 +654,15 @@ class StyleRegistry {
       .join('');
     const xfs = this.#xfs
       .map((x) => {
-        const align = isAlign(x.align) ? `<alignment horizontal="${x.align}"/>` : '';
+        const place = (isAlign(x.align) ? ` horizontal="${x.align}"` : '') + (x.valign ? ` vertical="${x.valign}"` : '') + (x.wrap ? ' wrapText="1"' : '');
+        const align = place ? `<alignment${place}/>` : '';
         const attrs =
           `numFmtId="${x.numFmtId}" fontId="${x.font}" fillId="${x.fill}" borderId="${x.border}" xfId="0"` +
           (x.numFmtId ? ' applyNumberFormat="1"' : '') +
           (x.font ? ' applyFont="1"' : '') +
           (x.fill ? ' applyFill="1"' : '') +
           (x.border ? ' applyBorder="1"' : '') +
-          (isAlign(x.align) ? ' applyAlignment="1"' : '') +
+          (place ? ' applyAlignment="1"' : '') +
           (x.unlocked ? ' applyProtection="1"' : '');
         const inner = align + (x.unlocked ? '<protection locked="0"/>' : '');
         return inner ? `<xf ${attrs}>${inner}</xf>` : `<xf ${attrs}/>`;
@@ -785,16 +801,19 @@ function sheetCell<T>(
   const colFmt = numFmtFor(col);
   const align = col.align;
   let css: XlsxCellStyle | null = null;
-  if (styleRow && col.cellStyle) {
+  const own = styleRow?.formats?.[col.key];
+  if (styleRow && (col.cellStyle || own)) {
     try {
-      css = ctx.styles.style(col.cellStyle(formula !== undefined ? cached : raw, styleRow));
+      const given = col.cellStyle?.(formula !== undefined ? cached : raw, styleRow);
+      css = ctx.styles.style(own ? (given ? { ...given, ...cellFormatCss(own) } : cellFormatCss(own)) : given);
     } catch {
       // A style that fails on one cell must not lose the file
     }
   }
+  const code = own?.numberFormat;
   const unlocked = ctx.unlockEditable === true && !!col.editable;
   const sty = (fmt: string | null): string => {
-    const s = ctx.styles.xf({ fmt, bold, header: false, align, css, unlocked });
+    const s = ctx.styles.xf({ fmt: code ?? fmt, bold, header: false, align, css, unlocked });
     return s ? ` s="${s}"` : '';
   };
 
@@ -817,7 +836,7 @@ function sheetCell<T>(
       const shown = cellText(val, col);
       return shown === '' ? null : { t: 'str', v: clipText(ctx, shown), fmt: null };
     }
-    if (typeof val === 'string' && col.dataType === 'date') {
+    if (typeof val === 'string' && (col.dataType === 'date' || (code && isDateFormatCode(code)))) {
       const d = parseIsoDateString(val);
       if (d) val = d;
     } else if (
@@ -857,11 +876,18 @@ function sheetCell<T>(
   }
 
   const enc = encode(raw);
-  if (!enc) return bold || css || unlocked ? `<c r="${ref}"${sty(null)}/>` : '';
+  if (!enc) return bold || css || code || unlocked ? `<c r="${ref}"${sty(null)}/>` : '';
   if (enc.t === 'str') {
     return stringCell(ctx, ref, sty(null), enc.v);
   }
   return `<c r="${ref}"${sty(enc.fmt)}${enc.t === 'b' ? ' t="b"' : ''}><v>${enc.v}</v></c>`;
+}
+
+/** The style of a header cell: the shared one, with the column's own `headerStyle` over it when that is plain CSS */
+function headerAttr<T>(ctx: XlsxContext, col: ColumnDef<T>, header: boolean, styles: boolean | undefined, shared: string): string {
+  if (!header || styles === false || !col.headerStyle || typeof col.headerStyle === 'function') return shared;
+  const s = ctx.styles.xf({ fmt: null, bold: false, header, css: ctx.styles.style(col.headerStyle) });
+  return s ? ` s="${s}"` : '';
 }
 
 function sheetNumToChars(px: number): number {
@@ -926,7 +952,9 @@ function buildRowXml<T>(
     }
   });
   const level = outline ? Math.min(maxLevel, Math.max(0, row.depth ?? 0)) : 0;
-  return { xml: `<row r="${rowNum}"${level ? ` outlineLevel="${level}"` : ''}>${cells.join('')}</row>`, level };
+  // Excel counts heights in points
+  const height = styled && row.height ? ` ht="${Math.round(row.height * 75) / 100}" customHeight="1"` : '';
+  return { xml: `<row r="${rowNum}"${height}${level ? ` outlineLevel="${level}"` : ''}>${cells.join('')}</row>`, level };
 }
 
 const MAX_LINKS = 65530;
@@ -1036,7 +1064,7 @@ function buildSheetXml<T>(
   }
   const headerCells = columns
     .map((col, ci) => {
-      return stringCell(ctx, `${colIndexToLetter(ci)}${headerRow}`, hAttr, clipText(ctx, titles[ci]));
+      return stringCell(ctx, `${colIndexToLetter(ci)}${headerRow}`, headerAttr(ctx, col, headerStyle, sheet.styles, hAttr), clipText(ctx, titles[ci]));
     })
     .join('');
   rowXml.push(`<row r="${headerRow}">${headerCells}</row>`);
@@ -1593,7 +1621,7 @@ async function* sheetXmlChunks<T>(
   const hAttr = hStyle ? ` s="${hStyle}"` : '';
   const headerCells = columns
     .map((col, ci) =>
-      stringCell(ctx, `${colIndexToLetter(ci)}1`, hAttr, clipText(ctx, col.title))
+      stringCell(ctx, `${colIndexToLetter(ci)}1`, headerAttr(ctx, col, headerStyle, sheet.styles, hAttr), clipText(ctx, col.title))
     )
     .join('');
   const pane =
@@ -1779,6 +1807,10 @@ export interface XlsxImportSheet {
   frozenColumns: number;
   /** Every cell from A1 to the last used cell. Empty cells are null. */
   matrix: unknown[][];
+  /** The row of `matrix` under the header, or 0 without a header row */
+  firstDataRow: number;
+  /** How the sheet looks: colours, fonts, borders and sizes. `sheetToGrid` puts it on the rows of a grid. */
+  look?: SheetLook;
 }
 
 /** Largest dense matrix (rows times columns) the reader will build for one sheet. */
@@ -2073,6 +2105,8 @@ export async function importFromXlsx(
   const shared = sharedXml ? parseSharedStrings(sharedXml) : [];
   const stylesXml = await text('xl/styles.xml');
   const dateXfs = stylesXml ? parseDateStyles(stylesXml) : new Set<number>();
+  const themePath = [...entries.keys()].find((k) => /^xl\/theme\/theme\d*\.xml$/.test(k));
+  const formats = stylesXml ? readFormats(stylesXml, themePath ? await text(themePath) : null) : undefined;
 
   const headerRow = options.headerRow ?? true;
   const sheets: XlsxImportSheet[] = [];
@@ -2082,7 +2116,18 @@ export async function importFromXlsx(
     const matrix = xml
       ? parseSheetMatrix(xml, shared, dateXfs, date1904, (message) => warnings.push({ message: `Sheet "${s.name}": ${message}` }), options.formulas === 'text')
       : [];
-    sheets.push(shapeSheet(s.name, matrix, headerRow, xml ? parseFrozenSplit(xml) : undefined));
+    const shaped = shapeSheet(s.name, matrix, headerRow, xml ? parseFrozenSplit(xml) : undefined);
+    if (xml && formats) {
+      const tables: string[] = [];
+      const sheetRels = /<tablePart\b/.test(xml) ? ((await text(s.path.replace(/([^/]+)$/, '_rels/$1.rels'))) ?? '') : '';
+      for (const r of elements(sheetRels, 'Relationship')) {
+        if (!r.attrs.Type?.endsWith('/table') || !r.attrs.Target) continue;
+        const table = await text(r.attrs.Target.startsWith('/') ? r.attrs.Target.slice(1) : resolveXlsxTarget(`worksheets/${r.attrs.Target}`));
+        if (table) tables.push(table);
+      }
+      shaped.look = readSheetLook(xml, formats, tables);
+    }
+    sheets.push(shaped);
   }
   return { sheets, warnings };
 }

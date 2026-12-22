@@ -12,6 +12,8 @@ import {
 import { maskText, tagsText } from './cell-content.js';
 import { plainText } from './dates.js';
 import { getFieldValue } from './field-path.js';
+import { formatOf } from './internal/format-of.js';
+import { formulasPart } from './internal/lazy-parts.js';
 import type { FilterEnv } from './filter-match.js';
 import type {
   ColumnDef,
@@ -61,6 +63,12 @@ export function formatCellValue<T = Record<string, unknown>>(
   row: GridRow<T>,
   column: ColumnDef<T>
 ): string {
+  const code = formatOf(row, column.key)?.numberFormat;
+  // A masked column never shows its value, whatever format a cell has
+  if (code && column.dataType !== 'masked') {
+    const text = formulasPart.get()?.formatNumberCode(value, code, column.dataType, column.locale);
+    if (text !== undefined) return text;
+  }
   if (column.valueFormatter) {
     return column.valueFormatter(value, row, column);
   }

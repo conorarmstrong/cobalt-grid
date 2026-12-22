@@ -61,6 +61,8 @@ export interface PasteOptions {
   preview?: (changes: PreviewChange[]) => void;
   /** A blank pasted cell leaves the cell under it as it is, instead of clearing it */
   skipBlanks?: boolean;
+  /** Called with the cells that took what was pasted, `r` and `c` being their place in it */
+  onWritten?: (cells: Array<{ rowId: RowId; colKey: string; r: number; c: number }>) => void;
 }
 
 /** A paste or fill waiting for the user to confirm it. */

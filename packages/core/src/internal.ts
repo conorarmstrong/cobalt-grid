@@ -26,3 +26,4 @@ export * from './controller/index.js';
 export { querySignature } from './server-total.js';
 export * from './data-pipeline.js';
 export * from './field-path.js';
+export * from './internal/change-marks.js';

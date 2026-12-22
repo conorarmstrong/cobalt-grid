@@ -344,8 +344,11 @@ With `enableFind`. See [Find](API.md#find). The custom element has it with `enab
 | Ctrl + Z | Undo. |
 | Ctrl + Shift + Z | Redo. |
 | Ctrl + Y | Redo. |
+| Ctrl or Cmd + B, I, U | Make the selected cells bold, italic or underlined, or take it off. Needs `enableCellFormatting`. |
 
-History covers cell edits, formula bar edits, paste, cut, clear, fill and boolean toggles, and the toolbar buttons do the same. It holds 100 steps by default (`maxUndoHistory`). It also covers row adds, removes and moves made through the engine API, a row drag or the context menu. Undo puts a removed row back at its old position with its data and formulas, and selects it. Changes from `@cobalt-grid/sync` and other remote sources, and `applyTransaction` with its default source, are never recorded.
+The formatting toolbar is one Tab stop. Left, Right, Home and End move between its controls, and Escape closes a colour palette.
+
+History covers cell edits, formula bar edits, paste, cut, clear, fill, cell formats and boolean toggles, and the toolbar buttons do the same. It holds 100 steps by default (`maxUndoHistory`). It also covers row adds, removes and moves made through the engine API, a row drag or the context menu. Undo puts a removed row back at its old position with its data and formulas, and selects it. Changes from `@cobalt-grid/sync` and other remote sources, and `applyTransaction` with its default source, are never recorded.
 
 ## Mouse: body
 

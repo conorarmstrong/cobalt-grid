@@ -16,7 +16,10 @@ import {
   createWorkbookFormulaProvider,
   workbookFromXlsx,
   workbookToXlsxBytes,
+  type CellMerge,
+  type ColourScale,
   type ColumnDef,
+  type ConditionalFormat,
   type FormulaCellProvider,
   type SheetNameError,
   type WorkbookEvent,
@@ -42,6 +45,14 @@ export interface CobaltWorkbookApi {
   exportXlsx: () => Uint8Array;
   /** Replaces the workbook with the contents of an `.xlsx` file */
   importXlsx: (bytes: Uint8Array | ArrayBuffer) => Promise<Workbook>;
+}
+
+const workbookKeys = new WeakMap<Workbook, number>();
+let workbookCount = 0;
+function workbookKey(wb: Workbook): number {
+  let key = workbookKeys.get(wb);
+  if (key === undefined) workbookKeys.set(wb, (key = ++workbookCount));
+  return key;
 }
 
 export interface CobaltWorkbookProps {
@@ -521,6 +532,13 @@ export function CobaltWorkbook(props: CobaltWorkbookProps) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sheets, readOnly]);
 
+  /** Merges, rules and scales kept with the sheet. A prop of `gridProps` wins. */
+  const sheetTools = (sheet: WorkbookSheet): Partial<CobaltGridProps<Rec>> => ({
+    ...(gridProps?.mergedCells ? {} : { mergedCells: sheet.merges as CellMerge[], onMergedCellsChange: (merges) => { wb.setSheetTools(sheet.id, { merges }); gridProps?.onMergedCellsChange?.(merges); } }),
+    ...(gridProps?.conditionalFormats ? {} : { conditionalFormats: sheet.conditionalFormats as ConditionalFormat[], onConditionalFormatsChange: (params) => { wb.setSheetTools(sheet.id, { conditionalFormats: params.formats }); gridProps?.onConditionalFormatsChange?.(params); } }),
+    ...(gridProps?.colourScales ? {} : { colourScales: sheet.colourScales as ColourScale[] }),
+  });
+
   const tabId = (id: string) => `${baseId}-tab-${id}`;
   const panelId = (id: string) => `${baseId}-panel-${id}`;
   const menuSheet = menu ? wb.getSheet(menu.id) : undefined;
@@ -532,7 +550,8 @@ export function CobaltWorkbook(props: CobaltWorkbookProps) {
       style={{ height, ...style }}
       onKeyDownCapture={onRootKeyDownCapture}
     >
-      <div className="cg-wb-panels">
+      {/* Sheets of another workbook can have the same ids, and a grid keeps the engine it was made with, so they get new grids */}
+      <div key={workbookKey(wb)} className="cg-wb-panels">
         {sheets
           .filter((s) => visited.current.has(s.id))
           .map((sheet) => {
@@ -556,6 +575,7 @@ export function CobaltWorkbook(props: CobaltWorkbookProps) {
                   engine={sheet.engine}
                   formulaSheet={sheet.formulas}
                   frozenRows={sheet.frozenRows}
+                  {...sheetTools(sheet)}
                   columns={displayColumns(sheet)}
                   extendFormulaProvider={extendFor(sheet.id)}
                 />

@@ -107,8 +107,8 @@ for (const target of ['react', 'element'] as const) {
       expect(got.invalid[0]).toBe('none');
       expect(got.rejected[0]).toBe('none');
       expect(got.warning[0]).toBe('none');
-      // The React grid italicises a pending cell in its base style, which stateMarks false leaves alone
-      if (target === 'element') expect(got.pending).toBe('normal');
+      // Both grids italicise a pending cell in their base style, which stateMarks false leaves alone
+      expect(got.pending).toBe('italic');
       expect(got.selectedBar).toBe('none');
       expect(got.up === 'none' || got.up === 'normal').toBe(true);
       expect(got.down === 'none' || got.down === 'normal').toBe(true);

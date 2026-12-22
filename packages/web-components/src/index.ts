@@ -161,6 +161,7 @@ interface Snapshot {
   rowSel: unknown;
   groups: unknown;
   rejectionSeq: number;
+  elsewhere: unknown;
 }
 
 function firstChangedKey(a: Record<string, unknown>, b: Record<string, unknown>): string | undefined {
@@ -1674,8 +1675,8 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
       if (t && !(e.target instanceof Element && e.target.closest('.cg-header'))) {
         this.#watchPress(e);
         setTimeout(() => {
-          // Not when a box in the header, which renames a column, has taken focus since the press
-          if (!this.shadowRoot?.activeElement?.matches('.cg-header-rename')) this.#focusGrid();
+          // Not when an editor, or a box in the header that renames a column, has taken focus since the press
+          if (!this.#isEditing() && !this.shadowRoot?.activeElement?.matches('.cg-header-rename')) this.#focusGrid();
         }, 0);
       }
     };
@@ -2313,7 +2314,21 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
   #toggleBand(key: string, keys: string[]): void {
     const next = this.#collapsedBands[key] !== true;
     this.#collapsedBands = { ...this.#collapsedBands, [key]: next };
+    const all = this.#engine.getState().columns;
+    // A group with `columnGroupShow` columns swaps those. Any other keeps its first column.
+    if (all.some((c) => c.columnGroupShow) && this.#parts.chrome.get()?.toggleGroupShow(this.#engine, all, key, next)) return;
     this.#engine.setColumnsHidden(keys.slice(1), next);
+  }
+
+  #showColumns: unknown = null;
+  #showSeen = new Set<string>();
+
+  /** Puts each `columnGroupShow` column in its group's state the first time it appears */
+  #syncGroupShow(state: GridState<T>): void {
+    if (state.columns === this.#showColumns) return;
+    this.#showColumns = state.columns;
+    if (!state.columns.some((c) => c.columnGroupShow)) return;
+    void this.#parts.chrome.load().then((m) => m?.startGroupShow(this.#engine, this.#engine.getState().columns, this.#showSeen, this.#collapsedBands));
   }
 
   // ==================== ZOOM ====================
@@ -2455,10 +2470,20 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
       toggleDetail: this.#toggle,
       cellButtons: this.#x?.buttons,
       actionMenu: this.#actionMenu,
+      change: this.#changeOption(state),
       spans: this.#autoMerge.length > 0 || state.visibleColumns.some((c) => c.colSpan || c.rowSpan) ? this.#spanOption(state) : undefined,
       ...this.#rx?.viewOptions(state, layout, this.#slots),
     };
     return this.#ph ? this.#ph.options(base, state) : base;
+  }
+
+  #changeFn: ViewOptions<T>['change'];
+
+  /** The marks of changes a server has not accepted. None without any, so the view keeps its quick way of drawing. */
+  #changeOption(state: GridState<T>): ViewOptions<T>['change'] {
+    const p = state.pendingChanges;
+    if (![p.cells, p.rows, p.rejections, p.elsewhere].some((m) => Object.keys(m).length > 0)) return undefined;
+    return (this.#changeFn ??= cellFeaturesPart.get()?.changeSource<T>(() => this.#engine.getState().pendingChanges, this.#ctx.t));
   }
 
   /** The spans of the cells for the view. Undefined while the cell features have not loaded, which is drawn again when they have. */
@@ -2695,6 +2720,7 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
     this.#overlayEl.hidden = !(empty || blockError !== null || firstLoad);
     this.#overlayEl.style.top = `${this.#view?.viewport().headerHeight || (hideHeader ? 0 : FALLBACK_HEADER)}px`;
     if (this.hasAttribute('group-panel')) this.#loadChrome();
+    this.#syncGroupShow(state);
     if (this.#groupPanel) {
       this.#groupPanel.el.hidden = !this.hasAttribute('group-panel');
       if (!this.#groupPanel.el.hidden) this.#groupPanel.update(state);
@@ -2772,6 +2798,7 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
       rowSel: state.selectedRowIds,
       groups: groupSnapshot(state),
       rejectionSeq: state.pendingChanges.rejectionSeq,
+      elsewhere: state.pendingChanges.elsewhere,
     };
     const prev = this.#prev;
     this.#prev = snap;
@@ -2805,7 +2832,7 @@ export class CobaltGridElement<T extends Record<string, unknown> = Record<string
     const was = prev.active as CellAddress | null;
     const followed = was && state.activeCell && was.rowId !== undefined && was.rowId === state.activeCell.rowId && was.colKey === state.activeCell.colKey;
     if (prev.active !== snap.active && !followed && this.#headerNav?.target) this.#headerNav.clear();
-    if (prev.ranges !== snap.ranges || prev.rejectionSeq !== snap.rejectionSeq) this.#announcing((a) => a.sync());
+    if (prev.ranges !== snap.ranges || prev.rejectionSeq !== snap.rejectionSeq || prev.elsewhere !== snap.elsewhere) this.#announcing((a) => a.sync());
     if (prev.ranges !== snap.ranges || prev.active !== snap.active) {
       this.#emit('cobalt-selection-change', { activeCell: state.activeCell, ranges: state.selectionRanges as CellRange[] });
     }

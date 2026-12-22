@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { GridEngine, type ColumnDef } from '@cobalt-grid/core';
 import { SyncClient } from '../client.js';
+import { memoryStorage } from './harness.js';
 import { ReferenceServer } from './reference-server.js';
 import { Sim, SimTransport, calmLink, seeded } from './sim.js';
 
@@ -18,6 +19,8 @@ interface Scenario {
   keyMode: 'client' | 'server' | 'both';
   clients: number;
   steps: number;
+  /** Throw a client and its grid away now and then, and start another on the same storage. */
+  reload?: { unsent: number; inflight: number };
 }
 
 function snapshotEngine(engine: GridEngine): Array<{ key: string; values: Record<string, unknown> }> {
@@ -63,21 +66,36 @@ async function runScenario(sc: Scenario): Promise<string[]> {
   const log: string[] = [];
   const trace: string[] = [];
 
-  const clients: Array<{ engine: GridEngine; transport: SimTransport; client: SyncClient }> = [];
-  for (let i = 0; i < sc.clients; i++) {
+  interface Page {
+    engine: GridEngine;
+    transport: SimTransport;
+    client: SyncClient;
+    /** Cut the page off from its storage, as closing it does. */
+    close: () => void;
+  }
+  const stores = Array.from({ length: sc.clients }, () => memoryStorage());
+  const keyNs = new Array<number>(sc.clients).fill(0);
+  const openPage = (i: number): Page => {
     const engine = new GridEngine({ columns: COLUMNS, rows: [], strictRowKeys: true });
     const transport = new SimTransport(server, sim, rng, { push: sc.push });
-    let keyN = 0;
+    const store = stores[i];
+    let open = true;
     const client = new SyncClient({
       transport,
       table: server.table,
       engine,
       clientId: `c${i}`,
-      generateKey: () => `k${i}-${keyN++}`,
+      generateKey: () => `k${i}-${keyNs[i]++}`,
       timers: sim.timers,
       random: rng,
       pollIntervalMs: 2000,
-      onConflict: () => (rng() < 0.5 ? 'overwrite' : 'discard'),
+      // With reloads, every other client is left on the default policy
+      onConflict: sc.reload && i % 2 === 0 ? undefined : () => (rng() < 0.5 ? 'overwrite' : 'discard'),
+      storage: sc.reload && {
+        load: () => store.load(),
+        save: (data) => (open ? store.save(data) : undefined),
+        clear: () => (open ? store.clear() : undefined),
+      },
     });
     client.subscribe((e) => {
       if (e.type === 'remote' && process.env.SYNC_KEY && JSON.stringify(e.event).includes(process.env.SYNC_KEY)) {
@@ -86,8 +104,26 @@ async function runScenario(sc: Scenario): Promise<string[]> {
       if (e.type === 'rejected') trace.push(`c${i} t=${sim.now} rejected ${JSON.stringify(e.operation)} ${e.error.code}`);
       else if (e.type !== 'remote' && e.type !== 'invalidate') trace.push(`c${i} t=${sim.now} ${e.type} ${e.type === 'status' ? e.status : e.type === 'resync' ? e.reason : ''}`);
     });
-    clients.push({ engine, transport, client });
-  }
+    return { engine, transport, client, close: () => (open = false) };
+  };
+  const clients: Page[] = Array.from({ length: sc.clients }, (_, i) => openPage(i));
+  const reload = (i: number): void => {
+    const old = clients[i];
+    const data = stores[i].data;
+    if (data) {
+      const state = JSON.parse(data) as { inflight: unknown; queue: unknown[] };
+      if (state.inflight) sc.reload!.inflight++;
+      if (state.queue.length > 0) sc.reload!.unsent++;
+    }
+    old.close();
+    old.transport.faults.up = false;
+    old.client.stop();
+    trace.push(`c${i} t=${sim.now} reload ${data}`);
+    const next = openPage(i);
+    Object.assign(next.transport.faults, old.transport.faults, { up: true });
+    clients[i] = next;
+    void next.client.start();
+  };
 
   const startAll = clients.map((c) => c.client.start());
   await sim.runFor(5000);
@@ -109,6 +145,16 @@ async function runScenario(sc: Scenario): Promise<string[]> {
   let valueN = 0;
   for (let step = 0; step < sc.steps; step++) {
     const c = pick(clients);
+    if (sc.reload) {
+      // Most often a client with something to lose
+      const busy = clients.findIndex((p) => p.client.pendingCount > 0);
+      if (rng() < 0.08) reload(busy >= 0 && rng() < 0.8 ? busy : clients.indexOf(c));
+      // Nothing can be edited before the page has loaded
+      if (!clients.includes(c) || c.client.tableInfo === null || c.client.currentStatus === 'loading') {
+        await sim.runFor(rng() * 1500);
+        continue;
+      }
+    }
     const rows = c.engine.getState().rawRows;
     const roll = rng() * 100;
     if (roll < 42 && rows.length > 0) {
@@ -204,5 +250,18 @@ describe('convergence under faults', () => {
         expect(problems, `seed ${seed}, push ${push}, keyMode ${keyMode}`).toEqual([]);
       }, 60_000);
     }
+  }
+
+  for (const push of [false, true]) {
+    it(`${push ? 'push' : 'poll'} with reloads over unsent and in-flight edits`, async () => {
+      const reload = { unsent: 0, inflight: 0 };
+      for (const seed of seeds) {
+        const keyMode = (['both', 'server', 'client'] as const)[seed % 3];
+        const problems = await runScenario({ seed, push, keyMode, clients: 3, steps: Number(process.env.SYNC_STEPS ?? 160), reload });
+        expect(problems, `seed ${seed}, push ${push}, keyMode ${keyMode}`).toEqual([]);
+      }
+      expect(reload.unsent).toBeGreaterThan(seeds.length);
+      expect(reload.inflight).toBeGreaterThan(seeds.length);
+    }, 120_000);
   }
 });

@@ -275,5 +275,5 @@ export function shapeSheet(name: string, matrix: unknown[][], headerRow: boolean
       return rec;
     });
   const headerRows = headerRow && firstIdx >= 0 ? firstIdx + 1 : 0;
-  return { name, headers, rows, matrix, frozenRows: Math.max(0, frozenSplit - headerRows), frozenColumns: frozen.columns };
+  return { name, headers, rows, matrix, firstDataRow: headerRows, frozenRows: Math.max(0, frozenSplit - headerRows), frozenColumns: frozen.columns };
 }

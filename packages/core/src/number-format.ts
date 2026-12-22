@@ -49,6 +49,13 @@ export function decimalSeparator(locale: string): string {
   return formatter(locale, {}).formatToParts(1.5).find((p) => p.type === 'decimal')?.value ?? '.';
 }
 
+/** The characters a locale puts between thousands and before the fraction */
+export function numberMarks(locale: string): { group: string; decimal: string } {
+  const parts = formatter(locale, {}).formatToParts(1234567.5);
+  const of = (type: string, or: string) => parts.find((p) => p.type === type)?.value ?? or;
+  return { group: of('group', ''), decimal: of('decimal', '.') };
+}
+
 /** Number text as a locale writes it, in the form `Number` reads. Text that is not a number comes back as it was. */
 export function normalizeNumberText(text: string, locale: string | undefined): string {
   if (!locale || decimalSeparator(locale) !== ',') return text;

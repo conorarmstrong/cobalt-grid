@@ -102,3 +102,6 @@ export const textPart = createLazyPart('text', () => import('../text-part.js'));
 
 /** Adding, duplicating and removing columns, and reading back the columns users changed. */
 export const columnEditsPart = createLazyPart('columnEdits', () => import('../user-columns.js'));
+
+/** Formatting cells by hand, and formats in copy, paste and fill. A grid with no cell formats never loads it. Not a `CorePart` name. */
+export const cellFormatsPart = createLazyPart('cellFormats', () => import('../cell-format-part.js'));

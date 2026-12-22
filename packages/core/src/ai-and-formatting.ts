@@ -1,4 +1,5 @@
 import { getCellValue } from './data-pipeline.js';
+import { cellText } from './rich-types.js';
 import type { AuditGovernanceManager, GovernedProposal } from './audit-governance.js';
 import type { ColumnDef, ColumnKey, GridRow, RowId } from './types.js';
 
@@ -48,7 +49,8 @@ export function generateAISchema<T = Record<string, unknown>>(
 
   const schemaCols: AIGridSchemaColumn[] = columns.map((col) => {
     const samples = sampleRows
-      .map((r) => getCellValue(r, col))
+      // A masked column never gives its values to a model
+      .map((r) => (col.dataType === 'masked' ? cellText(getCellValue(r, col), col) : getCellValue(r, col)))
       .filter((v) => v !== null && v !== undefined);
 
     let nullable = false;

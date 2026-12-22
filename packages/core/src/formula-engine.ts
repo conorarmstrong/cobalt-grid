@@ -17,6 +17,7 @@ import { colLetterToIndex } from './formula-refs.js';
 import { parseCellRef, formatCellRef, cellKey, type CellCoord } from './formula-cells.js';
 import { FormulaError, isFormulaError, type FormulaErrorCode } from './formula-error.js';
 import { roundTo } from './internal/round-half.js';
+import { numberMarks } from './number-format.js';
 import { createSheetEvaluator } from './formula-sheet-eval.js';
 import { provideSheetEvaluator } from './formula-sheet-slot.js';
 
@@ -1305,7 +1306,8 @@ function formatDateTokens(serial: number, toks: FmtToken[]): string {
   return out;
 }
 
-function formatNumberTokens(valueIn: number, toks: FmtToken[], addMinus: boolean): string {
+function formatNumberTokens(valueIn: number, toks: FmtToken[], addMinus: boolean, locale?: string): string {
+  const marks = locale ? numberMarks(locale) : { group: ',', decimal: '.' };
   const firstPh = toks.findIndex((t) => t.k === 'ph');
   let lastPh = -1;
   toks.forEach((t, i) => {
@@ -1355,7 +1357,7 @@ function formatNumberTokens(valueIn: number, toks: FmtToken[], addMinus: boolean
       mantStr = roundTo(mant, decPh.length, 'half').toFixed(decPh.length);
     }
     const eSign = e < 0 ? '-' : expTok.sign === '+' ? '+' : '';
-    return `${sign}${prefix}${mantStr}E${eSign}${String(Math.abs(e)).padStart(expDigits, '0')}${suffix}`;
+    return `${sign}${prefix}${mantStr.replace('.', marks.decimal)}E${eSign}${String(Math.abs(e)).padStart(expDigits, '0')}${suffix}`;
   }
 
   const rounded = roundTo(value, decPh.length, 'half');
@@ -1377,7 +1379,7 @@ function formatNumberTokens(valueIn: number, toks: FmtToken[], addMinus: boolean
   if (thousands) {
     const minLen = intPlaceholders.filter((c) => c === '0').length;
     digits = digits.padStart(minLen, '0');
-    intOut = groupThousands(digits);
+    intOut = groupThousands(digits).replace(/,/g, marks.group);
   } else {
     for (let k = intPhs.length - 1; k >= 0; k--) {
       const t = intPhs[k];
@@ -1393,7 +1395,7 @@ function formatNumberTokens(valueIn: number, toks: FmtToken[], addMinus: boolean
     }
     intOut = digits + intOut;
   }
-  const dot = dotIdx !== -1 && (decStr !== '' || decPh.length > 0) ? '.' : '';
+  const dot = dotIdx !== -1 && (decStr !== '' || decPh.length > 0) ? marks.decimal : '';
   return `${sign}${prefix}${intOut}${dot}${decStr}${suffix}`;
 }
 
@@ -1403,7 +1405,7 @@ function isDateFormat(sec: string): boolean {
   return /[ymdhs]|a\/p|am\/pm/i.test(s);
 }
 
-function formatText(value: unknown, fmtIn: string): string {
+function formatText(value: unknown, fmtIn: string, locale?: string): string {
   if (value instanceof FormulaError) throw value;
   const fmt = fmtIn;
   if (fmt.trim() === '' || fmt.trim().toLowerCase() === 'general') return toStr(value);
@@ -1459,7 +1461,37 @@ function formatText(value: unknown, fmtIn: string): string {
     return formatDateTokens(num, toks);
   }
   if (sec.trim().toLowerCase() === 'general') return numToStr(num);
-  return formatNumberTokens(num, toks, addMinus);
+  return formatNumberTokens(num, toks, addMinus, locale);
+}
+
+/**
+ * A cell value shown with an Excel number format code, such as `#,##0.00` or `dd/mm/yyyy`. Text stays text, unless it is an ISO
+ * date or time and the code is a date code, or `dataType` says the column holds numbers. Undefined when the code says nothing
+ * about the value, so the caller shows it as it otherwise would. `locale` gives the marks between thousands and before the fraction.
+ */
+export function formatNumberCode(value: unknown, code: string, dataType?: string, locale?: string): string | undefined {
+  if (value === null || value === undefined || value === '') return '';
+  if (/^\s*(?:general)?\s*$/i.test(code)) return undefined;
+  let v = value;
+  if (typeof v === 'string') {
+    if (v.startsWith('#')) return undefined;
+    const sections = splitFormatSections(code);
+    const n = dataType === 'number' || dataType === 'currency' || dataType === 'percent' ? parseNumberText(v) : null;
+    if (n !== null) v = n;
+    else if (isDateFormat(sections[0]) && /^(?:\d{4}-\d{2}-\d{2}|\d{2}:\d{2})/.test(v)) v = parseDateText(v) ?? v;
+    if (typeof v === 'string') {
+      const section = sections.length >= 4 ? sections[3] : sections.find((s) => s.includes('@'));
+      return section === undefined ? v : tokenizeFormat(section).map((t) => (t.k === 'at' ? (v as string) : t.k === 'lit' ? t.s : '')).join('');
+    }
+  }
+  if (typeof v !== 'number' && !(v instanceof Date)) return undefined;
+  if (code.trim() === '@') return undefined;
+  try {
+    return formatText(v, code, locale);
+  } catch {
+    // Excel fills the cell with these when a date is before its calendar
+    return '#####';
+  }
 }
 
 // ==================== BUILT-IN FUNCTIONS ====================

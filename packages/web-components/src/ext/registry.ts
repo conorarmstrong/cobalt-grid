@@ -25,6 +25,7 @@ export const PARTS: Record<string, PartDef> = {
     events: ['cobalt-cell-notes-change', 'cobalt-merge-change'],
     load: () => import('./sheet.js'),
   },
+  formatBar: { attrs: ['enable-cell-formatting'], load: () => import('./format-bar.js') },
   shell: {
     props: ['titleBar', 'popups', 'emptyAreaMenu'],
     methods: ['showPopup', 'hidePopup'],

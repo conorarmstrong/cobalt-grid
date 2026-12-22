@@ -152,6 +152,31 @@ describe('ganttView', () => {
     await shown(el);
     expect(parseFloat(q(el, '[data-task-bar="a"]').style.width)).toBeCloseTo(34, 0);
   });
+
+  const HOURS = { workHours: { start: '09:00', end: '17:00', breaks: [{ start: '12:00', end: '13:00' }] } };
+  const px = (el: CobaltGridElement, id: string) => {
+    const bar = q(el, `[data-task-bar="${id}"]`);
+    return { left: parseFloat(bar.style.left), width: parseFloat(bar.style.width) };
+  };
+
+  it('does not count a break, and snaps a bar that starts out of hours to working time', async () => {
+    const el = mount([task('a', '2026-12-07T09:00', '2026-12-07T17:00'), task('b', '2026-12-07T09:00', '2026-12-07T15:00'), task('c', '2026-12-07T07:00', '2026-12-07T18:00')]);
+    el.ganttView = { ...VIEW, groupField: undefined, calendar: HOURS };
+    await shown(el);
+    expect(px(el, 'a').width).toBeCloseTo(34, 5);
+    expect(px(el, 'b').width).toBeCloseTo((300 / 420) * 34, 5);
+    expect(px(el, 'c')).toEqual(px(el, 'a'));
+  });
+
+  it('plans hour tasks across days and offers datetimes', async () => {
+    const el = mount([task('a', '2026-12-11T13:00', '2026-12-11T17:00'), task('b', '2026-12-11T09:00', '2026-12-11T11:00', { deps: 'a' })]);
+    const seen: unknown[] = [];
+    el.addEventListener('cobalt-gantt-schedule', (e) => seen.push((e as CustomEvent).detail));
+    el.ganttView = { ...VIEW, groupField: undefined, dependencyField: 'deps', autoSchedule: true, calendar: HOURS };
+    await shown(el);
+    q(el, '[data-apply]').click();
+    expect(seen).toEqual([{ changes: [{ rowId: 'b', start: '2026-12-14T09:00', end: '2026-12-14T11:00' }] }]);
+  });
 });
 
 describe('moving a task', () => {

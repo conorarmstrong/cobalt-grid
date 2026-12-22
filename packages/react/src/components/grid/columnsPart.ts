@@ -4,7 +4,7 @@ export { attachColumnDragActions } from './columnDragActions.js';
 export { selectActiveColumn, selectColumnCells } from './columnSelect.js';
 export { measureHeaderHeight } from './headerMeasure.js';
 export { renderHeaderComponent } from './HeaderComponent.js';
-export { hideClosedGroupColumns, startGroupShow, toggleGroupShow } from './groupShow.js';
+export { hideClosedGroupColumns, startGroupShow, toggleGroupShow } from '@cobalt-grid/core/internal/lazy';
 export { createRowNumbers } from './rowNumbersLogic.js';
 export { createResizeGuide } from './resizeGuide.js';
 export { groupBandProps } from './groupBandProps.js';

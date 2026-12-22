@@ -36,6 +36,7 @@ function Page() {
         mergedCells={merges}
         onMergedCellsChange={(next) => setMerges(next)}
         enableMergeCells
+        enableCellFormatting={params.has('format')}
         conditionalFormats={formats}
         onConditionalFormatsChange={({ formats: next }) => setFormats(next)}
         enableConditionalFormatting

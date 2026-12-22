@@ -293,6 +293,7 @@ export class CobaltGridComponent implements AfterViewInit, OnChanges, OnDestroy 
   @Input({ transform: booleanAttribute }) enableCellNotes = false;
   /** Offers Merge cells and Unmerge cells in the cell menu. */
   @Input({ transform: booleanAttribute }) enableMergeCells = false;
+  @Input({ transform: booleanAttribute }) enableCellFormatting = false;
   /** Adds a Chart button to the toolbar and Chart selection to the cell menu. */
   @Input({ transform: booleanAttribute }) enableCharts = false;
   /** Adds a Pivot button to the toolbar. */

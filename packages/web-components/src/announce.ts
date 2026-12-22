@@ -14,6 +14,7 @@ export class Announcer<T> {
   #timer: ReturnType<typeof setTimeout> | undefined;
   #ranges: unknown;
   #seq = 0;
+  #elsewhere: Record<string, unknown> = {};
 
   /** Each is a function, since the live region exists only once the grid is drawn, and the engine and the text can be replaced */
   constructor(
@@ -42,7 +43,7 @@ export class Announcer<T> {
   }
 
 
-  /** Says what changed in the selection, and a change the data source refused. Called when either may have changed. */
+  /** Says what changed in the selection, a change the data source refused and one made elsewhere. Called when any may have changed. */
   sync(): void {
     const state = this.engine().getState();
     const t = this.t;
@@ -54,13 +55,18 @@ export class Announcer<T> {
         this.#timer = setTimeout(() => this.#say(selectionAnnouncement(this.engine().getState().selectionRanges as CellRange[], t())), SELECTION_DELAY);
       }
     }
-    const { rejections, rejectionSeq } = state.pendingChanges;
+    const { rejections, rejectionSeq, elsewhere } = state.pendingChanges;
     if (rejectionSeq !== this.#seq) {
       this.#seq = rejectionSeq;
       const latest = Object.values(rejections).find((r) => r.seq === rejectionSeq);
       // A refusal that says an undo was dropped reads the grid's own text
       if (latest) this.#say(t()('announceChangeRejected', { message: latest.code === 'undo_dropped' ? t()('undoDropped') : latest.message }));
     }
+    for (const [k, e] of Object.entries(elsewhere)) {
+      if (this.#elsewhere[k] === e) continue;
+      this.#say(t()('announceChangedElsewhere', { col: state.columns.find((c) => c.key === e.colKey)?.title ?? e.colKey }));
+    }
+    this.#elsewhere = elsewhere;
   }
 }
 

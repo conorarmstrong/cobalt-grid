@@ -47,6 +47,11 @@ export interface SheetToolProps<_T = unknown> {
   /** Offers Conditional formatting in the cell menu, where users add and remove rules. */
   enableConditionalFormatting?: boolean;
   /**
+   * Adds a toolbar that formats the selected cells: font, colours, borders, alignment and number format, with Ctrl+B, Ctrl+I and
+   * Ctrl+U and entries in the cell menu. Formats are drawn whatever this is set to. Not in server-side mode.
+   */
+  enableCellFormatting?: boolean;
+  /**
    * Colour scales: cells shaded between two or three colours by where their number falls in the column.
    * A conditional format that matches a cell wins over a scale. Draw a key with `ColourScaleLegend`.
    */

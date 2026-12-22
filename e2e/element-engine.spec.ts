@@ -71,6 +71,25 @@ test.describe('an engine of the app in the element', () => {
     await expect(cell(page, 'side', 0, 2)).toHaveText('Bob');
   });
 
+  test('a letter typed straight after a press keeps its editor', async ({ page }) => {
+    await open(page);
+    // The gestures load when a pointer first comes over the grid
+    await cell(page, 'main', 0, 0).click();
+    const box = (await cell(page, 'main', 1, 0).boundingBox())!;
+    await page.mouse.move(box.x + 10, box.y + 10);
+    // The key comes before any timer the press started has run, as it can on a busy machine
+    await page.evaluate(([x, y]) => {
+      const root = (window as never as { main: HTMLElement }).main.shadowRoot!;
+      root.elementFromPoint(x, y)!.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, composed: true, cancelable: true, clientX: x, clientY: y, button: 0, buttons: 1, pointerId: 1, pointerType: 'mouse', isPrimary: true }));
+      document.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, composed: true, clientX: x, clientY: y, button: 0, pointerId: 1, pointerType: 'mouse', isPrimary: true }));
+      root.querySelector('.grid')!.dispatchEvent(new KeyboardEvent('keydown', { key: 'B', bubbles: true, composed: true, cancelable: true }));
+    }, [box.x + 10, box.y + 10]);
+    await page.waitForTimeout(100);
+    await page.keyboard.type('ea');
+    await page.keyboard.press('Enter');
+    await expect(cell(page, 'main', 1, 0)).toHaveText('Bea');
+  });
+
   test('swapping the engine and clearing it, and the engine of the app is left alone', async ({ page }) => {
     await open(page);
     await page.evaluate(() => {

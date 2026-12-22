@@ -1,5 +1,6 @@
 // The keyboard handling of the grid body. It loads after the first render, and a key pressed before it has loaded is replayed
 // once it has (see `onKeyDown` in CobaltGrid.tsx). The values it reads belong to the component, so it is handed them on each key.
+import { cellFormatsPart } from '@cobalt-grid/core/internal';
 import type React from 'react';
 import type { CellAddress, CellRange, GridEngine, GridVirtualizer, RowId, VirtualRange, GridState, CellChangeSource } from '@cobalt-grid/core';
 import { getCellValue, isCellEditable } from '@cobalt-grid/core';
@@ -67,6 +68,8 @@ export interface KeyContext<T> {
   whenFillLoaded: (run: () => void) => void;
   runFill: (source: CellRange, target: CellRange, revert?: () => void, copy?: boolean) => void;
   rootRef: React.RefObject<HTMLDivElement | null>;
+  /** Announces how many cells a formatting key changed */
+  sayFormatted: (count: number) => void;
 }
 
 export function handleKeyDown<T>(c: KeyContext<T>, e: React.KeyboardEvent<HTMLDivElement>): void {
@@ -140,6 +143,7 @@ export function handleKeyDown<T>(c: KeyContext<T>, e: React.KeyboardEvent<HTMLDi
     return;
   }
   if (sheet.onKeyDown(e)) return;
+  if (props.enableCellFormatting && cellFormatsPart.get()?.formatKey(engine, e, c.sayFormatted)) return;
   if (act('focusBulkBar', e.key === 'F6' && !e.shiftKey && !mod && !e.altKey)) {
     const bar = rootRef.current?.querySelector<HTMLElement>('.cg-bulk-bar button');
     if (bar) {

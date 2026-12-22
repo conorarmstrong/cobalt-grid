@@ -1,6 +1,7 @@
 import './locale-late.js';
 export { HeaderNav, type HeaderNavHooks } from './header-nav.js';
 export { GroupPanel } from './group-panel.js';
+export { startGroupShow, toggleGroupShow } from '@cobalt-grid/core/internal/lazy';
 
 /** Styles for the group panel. The element adds them when this module loads. */
 export const CHROME_CSS = `

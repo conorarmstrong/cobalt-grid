@@ -5,7 +5,7 @@ import type { LocalePack } from '../components/grid/locale.js';
  * Dutch (Nederlands) strings for the grid. Pass as `localeText`, or pass `'nl'` to load it on demand.
  * This is the core half, which is what the grid shows before any part has loaded. The strings only the
  * lazy parts show are in `./lazy/nl.ts`, which loads with the first part.
- * Reviewed by a native speaker.
+ * Some strings are not checked by a native speaker. See docs/API.md before you ship it.
  */
 export const nl: LocalePack = {
   searchPlaceholder: 'Zoek in alle kolommen',

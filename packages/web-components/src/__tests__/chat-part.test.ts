@@ -51,6 +51,25 @@ async function ask(el: El, text: string): Promise<void> {
 const log = (el: El) => q(el, '.cg-chat-log')!.textContent;
 
 describe('chat', () => {
+  it('shows proposed edits, and writes them only when they are applied', async () => {
+    const proposal = (value: number) => ({ toolCalls: [{ name: 'proposeEdits', arguments: { summary: 'Raise n1', edits: [{ rowId: 1, colKey: 'qty', value }] } }] });
+    const onAsk = vi.fn().mockResolvedValueOnce(proposal(500)).mockResolvedValueOnce({ content: 'ok' }).mockResolvedValueOnce(proposal(7)).mockResolvedValueOnce({ content: 'ok' });
+    const el = await open(onAsk, { proposeEdits: true });
+    const qty = () => el.gridEngine.getRowById(1).data.qty;
+    const press = (label: string) => all(el, '.cg-chat-msg button').find((b) => b.textContent === label)!.click();
+    await ask(el, 'raise n1');
+    expect(q(el, '.cg-chat-changes')!.textContent).toBe('1, Qty: 0 500');
+    expect(qty()).toBe(0);
+    press('Apply');
+    expect(qty()).toBe(500);
+    press('Undo');
+    expect(qty()).toBe(0);
+    await ask(el, 'again');
+    press('Cancel');
+    expect(qty()).toBe(0);
+    expect(el.audit.getProposals().map((p: { status: string }) => p.status)).toEqual(['rolled-back', 'rejected']);
+  });
+
   it('logs a step taken before the editing code has loaded', async () => {
     const el = document.createElement('cobalt-grid') as El;
     document.body.appendChild(el);

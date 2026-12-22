@@ -37,7 +37,7 @@ function rowProblems<T>(rows: GridRow<T>[], hasGetRowId: boolean): void {
       warnOnce('row-dup', `Two rows share the key ${JSON.stringify(String(r.id))}. Selection, edits and undo go by row key, so they will land on the wrong row. Set \`getRowId\`, or turn on \`strictRowKeys\` to refuse repeats.`);
     }
     ids.add(r.id);
-    if (i < 100 && !hasGetRowId && r.kind === 'data') {
+    if (i < 100 && !hasGetRowId && r.kind === 'data' && String(r.id).startsWith('row-')) {
       const d = r.data as unknown as Record<string, unknown> | null;
       if (d && typeof d === 'object' && (d.id === undefined || d.id === null || d.id === '')) positional++;
     }

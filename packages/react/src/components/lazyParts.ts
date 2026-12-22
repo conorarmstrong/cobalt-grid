@@ -1,5 +1,5 @@
 import { preload as preloadCore } from '@cobalt-grid/core';
-import { createLazyPart } from '@cobalt-grid/core/internal';
+import { cellFormatsPart, createLazyPart } from '@cobalt-grid/core/internal';
 import { withLocaleText } from './grid/localeParts.js';
 import { PARTS } from './partRegistry.js';
 
@@ -59,6 +59,9 @@ export const viewModesPart = createLazyPart('viewModes', withLocaleText(() => im
 
 /** The Pause and Resume button for live updates. Loads when a grid sets `liveUpdatesControl`. Not a `GridPart` name. */
 export const livePart = createLazyPart('live', withLocaleText(() => import('./grid/LiveUpdates.js')));
+
+/** The formatting toolbar. Loads when a grid sets `enableCellFormatting`. Not a `GridPart` name. */
+export const formatBarPart = createLazyPart('formatBar', withLocaleText(() => Promise.all([import('./grid/FormatBar.js'), cellFormatsPart.load()]).then(([m]) => m)));
 
 /** The title bar, pop-ups, the menu on empty space and the one-direction wheel. Loads when a grid asks for one. Not a `GridPart` name. */
 export const extrasPart = createLazyPart('extras', withLocaleText(() => import('./grid/extras.js')));

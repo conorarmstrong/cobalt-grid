@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useReducer, useRef, useState } from 'react';
 import { createGridTools, type GridEngine } from '@cobalt-grid/core';
-import { askChat, chatStoreOf, recentMessages, undoChat, type ChatEntry } from '@cobalt-grid/core/internal/lazy';
+import { askChat, chatStoreOf, decideChat, recentMessages, undoChat, type ChatEntry } from '@cobalt-grid/core/internal/lazy';
 import type { CobaltGridApi } from '../CobaltGrid.js';
 import type { Translate } from './locale.js';
 import { VoiceButton } from './aiPart.js';
@@ -41,9 +41,10 @@ export default function ChatPanel<T>({ api, engine, t, chat, voice, sampleRows }
           const made = live.current.api.createChart({ ...spec });
           return () => void live.current.api.removeChart(made.id ?? '');
         },
+        proposeEdits: chat.proposeEdits ? { commit: (edits, label) => live.current.api.commitCellEdits(edits, label, undefined, 'api') } : undefined,
       }),
     // The options that shape the tools. `onAsk` is read when a question is sent.
-    [engine, api.audit, chat.actorLabel, chat.allow, chat.maxSelect, sampleRows]
+    [engine, api.audit, chat.actorLabel, chat.allow, chat.maxSelect, chat.proposeEdits, sampleRows]
   );
 
   const send = async () => {
@@ -54,6 +55,13 @@ export default function ChatPanel<T>({ api, engine, t, chat, voice, sampleRows }
   };
 
   const undo = (entry: ChatEntry) => undoChat(store, entry, api.audit);
+  const box = useRef<HTMLInputElement>(null);
+  // The button that was pressed goes, so focus moves to the question box and is not lost
+  const decide = (entry: ChatEntry, step: 'approve' | 'reject' | 'rollback') => {
+    decideChat(store, entry, step);
+    box.current?.focus();
+  };
+  const cellText = (value: unknown) => (value === null || value === undefined || value === '' ? t('announceEmptyValue') : String(value));
 
   return (
     <div className="cg-chat">
@@ -65,6 +73,30 @@ export default function ChatPanel<T>({ api, engine, t, chat, voice, sampleRows }
             <span className="cg-chat-text">{e.text}</span>
             {e.undo && !e.undone && (
               <button type="button" className="cg-btn" onClick={() => undo(e)}>
+                {t('chatUndo')}
+              </button>
+            )}
+            {e.proposal && (
+              <ul className="cg-chat-changes">
+                {e.proposal.changes.map((c) => (
+                  <li key={`${String(c.rowId)}::${c.colKey}`}>
+                    {String(c.rowId)}, {c.title}: <del>{cellText(c.before)}</del> <ins>{cellText(c.after)}</ins>
+                  </li>
+                ))}
+              </ul>
+            )}
+            {e.proposal && !e.decision && (
+              <>
+                <button type="button" className="cg-btn cg-btn-primary" onClick={() => decide(e, 'approve')}>
+                  {t('chartApply')}
+                </button>
+                <button type="button" className="cg-btn" onClick={() => decide(e, 'reject')}>
+                  {t('chartCancel')}
+                </button>
+              </>
+            )}
+            {e.decision === 'approved' && (
+              <button type="button" className="cg-btn" onClick={() => decide(e, 'rollback')}>
                 {t('chatUndo')}
               </button>
             )}
@@ -83,7 +115,7 @@ export default function ChatPanel<T>({ api, engine, t, chat, voice, sampleRows }
           void send();
         }}
       >
-        <input type="text" className="cg-chat-input" value={input} placeholder={t('chatPlaceholder')} aria-label={t('chatPlaceholder')} onChange={(e) => setInput(e.target.value)} />
+        <input ref={box} type="text" className="cg-chat-input" value={input} placeholder={t('chatPlaceholder')} aria-label={t('chatPlaceholder')} onChange={(e) => setInput(e.target.value)} />
         {voice && <VoiceButton t={t} lang={voice.lang} onText={(heard) => setInput(heard)} />}
         <button type="submit" className="cg-btn cg-btn-primary" disabled={busy || input.trim() === ''}>
           {t('chatSend')}

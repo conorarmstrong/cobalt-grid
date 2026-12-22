@@ -1,9 +1,11 @@
 import {
   applyChangeGate,
   canPasteAddRows,
+  cellFormatsPart,
   commitCellEdit,
   commitCellEdits,
   writeDraftCell,
+  type CellEditsResult,
   type EditSessionDeps,
 } from '@cobalt-grid/core/internal';
 import type { PasteOptions, PreviewChange } from '@cobalt-grid/dom/selection-tools';
@@ -18,7 +20,6 @@ import {
   isRemoteRowSource,
   isUnreadableEntry,
   parseClipboardMatrix,
-  serializeRangeToTSV,
   type CellMutation,
   type CellRange,
   type CellUpdate,
@@ -232,8 +233,8 @@ export class EditController<T extends Record<string, unknown>> {
   }
 
   /** Stores several values from the user as one undo step */
-  public commitMany(edits: { rowId: RowId; colKey: string; value: unknown }[], label = 'Cell Edit', source: CellChangeSource = 'toggle'): void {
-    commitCellEdits(this.#session, edits, label, undefined, source);
+  public commitMany(edits: { rowId: RowId; colKey: string; value: unknown }[], label = 'Cell Edit', source: CellChangeSource = 'toggle'): CellEditsResult {
+    return commitCellEdits(this.#session, edits, label, undefined, source);
   }
 
   /** Stores one value from the user. Does nothing when the cell already holds it. */
@@ -263,6 +264,7 @@ export class EditController<T extends Record<string, unknown>> {
     const mayAdd = !!paste.addRows && !s.readOnly && canPasteAddRows(s);
     // Rows the paste adds, as drafts that fill up cell by cell
     const drafts: GridRow<T>[] = [];
+    const written: Array<{ rowId: RowId; colKey: string; r: number; c: number; draft?: GridRow<T> }> = [];
     matrix.forEach((cells, dr) => {
       const at = paste.rowIndexes ? paste.rowIndexes[dr] : startRowIndex + dr;
       let row: GridRow<T> | undefined = s.visibleRows[at];
@@ -286,9 +288,11 @@ export class EditController<T extends Record<string, unknown>> {
         if (isUnreadableEntry(coerced, col)) result.unparsed++;
         if (draft !== undefined) {
           drafts[draft] = writeDraftCell(drafts[draft], col, coerced);
+          written.push({ rowId: draft, colKey: col.key, r: dr, c: dc, draft: drafts[draft] });
           previews.push({ rowIndex: at, colIndex: startColIndex + dc, colKey: col.key, before: undefined, after: coerced });
           return;
         }
+        written.push({ rowId: row.id, colKey: col.key, r: dr, c: dc });
         const before = row.formulas?.[col.key] ?? getCellValue(row, col);
         if (before === coerced) return;
         previews.push({ rowIndex: at, colIndex: startColIndex + dc, colKey: col.key, before, after: coerced });
@@ -306,14 +310,18 @@ export class EditController<T extends Record<string, unknown>> {
       try {
         const done = engine.applyTransaction({ add: added.map((d) => d.data), source: 'paste' });
         result.rowsAdded = done.added.length;
+        // A cell of a new row was noted by the place of its draft
+        for (const w of written) if (w.draft) w.rowId = done.added[added.indexOf(drafts[w.rowId as number])]?.id;
       } catch (err) {
         const total = matrix.reduce((n, cells) => n + cells.length, 0);
         return { applied: 0, skipped: total, unparsed: 0, refused: err instanceof Error ? err.message : String(err) };
       }
     }
     engine.updateCells(updates);
+    if (mutations.length > 0) this.#record('Paste', mutations);
+    // Before anyone is told, so the undo step on top is this one
+    paste.onWritten?.(written.filter((w) => w.rowId !== undefined));
     if (mutations.length > 0) {
-      this.#record('Paste', mutations);
       this.#log('paste', `Pasted ${mutations.length} cells`, mutations);
       this.#changed(mutations, 'paste');
     }
@@ -327,16 +335,19 @@ export class EditController<T extends Record<string, unknown>> {
     if (!text || !target) return null;
     const rect = normalizeRect(target);
     if (this.hooks.paste?.(text, rect)) return null;
-    const matrix = parseClipboardMatrix(text);
-    let result: PasteResult;
+    let matrix = parseClipboardMatrix(text);
     if (matrix.length === 1 && matrix[0].length === 1 && (rect.r1 > rect.r0 || rect.c1 > rect.c0)) {
-      const line = new Array(rect.c1 - rect.c0 + 1).fill(this.#single(matrix[0][0])).join('\t');
-      result = this.pasteAt(rect.r0, rect.c0, new Array(Math.min(rect.r1 - rect.r0 + 1, 50_000)).fill(line).join('\n'));
-    } else {
-      result = this.pasteAt(rect.r0, rect.c0, text);
+      matrix = new Array(Math.min(rect.r1 - rect.r0 + 1, 50_000)).fill(new Array(rect.c1 - rect.c0 + 1).fill(matrix[0][0]));
     }
+    const result = this.pasteCopied(text, rect.r0, rect.c0, matrix);
     this.report(result);
     return result;
+  }
+
+  /** Pastes what was read from `text`, with the formats of its cells when it was copied from a grid */
+  public pasteCopied(text: string, startRowIndex: number, startColIndex: number, matrix: string[][], paste: PasteOptions = {}, json = false): PasteResult {
+    const top = this.history.peekUndo();
+    return this.pasteMatrix(startRowIndex, startColIndex, matrix, { ...paste, onWritten: (cells) => cellFormatsPart.get()?.pasted(this.#host.engine, text, cells, top, json) });
   }
 
   /** Raises `cobalt-paste` for a paste and tells the user about cells that were skipped or kept as text */
@@ -346,10 +357,6 @@ export class EditController<T extends Record<string, unknown>> {
     else if (result.skipped > 0 || result.unparsed > 0) {
       this.#host.notify(this.#host.t('pasteNotice', { ...result }));
     }
-  }
-
-  #single(value: string): string {
-    return serializeRangeToTSV({ start: { rowIndex: 0, colIndex: 0 }, end: { rowIndex: 0, colIndex: 0 } }, () => value);
   }
 
   // ---------- Clear and fill ----------
@@ -396,19 +403,23 @@ export class EditController<T extends Record<string, unknown>> {
     });
     const mutations: CellMutation[] = [];
     const updates: CellUpdate[] = [];
+    const written: Array<{ rowId: RowId; colKey: string; r: number; c: number }> = [];
     for (const item of filled) {
       const row = s.visibleRows[item.rowIndex];
       const col = s.visibleColumns[item.colIndex];
       if (!this.#editable(col, row)) continue;
+      written.push({ rowId: row.id, colKey: col.key, r: item.rowIndex, c: item.colIndex });
       const before = row.formulas?.[col.key] ?? getCellValue(row, col);
       const value = this.#host.bind(item.value);
       updates.push({ rowId: row.id, colKey: col.key, value });
       mutations.push({ rowId: row.id, colKey: col.key, before, after: value });
     }
     const apply = () => {
+      const top = this.history.peekUndo();
       engine.updateCells(updates);
+      if (mutations.length > 0) this.#record('Smart Fill', mutations);
+      cellFormatsPart.get()?.filled(engine, s, source, written, top);
       if (mutations.length > 0) {
-        this.#record('Smart Fill', mutations);
         this.#log('fill', `Smart filled ${mutations.length} cells`, mutations);
         this.#changed(mutations, 'fill');
       }
@@ -553,8 +564,11 @@ export class EditController<T extends Record<string, unknown>> {
     this.#reportDropped(entry.dropped);
     if (entry.action) {
       entry.action.undo();
-      this.history.emitApplied('undo', entry);
-      return;
+      // A paste or fill that brought formats has its values to put back as well
+      if (entry.mutations.length === 0 && !entry.rowChanges) {
+        this.history.emitApplied('undo', entry);
+        return;
+      }
     }
     if (entry.mutations.length === 0 && !entry.rowChanges) return;
     try {
@@ -586,7 +600,7 @@ export class EditController<T extends Record<string, unknown>> {
     this.#host.historyChanged();
     if (!entry) return;
     this.#reportDropped(entry.dropped);
-    if (entry.action) {
+    if (entry.action && entry.mutations.length === 0 && !entry.rowChanges) {
       entry.action.redo();
       this.history.emitApplied('redo', entry);
       return;
@@ -596,6 +610,8 @@ export class EditController<T extends Record<string, unknown>> {
       if (entry.rowChanges) this.#applyRowChanges(entry.rowChanges, true, 'redo');
       engine.updateCells(entry.mutations.map((m) => ({ rowId: m.rowId, colKey: m.colKey, value: m.after })));
       entry.stamp = engine.trackExternalChanges(entry.mutations);
+      // Last, since the formats of a paste go on rows it added
+      entry.action?.redo();
     } catch (err) {
       this.history.cancelRedo(entry);
       this.#host.historyChanged();

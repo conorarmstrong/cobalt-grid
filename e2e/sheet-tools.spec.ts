@@ -107,3 +107,22 @@ test.describe('notes, merges and rules', () => {
     await expect(cell(page, 2, 1)).not.toHaveCSS('background-color', 'rgb(255, 199, 206)');
   });
 });
+
+test('formats cells from the toolbar and undoes it', async ({ page }) => {
+  await open(page, '?format');
+  const cell = page.locator('.cg-body [data-ri="0"] [data-ci="0"]');
+  await cell.click();
+  await page.getByRole('button', { name: 'Fill colour' }).click();
+  await page.getByRole('button', { name: 'Yellow' }).click();
+  await expect(cell).toHaveCSS('background-color', 'rgb(255, 255, 0)');
+  await expect(cell).toHaveCSS('color', 'rgb(0, 0, 0)');
+  await cell.click();
+  await page.keyboard.press('ControlOrMeta+b');
+  await expect(cell).toHaveCSS('font-weight', '700');
+  await expect(page.getByRole('button', { name: 'Bold' })).toHaveAttribute('aria-pressed', 'true');
+  await page.keyboard.press('ControlOrMeta+z');
+  await page.keyboard.press('ControlOrMeta+z');
+  await expect(cell).not.toHaveCSS('background-color', 'rgb(255, 255, 0)');
+  await page.getByLabel('Number format').selectOption('percent');
+  await expect(cell).toHaveText('100.00%');
+});

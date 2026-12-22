@@ -528,6 +528,8 @@ Lead with client UUID keys everywhere. It is what the protocol and the client al
 
 **Status: decided on 15 December 2026. The owner accepted the recommendation below.**
 
+**Built:** option B. The sync client takes a `storage` hook that keeps its queue across a reload. The notes below describe the client before it.
+
 **Decision:** say whether editing offline for long periods, with merging and no server to decide, is part of this project, and if it is, where it lives.
 
 ### Where things stand

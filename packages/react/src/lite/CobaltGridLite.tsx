@@ -65,6 +65,7 @@ interface OwnProps extends Handlers, ControlProps, PartAttrs, Partial<Omit<PartP
   enablePivotSwitch?: boolean;
   enableCellNotes?: boolean;
   enableMergeCells?: boolean;
+  enableCellFormatting?: boolean;
   exportMenu?: boolean;
   undoButtons?: boolean;
   pullToRefresh?: boolean;
@@ -144,6 +145,7 @@ const ATTRS: readonly AttrSpec[] = [
   ['enablePivotSwitch', 'enable-pivot-switch', 'flag'],
   ['enableCellNotes', 'enable-cell-notes', 'flag'],
   ['enableMergeCells', 'enable-merge-cells', 'flag'],
+  ['enableCellFormatting', 'enable-cell-formatting', 'flag'],
   ['exportMenu', 'export-menu', 'flag'],
   ['undoButtons', 'undo-buttons', 'flag'],
   ['pullToRefresh', 'pull-to-refresh', 'flag'],

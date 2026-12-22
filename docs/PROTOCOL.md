@@ -880,6 +880,7 @@ The client keeps at most one mutation in flight per table. Edits made meanwhile 
 This section gathers what a client does. The `@cobalt-grid/sync` package (roadmap item 3.11) follows it.
 
 - **Pending values.** For a cell with an unconfirmed edit, the client keeps two values: the confirmed server value and the pending value it shows. Pushed changes update the confirmed value and never overwrite the pending one or an open editor. An applied result makes the pending value confirmed. A rejected one discards it.
+- **Edits kept across a restart.** A client that stores its queue resends the mutation in flight unchanged, and only while the server still holds its result. It MAY send a stored, unsent `set` with `baseVersion` `0`, so that `before` alone decides, and SHOULD NOT resend it on its own after `version_conflict`.
 - **Pending rows.** A row added locally stays where the user put it, marked pending, until its `add` is applied. Then it takes the real key if it had a temporary one, and moves to its sorted place. A rejected `add` removes the row and shows the reason.
 - **Key replacement.** On an applied temporary `add`, the client swaps `tempKey` for `key` in place, keeping selection, expansion, pending edits and undo history attached (roadmap item 3.4).
 - **Undo.** Pushed changes do not enter the undo stack. Undo sends a new `set` whose `before` is the value being undone and whose `value` is the earlier value. If it is rejected with `version_conflict`, the undo step is dropped and the user is told.

@@ -362,6 +362,8 @@ export interface PartAttrs {
   enableCellNotes?: boolean;
   /** Offers Merge cells and Unmerge cells in the cell menu. */
   enableMergeCells?: boolean;
+  /** Adds a toolbar that formats the selected cells: font, colours, borders, alignment and number format. */
+  enableCellFormatting?: boolean;
   /** Keeps the scroll bars on screen, in place of the thin ones some systems fade out. */
   alwaysShowScrollbars?: boolean;
   /** A wheel or trackpad gesture scrolls one direction at a time, the one it starts in. */

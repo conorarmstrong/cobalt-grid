@@ -1,6 +1,6 @@
 # Translating and reviewing a language pack
 
-Cobalt Grid ships 33 language packs, and native speakers have reviewed all of them. New strings are added over time. When a pack gets new strings, set it back to `unreviewed` until someone checks them. If you speak one of these languages, corrections and reviews of new strings are the most useful help you can give.
+Cobalt Grid ships 33 language packs. Native speakers reviewed all of them up to 2.6.0. The 35 new formatting toolbar strings are not checked yet. New strings are added over time. When a pack gets new strings, set it back to `unreviewed` until someone checks them. If you speak one of these languages, corrections and reviews of new strings are the most useful help you can give.
 
 ## Where a pack lives
 

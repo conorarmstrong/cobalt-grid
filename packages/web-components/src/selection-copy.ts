@@ -1,5 +1,5 @@
 import { getCellValue, numberToEditText, serializeRangeToTSV, type CellRange } from '@cobalt-grid/core';
-import { escapeHtml } from '@cobalt-grid/core/internal';
+import { cellFormatsPart, escapeHtml } from '@cobalt-grid/core/internal';
 import type { GridContext } from './context.js';
 import { normalizeRect } from './selection-util.js';
 
@@ -27,7 +27,10 @@ export function copyText<T extends Record<string, unknown>>(ctx: GridContext<T>,
     return typeof v === 'number' ? numberToEditText(v, cols[c]?.locale) : v;
   };
   const text = serializeRangeToTSV(range, value, headers);
-  return guard && ctx.clip ? ctx.clip.copy(range, text) : text;
+  if (!guard) return text;
+  const out = ctx.clip ? ctx.clip.copy(range, text) : text;
+  cellFormatsPart.get()?.copied(s, range, out, withHeaders);
+  return out;
 }
 
 export function copyHtml<T extends Record<string, unknown>>(ctx: GridContext<T>, range: CellRange, withHeaders: boolean): string {
@@ -45,7 +48,9 @@ export function copyHtml<T extends Record<string, unknown>>(ctx: GridContext<T>,
     for (let c = n.c0; c <= n.c1; c++) {
       const v = s.visibleRows[r]?.kind === 'detail' ? '' : ctx.copyCell(r, c);
       // Tells Excel that this is text, so a cell that only looks like a formula does not run
-      html += typeof v === 'string' && /^[=+\-@]/.test(v) ? cell('td', v).replace('<td>', `<td style="mso-number-format:'\\@'">`) : cell('td', v);
+      const format = s.visibleRows[r]?.formats?.[s.visibleColumns[c]?.key];
+      const style = [format && cellFormatsPart.get()?.clipStyle(format), typeof v === 'string' && /^[=+\-@]/.test(v) && "mso-number-format:'\\@'"].filter(Boolean).join(';');
+      html += style ? `<td style="${style}">${cell('td', v).slice(4)}` : cell('td', v);
     }
     html += '</tr>';
   }
